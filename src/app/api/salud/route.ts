@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { APP_VERSION, APP_ENV } from "@/lib/version";
+import { APP_VERSION, APP_ETAPA, entorno } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    return NextResponse.json({ ok: true, version: APP_VERSION, entorno: APP_ENV, base: "ok" });
+    return NextResponse.json({ ok: true, version: APP_VERSION, etapa: APP_ETAPA, entorno: entorno(), base: "ok" });
   } catch {
-    return NextResponse.json({ ok: false, version: APP_VERSION, entorno: APP_ENV, base: "error" }, { status: 503 });
+    return NextResponse.json({ ok: false, version: APP_VERSION, etapa: APP_ETAPA, entorno: entorno(), base: "error" }, { status: 503 });
   }
 }

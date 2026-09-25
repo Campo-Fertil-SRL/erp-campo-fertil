@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -13,8 +13,7 @@
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:demo": "tsx prisma/demo.ts",
-    "db:demo:borrar": "tsx prisma/demo.ts --borrar",
-    "build:deploy": "prisma generate && prisma migrate deploy && tsx prisma/seed.ts && next build"
+    "db:demo:borrar": "tsx prisma/demo.ts --borrar"
   },
   "engines": {
     "node": ">=22"
@@ -42,5 +41,9 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "vitest": "^5.0.2"
+  },
+  "erp": {
+    "etapa": 1,
+    "etapaNombre": "Base operativa"
   }
 }

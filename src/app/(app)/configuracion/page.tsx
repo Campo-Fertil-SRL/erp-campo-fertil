@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
-import { VERSION_LABEL } from "@/lib/version";
+import { etiquetaVersion } from "@/lib/version";
 import { Encabezado } from "@/components/ui";
 
 export const metadata = { title: "Configuración" };
@@ -14,7 +14,7 @@ export default async function Configuracion() {
   ];
   return (
     <>
-      <Encabezado titulo="Configuración" subtitulo={VERSION_LABEL} />
+      <Encabezado titulo="Configuración" subtitulo={etiquetaVersion()} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((i) => (
           <Link key={i.href} href={i.href} className="tarjeta p-4 hover:border-marca-500">

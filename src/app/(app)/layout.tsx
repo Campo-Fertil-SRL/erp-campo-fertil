@@ -1,6 +1,6 @@
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
 import { NAVEGACION, PROXIMAMENTE } from "@/lib/nav";
-import { VERSION_LABEL, APP_ENV } from "@/lib/version";
+import { etiquetaVersion, esProduccion } from "@/lib/version";
 import { Sidebar } from "@/components/Sidebar";
 import { logout } from "../login/acciones";
 
@@ -9,11 +9,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const grupos = NAVEGACION.map((g) => ({ ...g, items: g.items.filter((i) => tienePermiso(u, i.permiso)) })).filter((g) => g.items.length);
   return (
     <div className="min-h-screen">
-      <Sidebar grupos={grupos} version={VERSION_LABEL} proximamente={PROXIMAMENTE} />
+      <Sidebar grupos={grupos} version={etiquetaVersion()} proximamente={PROXIMAMENTE} />
       <div className="md:pl-60">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white/90 px-4 backdrop-blur">
-          {APP_ENV !== "Producción" && (
-            <span className="mr-auto ml-12 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 md:ml-0">{VERSION_LABEL}</span>
+          {!esProduccion() && (
+            <span className="mr-auto ml-12 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 md:ml-0">{etiquetaVersion()}</span>
           )}
           <div className="text-right text-sm leading-tight">
             <div className="font-medium">{u.nombre}</div>

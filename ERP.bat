@@ -1,0 +1,34 @@
+@echo off
+chcp 65001 >nul
+title ERP Agro-Transporte
+:menu
+cls
+echo ==================================================
+echo            ERP AGRO-TRANSPORTE
+echo ==================================================
+echo.
+echo   1 - Iniciar ERP
+echo   2 - Detener ERP
+echo   3 - Actualizar ERP
+echo   4 - Crear backup
+echo   5 - Restaurar backup
+echo   6 - Diagnosticar
+echo   7 - Abrir ERP en el navegador
+echo   8 - Salir
+echo   9 - Preparar esta PC (primera vez)
+echo.
+set "op="
+set /p op="Elegi una opcion: "
+set "S="
+if "%op%"=="1" set "S=iniciar"
+if "%op%"=="2" set "S=detener"
+if "%op%"=="3" set "S=actualizar"
+if "%op%"=="4" set "S=backup"
+if "%op%"=="5" set "S=restaurar"
+if "%op%"=="6" set "S=diagnosticar"
+if "%op%"=="7" set "S=abrir"
+if "%op%"=="9" set "S=preparar"
+if "%op%"=="8" exit /b 0
+if not defined S goto menu
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\%S%-erp.ps1"
+goto menu

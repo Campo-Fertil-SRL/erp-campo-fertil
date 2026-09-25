@@ -4,8 +4,8 @@ Referencia permanente para cualquier sesión que trabaje en este repositorio.
 Ante una contradicción entre este archivo y el código, **el código manda** (y se señala).
 
 ## Acuerdos con la usuaria
-- **Autonomía total**: se trabaja por etapas superpuestas (ver README). Se commitea, pushea,
-  despliega y se empieza la etapa siguiente sin esperar aprobación. Solo se frena ante una
+- **Autonomía total**: se trabaja por etapas superpuestas (ver README). Se commitea, pushea
+  y se empieza la etapa siguiente sin esperar aprobación. Solo se frena ante una
   acción humana inevitable (crear cuentas, credenciales, definiciones de negocio no inferibles):
   en ese caso se indica EXACTAMENTE qué hacer.
 - La usuaria no es programadora: nada de comandos manuales si los puede ejecutar Claude.
@@ -13,6 +13,17 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - Feedback → `docs/feedback.md` (ID, tipo, prioridad, estado, solución, versión).
 - Cada entrega: migraciones, pruebas, build, prueba de humo en navegador, despliegue, lista corta
   de qué probar, subir versión (`package.json`) y registrar en `docs/cambios.md`.
+
+## Entorno (FB-002, vigente)
+- Se trabaja en **local con Docker** (Windows + Docker Desktop). NO usar Netlify, Neon, hosting ni dominio
+  hasta nuevo aviso. Mantener todo listo para VPS (Dockerfile, compose de producción con Caddy, docs).
+- La usuaria no ejecuta comandos: todo lo que deba correr en su PC va en los scripts de `scripts/windows/`
+  (lanzadores `.bat` en la raíz). Si hace falta algo nuevo en su PC, se agrega a esos scripts.
+- Nunca `docker compose down -v`, `docker volume rm`, `DROP DATABASE/SCHEMA` automáticos sobre datos reales;
+  si algo destructivo es imprescindible: explicar, backup verificado, confirmación.
+- Scripts .ps1: compatibles con PowerShell 5.1, guardados en UTF-8 **con BOM** y CRLF; `-ExecutionPolicy Bypass` solo por proceso.
+- Versión visible: `package.json` → `version` y `erp.etapa`; entorno por `APP_ENV`.
+- Horas en `docs/horas.md` separadas en: desarrollo, correcciones, pruebas automáticas, despliegue/configuración, espera.
 
 ## Reglas técnicas
 - Stack: Next.js 16 + TypeScript + Prisma 7 (`prisma-client`, adapter pg) + PostgreSQL. Monolito modular.
@@ -25,4 +36,4 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - Migraciones: aditivas; en despliegue solo `prisma migrate deploy`. Nunca `migrate reset` sobre datos reales.
 - Pruebas: `npm test` usa la base `erp_test` (nunca la de desarrollo). Correr todo antes de cada push a `main`.
 - Datos demo con `es_demo = true`, borrables con `npm run db:demo:borrar`.
-- Git: `main` = versión de pruebas desplegada. Trabajo grande en ramas y merge cuando compila y pasa pruebas.
+- Git: `main` = versión que la usuaria instala con ACTUALIZAR ERP (siempre verde en CI). Trabajo grande en ramas y merge cuando compila y pasa pruebas.

@@ -1,50 +1,114 @@
-# Despliegue, entornos y backups
+# Entornos, despliegue, backups y migración
 
-## Proveedores elegidos (verificado 2026-09)
+> **Estrategia vigente (FB-002):** el ERP se desarrolla, ejecuta y prueba en **entorno local con Docker**.
+> No se usa Netlify, Neon ni hosting pago por ahora. Todo queda preparado para mover el mismo
+> sistema a un VPS (Hostinger, DigitalOcean, AWS, Azure u otro con Docker) **sin reescribir nada**.
 
-| Necesidad | Proveedor | Plan | Por qué |
-|---|---|---|---|
-| Aplicación | **Netlify** | Free (US$0) | Permite uso comercial; HTTPS y URL `*.netlify.app` incluidas; soporta Next.js (SSR, server actions). Límite: 300 créditos/mes (≈ 20 despliegues de producción o ≈ 15 GB de tráfico); al agotarse, el sitio se pausa hasta el mes siguiente. Funciones: 10 s máx. |
-| Base de datos | **Neon** (PostgreSQL) | Free (US$0) | 0,5 GB por proyecto, 100 CU-h/mes, se “duerme” tras 5 min sin uso (primer acceso tarda ~1 s), restauración a un punto en el tiempo solo de **6 h**. |
-| Backups | **GitHub Actions** | incluido | `pg_dump` diario, guardado 30 días como artefacto. |
+## 1. Cómo funciona localmente
 
-Descartados: **Vercel Hobby** (prohíbe uso comercial y puede dar de baja proyectos sin aviso);
-**Render Free** (la base gratuita se borra a los 30 días).
+```
+Windows ─ Docker Desktop ─ Docker Compose (proyecto "erp")
+                             ├── app  (Next.js + Node 22)      → http://localhost:3000
+                             └── db   (PostgreSQL 17)          → solo accesible desde la app
+Volúmenes persistentes:  erp_pgdata (base)   erp_archivos (adjuntos)
+Carpetas del proyecto:   backups/  logs/  (no se suben a GitHub)
+```
 
-Para producción real conviene pasar a planes pagos (Netlify Personal/Pro y Neon Launch),
-sobre todo por el historial de restauración y por no depender del tope de créditos.
+- La PC solo necesita **Docker Desktop** y **Git** (los instala `PREPARAR ERP`). Node, npm, Prisma y
+  PostgreSQL corren **dentro** de los contenedores.
+- Al arrancar, la app aplica **migraciones pendientes** (`prisma migrate deploy`, nunca resetea) y
+  sincroniza permisos y catálogos base (idempotente).
+- Detener o reiniciar **no borra datos**: la base vive en el volumen `erp_pgdata`.
 
-## Configuración del entorno de PRUEBAS
+### Lanzadores (doble clic, en la carpeta del proyecto)
 
-- Netlify construye **solo la rama `main`** (`netlify.toml` → `ignore`), para no gastar créditos.
-- Comando de build: `npm run build:deploy` = `prisma generate` → `prisma migrate deploy` → seed base (idempotente) → `next build`. Las migraciones se aplican solas en cada despliegue y **nunca resetean** la base.
-- Variables de entorno en Netlify (Site configuration → Environment variables):
-  - `DATABASE_URL`: cadena de conexión de Neon (**sin** “pooled”; con `sslmode=require`).
-  - `NEXT_PUBLIC_APP_ENV`: `Pruebas`
-  - `SEED_ADMIN_PASSWORD`: contraseña inicial del usuario `admin@erp.local` (solo se usa la primera vez).
-- Chequeo: `https://<sitio>.netlify.app/api/salud` devuelve versión y estado de la base.
+| Archivo | Qué hace |
+|---|---|
+| `ERP.bat` | Menú con todas las opciones |
+| `INICIAR ERP.bat` | Primera vez: prepara la PC. Luego: inicia Docker si está apagado, levanta base y app, aplica migraciones, verifica salud y abre el navegador. Si el puerto 3000 está ocupado elige otro solo. |
+| `DETENER ERP.bat` | `docker compose stop` (conserva todo) |
+| `ACTUALIZAR ERP.bat` | Backup previo → descarga de GitHub → construcción → migraciones → comprobación. Si algo falla vuelve a la versión anterior. Se niega a actuar si hay archivos del programa modificados localmente. |
+| `BACKUP ERP.bat` | `pg_dump` verificado en `backups/erp_backup_AAAA-MM-DD_HHMM.sql` + retención |
+| `RESTAURAR ERP.bat` | Lista backups, pide elegir y escribir RESTAURAR, hace backup de seguridad, restaura, verifica. Si falla, vuelve solo al estado anterior. |
+| `DIAGNOSTICAR ERP.bat` | Docker, contenedores, base, app, migraciones, puertos, espacio, último backup, errores recientes → resumen OK / ADVERTENCIA / ERROR |
+| `PREPARAR ERP.bat` | Revisa Windows, PowerShell, Git, Docker, Compose, puertos, espacio y archivos; instala Git/Docker con `winget` (pide permiso de administrador solo para eso); conecta la carpeta con GitHub; crea accesos directos en el Escritorio |
 
-## Dominio propio (futuro)
+Los scripts están en `scripts/windows/` (PowerShell 5.1+). Se ejecutan con `-ExecutionPolicy Bypass`
+**solo para ese proceso**: no cambian la política global ni el registro, el firewall ni variables del sistema.
+Cada ejecución deja un registro en `logs/` (se conservan los últimos 60).
 
-Netlify → Domain management → Add a domain. No requiere cambios de código.
+### Configuración (`.env`)
 
-## Backups y restauración
+`INICIAR ERP` crea `.env` la primera vez a partir de `.env.example`, con contraseñas aleatorias, y
+guarda el usuario/clave inicial del ERP en `CREDENCIALES-INICIALES.txt`. Ninguno de los dos se sube a GitHub.
+Variables: ver `.env.example` (puerto `ERP_PUERTO`, acceso desde la red local con `ERP_BIND=0.0.0.0`,
+retención de backups `BACKUP_RETENCION_DIAS`, almacenamiento `STORAGE_DRIVER`).
 
-**No hay backup automático suficiente por defecto** (Neon Free: 6 h de historial). Por eso:
+## 2. Backup
 
-1. Workflow `.github/workflows/backup.yml`: todos los días 03:17 (ARG) hace `pg_dump` y lo guarda 30 días.
-   Requiere el secreto `BACKUP_DATABASE_URL` en GitHub (Settings → Secrets and variables → Actions).
-   También se puede correr a mano: pestaña Actions → “Backup base de datos” → Run workflow.
-2. Descargar un backup: Actions → ejecución → Artifacts → `backup-…` (zip con `erp-AAAAMMDD-HHMM.dump`).
-3. Restaurar (sobre una base **vacía** nueva, nunca sobre la de uso sin probar antes):
-   ```bash
-   pg_restore --no-owner --no-privileges -d "postgresql://…/base_nueva" erp-AAAAMMDD-HHMM.dump
-   ```
-   Luego apuntar `DATABASE_URL` de Netlify a la base restaurada y volver a desplegar.
-4. Para un error de las últimas 6 h, Neon permite restaurar la rama a un instante previo desde su consola (Branches → Restore).
+- Manual: `BACKUP ERP`. Automáticos: antes de cada actualización (`erp_pre_actualizacion_…`) y de cada restauración (`erp_pre_restauracion_…`).
+- Formato SQL plano de PostgreSQL (`pg_dump --no-owner --no-privileges`), se verifica que termine con “dump complete”.
+- Retención: se borran los de más de `BACKUP_RETENCION_DIAS` (30 por defecto) pero **siempre** quedan los 5 más recientes.
+- Recomendación: copiar periódicamente la carpeta `backups/` a un disco externo o a la nube (Drive/OneDrive).
 
-## Antes de pasar a producción
+## 3. Restore
 
-- `npm run db:demo:borrar` en la base de producción (o empezar de una base limpia sin demo).
-- Cambiar la contraseña del administrador y crear usuarios nominales.
-- `NEXT_PUBLIC_APP_ENV=Producción`.
+`RESTAURAR ERP`: elegir el archivo, escribir RESTAURAR. Internamente: backup de seguridad →
+detener app → vaciar el esquema → cargar el backup → iniciar app (aplica migraciones más nuevas si el
+backup era de una versión anterior) → verificar. En Linux/VPS el equivalente manual es:
+```bash
+docker compose exec -T db psql -U erp -d erp -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T db psql -U erp -d erp -v ON_ERROR_STOP=1 -f /backups/erp_backup_XXXX.sql
+docker compose restart app
+```
+
+## 4. Migración de PostgreSQL a otro equipo o servidor
+
+1. En la PC: `BACKUP ERP` → copiar el `.sql` de `backups/`.
+2. En el destino: instalar el proyecto (sección 5), copiar el `.sql` a su carpeta `backups/`.
+3. Restaurar (sección 3). Las migraciones pendientes se aplican solas al iniciar la app.
+
+## 5. Despliegue en un VPS (Hostinger, DigitalOcean, AWS, Azure…)
+
+Requisitos: Linux (Ubuntu 24.04 recomendado), 2 GB de RAM mínimo, Docker Engine con Compose.
+```bash
+# 1) Docker
+curl -fsSL https://get.docker.com | sh
+# 2) Proyecto
+git clone https://github.com/andylema10-svg/erp-agro-transporte.git /opt/erp && cd /opt/erp
+cp .env.example .env   # completar POSTGRES_PASSWORD, SEED_ADMIN_PASSWORD, APP_ENV=Producción, ERP_DOMINIO
+mkdir -p backups       # copiar aquí el backup a restaurar, si lo hay
+# 3) Iniciar con HTTPS automático
+docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+```
+`docker-compose.production.yml` agrega **Caddy** como proxy: obtiene y renueva el certificado HTTPS
+(Let's Encrypt) solo, redirige http→https y no publica el puerto 3000 ni la base.
+Actualizaciones en el VPS: `git pull && docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build`
+(previo `pg_dump`). Backups programados: `cron` diario con el mismo `pg_dump` que usa `BACKUP ERP`.
+
+## 6. Dominio
+
+Comprar el dominio → crear un registro **A** apuntando a la IP del VPS → poner `ERP_DOMINIO=erp.midominio.com.ar`
+en `.env` → reiniciar con el comando de la sección 5. No requiere cambios de código.
+
+## 7. HTTPS
+
+Automático con Caddy en cuanto el dominio apunta al VPS (puertos 80 y 443 abiertos). La cookie de sesión
+se marca `Secure` automáticamente cuando la conexión llega por HTTPS.
+
+## 8. Archivos adjuntos
+
+Capa `src/lib/almacenamiento.ts`: en la base solo se guardan claves relativas (`viajes/2026/09/<uuid>.jpg`),
+nunca rutas de Windows. Local: volumen `erp_archivos`. En un VPS: mismo volumen (incluirlo en los backups
+con `docker run --rm -v erp_archivos:/d -v $PWD/backups:/b alpine tar czf /b/archivos.tgz -C /d .`)
+o un servicio compatible S3 cambiando `STORAGE_DRIVER`.
+
+## 9. Verificación continua
+
+GitHub Actions (`.github/workflows/ci.yml`) en cada push: tipos, pruebas automáticas, build, sintaxis de
+los scripts PowerShell y **construcción real de la imagen Docker + arranque del entorno completo +
+persistencia tras reinicio + backup**.
+
+## Historial de decisiones
+
+- 2026-09-25: se evaluaron Netlify + Neon para pruebas en la nube; **descartado** por decisión de la usuaria (FB-002) a favor de entorno local con Docker y migración futura a VPS.

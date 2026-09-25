@@ -4,41 +4,30 @@ ERP web integral para una empresa que combina **producción agrícola**, **trans
 con flota propia y **administración**. Toda la información está relacionada para obtener
 trazabilidad y rentabilidad real por campo, lote, campaña, camión, chofer y viaje.
 
-Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z — Entorno`).
+Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Etapa N · Entorno`).
 
 ## Estado
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 0 | Análisis, arquitectura, modelo de datos | ✅ |
-| 1 | Base operativa: auth, usuarios, roles/permisos, clientes, proveedores, campos, lotes, campañas, camiones, acoplados, otros equipos, choferes, auditoría, dashboard | ✅ v0.1.0 |
+| 1 | Base operativa: auth, usuarios, roles/permisos, clientes, proveedores, campos, lotes, campañas, camiones, acoplados, otros equipos, choferes, auditoría, dashboard | ✅ v0.1.1 (entorno local Docker) |
 | 2 | Viajes, estados, tarifas, km, zonas, retornos | En desarrollo |
 | 3–10 | Agricultura, liquidaciones, flota, compras/stock, finanzas, costos, reportes, optimización | Pendiente |
 
-## Desarrollo local
+## Uso (Windows)
 
-Requisitos: Node 22+, PostgreSQL 16+.
+1. Descargar el proyecto (GitHub → Code → Download ZIP) y descomprimirlo, o clonarlo con Git.
+2. Doble clic en **`INICIAR ERP.bat`**. La primera vez instala lo necesario (Git y Docker Desktop),
+   crea la configuración con contraseñas aleatorias y abre el ERP en el navegador.
+3. Menú completo: **`ERP.bat`** (iniciar, detener, actualizar, backup, restaurar, diagnosticar).
 
-```bash
-cp .env.example .env          # completar DATABASE_URL y SEED_ADMIN_PASSWORD
-npm install
-npx prisma migrate deploy     # aplica migraciones (nunca resetea)
-npm run db:generate
-npm run db:seed               # roles, permisos, admin, catálogos
-npm run db:seed:demo          # opcional: datos ficticios (marcados es_demo)
-npm run dev                   # http://localhost:3000
-```
+Detalle en [docs/despliegue.md](docs/despliegue.md).
 
-Usuario inicial: `admin@erp.local` con la contraseña de `SEED_ADMIN_PASSWORD`.
+## Desarrollo sin Docker (programadores)
 
-## Comandos
-
-| Comando | Qué hace |
-|---|---|
-| `npm test` | Pruebas unitarias + integración (usa la base `erp_test`) |
-| `npm run lint` | Chequeo de tipos |
-| `npm run build` | Build de producción |
-| `npm run db:demo:borrar` | Elimina SOLO los datos demo |
+Node 22+ y PostgreSQL 16+: `cp .env.example .env` (completar `DATABASE_URL`), `npm install`,
+`npx prisma migrate deploy`, `npm run db:seed`, `npm run dev`. Pruebas: `npm test` (base `erp_test`).
 
 ## Documentación
 

@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17-alpine
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: erp_test
@@ -19,7 +19,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/erp_test
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/erp_test
-      NEXT_PUBLIC_APP_ENV: CI
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,3 +28,42 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npx next build
+
+  scripts-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaxis de los scripts PowerShell
+        shell: pwsh
+        run: |
+          $fallas = 0
+          foreach ($f in Get-ChildItem scripts/windows/*.ps1) {
+            $t = $null; $e = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e) | Out-Null
+            if ($e.Count) { $fallas++; $e | ForEach-Object { Write-Host "$($f.Name) L$($_.Extent.StartLineNumber): $($_.Message)" } }
+          }
+          exit $fallas
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen y levantar el entorno completo
+        run: |
+          printf 'POSTGRES_PASSWORD=ci_%s\nSEED_ADMIN_PASSWORD=Admin1234ci\nAPP_ENV=CI\n' "$RANDOM" > .env
+          docker compose build
+          docker compose up -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/salud; then echo; break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:3000/api/salud | grep '"ok":true'
+      - name: Persistencia tras reiniciar y backup
+        run: |
+          docker compose stop && docker compose up -d
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3000/api/salud >/dev/null && break; sleep 3; done
+          docker compose exec -T db psql -U erp -d erp -tAc "select count(*) from usuarios" | grep -q 1
+          mkdir -p backups && docker compose exec -T db pg_dump -U erp -d erp -f /backups/ci.sql && grep -q "dump complete" backups/ci.sql
+      - name: Logs si falla
+        if: failure()
+        run: docker compose logs --tail 100

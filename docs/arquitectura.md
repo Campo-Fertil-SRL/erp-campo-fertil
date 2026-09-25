@@ -59,9 +59,10 @@ Los módulos transaccionales (viajes, liquidaciones, compras, finanzas…) tiene
 
 | Entorno | Dónde | Base |
 |---|---|---|
-| Desarrollo | local / sesión de Claude | PostgreSQL local `erp_dev` |
-| Pruebas automáticas | local y GitHub Actions | `erp_test` (se exige "test" en el nombre) |
-| Pruebas (usuaria) | Netlify, rama `main` | Neon (plan Free) |
-| Producción | a definir cuando se valide | Neon / plan pago |
+| Desarrollo (Claude) | sesión de desarrollo | PostgreSQL local `erp_dev` |
+| Pruebas automáticas | sesión y GitHub Actions | `erp_test` (se exige "test" en el nombre) + entorno Docker completo en CI |
+| Pruebas (usuaria) | **PC Windows con Docker Desktop** (`INICIAR ERP`) | PostgreSQL 17 en contenedor, volumen `erp_pgdata` |
+| Producción (futuro) | VPS con Docker + Caddy (HTTPS) | PostgreSQL 17 en contenedor |
 
-Agregar un dominio propio más adelante es solo configuración en Netlify (no requiere cambios de código).
+La misma imagen Docker (`Dockerfile`) sirve para todos los entornos; solo cambian las variables de `.env`.
+Archivos adjuntos: capa de almacenamiento intercambiable (`src/lib/almacenamiento.ts`, local o S3).
