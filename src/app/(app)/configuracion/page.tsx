@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { VERSION_LABEL } from "@/lib/version";
+import { Encabezado } from "@/components/ui";
+
+export const metadata = { title: "Configuración" };
+
+export default async function Configuracion() {
+  await requerirPermisoPagina("configuracion.ver");
+  const items = [
+    { href: "/estados-equipo", titulo: "Estados de equipo", desc: "Disponible, En viaje, Mantenimiento… y cuáles cuentan como días parado." },
+    { href: "/tipos-equipo", titulo: "Tipos de equipo", desc: "Tipos de camión, acoplado y maquinaria." },
+    { href: "/roles", titulo: "Roles y permisos", desc: "Qué puede ver y hacer cada rol." },
+  ];
+  return (
+    <>
+      <Encabezado titulo="Configuración" subtitulo={VERSION_LABEL} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((i) => (
+          <Link key={i.href} href={i.href} className="tarjeta p-4 hover:border-marca-500">
+            <p className="font-medium">{i.titulo}</p>
+            <p className="text-sm text-gray-500">{i.desc}</p>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}

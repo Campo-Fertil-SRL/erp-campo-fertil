@@ -1,0 +1,61 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
+import { obtener, opcionesRelaciones, etiquetaDe } from "@/lib/entidades/servicio";
+import { valoresIniciales } from "@/lib/entidades/presentacion";
+import { FormularioEntidad } from "@/components/FormularioEntidad";
+import { HistorialAuditoria } from "@/components/HistorialAuditoria";
+import { Aviso, Encabezado } from "@/components/ui";
+import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
+import { SeccionEquipo } from "./SeccionEquipo";
+import { SeccionCampo, SeccionChofer } from "./Secciones";
+
+const MENSAJES: Record<string, string> = {
+  creado: "Registro creado correctamente.",
+  editado: "Cambios guardados.",
+  activado: "Registro activado.",
+  desactivado: "Registro desactivado. Ya no aparece en listados ni selectores de nuevas operaciones.",
+  estado: "Estado actualizado.",
+};
+
+export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string }> }) {
+  const p = await params;
+  const def = obtenerEntidad(p.entidad);
+  const id = Number(p.id);
+  if (!def || !Number.isInteger(id)) notFound();
+  const u = await requerirPermisoPagina(permisoDe(def, "ver"));
+  const reg = await obtener(def, id);
+  if (!reg) notFound();
+  const ok = (await searchParams).ok;
+  const puedeEditar = tienePermiso(u, permisoDe(def, "editar"));
+  const puedeAnular = tienePermiso(u, permisoDe(def, "anular"));
+  const opciones = await opcionesRelaciones(def, reg);
+  const activo = reg.activo !== false;
+
+  return (
+    <>
+      <Encabezado titulo={etiquetaDe(def.etiqueta, reg)} subtitulo={`${def.singular[0].toUpperCase()}${def.singular.slice(1)}${activo ? "" : " · INACTIVO"}`} volver={`/${def.slug}`}>
+        {puedeAnular && (
+          <form action={cambiarActivoEntidad.bind(null, def.slug, id, !activo)}>
+            <button className={activo ? "btn-peligro" : "btn-secundario"}>{activo ? "Desactivar" : "Reactivar"}</button>
+          </form>
+        )}
+      </Encabezado>
+      {ok && MENSAJES[ok] && <Aviso>{MENSAJES[ok]}</Aviso>}
+      {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
+
+      {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
+
+      <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
+        modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
+
+      {def.slug === "campos" && <SeccionCampo campoId={id} />}
+      {def.slug === "choferes" && <SeccionChofer choferId={id} />}
+      {def.slug === "lotes" && (
+        <p className="mt-4 text-sm"><Link className="text-marca-700 hover:underline" href={`/campos/${reg.campoId}`}>Ver campo →</Link></p>
+      )}
+      {tienePermiso(u, "auditoria.ver") && <HistorialAuditoria modulos={def.modelo === "equipo" ? [def.slug, "flota"] : [def.slug]} registroId={id} />}
+    </>
+  );
+}

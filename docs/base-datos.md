@@ -1,0 +1,48 @@
+# Base de datos
+
+PostgreSQL + Prisma 7. Esquema: `prisma/schema.prisma`. Migraciones: `prisma/migrations/`.
+
+## Convenciones
+
+- Tablas en `snake_case` plural; importes `Decimal(14,2)`, superficies `Decimal(12,2)`, porcentajes `Decimal(5,2)`.
+- Fechas de calendario como `DATE`; eventos como `timestamp`.
+- **Nunca se borra información**: todas las entidades tienen `activo` (baja lógica). Las operaciones económicas futuras usarán estados de anulación.
+- `es_demo = true` identifica datos ficticios; `npm run db:demo:borrar` los elimina.
+- Migraciones solo **aditivas** salvo decisión explícita; en despliegue se usa `prisma migrate deploy` (nunca `reset`).
+
+## Etapa 1 — tablas
+
+| Tabla | Descripción |
+|---|---|
+| `usuarios`, `roles`, `permisos`, `roles_permisos` | Seguridad. Permiso = `modulo.accion`. |
+| `sesiones` | Sesiones activas (hash del token, vencimiento, IP, user-agent). |
+| `auditoria` | Usuario, fecha, operación, módulo, registro, antes/después (JSON, solo campos cambiados). |
+| `clientes`, `proveedores` | Maestros comerciales. CUIT único y validado. |
+| `campos` | Superficie total/productiva, tenencia, contrato, alquiler. |
+| `lotes` | Pertenecen a un campo; nombre único dentro del campo. |
+| `campanias` | Ej. 2026/2027, estado Planificada / En curso / Cerrada. |
+| `tipos_equipo` | Configurable. Categoría CAMION / ACOPLADO / OTRO. |
+| `estados_equipo` | Configurable. `cuenta_parado` define qué estados suman días parado. |
+| `equipos` | **Modelo único y extensible** para camiones, acoplados y cualquier maquinaria. |
+| `historial_estados_equipo` | Tramos desde/hasta, motivo y usuario. Nunca se edita: cada cambio cierra el tramo vigente y abre otro. |
+| `choferes` | Datos, licencia, % y modalidad de liquidación, usuario opcional (app del chofer). |
+
+## Modelo completo planificado (próximas etapas)
+
+```
+CAMPAÑA ─┬─ LOTE_CAMPAÑA (lote + cultivo + superficie sembrada)  [E3]
+         ├─ LABOR ── consumos de INSUMO (desde STOCK) ── costo   [E3/E6]
+         ├─ GASTO (directo / prorrateable por ha, producción, %)  [E3/E8]
+         └─ COSECHA ── VIAJE(s)                                   [E3/E2]
+VIAJE ── camión, acoplado, chofer, cliente, tarifa (snapshot), km, gastos, retorno ↔ viaje  [E2]
+LIQUIDACIÓN ── viajes + regla de comisión (snapshot) + adelantos/descuentos  [E4]
+EQUIPO ── combustible, mantenimiento (repuestos desde stock), cubiertas (unidad individual), documentos/vencimientos  [E5]
+COMPRA: solicitud → OC → recepción (mueve stock) → factura proveedor → CC proveedor → pago  [E6/E7]
+FACTURA cliente ← viajes / cosecha → CC cliente ← cobranza → caja/banco  [E7]
+CENTRO DE COSTO en todo gasto; RENTABILIDAD calculada por composición (drill-down)  [E8]
+```
+
+Principio: **una operación económica se registra una sola vez** y sus consecuencias
+(stock, cuenta corriente, caja, costo del equipo/lote/viaje) se generan automáticamente.
+Los valores que dependen de reglas variables (tarifas, comisiones, precios, costos de insumos)
+se guardan como **snapshot** en la operación para que los históricos no cambien.

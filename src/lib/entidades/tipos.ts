@@ -1,0 +1,74 @@
+// Definición declarativa de entidades maestras. Estos objetos son datos
+// planos (sin funciones) para poder pasarlos al formulario del navegador y
+// validar igual en cliente y servidor.
+
+export type TipoCampo =
+  | "texto"
+  | "textoLargo"
+  | "email"
+  | "telefono"
+  | "cuit"
+  | "patente"
+  | "entero"
+  | "decimal"
+  | "dinero"
+  | "porcentaje"
+  | "fecha"
+  | "opcion"
+  | "relacion"
+  | "booleano";
+
+export interface Opcion {
+  valor: string;
+  etiqueta: string;
+}
+
+export interface Relacion {
+  /** Nombre del delegate de Prisma (ej. "campo") */
+  modelo: string;
+  /** Nombre de la relación en el modelo de origen (para `include`) */
+  include: string;
+  /** Campos que forman la etiqueta visible */
+  etiqueta: string[];
+  where?: Record<string, unknown>;
+  orderBy?: Record<string, "asc" | "desc">;
+}
+
+export interface CampoDef {
+  nombre: string;
+  etiqueta: string;
+  tipo: TipoCampo;
+  requerido?: boolean;
+  opciones?: Opcion[];
+  relacion?: Relacion;
+  min?: number;
+  max?: number;
+  maxLargo?: number;
+  ayuda?: string;
+  placeholder?: string;
+  seccion?: string;
+  /** No editable desde el formulario al editar (ej. estado de equipo: se cambia con historial) */
+  soloAlta?: boolean;
+  /** Ocupa el ancho completo en el formulario */
+  ancho?: boolean;
+}
+
+export interface EntidadDef {
+  slug: string; // URL: /clientes
+  titulo: string;
+  singular: string;
+  genero: "m" | "f";
+  modelo: string; // delegate Prisma
+  permiso: string; // prefijo de permiso: clientes.ver, clientes.crear...
+  campos: CampoDef[];
+  columnas: string[];
+  busqueda: string[];
+  orden: Record<string, "asc" | "desc">;
+  /** Filtro fijo (ej. categoría de equipo) */
+  filtroBase?: Record<string, unknown>;
+  /** Datos que se agregan siempre al crear (ej. categoría de equipo) */
+  datosFijos?: Record<string, unknown>;
+  /** Campos que forman el nombre visible del registro */
+  etiqueta: string[];
+  descripcion?: string;
+}

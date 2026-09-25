@@ -1,0 +1,171 @@
+// Servicio genérico de ABM para las entidades declaradas en catalogo.ts.
+// Toda escritura: valida en servidor, corre en transacción y se audita.
+import { prisma, type Tx } from "../db";
+import { auditar, diferencias } from "../auditoria";
+import type { EntidadDef } from "./tipos";
+import { validarEntidad, type Errores, type Valores, type Datos } from "./validacion";
+
+// Acceso dinámico al delegate de Prisma por nombre de modelo.
+type Delegate = {
+  findMany: (a: unknown) => Promise<Record<string, unknown>[]>;
+  findFirst: (a: unknown) => Promise<Record<string, unknown> | null>;
+  count: (a: unknown) => Promise<number>;
+  create: (a: unknown) => Promise<Record<string, unknown>>;
+  update: (a: unknown) => Promise<Record<string, unknown>>;
+};
+export const delegate = (db: Tx | typeof prisma, modelo: string) => (db as unknown as Record<string, Delegate>)[modelo];
+
+// Todas las entidades maestras tienen columna `activo` (baja lógica).
+const tieneActivo = (_def: EntidadDef) => true;
+
+export function includeRelaciones(def: EntidadDef) {
+  const inc: Record<string, true> = {};
+  for (const c of def.campos) if (c.relacion) inc[c.relacion.include] = true;
+  return Object.keys(inc).length ? inc : undefined;
+}
+
+export function etiquetaDe(campos: string[], reg: Record<string, unknown> | null | undefined): string {
+  if (!reg) return "—";
+  return campos.map((c) => reg[c]).filter((v) => v !== null && v !== undefined && v !== "").join(" · ") || `#${reg.id}`;
+}
+
+export interface FiltrosListado {
+  q?: string;
+  estado?: "activos" | "inactivos" | "todos";
+  pagina?: number;
+  porPagina?: number;
+  extra?: Record<string, unknown>;
+}
+
+export function whereListado(def: EntidadDef, f: FiltrosListado) {
+  const where: Record<string, unknown> = { ...(def.filtroBase ?? {}), ...(f.extra ?? {}) };
+  if (tieneActivo(def)) {
+    if ((f.estado ?? "activos") === "activos") where.activo = true;
+    else if (f.estado === "inactivos") where.activo = false;
+  }
+  const q = f.q?.trim();
+  if (q) {
+    where.OR = def.busqueda.map((campo) => ({ [campo]: { contains: q, mode: "insensitive" } }));
+  }
+  return where;
+}
+
+export async function listar(def: EntidadDef, f: FiltrosListado = {}) {
+  const porPagina = Math.min(f.porPagina ?? 50, 5000);
+  const pagina = Math.max(1, f.pagina ?? 1);
+  const where = whereListado(def, f);
+  const d = delegate(prisma, def.modelo);
+  const [filas, total] = await Promise.all([
+    d.findMany({ where, include: includeRelaciones(def), orderBy: def.orden, skip: (pagina - 1) * porPagina, take: porPagina }),
+    d.count({ where }),
+  ]);
+  return { filas, total, pagina, porPagina, paginas: Math.max(1, Math.ceil(total / porPagina)) };
+}
+
+export async function obtener(def: EntidadDef, id: number) {
+  return delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) }, include: includeRelaciones(def) });
+}
+
+export async function opcionesRelaciones(def: EntidadDef, actual?: Record<string, unknown> | null) {
+  const res: Record<string, { valor: string; etiqueta: string }[]> = {};
+  for (const c of def.campos) {
+    if (!c.relacion) continue;
+    const r = c.relacion;
+    const idActual = actual?.[c.nombre];
+    // Incluye el valor actual aunque esté inactivo, para no perderlo al editar.
+    const where = idActual ? { OR: [r.where ?? {}, { id: idActual }] } : (r.where ?? {});
+    const filas = await delegate(prisma, r.modelo).findMany({ where, orderBy: r.orderBy ?? { [r.etiqueta[0]]: "asc" }, take: 1000 });
+    res[c.nombre] = filas.map((f) => ({ valor: String(f.id), etiqueta: etiquetaDe(r.etiqueta, f) }));
+  }
+  return res;
+}
+
+export type ResultadoGuardar = { ok: true; id: number } | { ok: false; errores: Errores; mensaje?: string };
+
+async function validarRelaciones(def: EntidadDef, datos: Datos, actual: Record<string, unknown> | null, errores: Errores) {
+  for (const c of def.campos) {
+    if (!c.relacion || datos[c.nombre] === null || datos[c.nombre] === undefined) continue;
+    if (actual && actual[c.nombre] === datos[c.nombre]) continue; // sin cambios
+    const existe = await delegate(prisma, c.relacion.modelo).count({ where: { id: datos[c.nombre], ...(c.relacion.where ?? {}) } });
+    if (!existe) errores[c.nombre] = "Opción inválida o inactiva";
+  }
+}
+
+export function errorUnico(e: unknown, def: EntidadDef): Errores | null {
+  const err = e as { code?: string; meta?: { target?: string[] | string; driverAdapterError?: { cause?: { table?: string; constraint?: { fields?: string[]; index?: string } } } } };
+  if (err?.code !== "P2002") return null;
+  const causa = err.meta?.driverAdapterError?.cause;
+  // Según el adapter llegan los campos o el nombre del índice (ej. "equipos_patente_key").
+  let claves: string[] = causa?.constraint?.fields ?? (Array.isArray(err.meta?.target) ? err.meta.target : []);
+  if (!claves.length && causa?.constraint?.index) {
+    const interno = causa.constraint.index.replace(new RegExp(`^${causa.table ?? ""}_`), "").replace(/_key$/, "");
+    claves = def.campos.map((c) => snake(c.nombre)).filter((sn) => interno === sn || interno.split(/_(?=[a-z])/).length > 1 && `_${interno}_`.includes(`_${sn}_`));
+  }
+  const errores: Errores = {};
+  for (const f of claves) {
+    const limpio = f.replace(/"/g, "");
+    const campo = def.campos.find((c) => c.nombre === limpio || snake(c.nombre) === limpio);
+    if (campo) errores[campo.nombre] = "Ya existe un registro con este valor";
+  }
+  errores._ = "Ya existe un registro con esos datos";
+  return errores;
+}
+const snake = (s: string) => s.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+
+export async function crear(def: EntidadDef, valores: Valores, usuarioId: number): Promise<ResultadoGuardar> {
+  const { datos, errores } = validarEntidad(def, valores, "alta");
+  await validarRelaciones(def, datos, null, errores);
+  if (Object.keys(errores).length) return { ok: false, errores };
+  try {
+    const creado = await prisma.$transaction(async (tx) => {
+      const reg = await delegate(tx, def.modelo).create({ data: { ...datos, ...(def.datosFijos ?? {}) } });
+      await despuesDeCrear(def, reg, usuarioId, tx);
+      await auditar({ usuarioId, operacion: "CREAR", modulo: def.slug, registroId: reg.id as number, despues: reg }, tx);
+      return reg;
+    });
+    return { ok: true, id: creado.id as number };
+  } catch (e) {
+    const eu = errorUnico(e, def);
+    if (eu) return { ok: false, errores: eu };
+    throw e;
+  }
+}
+
+export async function actualizar(def: EntidadDef, id: number, valores: Valores, usuarioId: number): Promise<ResultadoGuardar> {
+  const actual = await delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) } });
+  if (!actual) return { ok: false, errores: { _: "Registro inexistente" } };
+  const { datos, errores } = validarEntidad(def, valores, "edicion");
+  await validarRelaciones(def, datos, actual, errores);
+  if (Object.keys(errores).length) return { ok: false, errores };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const nuevo = await delegate(tx, def.modelo).update({ where: { id }, data: datos });
+      const dif = diferencias(actual, nuevo);
+      if (dif.hayCambios) await auditar({ usuarioId, operacion: "EDITAR", modulo: def.slug, registroId: id, antes: dif.antes, despues: dif.despues }, tx);
+    });
+    return { ok: true, id };
+  } catch (e) {
+    const eu = errorUnico(e, def);
+    if (eu) return { ok: false, errores: eu };
+    throw e;
+  }
+}
+
+/** Baja/alta lógica. Nunca se borra físicamente. */
+export async function cambiarActivo(def: EntidadDef, id: number, activo: boolean, usuarioId: number) {
+  const actual = await delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) } });
+  if (!actual) throw new Error("Registro inexistente");
+  if (actual.activo === activo) return;
+  await prisma.$transaction(async (tx) => {
+    await delegate(tx, def.modelo).update({ where: { id }, data: { activo } });
+    await auditar({ usuarioId, operacion: activo ? "ACTIVAR" : "DESACTIVAR", modulo: def.slug, registroId: id, antes: { activo: !activo }, despues: { activo } }, tx);
+  });
+}
+
+async function despuesDeCrear(def: EntidadDef, reg: Record<string, unknown>, usuarioId: number, tx: Tx) {
+  if (def.modelo === "equipo") {
+    await tx.historialEstadoEquipo.create({
+      data: { equipoId: reg.id as number, estadoId: reg.estadoId as number, desde: new Date(), motivo: "Alta del equipo", usuarioId },
+    });
+  }
+}

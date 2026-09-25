@@ -1,0 +1,96 @@
+// Catálogo de permisos: módulo × acción. El seed sincroniza la tabla
+// `permisos` con este catálogo. La autorización real SIEMPRE se valida en el
+// servidor contra la base (ver auth.ts), nunca por nombre de rol.
+
+export const ACCIONES = {
+  ver: "Ver",
+  crear: "Crear",
+  editar: "Editar",
+  anular: "Eliminar/Anular",
+  aprobar: "Aprobar",
+  liquidar: "Liquidar",
+  configurar: "Configurar",
+  exportar: "Exportar",
+} as const;
+export type Accion = keyof typeof ACCIONES;
+
+export interface ModuloPermiso {
+  codigo: string;
+  nombre: string;
+  grupo: string;
+  acciones: Accion[];
+}
+
+const ABM: Accion[] = ["ver", "crear", "editar", "anular", "exportar"];
+
+export const MODULOS: ModuloPermiso[] = [
+  { codigo: "dashboard", nombre: "Dashboard", grupo: "General", acciones: ["ver"] },
+  { codigo: "clientes", nombre: "Clientes", grupo: "Comercial", acciones: ABM },
+  { codigo: "proveedores", nombre: "Proveedores", grupo: "Comercial", acciones: ABM },
+  { codigo: "campos", nombre: "Campos", grupo: "Agricultura", acciones: ABM },
+  { codigo: "lotes", nombre: "Lotes", grupo: "Agricultura", acciones: ABM },
+  { codigo: "campanias", nombre: "Campañas", grupo: "Agricultura", acciones: ABM },
+  { codigo: "camiones", nombre: "Camiones", grupo: "Flota", acciones: ABM },
+  { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
+  { codigo: "equipos", nombre: "Otros equipos", grupo: "Flota", acciones: ABM },
+  { codigo: "choferes", nombre: "Choferes", grupo: "Flota", acciones: ABM },
+  { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
+  { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
+  { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
+  { codigo: "configuracion", nombre: "Configuración", grupo: "Administración", acciones: ["ver", "configurar"] },
+];
+
+export function todosLosPermisos(): string[] {
+  return MODULOS.flatMap((m) => m.acciones.map((a) => `${m.codigo}.${a}`));
+}
+
+export const ROLES_BASE: { codigo: string; nombre: string; descripcion: string }[] = [
+  { codigo: "ADMINISTRADOR", nombre: "Administrador", descripcion: "Acceso total al sistema" },
+  { codigo: "ADMINISTRACION", nombre: "Administración", descripcion: "Gestión administrativa, comercial y financiera" },
+  { codigo: "CAMPO", nombre: "Campo", descripcion: "Producción agrícola: campos, lotes, campañas y labores" },
+  { codigo: "LOGISTICA", nombre: "Logística", descripcion: "Viajes, flota y choferes" },
+  { codigo: "MANTENIMIENTO", nombre: "Mantenimiento", descripcion: "Equipos, mantenimiento, cubiertas y repuestos" },
+  { codigo: "CHOFER", nombre: "Chofer", descripcion: "Interfaz simplificada: solo sus viajes" },
+  { codigo: "CONSULTA", nombre: "Consulta", descripcion: "Solo lectura y exportación" },
+];
+
+const conAcciones = (modulos: string[], acciones: Accion[]) =>
+  modulos.flatMap((m) => {
+    const mod = MODULOS.find((x) => x.codigo === m);
+    return mod ? mod.acciones.filter((a) => acciones.includes(a)).map((a) => `${m}.${a}`) : [];
+  });
+
+/** Permisos iniciales por rol. Solo se aplican al crear el rol (el seed no pisa cambios hechos desde la app). */
+export function permisosInicialesDeRol(codigo: string): string[] {
+  const todos = todosLosPermisos();
+  switch (codigo) {
+    case "ADMINISTRADOR":
+      return todos;
+    case "ADMINISTRACION":
+      return todos.filter((p) => !p.startsWith("roles.") || p === "roles.ver");
+    case "CAMPO":
+      return [
+        "dashboard.ver",
+        ...conAcciones(["campos", "lotes", "campanias"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["clientes", "proveedores", "equipos"], ["ver"]),
+      ];
+    case "LOGISTICA":
+      return [
+        "dashboard.ver",
+        ...conAcciones(["camiones", "acoplados", "equipos", "choferes"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
+      ];
+    case "MANTENIMIENTO":
+      return [
+        "dashboard.ver",
+        ...conAcciones(["camiones", "acoplados", "equipos"], ["ver", "editar"]),
+        ...conAcciones(["proveedores", "choferes"], ["ver"]),
+      ];
+    case "CHOFER":
+      return [];
+    case "CONSULTA":
+      return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles."));
+    default:
+      return [];
+  }
+}

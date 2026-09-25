@@ -1,0 +1,36 @@
+const nf = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 2 });
+const money = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 2 });
+
+export function num(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? nf.format(n) : String(v);
+}
+export function pesos(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? money.format(n) : String(v);
+}
+/** Fechas: las columnas @db.Date vienen a medianoche UTC; se formatean en UTC para no correrse un día. */
+export function fecha(v: unknown): string {
+  if (!v) return "—";
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { timeZone: "UTC" });
+}
+export function fechaHora(v: unknown): string {
+  if (!v) return "—";
+  const d = v instanceof Date ? v : new Date(String(v));
+  return d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" });
+}
+export function fechaInput(v: unknown): string {
+  if (!v) return "";
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+}
+export function diasHasta(v: Date | string | null | undefined, hoy = new Date()): number | null {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(v);
+  const a = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const b = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.round((b - a) / 86400000);
+}

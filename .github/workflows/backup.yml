@@ -1,0 +1,37 @@
+# Backup diario de la base de PRUEBAS/PRODUCCIÓN (Neon) como artefacto de GitHub.
+# Requiere el secreto BACKUP_DATABASE_URL en el repo (Settings → Secrets → Actions).
+# Los artefactos se guardan 30 días. Ver docs/despliegue.md → "Backups y restauración".
+name: Backup base de datos
+on:
+  schedule:
+    - cron: "17 6 * * *" # 03:17 hora Argentina
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar secreto
+        env: { URL: "${{ secrets.BACKUP_DATABASE_URL }}" }
+        run: |
+          if [ -z "$URL" ]; then echo "::warning::Falta el secreto BACKUP_DATABASE_URL; no se hace backup."; exit 0; fi
+          echo "HAY_URL=1" >> $GITHUB_ENV
+      - name: Instalar pg_dump 18 (puede leer bases de versiones anteriores)
+        if: env.HAY_URL == '1'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -so /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - name: pg_dump
+        if: env.HAY_URL == '1'
+        env: { URL: "${{ secrets.BACKUP_DATABASE_URL }}" }
+        run: |
+          /usr/lib/postgresql/18/bin/pg_dump "$URL" --format=custom --no-owner --no-privileges -f erp-$(date -u +%Y%m%d-%H%M).dump
+          ls -lh *.dump
+      - uses: actions/upload-artifact@v4
+        if: env.HAY_URL == '1'
+        with:
+          name: backup-${{ github.run_id }}
+          path: "*.dump"
+          retention-days: 30

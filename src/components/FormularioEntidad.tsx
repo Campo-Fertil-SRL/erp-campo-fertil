@@ -1,0 +1,101 @@
+"use client";
+import { useActionState, useState } from "react";
+import Link from "next/link";
+import type { CampoDef, EntidadDef, Opcion } from "@/lib/entidades/tipos";
+import { validarEntidad, type Errores } from "@/lib/entidades/validacion";
+import type { EstadoForm } from "@/app/(app)/[entidad]/acciones";
+
+interface Props {
+  def: EntidadDef;
+  valores: Record<string, string>;
+  opciones: Record<string, Opcion[]>;
+  accion: (prev: EstadoForm, form: FormData) => Promise<EstadoForm>;
+  modo: "alta" | "edicion";
+  soloLectura?: boolean;
+  cancelarHref: string;
+}
+
+export function FormularioEntidad({ def, valores, opciones, accion, modo, soloLectura, cancelarHref }: Props) {
+  const [estado, enviar, pendiente] = useActionState(accion, undefined);
+  const [erroresCliente, setErroresCliente] = useState<Errores>({});
+  const errores = { ...(estado?.errores ?? {}), ...erroresCliente };
+  // Tras un error del servidor React resetea el formulario: se recargan los valores enviados.
+  const vals = estado?.valores ?? valores;
+
+  const secciones: { nombre: string; campos: CampoDef[] }[] = [];
+  for (const c of def.campos) {
+    const s = c.seccion ?? "";
+    let sec = secciones.find((x) => x.nombre === s);
+    if (!sec) secciones.push((sec = { nombre: s, campos: [] }));
+    sec.campos.push(c);
+  }
+
+  function validarAntes(e: React.FormEvent<HTMLFormElement>) {
+    const fd = new FormData(e.currentTarget);
+    const vals: Record<string, string> = {};
+    for (const c of def.campos) vals[c.nombre] = String(fd.get(c.nombre) ?? "");
+    const { errores } = validarEntidad(def, vals, modo);
+    setErroresCliente(errores);
+    if (Object.keys(errores).length) e.preventDefault();
+  }
+
+  return (
+    <form action={enviar} onSubmit={validarAntes} className="space-y-5" noValidate>
+      {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
+      {secciones.map((s) => (
+        <fieldset key={s.nombre} className="tarjeta p-4 md:p-5">
+          {s.nombre && <legend className="px-1 text-sm font-semibold text-gray-700">{s.nombre}</legend>}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {s.campos.map((c) => (
+              <Campo key={c.nombre} c={c} valor={vals[c.nombre] ?? ""} opciones={opciones[c.nombre] ?? c.opciones ?? []}
+                error={errores[c.nombre]} deshabilitado={soloLectura || (modo === "edicion" && !!c.soloAlta)} />
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      {!soloLectura && (
+        <div className="flex gap-2">
+          <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar"}</button>
+          <Link href={cancelarHref} className="btn-secundario">Cancelar</Link>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function Campo({ c, valor, opciones, error, deshabilitado }: { c: CampoDef; valor: string; opciones: Opcion[]; error?: string; deshabilitado: boolean }) {
+  const id = `f-${c.nombre}`;
+  const clase = `input ${error ? "!border-red-400" : ""}`;
+  let control: React.ReactNode;
+  if (c.tipo === "textoLargo") control = <textarea id={id} name={c.nombre} defaultValue={valor} rows={3} className={clase} disabled={deshabilitado} />;
+  else if (c.tipo === "opcion" || c.tipo === "relacion")
+    control = (
+      <select id={id} name={c.nombre} defaultValue={valor} className={clase} disabled={deshabilitado}>
+        <option value="">{c.requerido ? "Seleccionar…" : "— Ninguno —"}</option>
+        {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+      </select>
+    );
+  else if (c.tipo === "booleano")
+    control = (
+      <label className="flex items-center gap-2 pt-2 text-sm">
+        <input type="checkbox" name={c.nombre} defaultChecked={valor === "true"} disabled={deshabilitado} className="h-4 w-4 accent-marca-600" /> {c.etiqueta}
+      </label>
+    );
+  else {
+    const tipoInput = c.tipo === "fecha" ? "date" : c.tipo === "email" ? "email" : c.tipo === "telefono" ? "tel" : "text";
+    const modo = ["entero", "decimal", "dinero", "porcentaje"].includes(c.tipo) ? "decimal" : undefined;
+    control = <input id={id} name={c.nombre} type={tipoInput} inputMode={modo} defaultValue={valor} placeholder={c.placeholder} className={clase} disabled={deshabilitado} />;
+  }
+  return (
+    <div className={c.ancho ? "sm:col-span-2 lg:col-span-3" : ""}>
+      {c.tipo !== "booleano" && (
+        <label htmlFor={id} className="etiqueta">
+          {c.etiqueta} {c.requerido && <span className="text-red-500">*</span>}
+        </label>
+      )}
+      {control}
+      {deshabilitado && c.soloAlta && <input type="hidden" name={c.nombre} value={valor} />}
+      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : c.ayuda ? <p className="mt-1 text-xs text-gray-500">{c.ayuda}</p> : null}
+    </div>
+  );
+}
