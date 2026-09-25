@@ -1,0 +1,33 @@
+# Producción en un VPS (Hostinger, DigitalOcean, AWS, Azure…). Se usa JUNTO con docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build
+# Agrega Caddy como proxy con HTTPS automático (Let's Encrypt) para el dominio de ERP_DOMINIO.
+services:
+  app:
+    restart: always
+    environment:
+      APP_ENV: ${APP_ENV:-Producción}
+    ports: !reset []
+    expose:
+      - "3000"
+
+  db:
+    restart: always
+
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    depends_on:
+      - app
+    environment:
+      ERP_DOMINIO: ${ERP_DOMINIO:?Falta ERP_DOMINIO en .env (ej. erp.miempresa.com.ar)}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

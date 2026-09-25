@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { obtenerUsuario } from "@/lib/auth";
-import { VERSION_LABEL } from "@/lib/version";
+import { etiquetaVersion } from "@/lib/version";
 import { FormLogin } from "./FormLogin";
 
 export const metadata = { title: "Ingresar" };
@@ -18,7 +18,7 @@ export default async function LoginPage() {
           </div>
           <FormLogin />
         </div>
-        <p className="mt-4 text-center text-xs text-white/70">{VERSION_LABEL}</p>
+        <p className="mt-4 text-center text-xs text-white/70">{etiquetaVersion()}</p>
       </div>
     </main>
   );

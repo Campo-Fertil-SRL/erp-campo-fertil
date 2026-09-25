@@ -7,3 +7,8 @@ out/
 next-env.d.ts
 src/generated/
 coverage/
+backups/
+logs/
+CREDENCIALES-INICIALES.txt
+docker-data/
+storage/

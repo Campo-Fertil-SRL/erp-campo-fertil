@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 import pkg from "./package.json";
 
 const nextConfig: NextConfig = {
-  env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
+  env: { NEXT_PUBLIC_APP_VERSION: pkg.version, NEXT_PUBLIC_APP_ETAPA: String(pkg.erp.etapa) },
   serverExternalPackages: ["pg", "@prisma/adapter-pg"],
   poweredByHeader: false,
   async headers() {

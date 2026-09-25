@@ -1,0 +1,48 @@
+# Entorno LOCAL (Windows con Docker Desktop, o cualquier Linux con Docker).
+# Los datos viven en volúmenes con nombre: detener o reiniciar NO borra la base.
+# Nunca usar "docker compose down -v" (borra los volúmenes).
+name: erp
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: erp
+      POSTGRES_DB: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - erp_pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Sin puerto publicado: la base solo es accesible desde la app (más seguro).
+
+  app:
+    build: .
+    image: erp-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://erp:${POSTGRES_PASSWORD}@db:5432/erp
+      APP_ENV: ${APP_ENV:-Entorno local de pruebas}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@erp.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Falta SEED_ADMIN_PASSWORD en .env}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      TZ: America/Argentina/Buenos_Aires
+    ports:
+      - "${ERP_BIND:-127.0.0.1}:${ERP_PUERTO:-3000}:3000"
+    volumes:
+      - erp_archivos:/app/storage
+
+volumes:
+  erp_pgdata:
+    name: erp_pgdata
+  erp_archivos:
+    name: erp_archivos
