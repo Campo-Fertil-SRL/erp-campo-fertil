@@ -41,10 +41,13 @@ const ESTADOS_EQUIPO: [string, string, boolean][] = [
 ];
 
 async function main() {
-  // Permisos
+  // Permisos (los que se crean por primera vez se asignan a los roles base existentes según sus
+  // permisos iniciales; nunca se tocan los permisos ya existentes que se hayan editado desde la app)
+  const nuevos: string[] = [];
   for (const m of MODULOS) {
     for (const a of m.acciones) {
       const codigo = `${m.codigo}.${a}`;
+      if (!(await prisma.permiso.findUnique({ where: { codigo } }))) nuevos.push(codigo);
       await prisma.permiso.upsert({ where: { codigo }, update: { modulo: m.codigo, accion: a }, create: { codigo, modulo: m.codigo, accion: a } });
     }
   }
@@ -60,6 +63,15 @@ async function main() {
       await prisma.rolPermiso.createMany({ data: ids.map((permisoId) => ({ rolId: rol.id, permisoId })), skipDuplicates: true });
       console.log(`Rol creado: ${r.nombre}`);
     }
+  }
+  if (nuevos.length) {
+    for (const r of ROLES_BASE) {
+      const rol = await prisma.rol.findUnique({ where: { codigo: r.codigo } });
+      if (!rol) continue;
+      const aAgregar = permisosInicialesDeRol(r.codigo).filter((c) => nuevos.includes(c)).map((c) => idDe.get(c)).filter((x): x is number => !!x);
+      await prisma.rolPermiso.createMany({ data: aAgregar.map((permisoId) => ({ rolId: rol.id, permisoId })), skipDuplicates: true });
+    }
+    console.log(`Permisos nuevos: ${nuevos.length}`);
   }
   const admin = await prisma.rol.findUniqueOrThrow({ where: { codigo: "ADMINISTRADOR" } });
   await prisma.rolPermiso.createMany({ data: permisos.map((p) => ({ rolId: admin.id, permisoId: p.id })), skipDuplicates: true });
@@ -79,6 +91,25 @@ async function main() {
   }
   for (const [i, [nombre, color, cuentaParado]] of ESTADOS_EQUIPO.entries()) {
     await prisma.estadoEquipo.upsert({ where: { nombre }, update: {}, create: { nombre, color, cuentaParado, orden: (i + 1) * 10 } });
+  }
+  // Parámetros configurables
+  const PARAMETROS: [string, string, string, string][] = [
+    ["KM_TOLERANCIA_PORC", "Tolerancia de km reales sobre estimados (%)", "20", "Se alerta si los km reales superan a los estimados en más de este porcentaje"],
+    ["DIAS_PARADO_ALERTA", "Días parado para alertar", "2", "Se alerta cuando un equipo lleva este número de días o más en un estado que cuenta como parado"],
+  ];
+  for (const [clave, nombre, valor, descripcion] of PARAMETROS) {
+    await prisma.parametro.upsert({ where: { clave }, update: { nombre, descripcion }, create: { clave, nombre, valor, descripcion } });
+  }
+  // Catálogos de transporte
+  for (const [nombre, tipo, kmMaximo, requiereRetorno] of [
+    ["Local", "LOCAL", 80, false],
+    ["Regional", "REGIONAL", 350, false],
+    ["Larga distancia", "LARGA_DISTANCIA", 1500, true],
+  ] as [string, string, number, boolean][]) {
+    await prisma.zona.upsert({ where: { nombre }, update: {}, create: { nombre, tipo, kmMaximo, requiereRetorno } });
+  }
+  for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo", "Fertilizante", "Semilla", "Otros"]) {
+    await prisma.productoCarga.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
   console.log("Seed base OK");
 }

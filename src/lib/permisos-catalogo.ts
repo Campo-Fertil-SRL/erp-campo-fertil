@@ -34,6 +34,10 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
   { codigo: "equipos", nombre: "Otros equipos", grupo: "Flota", acciones: ABM },
   { codigo: "choferes", nombre: "Choferes", grupo: "Flota", acciones: ABM },
+  { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
+  { codigo: "tarifas", nombre: "Tarifas", grupo: "Transporte", acciones: ABM },
+  { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
+  { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
   { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
@@ -67,7 +71,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ADMINISTRADOR":
       return todos;
     case "ADMINISTRACION":
-      return todos.filter((p) => !p.startsWith("roles.") || p === "roles.ver");
+      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app."));
     case "CAMPO":
       return [
         "dashboard.ver",
@@ -77,7 +81,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "LOGISTICA":
       return [
         "dashboard.ver",
-        ...conAcciones(["camiones", "acoplados", "equipos", "choferes"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["camiones", "acoplados", "equipos", "choferes", "viajes", "tarifas", "lugares"], ["ver", "crear", "editar", "exportar"]),
+        "viajes.anular",
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
       ];
     case "MANTENIMIENTO":
@@ -87,9 +92,9 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["proveedores", "choferes"], ["ver"]),
       ];
     case "CHOFER":
-      return [];
+      return ["chofer_app.ver", "chofer_app.editar"];
     case "CONSULTA":
-      return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles."));
+      return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles.") && !p.startsWith("chofer_app."));
     default:
       return [];
   }

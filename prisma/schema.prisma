@@ -33,6 +33,7 @@ model Usuario {
   auditorias      Auditoria[]
   chofer          Chofer?
   cambiosEstado   HistorialEstadoEquipo[]
+  cambiosViaje    HistorialEstadoViaje[]
 
   @@map("usuarios")
 }
@@ -117,6 +118,9 @@ model Cliente {
   esDemo          Boolean  @default(false) @map("es_demo")
   creadoEn        DateTime @default(now()) @map("creado_en")
   actualizadoEn   DateTime @updatedAt @map("actualizado_en")
+
+  viajes  Viaje[]
+  tarifas Tarifa[]
 
   @@map("clientes")
 }
@@ -253,6 +257,8 @@ model Equipo {
   actualizadoEn    DateTime     @updatedAt @map("actualizado_en")
 
   historialEstados HistorialEstadoEquipo[]
+  viajesCamion     Viaje[]                 @relation("ViajeCamion")
+  viajesAcoplado   Viaje[]                 @relation("ViajeAcoplado")
 
   @@index([categoria])
   @@map("equipos")
@@ -299,6 +305,183 @@ model Chofer {
   actualizadoEn        DateTime  @updatedAt @map("actualizado_en")
 
   equiposHabituales Equipo[]
+  viajes            Viaje[]
 
   @@map("choferes")
+}
+
+// ───────────────────────── Configuración general ─────────────────────────
+
+model Parametro {
+  id          Int     @id @default(autoincrement())
+  clave       String  @unique
+  nombre      String
+  valor       String
+  descripcion String?
+  activo      Boolean @default(true)
+
+  @@map("parametros")
+}
+
+// ───────────────────────── Transporte (Etapa 2) ─────────────────────────
+
+model Zona {
+  id               Int      @id @default(autoincrement())
+  nombre           String   @unique
+  tipo             String // LOCAL | REGIONAL | LARGA_DISTANCIA
+  kmMaximo         Int?     @map("km_maximo") // recorridos más largos se alertan
+  requiereRetorno  Boolean  @default(false) @map("requiere_retorno") // "fuera de zona"
+  observaciones    String?
+  activo           Boolean  @default(true)
+  lugares          Lugar[]
+  tarifas          Tarifa[]
+
+  @@map("zonas")
+}
+
+model Lugar {
+  id            Int      @id @default(autoincrement())
+  nombre        String   @unique
+  localidad     String?
+  provincia     String?
+  zonaId        Int      @map("zona_id")
+  zona          Zona     @relation(fields: [zonaId], references: [id])
+  kmDesdeBase   Int?     @map("km_desde_base")
+  observaciones String?
+  activo        Boolean  @default(true)
+  esDemo        Boolean  @default(false) @map("es_demo")
+
+  viajesOrigen   Viaje[]  @relation("ViajeOrigen")
+  viajesDestino  Viaje[]  @relation("ViajeDestino")
+  tarifasOrigen  Tarifa[] @relation("TarifaOrigen")
+  tarifasDestino Tarifa[] @relation("TarifaDestino")
+
+  @@map("lugares")
+}
+
+model ProductoCarga {
+  id      Int      @id @default(autoincrement())
+  nombre  String   @unique
+  activo  Boolean  @default(true)
+  viajes  Viaje[]
+  tarifas Tarifa[]
+
+  @@map("productos_carga")
+}
+
+model Tarifa {
+  id            Int            @id @default(autoincrement())
+  nombre        String
+  modalidad     String // POR_TONELADA | POR_KM | POR_VIAJE
+  valor         Decimal        @db.Decimal(14, 2)
+  clienteId     Int?           @map("cliente_id")
+  cliente       Cliente?       @relation(fields: [clienteId], references: [id])
+  origenId      Int?           @map("origen_id")
+  origen        Lugar?         @relation("TarifaOrigen", fields: [origenId], references: [id])
+  destinoId     Int?           @map("destino_id")
+  destino       Lugar?         @relation("TarifaDestino", fields: [destinoId], references: [id])
+  productoId    Int?           @map("producto_id")
+  producto      ProductoCarga? @relation(fields: [productoId], references: [id])
+  zonaId        Int?           @map("zona_id")
+  zona          Zona?          @relation(fields: [zonaId], references: [id])
+  vigenciaDesde DateTime       @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime?      @map("vigencia_hasta") @db.Date
+  observaciones String?
+  activo        Boolean        @default(true)
+  esDemo        Boolean        @default(false) @map("es_demo")
+  creadoEn      DateTime       @default(now()) @map("creado_en")
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en")
+  viajes        Viaje[]
+
+  @@map("tarifas")
+}
+
+model Viaje {
+  id         Int      @id @default(autoincrement())
+  numero     Int      @unique @default(autoincrement())
+  fecha      DateTime @db.Date
+  estado     String   @default("PENDIENTE")
+  clienteId  Int      @map("cliente_id")
+  cliente    Cliente  @relation(fields: [clienteId], references: [id])
+  origenId   Int      @map("origen_id")
+  origen     Lugar    @relation("ViajeOrigen", fields: [origenId], references: [id])
+  destinoId  Int      @map("destino_id")
+  destino    Lugar    @relation("ViajeDestino", fields: [destinoId], references: [id])
+  productoId Int?     @map("producto_id")
+  producto   ProductoCarga? @relation(fields: [productoId], references: [id])
+  toneladas  Decimal? @db.Decimal(10, 3)
+
+  camionId   Int?     @map("camion_id")
+  camion     Equipo?  @relation("ViajeCamion", fields: [camionId], references: [id])
+  acopladoId Int?     @map("acoplado_id")
+  acoplado   Equipo?  @relation("ViajeAcoplado", fields: [acopladoId], references: [id])
+  choferId   Int?     @map("chofer_id")
+  chofer     Chofer?  @relation(fields: [choferId], references: [id])
+
+  kmEstimados Int?    @map("km_estimados")
+  kmReales    Int?    @map("km_reales")
+  kmCargados  Int?    @map("km_cargados")
+  kmVacios    Int?    @map("km_vacios")
+
+  // Snapshot de la tarifa aplicada: el viaje conserva estos valores aunque la tarifa cambie.
+  tarifaId        Int?     @map("tarifa_id")
+  tarifa          Tarifa?  @relation(fields: [tarifaId], references: [id])
+  tarifaModalidad String?  @map("tarifa_modalidad")
+  tarifaValor     Decimal? @map("tarifa_valor") @db.Decimal(14, 2)
+  importeManual   Boolean  @default(false) @map("importe_manual")
+  importe         Decimal  @default(0) @db.Decimal(14, 2) // facturación del viaje
+
+  // Snapshot de comisión del chofer (preliminar; la liquidación formal es de la Etapa 4)
+  comisionPorcentaje Decimal? @map("comision_porcentaje") @db.Decimal(5, 2)
+  comisionImporte    Decimal  @default(0) @map("comision_importe") @db.Decimal(14, 2)
+
+  // Retornos: el viaje de vuelta apunta a su ida.
+  viajeIdaId     Int?    @unique @map("viaje_ida_id")
+  viajeIda       Viaje?  @relation("Retorno", fields: [viajeIdaId], references: [id])
+  viajeRetorno   Viaje?  @relation("Retorno")
+  retornoEstado  String  @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
+  kmVaciosRegreso Int?   @map("km_vacios_regreso") // km del regreso vacío (sin viaje de retorno)
+
+  observaciones  String?
+  esDemo         Boolean @default(false) @map("es_demo")
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+
+  gastos    GastoViaje[]
+  historial HistorialEstadoViaje[]
+
+  @@index([fecha])
+  @@index([estado])
+  @@index([camionId])
+  @@map("viajes")
+}
+
+model HistorialEstadoViaje {
+  id          Int      @id @default(autoincrement())
+  viajeId     Int      @map("viaje_id")
+  viaje       Viaje    @relation(fields: [viajeId], references: [id])
+  estado      String
+  fecha       DateTime @default(now())
+  usuarioId   Int?     @map("usuario_id")
+  usuario     Usuario? @relation(fields: [usuarioId], references: [id])
+  observacion String?
+
+  @@index([viajeId, fecha])
+  @@map("historial_estados_viaje")
+}
+
+model GastoViaje {
+  id          Int      @id @default(autoincrement())
+  viajeId     Int      @map("viaje_id")
+  viaje       Viaje    @relation(fields: [viajeId], references: [id])
+  tipo        String // PEAJE | VIATICO | OTRO
+  descripcion String?
+  importe     Decimal  @db.Decimal(14, 2)
+  fecha       DateTime @db.Date
+  anulado     Boolean  @default(false)
+  usuarioId   Int?     @map("usuario_id")
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  @@index([viajeId])
+  @@map("gastos_viaje")
 }

@@ -10,6 +10,9 @@ export default async function Configuracion() {
   const items = [
     { href: "/estados-equipo", titulo: "Estados de equipo", desc: "Disponible, En viaje, Mantenimiento… y cuáles cuentan como días parado." },
     { href: "/tipos-equipo", titulo: "Tipos de equipo", desc: "Tipos de camión, acoplado y maquinaria." },
+    { href: "/zonas", titulo: "Zonas", desc: "Local, regional, larga distancia; km máximos y zonas que requieren retorno." },
+    { href: "/productos-carga", titulo: "Productos transportados", desc: "Soja, maíz, fertilizante…" },
+    { href: "/parametros", titulo: "Parámetros", desc: "Umbrales de alertas (tolerancia de km, días parado…)." },
     { href: "/roles", titulo: "Roles y permisos", desc: "Qué puede ver y hacer cada rol." },
   ];
   return (

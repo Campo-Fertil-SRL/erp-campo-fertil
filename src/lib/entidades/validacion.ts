@@ -77,6 +77,11 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     if (typeof d.nombre === "string" && !campaniaValida(d.nombre)) e.nombre = "Formato AAAA/AAAA con años consecutivos (ej. 2026/2027)";
     if (d.fechaInicio instanceof Date && d.fechaFin instanceof Date && d.fechaFin < d.fechaInicio) e.fechaFin = "Debe ser posterior al inicio";
   }
+  if (slug === "tarifas") {
+    if (d.vigenciaDesde instanceof Date && d.vigenciaHasta instanceof Date && d.vigenciaHasta < d.vigenciaDesde) e.vigenciaHasta = "Debe ser posterior al inicio de vigencia";
+    if (d.origenId && d.origenId === d.destinoId) e.destinoId = "El destino debe ser distinto del origen";
+  }
+  if (slug === "parametros" && typeof d.clave === "string" && !/^[A-Z0-9_]+$/.test(d.clave)) e.clave = "Solo mayúsculas, números y guion bajo";
   if (slug === "choferes") {
     if (typeof d.dni === "string" && !/^\d{7,8}$/.test(d.dni.replace(/\./g, ""))) e.dni = "DNI inválido (7 u 8 dígitos)";
     else if (typeof d.dni === "string") d.dni = d.dni.replace(/\./g, "");

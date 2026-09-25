@@ -12,6 +12,8 @@ const DEFAULTS: Record<string, Record<string, string>> = {
   campanias: { estado: "PLANIFICADA" },
   choferes: { estado: "ACTIVO" },
   "estados-equipo": { color: "gray", orden: "100" },
+  tarifas: { modalidad: "POR_TONELADA", vigenciaDesde: new Date().toISOString().slice(0, 10) },
+  zonas: { tipo: "REGIONAL" },
 };
 
 export default async function NuevoRegistro({ params }: { params: Promise<{ entidad: string }> }) {

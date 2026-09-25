@@ -15,6 +15,7 @@ con hora de inicio y fin, y se actualiza en cada entrega.
 | — | 2026-09-25 | 22:53 | 22:55 | (espera) | Preparación | Usuaria crea el repositorio en GitHub |
 | 2 | 2026-09-25 | 22:55 | 22:56 | 0 h 01 m | Preparación | Conexión del repo, commit inicial |
 | 3 | 2026-09-25 | 22:58 | 23:20 | 0 h 22 m | Etapa 0 + 1 | Arquitectura, modelo de datos, auth, 11 módulos, pruebas (37 automáticas + 23 en navegador), docs, CI, backups |
+| 4 | 2026-09-25 | 23:23 | en curso | — | Etapa 2 | Viajes, tarifas, zonas, retornos, app del chofer |
 
 **Total trabajo de Claude hasta ahora:** 0 h 26 m (Etapa 0 + Etapa 1 completas).
 

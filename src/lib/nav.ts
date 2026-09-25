@@ -3,6 +3,16 @@ export interface GrupoNav { titulo: string; items: ItemNav[] }
 
 export const NAVEGACION: GrupoNav[] = [
   { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }] },
+  { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
+  {
+    titulo: "Transporte",
+    items: [
+      { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
+      { href: "/viajes/retornos", etiqueta: "Retornos", permiso: "viajes.ver" },
+      { href: "/tarifas", etiqueta: "Tarifas", permiso: "tarifas.ver" },
+      { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
+    ],
+  },
   {
     titulo: "Agricultura",
     items: [
@@ -40,7 +50,6 @@ export const NAVEGACION: GrupoNav[] = [
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Viajes, tarifas, zonas y retornos (Etapa 2)",
   "Cultivos, labores, insumos y cosechas (Etapa 3)",
   "Liquidación de choferes (Etapa 4)",
   "Combustible, mantenimiento, cubiertas y vencimientos (Etapa 5)",
