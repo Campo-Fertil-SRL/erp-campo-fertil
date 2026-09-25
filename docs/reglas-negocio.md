@@ -36,3 +36,18 @@
 - Acciones: ver, crear, editar, eliminar/anular, aprobar, liquidar, configurar, exportar.
 - El seed solo asigna permisos iniciales al **crear** un rol: los cambios hechos desde la app nunca se pisan.
 - No se puede desactivar el propio usuario ni cambiar el propio rol; siempre queda un Administrador activo.
+
+## Transporte (Etapa 2)
+- **Número de viaje** automático (V-00001…), nunca se reutiliza.
+- **Asignación**: con camión y chofer el viaje nace “Asignado”. Un camión, acoplado o chofer no puede estar en dos viajes en curso (Asignado → Retornando). El chofer debe estar Activo.
+- **Estados**: Pendiente → Asignado → Cargando → En viaje → En destino → Descargando → Retornando → Finalizado; Cancelado desde cualquiera no cerrado. Solo hacia adelante (se pueden saltear pasos). Cada cambio queda en el historial y sincroniza el estado del camión y del acoplado (Finalizado/Cancelado ⇒ Disponible).
+- **Finalizar** exige toneladas y km reales. Un viaje Finalizado o Cancelado queda **congelado** (no se edita).
+- **Tarifas**: vigentes a la fecha del viaje, todos sus criterios informados deben coincidir; gana la más específica (más criterios), a igualdad la de vigencia más reciente. El viaje guarda modalidad y valor (**snapshot**): cambiar la tarifa después no altera viajes cargados. Solo se re-busca la tarifa si cambian cliente, origen, destino, producto o fecha. Importe manual opcional reemplaza al calculado.
+- **Importe**: por tonelada = valor × t; por km = valor × km cargados (o estimados); por viaje = valor.
+- **Comisión preliminar**: % del chofer al momento de asignarlo (snapshot) × importe. La liquidación formal es la Etapa 4.
+- **Margen del viaje** = importe − comisión − peajes − viáticos − otros (combustible desde la Etapa 5). Gastos anulados no cuentan; un viaje cancelado no factura.
+- **Km**: si no se informa el desglose, un viaje con carga cuenta todos sus km como cargados; cargados + vacíos debe igualar los reales.
+- **Retornos**: destinos en zonas “fuera de zona” dejan la ida con retorno pendiente → alerta “Camión X viajó a Y y todavía no tiene retorno asignado” hasta cargar la vuelta, marcar regreso vacío (con sus km) o sin retorno. Una ida admite una sola vuelta; cancelar la vuelta deja la ida pendiente otra vez.
+- **Circuito**: km totales, cargados, vacíos, % productivo, ingreso ida/vuelta, costos y margen.
+- **Recorrido excepcional**: km mayores al máximo de la zona del destino, o km reales que superan los estimados en más del % del parámetro `KM_TOLERANCIA_PORC`.
+- **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.

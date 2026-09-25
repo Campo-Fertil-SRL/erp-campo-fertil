@@ -11,6 +11,8 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `validaciones.test.ts` | CUIT, números en formato argentino, campañas, patentes, CSV, días a vencimiento |
 | `entidades.test.ts` | Coherencia de definiciones/permisos; reglas de campos, lotes, choferes, campañas; opciones inválidas; campos solo-alta |
 | `flota.test.ts` | Cálculo de días parado por ventana |
+| `viajes-calculos.test.ts` | Resolución de tarifas (especificidad, vigencia), importes, comisión, transiciones, margen, circuito, km, recorridos excesivos |
+| `viajes-integracion.test.ts` | Alta con snapshot, tarifa que cambia sin afectar viajes, importe manual, superposición de equipos, estados con sincronización del camión, finalizar, gastos anulables, retornos y alerta fuera de zona |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador
@@ -18,7 +20,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 Antes de cada entrega se recorre la app con Playwright: login (fallido y correcto), alta de
 campo/lote/campaña/cliente/chofer/camión con sus validaciones, cambio de estado, patente
 duplicada, alertas del dashboard, exportación CSV, alta de usuario, auditoría, y que un
-usuario **Consulta** no pueda crear ni entrar a Usuarios. También se revisa la vista en celular.
+usuario **Consulta** no pueda crear ni entrar a Usuarios. Etapa 2: cotización en vivo, ciclo completo de un viaje con gastos y margen, retornos, exportación y app del chofer en celular (y que el chofer no acceda al listado general ni exporte). También se prueba el entorno Docker completo con los scripts (iniciar, detener, backup, restaurar, diagnosticar, guardia de actualizar).
 
 ## Regresión
 

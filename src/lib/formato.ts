@@ -20,7 +20,7 @@ export function fecha(v: unknown): string {
 export function fechaHora(v: unknown): string {
   if (!v) return "—";
   const d = v instanceof Date ? v : new Date(String(v));
-  return d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" });
+  return d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 export function fechaInput(v: unknown): string {
   if (!v) return "";

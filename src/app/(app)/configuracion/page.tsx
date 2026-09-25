@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { requerirPermisoPagina } from "@/lib/auth";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { hayDemo } from "@/lib/demo";
+import { PanelDemo } from "./PanelDemo";
 import { etiquetaVersion } from "@/lib/version";
 import { Encabezado } from "@/components/ui";
 
 export const metadata = { title: "Configuración" };
 
 export default async function Configuracion() {
-  await requerirPermisoPagina("configuracion.ver");
+  const u = await requerirPermisoPagina("configuracion.ver");
   const items = [
     { href: "/estados-equipo", titulo: "Estados de equipo", desc: "Disponible, En viaje, Mantenimiento… y cuáles cuentan como días parado." },
     { href: "/tipos-equipo", titulo: "Tipos de equipo", desc: "Tipos de camión, acoplado y maquinaria." },
@@ -26,6 +28,7 @@ export default async function Configuracion() {
           </Link>
         ))}
       </div>
+      {tienePermiso(u, "configuracion.configurar") && <PanelDemo hayDemo={await hayDemo()} />}
     </>
   );
 }

@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { requerirPermisoPagina } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { requerirUsuario, tienePermiso } from "@/lib/auth";
+import { alertasTransporte, parametroNumero } from "@/lib/viajes/consultas";
+import { ESTADOS_ACTIVOS } from "@/lib/viajes/calculos";
 import { prisma } from "@/lib/db";
-import { num, fecha, diasHasta } from "@/lib/formato";
+import { num, fecha, diasHasta, pesos } from "@/lib/formato";
 import { alertaVencimiento } from "@/lib/entidades/presentacion";
 import { CATEGORIA_A_SLUG } from "@/lib/flota";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
@@ -9,7 +12,15 @@ import { Encabezado, Insignia, Kpi } from "@/components/ui";
 export const metadata = { title: "Dashboard" };
 
 export default async function Dashboard() {
-  const u = await requerirPermisoPagina("dashboard.ver");
+  const u = await requerirUsuario();
+  if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : "/sin-acceso");
+  const diasAlerta = await parametroNumero("DIAS_PARADO_ALERTA", 2);
+  const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+  const [transporte, viajesActivos, viajesMes] = await Promise.all([
+    alertasTransporte(),
+    prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
+    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" } }, _count: true, _sum: { importe: true, toneladas: true, kmCargados: true, kmVacios: true } }),
+  ]);
   const en30 = new Date(Date.now() + 30 * 86400000);
   const [campos, lotes, campaniaActual, porEstado, choferes, clientes, proveedores, licencias, contratos, parados] = await Promise.all([
     prisma.campo.aggregate({ where: { activo: true }, _count: true, _sum: { superficieTotal: true, superficieProductiva: true } }),
@@ -41,7 +52,9 @@ export default async function Dashboard() {
       const d = diasHasta(c.vencimientoContrato);
       return { texto: `Contrato del campo ${c.nombre} ${d! < 0 ? "vencido" : `vence en ${d} días`} (${fecha(c.vencimientoContrato)})`, color: d! < 0 ? "red" : d! <= 30 ? "orange" : "amber", href: `/campos/${c.id}` };
     }),
-    ...parados.map((h) => {
+    ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
+    ...transporte.excesivos.map((a) => ({ texto: a.texto, color: "amber", href: `/viajes/${a.id}` })),
+    ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
       const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);
       return { texto: `${h.equipo.interno} lleva ${dias} día${dias === 1 ? "" : "s"} en estado “${h.estado.nombre}”`, color: dias >= 3 ? "orange" : "amber", href: `/${CATEGORIA_A_SLUG[h.equipo.categoria]}/${h.equipo.id}` };
     }),
@@ -66,6 +79,10 @@ export default async function Dashboard() {
         <Kpi titulo="Acoplados" valor={porEstado.filter((p) => p.categoria === "ACOPLADO").reduce((a, p) => a + p._count, 0)} href="/acoplados" />
         <Kpi titulo="Otros equipos" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/equipos" />
         <Kpi titulo="Choferes activos" valor={choferes} href="/choferes" />
+        <Kpi titulo="Viajes en curso" valor={viajesActivos} href="/viajes?estado=activos" />
+        <Kpi titulo="Viajes del mes" valor={viajesMes._count} href="/viajes" detalle={`${num(viajesMes._sum.toneladas ?? 0)} t transportadas`} />
+        <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
+        <Kpi titulo="Sin retorno (fuera de zona)" valor={transporte.sinRetorno.length} href="/viajes/retornos" detalle={`Km cargados/vacíos del mes: ${num(viajesMes._sum.kmCargados ?? 0)} / ${num(viajesMes._sum.kmVacios ?? 0)}`} />
       </div>
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial</h2>

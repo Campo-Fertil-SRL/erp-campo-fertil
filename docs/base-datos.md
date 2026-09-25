@@ -27,6 +27,19 @@ PostgreSQL + Prisma 7. Esquema: `prisma/schema.prisma`. Migraciones: `prisma/mig
 | `historial_estados_equipo` | Tramos desde/hasta, motivo y usuario. Nunca se edita: cada cambio cierra el tramo vigente y abre otro. |
 | `choferes` | Datos, licencia, % y modalidad de liquidación, usuario opcional (app del chofer). |
 
+## Etapa 2 — tablas
+
+| Tabla | Descripción |
+|---|---|
+| `zonas` | Tipo, km máximo esperado, si requiere retorno (fuera de zona). |
+| `lugares` | Orígenes y destinos (puertos, acopios, campos) con zona y km desde la base. |
+| `productos_carga` | Productos transportados. |
+| `tarifas` | Modalidad, valor, criterios opcionales (cliente, origen, destino, producto, zona) y vigencia. |
+| `viajes` | Número, fecha, estado, cliente, recorrido, producto, t, equipo, chofer, km, **snapshot de tarifa y comisión**, importe, retorno (`viaje_ida_id` único) y km del regreso vacío. |
+| `historial_estados_viaje` | Cada cambio de estado con fecha/hora, usuario y observación. |
+| `gastos_viaje` | Peajes, viáticos, otros; anulables, nunca se borran. |
+| `parametros` | Umbrales configurables (tolerancia de km, días parado para alertar). |
+
 ## Modelo completo planificado (próximas etapas)
 
 ```

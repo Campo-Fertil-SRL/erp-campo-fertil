@@ -1,5 +1,17 @@
 # Registro de cambios
 
+## v0.2.0 — Etapa 2: viajes (2026-09-25)
+- Viajes con numeración automática, asignación de camión, acoplado y chofer (sin superposición de viajes en curso).
+- 9 estados con historial (fecha, hora, usuario, observación); el estado del camión y del acoplado se actualiza solo.
+- Tarifas por tonelada, km o viaje, con vigencia y criterios (cliente, origen, destino, producto, zona): se aplica la más específica y el viaje guarda una copia (los históricos no cambian). Cotización en vivo al cargar el viaje.
+- Kilómetros estimados, reales, cargados y vacíos; zonas configurables (local, regional, larga distancia) con km máximo y alerta de recorridos excepcionales.
+- Retornos: vuelta vinculada a la ida, regreso vacío o sin retorno; circuito con km productivos, ingresos, costos y margen; alerta de camiones fuera de zona sin retorno.
+- Gastos del viaje (peajes, viáticos, otros) que se anulan sin borrarse; comisión preliminar del chofer; margen con su composición.
+- App del chofer para el celular: sus viajes, avanzar estados, informar toneladas/km, cargar peajes y viáticos, observaciones.
+- Orígenes y destinos, productos transportados y parámetros configurables. Exportación CSV de viajes.
+- Datos demo desde Configuración: 30 viajes con retornos, lugares, tarifas y usuario chofer demo.
+- Correcciones: hora en formato 24 h; “Mis viajes” solo visible para choferes; alertas de equipo parado con umbral configurable.
+
 ## v0.1.1 — Entorno local con Docker (2026-09-25)
 - Nueva estrategia (FB-002): el ERP corre en la PC con Docker Desktop (app + PostgreSQL 17 con volúmenes persistentes).
 - Lanzadores de doble clic: `ERP.bat` (menú), INICIAR, DETENER, ACTUALIZAR (con backup previo y vuelta atrás automática), BACKUP, RESTAURAR, DIAGNOSTICAR, PREPARAR (instala Git/Docker).
