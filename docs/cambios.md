@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.5.1 — Tractores y acoplados: carga más simple (FB-010) (2026-09-26)
+- Obligatorios solo **patente, marca, modelo, año y estado**. El chofer habitual es opcional; el **interno** (C-001, A-001…) y el **tipo** se completan solos si quedan vacíos.
+- **Ficha incompleta**: si falta chofer habitual, kilómetros, armar el equipo (tractor + acoplado), seguro o VTV, se marca en el listado (columna “Ficha”), en la ficha y en el Dashboard, sin impedir guardar ni usar el vehículo.
+- **Importar tractores y acoplados desde un solo archivo** (columna “Tipo de vehículo”: Tractor o Acoplado), con plantilla propia.
+- El año se muestra sin punto de miles.
+
 ## v0.5.0 — Etapa 5: flota (2026-09-26)
 - Todo dentro de **Flota**, con solapas nuevas: Combustible, Mantenimiento, Cubiertas, Documentación, Vencimientos y Gastos.
 - **Combustible**: carga con litros, precio, km u horas y tanque lleno; imputable a un viaje o a una labor; consumo por equipo (km/l, l/100 km, $/km) con alerta de consumo anormal. El chofer carga desde el celular.

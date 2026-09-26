@@ -13,7 +13,12 @@ export type FiltrosPagina = { q?: string; estado?: string; pagina?: string };
  * Listado genérico de un maestro (buscador, filtro de activos, paginado, exportar, importar y alta).
  * `fijos` son parámetros que se conservan en filtros y paginado (ej. la solapa de Flota).
  */
-export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo }: { def: EntidadDef; u: UsuarioSesion; sp: FiltrosPagina; fijos?: Record<string, string>; titulo?: string }) {
+export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, acciones }: {
+  def: EntidadDef; u: UsuarioSesion; sp: FiltrosPagina; fijos?: Record<string, string>; titulo?: string;
+  /** Avisos por registro (ej. ficha incompleta): se muestran en una columna, no bloquean nada. */
+  avisos?: Map<number, string[]>;
+  acciones?: React.ReactNode;
+}) {
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
   const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1 });
   const cols = def.columnas.map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));
@@ -26,6 +31,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo }: { def: 
   return (
     <>
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
+        {acciones}
         {tienePermiso(u, permisoDe(def, "exportar")) && (
           <a href={`/api/exportar/${def.slug}?${exportar}`} className="btn-secundario">Exportar CSV</a>
         )}
@@ -56,6 +62,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo }: { def: 
             <thead>
               <tr>
                 {cols.map((c) => <th key={c.nombre}>{c.campo?.etiqueta ?? c.nombre}</th>)}
+                {avisos && <th>Ficha</th>}
                 <th></th>
               </tr>
             </thead>
@@ -71,6 +78,9 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo }: { def: 
                       </td>
                     );
                   })}
+                  {avisos && (
+                    <td>{avisos.get(f.id as number) ? <span title={`Falta: ${avisos.get(f.id as number)!.join(", ")}`}><Insignia color="amber">Incompleta</Insignia><span className="block text-[11px] text-gray-500">Falta: {avisos.get(f.id as number)!.join(", ")}</span></span> : <Insignia color="green">Completa</Insignia>}</td>
+                  )}
                   <td className="text-right">{f.activo === false && <Insignia>Inactivo</Insignia>}</td>
                 </tr>
               ))}

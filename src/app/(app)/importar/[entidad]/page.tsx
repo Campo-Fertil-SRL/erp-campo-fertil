@@ -1,17 +1,33 @@
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
-import { camposImportables, MAX_FILAS } from "@/lib/importacion";
+import { camposImportables, camposVehiculos, MAX_FILAS } from "@/lib/importacion";
 import { SOLAPAS_FLOTA } from "@/lib/nav";
 import { Encabezado } from "@/components/ui";
 import { Importador } from "./Importador";
 
 export async function generateMetadata({ params }: { params: Promise<{ entidad: string }> }) {
-  return { title: `Importar ${obtenerEntidad((await params).entidad)?.titulo ?? ""}` };
+  const slug = (await params).entidad;
+  return { title: slug === "vehiculos" ? "Importar tractores y acoplados" : `Importar ${obtenerEntidad(slug)?.titulo ?? ""}` };
 }
 
 export default async function Importar({ params }: { params: Promise<{ entidad: string }> }) {
-  const def = obtenerEntidad((await params).entidad);
+  const slug = (await params).entidad;
+  if (slug === "vehiculos") {
+    await requerirPermisoPagina(["camiones.crear", "acoplados.crear"]);
+    return (
+      <>
+        <Encabezado titulo="Importar tractores y acoplados" subtitulo={`Un solo archivo de Excel (.xlsx) o CSV · hasta ${MAX_FILAS} filas`} volver="/flota?solapa=camiones" />
+        <ol className="tarjeta mb-5 list-decimal space-y-1 p-4 pl-8 text-sm text-gray-700">
+          <li>Descargá la <a className="font-medium text-marca-700 underline" href="/api/plantilla/vehiculos">plantilla</a> o usá tu planilla con los mismos títulos.</li>
+          <li>En la columna <b>Tipo de vehículo</b> escribí <b>Tractor</b> o <b>Acoplado</b> en cada fila. Obligatorios: patente, marca, modelo, año y estado (ej. Disponible). El interno y el tipo se completan solos si quedan vacíos.</li>
+          <li>El chofer, los km y la documentación se pueden completar después: esas fichas quedan marcadas como incompletas.</li>
+        </ol>
+        <Importador slug="vehiculos" campos={camposVehiculos(obtenerEntidad("camiones")!, obtenerEntidad("acoplados")!)} volver="/flota?solapa=camiones" />
+      </>
+    );
+  }
+  const def = obtenerEntidad(slug);
   if (!def) notFound();
   await requerirPermisoPagina(permisoDe(def, "crear"));
   const volver = SOLAPAS_FLOTA.some((s) => s.slug === def.slug) ? `/flota?solapa=${def.slug}` : `/${def.slug}`;

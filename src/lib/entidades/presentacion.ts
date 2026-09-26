@@ -38,7 +38,7 @@ export function formatearCelda(campo: CampoDef | undefined, fila: Record<string,
     }
     case "decimal":
     case "entero":
-      return { texto: num(v) };
+      return { texto: campo.max !== undefined && campo.max <= 2100 && campo.min !== undefined && campo.min >= 1900 ? String(v) : num(v) }; // años sin separador de miles
     case "dinero":
       return { texto: pesos(v) };
     case "porcentaje":

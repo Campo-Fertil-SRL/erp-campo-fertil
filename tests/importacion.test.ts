@@ -39,11 +39,11 @@ describe("importación de maestros", () => {
 
   it("valida cada fila (opciones, relaciones, repetidos) y confirma solo las correctas, auditadas", async () => {
     const matriz = await leerArchivo("camiones.xlsx", xlsx([
-      ["Interno", "Patente", "Tipo", "Marca", "Año", "Estado", "Columna extra"],
-      ["C-10", "AB123CD", "camion tractor", "Scania", "2019", "Disponible", "x"],
-      ["C-11", "AE456CD", "Camión tractor", "Volvo", "2020", "disponible", ""],
-      ["C-10", "AF789EF", "Camión tractor", "Iveco", "2021", "Disponible", ""],
-      ["C-12", "patente mala", "Semirremolque", "Otra", "1800", "Volando", ""],
+      ["Interno", "Patente", "Tipo", "Marca", "Modelo", "Año", "Estado", "Columna extra"],
+      ["C-10", "AB123CD", "camion tractor", "Scania", "R450", "2019", "Disponible", "x"],
+      ["C-11", "AE456CD", "Camión tractor", "Volvo", "FH", "2020", "disponible", ""],
+      ["C-10", "AF789EF", "Camión tractor", "Iveco", "S-Way", "2021", "Disponible", ""],
+      ["C-12", "patente mala", "Semirremolque", "Otra", "X", "1800", "Volando", ""],
     ]));
     const previa = await prepararImportacion(def("camiones"), matriz);
     expect(previa.columnas.find((c) => c.titulo === "Columna extra")?.campo).toBeNull();

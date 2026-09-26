@@ -120,7 +120,7 @@ describe("ABM genérico", () => {
     const actor = await adminId();
     const tolva = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Semirremolque tolva" } });
     const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
-    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", tipoId: String(tolva.id), estadoId: String(disp.id) }, actor);
+    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tolva.id), estadoId: String(disp.id) }, actor);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errores.tipoId).toBeDefined();
     const c = await crear(def("campos"), { nombre: "Viejo", superficieTotal: "10", tenencia: "PROPIO" }, actor);
@@ -136,7 +136,7 @@ describe("estados de equipos", () => {
     const actor = await adminId();
     const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
     const [disp, mant] = await Promise.all(["Disponible", "Mantenimiento"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
-    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
+    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     const equipo = await prisma.equipo.findUniqueOrThrow({ where: { id: r.id } });
     expect(equipo.categoria).toBe("CAMION");
@@ -154,9 +154,9 @@ describe("estados de equipos", () => {
     const actor = await adminId();
     const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
     const [disp, mant] = await Promise.all(["Disponible", "Mantenimiento"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
-    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
+    const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
     if (!r.ok) throw new Error();
-    await actualizar(def("camiones"), r.id, { interno: "C1", patente: "AB123CD", tipoId: String(tipo.id), estadoId: String(mant.id), marca: "Scania" }, actor);
+    await actualizar(def("camiones"), r.id, { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(mant.id)}, actor);
     const e = await prisma.equipo.findUniqueOrThrow({ where: { id: r.id } });
     expect(e.estadoId).toBe(disp.id);
     expect(e.marca).toBe("Scania");

@@ -85,3 +85,79 @@ describe("orígenes y destinos precargados", () => {
     for (const n of ["Villaguay", "Rosario (puerto)", "Puerto Quequén", "Bahía Blanca (puerto Ing. White)", "Timbúes (puerto)"]) expect(nombres).toContain(n);
   });
 });
+
+describe("tractores y acoplados: campos obligatorios, ficha incompleta e importación combinada", () => {
+  it("solo exige patente, marca, modelo, año y estado; interno y tipo se completan solos; chofer opcional", async () => {
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    const falta = await crear(def("camiones"), { patente: "AB123CD", estadoId: String(disp.id) }, actor);
+    expect(falta.ok).toBe(false);
+    if (!falta.ok) expect(Object.keys(falta.errores).sort()).toEqual(["anio", "marca", "modelo"]);
+    const t1 = await crear(def("camiones"), { patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", estadoId: String(disp.id) }, actor);
+    const t2 = await crear(def("camiones"), { patente: "AE456CD", marca: "Volvo", modelo: "FH", anio: "2020", estadoId: String(disp.id) }, actor);
+    const a1 = await crear(def("acoplados"), { patente: "AA111AA", marca: "Helvética", modelo: "Tolva 3 ejes", anio: "2018", estadoId: String(disp.id) }, actor);
+    if (!t1.ok || !t2.ok || !a1.ok) throw new Error("alta");
+    const [e1, e2, e3] = await Promise.all([t1, t2, a1].map((r) => prisma.equipo.findUniqueOrThrow({ where: { id: r.id }, include: { tipo: true } })));
+    expect([e1.interno, e2.interno, e3.interno]).toEqual(["C-001", "C-002", "A-001"]);
+    expect([e1.tipo.categoria, e3.tipo.categoria, e1.choferHabitualId]).toEqual(["CAMION", "ACOPLADO", null]);
+    // al editar sin interno se conserva
+    const ed = await actualizar(def("camiones"), t1.id, { patente: "AB123CD", marca: "Scania", modelo: "R450 Highline", anio: "2019", interno: "" }, actor);
+    expect(ed.ok).toBe(true);
+    expect((await prisma.equipo.findUniqueOrThrow({ where: { id: t1.id } })).interno).toBe("C-001");
+  });
+
+  it("marca la ficha incompleta sin impedir nada y se completa al cargar lo que falta", async () => {
+    const { fichasIncompletas } = await import("@/lib/flota/ficha");
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    const t = await crear(def("camiones"), { patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", estadoId: String(disp.id) }, actor);
+    const a = await crear(def("acoplados"), { patente: "AA111AA", marca: "Helvética", modelo: "Tolva", anio: "2018", estadoId: String(disp.id) }, actor);
+    if (!t.ok || !a.ok) throw new Error("alta");
+    let m = await fichasIncompletas();
+    expect(m.get(t.id)).toEqual(["chofer habitual", "kilómetros", "armar el equipo con su acoplado", "Seguro", "VTV / RTO"]);
+    expect(m.get(a.id)).toEqual(["asignarlo a un equipo (tractor)", "Seguro", "VTV / RTO"]);
+    const ch = await prisma.chofer.create({ data: { apellido: "G", nombre: "R", dni: "28123456" } });
+    await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: t.id, acopladoId: a.id, choferId: ch.id } });
+    await prisma.equipo.update({ where: { id: t.id }, data: { kilometros: 500000 } });
+    for (const n of ["Seguro", "VTV / RTO"]) {
+      const tipo = await prisma.tipoDocumento.findUniqueOrThrow({ where: { nombre: n } });
+      for (const e of [t.id, a.id]) await prisma.documento.create({ data: { tipoDocumentoId: tipo.id, equipoId: e, vencimiento: new Date(Date.now() + 300 * 86400000) } });
+    }
+    m = await fichasIncompletas();
+    expect(m.size).toBe(0);
+  });
+
+  it("importa tractores y acoplados desde un mismo archivo", async () => {
+    const { leerCsv, prepararImportacionVehiculos, confirmarImportacionVehiculos, TIPO_VEHICULO } = await import("@/lib/importacion");
+    const csv = [
+      "Tipo de vehículo;Patente;Marca;Modelo;Año;Estado;Kilómetros;Tipo",
+      "(Tractor o Acoplado) — borrar esta fila;;;;;;;",
+      "Tractor;AB123CD;Scania;R450;2019;Disponible;612000;",
+      "Acoplado;AA111AA;Helvética;Tolva 3 ejes;2018;Disponible;;Semirremolque batea",
+      "Semirremolque;AA222BB;Helvética;Tolva;2020;Disponible;;",
+      "Camioneta;AC999ZZ;Toyota;Hilux;2021;Disponible;;",
+      "Tractor;AA111AA;Volvo;FH;2020;Disponible;;",
+      "Tractor;AE456CD;Iveco;;2021;Disponible;;",
+    ].join("\n");
+    const p = await prepararImportacionVehiculos(def("camiones"), def("acoplados"), leerCsv(csv));
+    expect(p.faltantes).toEqual([]);
+    expect(p.filas.map((f) => [f.n, f.valores[TIPO_VEHICULO], Object.keys(f.errores).join(",")])).toEqual([
+      [3, "Tractor", ""],
+      [4, "Acoplado", ""],
+      [5, "Acoplado", ""],
+      [6, "Camioneta", TIPO_VEHICULO],
+      [7, "Tractor", "patente"], // misma patente que el acoplado de la fila 4
+      [8, "Tractor", "modelo"],
+    ]);
+    const ok = p.filas.filter((f) => !Object.keys(f.errores).length);
+    const r = await confirmarImportacionVehiculos({ camiones: def("camiones"), acoplados: def("acoplados") }, ok, actor);
+    expect(r).toEqual({ creados: 3, errores: [] });
+    const eqs = await prisma.equipo.findMany({ orderBy: { patente: "asc" }, include: { tipo: true } });
+    expect(eqs.map((e) => [e.patente, e.categoria, e.interno, e.tipo.nombre, e.kilometros])).toEqual([
+      ["AA111AA", "ACOPLADO", "A-001", "Semirremolque batea", null],
+      ["AA222BB", "ACOPLADO", "A-002", eqs[1].tipo.nombre, null],
+      ["AB123CD", "CAMION", "C-001", "Camión tractor", 612000],
+    ]);
+    // sin permiso para acoplados: esas filas se informan, los tractores se crean
+    const r2 = await confirmarImportacionVehiculos({ camiones: def("camiones") }, [{ n: 9, valores: { [TIPO_VEHICULO]: "Acoplado", patente: "AB999ZZ", marca: "X", modelo: "Y", anio: "2020", estadoId: "1" } }], actor);
+    expect(r2.errores[0].mensaje).toMatch(/permiso/);
+  });
+});

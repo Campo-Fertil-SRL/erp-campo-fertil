@@ -26,6 +26,8 @@
 ## Flota
 - Camiones, acoplados y otros equipos comparten el modelo `equipos`; la categoría la fija el módulo y el tipo debe pertenecer a esa categoría.
 - Interno y patente únicos (patente normalizada: mayúsculas sin espacios ni guiones).
+- **Tractores y acoplados (FB-010)**: obligatorios patente, marca, modelo, año y estado. Si falta el interno se numera solo (C-001 / A-001…) y se conserva al editar; si falta el tipo se usa el primero de la categoría. La **ficha incompleta** (tractor sin chofer habitual o sin km; tractor o acoplado sin equipo armado, sin seguro o sin VTV) se avisa pero nunca impide guardar ni usar el vehículo.
+- Importación combinada de tractores y acoplados con la columna “Tipo de vehículo” (Tractor / Acoplado; también se reconocen camión, semirremolque, batea, tolva).
 - El **estado** se elige al dar de alta y luego solo se cambia desde la ficha, con fecha y motivo: se cierra el tramo vigente y se abre uno nuevo. No se puede cambiar al mismo estado ni a una fecha anterior al inicio del estado vigente.
 - **Días parado** = suma de tramos en estados marcados “cuenta como parado” (Parado, Mantenimiento, Fuera de servicio por defecto), recortados a la ventana consultada.
 - **Equipos (FB-008)**: un equipo es un tractor + su acoplado (+ chofer habitual) y se asigna entero al viaje. Un tractor o un acoplado forma parte de un solo equipo activo. Si cambian, se edita el equipo (queda auditado): los viajes ya cargados conservan el tractor y acoplado con que se hicieron.

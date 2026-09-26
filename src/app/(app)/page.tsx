@@ -11,6 +11,7 @@ import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
 import { vencimientos } from "@/lib/flota/vencimientos";
 import { consumosPorEquipo } from "@/lib/flota/consultas";
 import { COLOR_NIVEL } from "@/lib/flota/calculos";
+import { fichasIncompletas } from "@/lib/flota/ficha";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
@@ -64,10 +65,11 @@ export default async function Dashboard() {
   ]);
   const estados = await prisma.estadoEquipo.findMany({ orderBy: { orden: "asc" } });
   // Etapa 5: documentos y services por vencer, y consumos de combustible anormales de los últimos 60 días
-  const [venc, consumos, combustibleMes] = await Promise.all([
+  const [venc, consumos, combustibleMes, incompletas] = await Promise.all([
     vencimientos(),
     consumosPorEquipo(),
     prisma.cargaCombustible.aggregate({ where: { activo: true, fecha: { gte: inicioMes } }, _sum: { litros: true, importe: true } }),
+    fichasIncompletas(),
   ]);
   const hace60 = Date.now() - 60 * 86400000;
   const anormales = consumos.flatMap((c) => c.anormales.filter((a) => a.fecha.getTime() >= hace60).map((a) => ({ equipo: c.equipo, a })));
@@ -89,6 +91,7 @@ export default async function Dashboard() {
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
     ...venc.filter((v) => (v.origen === "Documentación" || v.origen === "Mantenimiento") && v.nivel !== "AVISO").map((v) => ({ texto: `${v.origen}: ${v.titulo} — ${v.detalle}`, color: COLOR_NIVEL[v.nivel!], href: v.href })),
+    ...(incompletas.size ? [{ texto: `${incompletas.size} tractor(es)/acoplado(s) con la ficha incompleta (chofer, km, equipo o documentos)`, color: "amber", href: "/flota?solapa=camiones" }] : []),
     ...anormales.map(({ equipo, a }) => ({ texto: `Consumo anormal de ${equipo.interno}: ${num(a.litrosCada100.toString())} l/100 km (${num(a.desvioPorc.toString())} % sobre su promedio) entre ${num(a.desde)} y ${num(a.hasta)} km`, color: "orange", href: `/flota/combustible?equipo=${equipo.id}` })),
     ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
       const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);

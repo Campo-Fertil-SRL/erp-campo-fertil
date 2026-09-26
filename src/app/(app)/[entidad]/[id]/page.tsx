@@ -10,6 +10,7 @@ import { Aviso, Encabezado } from "@/components/ui";
 import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
 import { SeccionEquipo } from "./SeccionEquipo";
 import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
+import { fichasIncompletas } from "@/lib/flota/ficha";
 import { SeccionChofer, SeccionCosecha } from "./Secciones";
 import { SeccionCampo } from "./SeccionCampo";
 import { SeccionSiembra } from "./SeccionSiembra";
@@ -36,6 +37,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   const puedeAnular = tienePermiso(u, permisoDe(def, "anular"));
   const opciones = await opcionesRelaciones(def, reg);
   const activo = reg.activo !== false;
+  const faltan = def.slug === "camiones" || def.slug === "acoplados" ? (await fichasIncompletas([id])).get(id) : undefined;
 
   return (
     <>
@@ -47,6 +49,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
         )}
       </Encabezado>
       {ok && MENSAJES[ok] && <Aviso>{MENSAJES[ok]}</Aviso>}
+      {faltan && <Aviso tipo="info">⚠ Ficha incompleta — falta: {faltan.join(", ")}. Se puede usar y guardar igual; completala cuando tengas los datos.</Aviso>}
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}

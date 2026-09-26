@@ -115,7 +115,7 @@ function convertir(c: CampoDef, texto: string, relaciones: Record<string, { valo
 }
 
 /** Vista previa: asocia columnas con campos y valida cada fila (formato, opciones y relaciones). */
-export async function prepararImportacion(def: EntidadDef, matriz: string[][]): Promise<Previa> {
+export async function prepararImportacion(def: EntidadDef, matriz: string[][], numeros?: number[]): Promise<Previa> {
   const campos = camposImportables(def);
   const filasUtiles = matriz.filter((f) => f.some((c) => c.trim() !== ""));
   if (!filasUtiles.length) throw new Error("El archivo está vacío");
@@ -141,18 +141,104 @@ export async function prepararImportacion(def: EntidadDef, matriz: string[][]): 
     });
     const v = validarEntidad(def, valores, "alta");
     for (const [k, e] of Object.entries(v.errores)) if (!errores[k]) errores[k] = e;
-    return { n: i + 2, valores, errores };
+    return { n: numeros?.[i] ?? i + 2, valores, errores };
   });
-  // Repetidos dentro del mismo archivo (primer campo de la etiqueta, ej. nombre, razón social, interno)
-  const clave = def.etiqueta[0];
-  const vistos = new Map<string, number>();
-  for (const f of filas) {
-    const k = normalizar(String(f.valores[clave] ?? ""));
-    if (!k) continue;
-    if (vistos.has(k) && !f.errores[clave]) f.errores[clave] = `Repetido en la fila ${vistos.get(k)} del archivo`;
-    else vistos.set(k, f.n);
-  }
+  marcarRepetidos(filas, [def.etiqueta[0], ...campos.filter((c) => c.tipo === "patente" || c.tipo === "cuit").map((c) => c.nombre)]);
   return { columnas, faltantes, filas };
+}
+
+/** Repetidos dentro del mismo archivo (ej. nombre, razón social, interno, patente, CUIT). */
+function marcarRepetidos(filas: FilaImportacion[], claves: string[]) {
+  for (const clave of [...new Set(claves)]) {
+    const vistos = new Map<string, number>();
+    for (const f of filas) {
+      const k = normalizar(String(f.valores[clave] ?? ""));
+      if (!k) continue;
+      if (vistos.has(k) && !f.errores[clave]) f.errores[clave] = `Repetido en la fila ${vistos.get(k)} del archivo`;
+      else if (!vistos.has(k)) vistos.set(k, f.n);
+    }
+  }
+}
+
+// ───────── Tractores y acoplados en un solo archivo ─────────
+
+export const TIPO_VEHICULO = "__vehiculo";
+const COLUMNA_VEHICULO = "Tipo de vehículo";
+
+/** Reconoce el tipo de vehículo de una fila: tractor/camión → camiones; acoplado/semirremolque/batea/tolva → acoplados. */
+export function slugVehiculo(texto: string): "camiones" | "acoplados" | null {
+  const n = normalizar(texto);
+  if (!n) return null;
+  if (/^(tractor|camion|chasis|c)\b/.test(n)) return "camiones";
+  if (/^(acoplado|semi|semirremolque|batea|tolva|carreton|a)\b/.test(n)) return "acoplados";
+  return null;
+}
+
+/** Campos del archivo combinado: la columna del tipo de vehículo + los de tractores y acoplados (sin repetir). */
+export function camposVehiculos(defCam: EntidadDef, defAco: EntidadDef) {
+  const vistos = new Set<string>();
+  const campos = [...camposImportables(defCam), ...camposImportables(defAco)].filter((c) => (vistos.has(c.nombre) ? false : (vistos.add(c.nombre), true)));
+  return [{ nombre: TIPO_VEHICULO, etiqueta: COLUMNA_VEHICULO, requerido: true }, ...campos.map((c) => ({ nombre: c.nombre, etiqueta: c.etiqueta, requerido: !!c.requerido && !!defAco.campos.find((x) => x.nombre === c.nombre)?.requerido }))];
+}
+
+export function plantillaVehiculos(defCam: EntidadDef, defAco: EntidadDef): string {
+  const campos = camposVehiculos(defCam, defAco);
+  const celda = (s: string) => (/[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const encabezado = campos.map((c) => celda(`${c.etiqueta}${c.requerido ? " *" : ""}`)).join(";");
+  const ayuda = campos.map((c) => celda(c.nombre === TIPO_VEHICULO ? "(Tractor o Acoplado) — borrar esta fila" : c.nombre === "kilometros" || c.nombre === "choferHabitualId" ? "(solo tractores)" : "")).join(";");
+  return "\uFEFF" + [encabezado, ayuda].join("\r\n") + "\r\n";
+}
+
+/** Vista previa del archivo combinado: cada fila se valida como tractor o como acoplado según su tipo. */
+export async function prepararImportacionVehiculos(defCam: EntidadDef, defAco: EntidadDef, matriz: string[][]): Promise<Previa> {
+  const filasUtiles = matriz.filter((f) => f.some((c) => c.trim() !== ""));
+  if (!filasUtiles.length) throw new Error("El archivo está vacío");
+  const [encabezado, ...resto] = filasUtiles;
+  const iTipo = encabezado.findIndex((t) => ["tipo de vehiculo", "vehiculo", "categoria", "tipo vehiculo"].includes(normalizar(t.replace(/\*/g, ""))));
+  if (iTipo < 0) throw new Error(`Falta la columna “${COLUMNA_VEHICULO}” (Tractor o Acoplado)`);
+  // Números de fila reales del archivo (las filas vacías o de ayuda no cuentan como datos)
+  const datos = resto.map((f) => ({ f, n: matriz.indexOf(f) + 1 })).filter(({ f }) => !f.some((c) => c.includes("borrar esta fila")));
+  if (datos.length > MAX_FILAS) throw new Error(`El archivo tiene ${datos.length} filas: el máximo por importación es ${MAX_FILAS}`);
+  const grupos: Record<"camiones" | "acoplados", typeof datos> = { camiones: [], acoplados: [] };
+  const sinTipo: FilaImportacion[] = [];
+  for (const d of datos) {
+    const slug = slugVehiculo(d.f[iTipo] ?? "");
+    if (slug) grupos[slug].push(d);
+    else sinTipo.push({ n: d.n, valores: { [TIPO_VEHICULO]: d.f[iTipo] ?? "" }, errores: { [TIPO_VEHICULO]: `“${d.f[iTipo] ?? ""}” no es Tractor ni Acoplado` } });
+  }
+  const filas: FilaImportacion[] = [...sinTipo];
+  const columnas = new Map<string, string | null>();
+  const faltantes = new Set<string>();
+  for (const [slug, def] of [["camiones", defCam], ["acoplados", defAco]] as const) {
+    if (!grupos[slug].length) continue;
+    const p = await prepararImportacion(def, [encabezado, ...grupos[slug].map((d) => d.f)], grupos[slug].map((d) => d.n));
+    p.columnas.forEach((c) => { if (c.campo || !columnas.has(c.titulo)) columnas.set(c.titulo, c.campo); });
+    p.faltantes.forEach((x) => faltantes.add(x));
+    for (const f of p.filas) filas.push({ ...f, valores: { ...f.valores, [TIPO_VEHICULO]: slug === "camiones" ? "Tractor" : "Acoplado" } });
+  }
+  filas.sort((a, b) => a.n - b.n);
+  // Patente e interno no se pueden repetir entre tractores y acoplados
+  marcarRepetidos(filas, ["patente", "interno"]);
+  const cols = encabezado.map((t, i) => ({ titulo: t.trim(), campo: i === iTipo ? TIPO_VEHICULO : columnas.get(t.trim()) ?? null }));
+  return { columnas: cols, faltantes: [...faltantes], filas };
+}
+
+/** Confirma el archivo combinado: cada fila se crea como tractor o acoplado (revalidada, con permiso de cada uno). */
+export async function confirmarImportacionVehiculos(defs: { camiones?: EntidadDef; acoplados?: EntidadDef }, filas: { n: number; valores: Valores }[], usuarioId: number): Promise<ResultadoImportacion> {
+  if (filas.length > MAX_FILAS) throw new Error(`Máximo ${MAX_FILAS} filas por importación`);
+  const res: ResultadoImportacion = { creados: 0, errores: [] };
+  for (const f of filas) {
+    const slug = slugVehiculo(String(f.valores?.[TIPO_VEHICULO] ?? ""));
+    const def = slug ? defs[slug] : undefined;
+    if (!def) {
+      res.errores.push({ n: f.n, mensaje: slug ? `No tenés permiso para crear ${slug === "camiones" ? "tractores" : "acoplados"}` : "Tipo de vehículo inválido" });
+      continue;
+    }
+    const r = await confirmarImportacion(def, [f], usuarioId);
+    res.creados += r.creados;
+    res.errores.push(...r.errores);
+  }
+  return res;
 }
 
 export interface ResultadoImportacion {

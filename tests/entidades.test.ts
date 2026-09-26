@@ -52,7 +52,7 @@ describe("validarEntidad", () => {
     expect(r.errores.condicionFiscal).toBeDefined();
   });
   it("en edición se ignoran los campos solo-alta (estado del equipo)", () => {
-    const r = validarEntidad(def("camiones"), { interno: "C1", patente: "AB123CD", tipoId: "1", estadoId: "" }, "edicion");
+    const r = validarEntidad(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: "1", estadoId: "" }, "edicion");
     expect(r.errores).toEqual({});
     expect("estadoId" in r.datos).toBe(false);
   });

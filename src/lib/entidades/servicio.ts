@@ -146,6 +146,24 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     const cultivo = cultivoId ? await prisma.cultivo.findUnique({ where: { id: cultivoId } }) : null;
     if (!datos.nombre) datos.nombre = cultivo ? `${cultivo.nombre} ${datos.ciclo}` : String(datos.ciclo);
   }
+  if (def.slug === "camiones" || def.slug === "acoplados") {
+    const categoria = def.slug === "camiones" ? "CAMION" : "ACOPLADO";
+    // Interno y tipo son opcionales: si faltan se completan solos (el interno se conserva al editar).
+    if (!datos.interno) {
+      if (actual?.interno) datos.interno = actual.interno as string;
+      else {
+        const prefijo = categoria === "CAMION" ? "C" : "A";
+        const existentes = await prisma.equipo.findMany({ where: { interno: { startsWith: `${prefijo}-` } }, select: { interno: true } });
+        const n = existentes.reduce((m, e) => Math.max(m, Number(e.interno.slice(2)) || 0), 0);
+        datos.interno = `${prefijo}-${String(n + 1).padStart(3, "0")}`;
+      }
+    }
+    if (!datos.tipoId && !errores.tipoId) {
+      const tipo = actual?.tipoId ? { id: actual.tipoId as number } : await prisma.tipoEquipo.findFirst({ where: { categoria, activo: true }, orderBy: { id: "asc" } });
+      if (tipo) datos.tipoId = tipo.id;
+      else errores.tipoId = "No hay tipos de equipo cargados para esta categoría";
+    }
+  }
   if (def.slug === "documentos" && !errores.tipoDocumentoId) {
     // El tipo manda: documentos de vehículo, de chofer o de la empresa.
     const tipoId = (datos.tipoDocumentoId ?? actual?.tipoDocumentoId) as number;
