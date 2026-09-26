@@ -14,8 +14,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 0 h 42 m | 0 h 05 m | 0 h 14 m | 0 h 15 m | **1 h 16 m** |
-| **Interactivo** | — | 0 h 03 m | — | 0 h 09 m | **0 h 12 m** |
-| **Total trabajo** | | | | | **1 h 28 m** |
+| **Interactivo** | — | 0 h 10 m | — | 0 h 09 m | **0 h 19 m** |
+| **Total trabajo** | | | | | **1 h 35 m** |
 | Espera (no contabilizada) | | | | | 0 h 04 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -45,6 +45,7 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 00:02 | 00:03 | 0 h 01 m | Autónomo | Pruebas automáticas | 2 | Verificación de CI v0.2.0 (verde) |
 | 2026-09-26 | 00:03 | 00:06 | 0 h 03 m | Interactivo | Correcciones | — | FB-004 (Docker no encontrado) y FB-005 (horas); scripts corregidos y probados |
 | 2026-09-26 | 00:06 | 00:08 | 0 h 02 m | Interactivo | Despliegue/config. | 1 | Publicación v0.2.1 y guía para ingresar |
+| 2026-09-26 | 00:08 | 00:15 | 0 h 07 m | Interactivo | Correcciones | 1 | Resultado de PREPARAR en la PC: Docker Desktop no encontrado → búsqueda ampliada y reinstalación automática (v0.2.2) |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3 quedó **en pausa** a pedido de la usuaria (00:08) hasta que pueda ingresar y probar la Etapa 1.
