@@ -105,18 +105,12 @@ foreach ($a in @('docker-compose.yml', 'Dockerfile', '.env.example', 'package.js
 }
 OK "Carpeta del proyecto: $script:Raiz"
 if ($script:Raiz -match '\s') { Info '(La ruta contiene espacios: está contemplado.)' }
-if ((Existe-Comando 'git') -and -not (Test-Path (Join-Path $script:Raiz '.git'))) {
-    Info 'Conectando esta carpeta con el repositorio para poder actualizar (puede abrirse el navegador para iniciar sesión en GitHub)...'
-    [void](Ejecutar 'git' @('init', '-q'))
-    [void](Ejecutar 'git' @('remote', 'add', 'origin', $script:RepoUrl))
-    $f = Ejecutar 'git' @('fetch', 'origin', 'main')
-    if ($f.Codigo -eq 0) {
-        [void](Ejecutar 'git' @('reset', '-q', 'origin/main'))
-        [void](Ejecutar 'git' @('branch', '-q', '-M', 'main'))
-        [void](Ejecutar 'git' @('branch', '-q', '--set-upstream-to=origin/main', 'main'))
-        OK 'Carpeta conectada al repositorio (ACTUALIZAR ERP ya funciona)'
-    } else { ADV 'No se pudo conectar con GitHub todavía; ACTUALIZAR ERP lo necesitará. Se reintenta la próxima vez.'; Remove-Item -Recurse -Force (Join-Path $script:Raiz '.git') -ErrorAction SilentlyContinue }
-} elseif (Test-Path (Join-Path $script:Raiz '.git')) { OK 'Conectada al repositorio de GitHub' }
+if (Existe-Comando 'git') {
+    if (-not (Test-Path (Join-Path $script:Raiz '.git'))) { Info 'Conectando esta carpeta con el repositorio para poder actualizar...' }
+    $con = Conectar-Repositorio
+    if ($con.Ok) { OK 'Carpeta conectada al repositorio de GitHub (ACTUALIZAR ERP funciona)' }
+    else { ADV "No se pudo conectar con GitHub todavía; ACTUALIZAR ERP lo reintenta solo. Detalle: $($con.Error)" }
+}
 [void](Asegurar-Env)
 $p = Puerto-ERP
 if ((Docker-Instalado) -and (Docker-Funcionando) -and (Estado-Contenedor 'app').Estado -eq 'running') { OK "ERP en marcha en el puerto $p" }
