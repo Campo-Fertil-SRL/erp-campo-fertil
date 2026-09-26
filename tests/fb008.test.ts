@@ -66,12 +66,16 @@ describe("equipos (tractor + acoplado) y choferes", () => {
     expect(u3.ok).toBe(false);
   });
 
-  it("sueldo fijo exige el importe", async () => {
+  it("sueldo fijo sin importe no impide guardar (la ficha avisa) y un valor viejo de lista no bloquea la edición", async () => {
     const r = await crear(def("choferes"), { apellido: "Pérez", nombre: "Juan", dni: "30111222", estado: "ACTIVO", modalidadLiquidacion: "SUELDO_FIJO_COMISION", sueldoFijo: "" }, actor);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errores.sueldoFijo).toBeTruthy();
-    const ok = await crear(def("choferes"), { apellido: "Pérez", nombre: "Juan", dni: "30111222", estado: "ACTIVO", modalidadLiquidacion: "SUELDO_FIJO_COMISION", sueldoFijo: "650.000" }, actor);
-    expect(ok.ok).toBe(true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // chofer con una modalidad que ya no existe (ej. "Por kilómetro" de versiones anteriores): se edita igual
+    await prisma.chofer.update({ where: { id: r.id }, data: { modalidadLiquidacion: "POR_KM" } });
+    const ed = await actualizar(def("choferes"), r.id, { apellido: "Pérez", nombre: "Juan Carlos", dni: "30111222", estado: "ACTIVO", modalidadLiquidacion: "POR_KM" }, actor);
+    expect(ed.ok).toBe(true);
+    const otra = await actualizar(def("choferes"), r.id, { apellido: "Pérez", nombre: "Juan Carlos", dni: "30111222", estado: "ACTIVO", modalidadLiquidacion: "INVENTADA" }, actor);
+    expect(otra.ok).toBe(false);
   });
 });
 
@@ -159,5 +163,38 @@ describe("tractores y acoplados: campos obligatorios, ficha incompleta e importa
     // sin permiso para acoplados: esas filas se informan, los tractores se crean
     const r2 = await confirmarImportacionVehiculos({ camiones: def("camiones") }, [{ n: 9, valores: { [TIPO_VEHICULO]: "Acoplado", patente: "AB999ZZ", marca: "X", modelo: "Y", anio: "2020", estadoId: "1" } }], actor);
     expect(r2.errores[0].mensaje).toMatch(/permiso/);
+  });
+});
+
+describe("FB-011: altas rápidas desde el viaje y toneladas", () => {
+  it("un cliente, producto o lugar creado rápido queda para revisar; al guardar la ficha se quita la marca", async () => {
+    const { faltantesFicha } = await import("@/lib/entidades/servicio");
+    const c = await prisma.cliente.create({ data: { razonSocial: "Acopio Nuevo", revisar: true } });
+    expect(faltantesFicha(def("clientes"), c)).toEqual(["revisar: se creó rápido desde un viaje", "cuit", "condición fiscal", "localidad"]);
+    const r = await actualizar(def("clientes"), c.id, { razonSocial: "Acopio Nuevo SA", cuit: "30-71234567-1", condicionFiscal: "RI", localidad: "Villaguay" }, actor);
+    expect(r.ok).toBe(true);
+    const c2 = await prisma.cliente.findUniqueOrThrow({ where: { id: c.id } });
+    expect([c2.revisar, faltantesFicha(def("clientes"), c2)]).toEqual([false, []]);
+    const l = await prisma.lugar.create({ data: { nombre: "Acopio Los Charrúas", revisar: true } });
+    expect(faltantesFicha(def("lugares"), l)).toEqual(["revisar: se creó rápido desde un viaje", "provincia"]);
+    const p = await prisma.productoCarga.create({ data: { nombre: `Colza ${Date.now()}`, revisar: true } });
+    expect(faltantesFicha(def("productos-carga"), p)).toHaveLength(1);
+  });
+
+  it("toneladas con hasta 4 decimales; la diferencia se guarda exacta", async () => {
+    const { guardarViaje, cambiarEstadoViaje } = await import("@/lib/viajes/servicio");
+    const { diferenciaToneladas } = await import("@/lib/viajes/calculos");
+    const cli = await prisma.cliente.create({ data: { razonSocial: "A" } });
+    const [o, d] = [await prisma.lugar.create({ data: { nombre: "O" } }), await prisma.lugar.create({ data: { nombre: "D" } })];
+    const fletero = await prisma.proveedor.create({ data: { razonSocial: "Fletes" } });
+    const base = { fecha: "2026-09-20", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: "10000", tipoTransporte: "CONTRATADO", transportistaId: String(fletero.id) };
+    const mal = await guardarViaje({ ...base, toneladas: "30,12345" }, null, actor);
+    expect(mal.ok).toBe(false);
+    const r = await guardarViaje({ ...base, toneladas: "30,1234" }, null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    await cambiarEstadoViaje(r.id, "FINALIZADO", actor, { toneladasDestino: "29.9876" });
+    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
+    expect([v.toneladas?.toString(), v.toneladasDestino?.toString(), v.importe.toString()]).toEqual(["30.1234", "29.9876", "299876"]);
+    expect(diferenciaToneladas(v.toneladas, v.toneladasDestino)?.diferencia.toString()).toBe("-0.1358");
   });
 });

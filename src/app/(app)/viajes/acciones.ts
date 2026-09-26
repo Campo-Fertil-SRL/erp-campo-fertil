@@ -5,6 +5,7 @@ import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { guardarViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
 import { parsearNumero } from "@/lib/validaciones";
+import { auditar } from "@/lib/auditoria";
 
 export type EstadoAccion = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
@@ -55,8 +56,8 @@ export async function cambiarEstadoAccion(id: number, _p: EstadoAccion, f: FormD
   };
   const tnO = tn("toneladas");
   const tnD = tn("toneladasDestino");
-  if (tnO === "NaN" || (tnO && (Number(tnO) <= 0 || Number(tnO) > 80))) return { errores: { toneladas: "Toneladas inválidas" } };
-  if (tnD === "NaN" || (tnD && (Number(tnD) <= 0 || Number(tnD) > 80))) return { errores: { toneladasDestino: "Toneladas inválidas" } };
+  if (tnO === "NaN" || (tnO && (Number(tnO) <= 0 || Number(tnO) > 80 || /\.\d{5,}$/.test(tnO)))) return { errores: { toneladas: "Toneladas inválidas (hasta 4 decimales)" } };
+  if (tnD === "NaN" || (tnD && (Number(tnD) <= 0 || Number(tnD) > 80 || /\.\d{5,}$/.test(tnD)))) return { errores: { toneladasDestino: "Toneladas inválidas (hasta 4 decimales)" } };
   try {
     await cambiarEstadoViaje(id, nuevo, u.id, { observacion: String(f.get("observacion") ?? "").trim() || null, toneladas: tnO, toneladasDestino: tnD });
   } catch (e) {
@@ -92,4 +93,39 @@ export async function anularGastoAccion(viajeId: number, gastoId: number) {
   const u = await requerirPermiso("viajes.anular");
   await anularGasto(gastoId, u.id);
   revalidatePath(`/viajes/${viajeId}`);
+}
+
+/**
+ * Alta rápida desde el viaje de un cliente, producto u origen/destino que no existe.
+ * Queda marcado "revisar" para que el responsable complete la ficha en su maestro.
+ */
+export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar", nombre: string): Promise<{ ok: true; opcion: { valor: string; etiqueta: string } } | { ok: false; error: string }> {
+  let u;
+  try {
+    u = await requerirPermiso(["viajes.crear", "viajes.editar"]);
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+  const n = nombre.trim().replace(/\s+/g, " ").slice(0, 150);
+  if (n.length < 2) return { ok: false, error: "Escribí al menos 2 letras" };
+  const igual = { equals: n, mode: "insensitive" as const };
+  const alta = async (modulo: string, id: number) =>
+    auditar({ usuarioId: u.id, operacion: "CREAR", modulo, registroId: id, despues: { nombre: n, origen: "alta rápida desde un viaje (ficha a completar)" } });
+  try {
+    if (tipo === "cliente") {
+      let c = await prisma.cliente.findFirst({ where: { razonSocial: igual } });
+      if (!c) { c = await prisma.cliente.create({ data: { razonSocial: n, revisar: true } }); await alta("clientes", c.id); }
+      return { ok: true, opcion: { valor: String(c.id), etiqueta: c.razonSocial } };
+    }
+    if (tipo === "producto") {
+      let p = await prisma.productoCarga.findFirst({ where: { nombre: igual } });
+      if (!p) { p = await prisma.productoCarga.create({ data: { nombre: n, revisar: true } }); await alta("productos-carga", p.id); }
+      return { ok: true, opcion: { valor: String(p.id), etiqueta: p.nombre } };
+    }
+    let l = await prisma.lugar.findFirst({ where: { nombre: igual } });
+    if (!l) { l = await prisma.lugar.create({ data: { nombre: n, revisar: true } }); await alta("lugares", l.id); }
+    return { ok: true, opcion: { valor: String(l.id), etiqueta: l.nombre } };
+  } catch (e) {
+    return { ok: false, error: `No se pudo crear: ${(e as Error).message}` };
+  }
 }

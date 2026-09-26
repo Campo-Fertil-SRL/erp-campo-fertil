@@ -100,8 +100,6 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
   if (slug === "choferes") {
     if (typeof d.dni === "string" && !/^\d{7,8}$/.test(d.dni.replace(/\./g, ""))) e.dni = "DNI inválido (7 u 8 dígitos)";
     else if (typeof d.dni === "string") d.dni = d.dni.replace(/\./g, "");
-    if (typeof d.modalidadLiquidacion === "string" && d.modalidadLiquidacion.startsWith("SUELDO_FIJO") && !(Number(d.sueldoFijo) > 0))
-      e.sueldoFijo = "Indicá el sueldo fijo mensual";
   }
 }
 

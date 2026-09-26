@@ -50,7 +50,7 @@ export function diferenciaToneladas(origen: Decimal.Value | { toString(): string
   if (origen == null || destino == null) return null;
   const o = new Decimal(origen.toString());
   const dif = new Decimal(destino.toString()).sub(o);
-  return { diferencia: dif.toDecimalPlaces(3), porcentaje: o.isZero() ? null : dif.div(o).mul(100).toDecimalPlaces(2) };
+  return { diferencia: dif.toDecimalPlaces(4), porcentaje: o.isZero() ? null : dif.div(o).mul(100).toDecimalPlaces(2) };
 }
 
 /**

@@ -113,3 +113,7 @@ se guardan como **snapshot** en la operación para que los históricos no cambie
 | `gastos_flota` | Seguros, patentes, VTV, lavados, multas y otros por equipo. |
 
 Repuestos: `articulos` con `tipo = REPUESTO` (mismo stock que los insumos).
+
+## FB-011 (migración `20260926121800_toneladas_4_decimales_y_revisar`, aditiva)
+- `viajes.toneladas` y `toneladas_destino`: DECIMAL(12,4); `liquidaciones.toneladas` y `liquidacion_items.toneladas`: DECIMAL(14,4).
+- `clientes.revisar`, `lugares.revisar`, `productos_carga.revisar`: alta rápida desde un viaje, pendiente de completar.

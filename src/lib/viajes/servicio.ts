@@ -138,6 +138,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     datos.cosechaId = null;
   }
   if (datos.origenId && datos.origenId === datos.destinoId) e.destinoId = "El destino debe ser distinto del origen";
+  for (const k of ["toneladas", "toneladasDestino"] as const) if (datos[k] && /\.\d{5,}$/.test(datos[k]!)) e[k] = "Hasta 4 decimales";
   if (datos.toneladas && Number(datos.toneladas) > 80) e.toneladas = "Revisá las toneladas (máximo 80 t)";
   if (datos.toneladasDestino && Number(datos.toneladasDestino) > 80) e.toneladasDestino = "Revisá las toneladas (máximo 80 t)";
   return { datos, errores: e };

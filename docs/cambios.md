@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v0.5.2 — Viajes más ágiles y fichas editables (FB-011) (2026-09-26)
+- **Buscador en todos los campos del viaje**: se escribe y aparecen las opciones (cliente, producto, origen, destino, campo, cosecha, equipo, chofer, fletero).
+- **Alta en el momento** de un cliente, producto u origen/destino que no existe; queda marcado en su maestro como **ficha incompleta** (y en el Dashboard) hasta que el responsable la complete y la guarde.
+- Clientes (sin CUIT, condición fiscal o localidad) y orígenes/destinos (sin provincia) muestran la ficha como incompleta, sin impedir usarlos.
+- **Equipo ↔ chofer**: al elegir el equipo se propone su chofer; al elegir el chofer se propone su equipo.
+- **Toneladas** con 2 decimales en pantalla y hasta 4 al cargarlas; la diferencia se muestra solo en toneladas.
+- **Choferes**: la ficha se puede editar siempre (valores de listas de versiones anteriores y la falta del sueldo fijo ya no bloquean el guardado; el sueldo faltante se avisa).
+- Base de datos: migración que solo amplía las toneladas a 4 decimales y agrega la marca “revisar” (sin pérdida de datos).
+
 ## v0.5.1 — Tractores y acoplados: carga más simple (FB-010) (2026-09-26)
 - Obligatorios solo **patente, marca, modelo, año y estado**. El chofer habitual es opcional; el **interno** (C-001, A-001…) y el **tipo** se completan solos si quedan vacíos.
 - **Ficha incompleta**: si falta chofer habitual, kilómetros, armar el equipo (tractor + acoplado), seguro o VTV, se marca en el listado (columna “Ficha”), en la ficha y en el Dashboard, sin impedir guardar ni usar el vehículo.

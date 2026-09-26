@@ -114,6 +114,18 @@ export function errorUnico(e: unknown, def: EntidadDef): Errores | null {
 }
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 
+/** Qué le falta a un registro para tener la ficha completa (no bloquea: solo se avisa). */
+export function faltantesFicha(def: EntidadDef, reg: Record<string, unknown>): string[] {
+  if (!def.completitud) return [];
+  const faltan: string[] = [];
+  if (def.completitud.revisar && reg.revisar) faltan.push("revisar: se creó rápido desde un viaje");
+  for (const c of def.completitud.campos ?? []) {
+    const v = reg[c];
+    if (v === null || v === undefined || v === "") faltan.push(def.campos.find((x) => x.nombre === c)?.etiqueta.toLowerCase() ?? c);
+  }
+  return faltan;
+}
+
 /** Reglas que necesitan la base y valores calculados antes de guardar. */
 async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<string, unknown> | null, errores: Errores) {
   if (def.slug === "siembras" && !errores.loteId && !errores.campaniaId && !errores.cultivoId) {
@@ -214,9 +226,13 @@ export async function actualizar(def: EntidadDef, id: number, valores: Valores, 
   const actual = await delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) } });
   if (!actual) return { ok: false, errores: { _: "Registro inexistente" } };
   const { datos, errores } = validarEntidad(def, valores, "edicion");
+  // Un valor de lista que ya estaba guardado (importado o de una versión anterior) no impide editar el resto de la ficha.
+  for (const c of def.campos) if (c.tipo === "opcion" && errores[c.nombre] === "Opción inválida" && valores[c.nombre] === actual[c.nombre]) delete errores[c.nombre];
   await validarRelaciones(def, datos, actual, errores);
   await antesDeGuardar(def, datos, actual, errores);
   if (Object.keys(errores).length) return { ok: false, errores };
+  // Guardar la ficha desde su maestro la da por revisada (alta rápida desde un viaje).
+  if (def.completitud?.revisar) datos.revisar = false;
   try {
     await prisma.$transaction(async (tx) => {
       const nuevo = await delegate(tx, def.modelo).update({ where: { id }, data: datos });

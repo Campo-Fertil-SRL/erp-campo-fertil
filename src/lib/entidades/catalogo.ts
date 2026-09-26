@@ -54,6 +54,7 @@ export const ENTIDADES: EntidadDef[] = [
     etiqueta: ["razonSocial"],
     orden: { razonSocial: "asc" },
     busqueda: ["razonSocial", "cuit", "localidad", "contacto"],
+    completitud: { campos: ["cuit", "condicionFiscal", "localidad"], revisar: true },
     columnas: ["razonSocial", "cuit", "localidad", "provincia", "telefono", "condicionFiscal"],
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
@@ -346,6 +347,7 @@ export const ENTIDADES: EntidadDef[] = [
     genero: "m",
     modelo: "lugar",
     permiso: "lugares",
+    completitud: { campos: ["provincia"], revisar: true },
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
     busqueda: ["nombre", "localidad", "provincia"],
@@ -366,6 +368,7 @@ export const ENTIDADES: EntidadDef[] = [
     genero: "m",
     modelo: "productoCarga",
     permiso: "configuracion",
+    completitud: { revisar: true },
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
     busqueda: ["nombre"],

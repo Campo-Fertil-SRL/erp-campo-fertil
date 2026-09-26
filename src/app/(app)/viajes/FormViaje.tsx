@@ -2,7 +2,8 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { OpcionesViaje } from "@/lib/viajes/consultas";
-import { sugerirTarifasAccion, type EstadoAccion } from "./acciones";
+import { crearRapidoAccion, sugerirTarifasAccion, type EstadoAccion } from "./acciones";
+import { Combo, type OpcionCombo } from "@/components/Combo";
 import { pesos } from "@/lib/formato";
 
 type Props = {
@@ -36,6 +37,14 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const [sugeridas, setSugeridas] = useState<Record<string, boolean>>({});
   const [, iniciar] = useTransition();
   const err = estado?.errores ?? {};
+  // Clientes, productos y lugares creados en el momento desde este viaje
+  const [extras, setExtras] = useState<{ clientes: OpcionCombo[]; productos: OpcionCombo[]; lugares: OpcionCombo[] }>({ clientes: [], productos: [], lugares: [] });
+  const listas = { clientes: [...opciones.clientes, ...extras.clientes], productos: [...opciones.productos, ...extras.productos], lugares: [...opciones.lugares, ...extras.lugares] };
+  const crearCon = (tipo: "cliente" | "producto" | "lugar", lista: keyof typeof extras) => async (texto: string) => {
+    const r = await crearRapidoAccion(tipo, texto);
+    if (r.ok) setExtras((e) => ({ ...e, [lista]: e[lista].some((x) => x.valor === r.opcion.valor) ? e[lista] : [...e[lista], r.opcion] }));
+    return r;
+  };
 
   useEffect(() => {
     if (estado?.valores) setV(estado.valores);
@@ -44,7 +53,9 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const set = (k: string, val: string) =>
     setV((prev) => {
       const nv = { ...prev, [k]: val };
+      // Equipo y chofer relacionados: el equipo trae su chofer; el chofer trae su equipo si todavía no hay uno elegido.
       if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
+      if (k === "choferId" && !prev.unidadId) nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || "";
       if (k === "campoId" && prev.cosechaId && opciones.cosechas.find((c) => c.valor === prev.cosechaId)?.campo !== val) nv.cosechaId = "";
       return nv;
     });
@@ -98,15 +109,8 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const impChofer = calc(v.tarifaChoferModalidad || "TONELADA", v.tarifaChoferValor, impCliente);
   const cosechas = opciones.cosechas.filter((c) => !v.campoId || c.campo === v.campoId);
 
-  const Sel = ({ k, label, lista, req }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean }) => (
-    <div>
-      <label className="etiqueta" htmlFor={k}>{label} {req && <span className="text-red-500">*</span>}</label>
-      <select id={k} name={k} value={v[k] ?? ""} onChange={(e) => tocar(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`}>
-        <option value="">{req ? "Seleccionar…" : "— Ninguno —"}</option>
-        {lista.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
-      </select>
-      {err[k] && <p className="mt-1 text-xs text-red-600">{err[k]}</p>}
-    </div>
+  const Sel = ({ k, label, lista, req, crear }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean; crear?: (t: string) => ReturnType<ReturnType<typeof crearCon>> }) => (
+    <Combo id={k} name={k} label={label} opciones={lista} valor={v[k] ?? ""} onChange={(val) => tocar(k, val)} requerido={req} error={err[k]} onCrear={crear} />
   );
   const Inp = ({ k, label, tipo = "text", req, ph, modo }: { k: string; label: string; tipo?: string; req?: boolean; ph?: string; modo?: "decimal" | "numeric" }) => (
     <div>
@@ -138,17 +142,17 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
         <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Carga</legend>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
-          {Sel({ k: "clienteId", label: "Cliente", lista: opciones.clientes, req: true })}
-          {Sel({ k: "productoId", label: "Producto", lista: opciones.productos })}
-          {Sel({ k: "origenId", label: "Origen", lista: opciones.lugares, req: true })}
-          {Sel({ k: "destinoId", label: "Destino", lista: opciones.lugares, req: true })}
+          {Sel({ k: "clienteId", label: "Cliente", lista: listas.clientes, req: true, crear: crearCon("cliente", "clientes") })}
+          {Sel({ k: "productoId", label: "Producto", lista: listas.productos, crear: crearCon("producto", "productos") })}
+          {Sel({ k: "origenId", label: "Origen", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
+          {Sel({ k: "destinoId", label: "Destino", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           <div className="hidden lg:block" />
-          {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,5" })}
+          {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,50 (hasta 4 decimales)" })}
           {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
           <div>
             <p className="etiqueta">Diferencia destino − origen</p>
             <p className={`rounded-md bg-gray-50 px-3 py-2 text-sm ${dif !== null && dif < 0 ? "text-red-700" : ""}`}>
-              {dif === null ? "—" : `${dif.toLocaleString("es-AR", { maximumFractionDigits: 3 })} t${tnO ? ` (${((dif / tnO) * 100).toLocaleString("es-AR", { maximumFractionDigits: 2 })} %)` : ""}`}
+              {dif === null ? "—" : `${dif.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t`}
             </p>
           </div>
         </div>
@@ -197,7 +201,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
             : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Lo que cobra el chofer por este viaje; se paga en su liquidación." })}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR")} t)` : ""}. Quedan guardadas en el viaje.
+          Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t)` : ""}. Quedan guardadas en el viaje.
         </p>
         {impCliente !== null && (
           <p className="mt-2 text-sm">Resultado estimado (sin gastos): <b>{pesos(impCliente - (contratado ? impFletero ?? 0 : impChofer ?? 0))}</b></p>

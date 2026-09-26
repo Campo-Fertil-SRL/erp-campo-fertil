@@ -73,6 +73,8 @@ function Campo({ c, valor, opciones, error, deshabilitado }: { c: CampoDef; valo
       <select id={id} name={c.nombre} defaultValue={valor} className={clase} disabled={deshabilitado}>
         <option value="">{c.requerido ? "Seleccionar…" : "— Ninguno —"}</option>
         {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+        {/* Valor cargado antes (ej. importado o de una versión anterior) que ya no está en la lista: se muestra y se conserva */}
+        {valor && c.tipo === "opcion" && !opciones.some((o) => o.valor === valor) && <option value={valor}>{valor} (valor anterior)</option>}
       </select>
     );
   else if (c.tipo === "booleano")

@@ -16,6 +16,7 @@ const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const EMAIL_CHOFER_DEMO = "chofer.demo@erp.local";
+const CUITS_DEMO = ["30-70123456-8", "30-71234567-1", "30-68765432-9", "30-70998877-4", "30-71122334-3", "30-69988776-1"];
 
 export async function hayDemo() {
   return (await prisma.equipo.count({ where: { esDemo: true } })) > 0;
@@ -105,14 +106,14 @@ export async function cargarDemo(): Promise<string> {
   }
 
   const clientes: { id: number }[] = [];
-  for (const [razonSocial, localidad, provincia] of [
+  for (const [i, [razonSocial, localidad, provincia]] of [
     ["[DEMO] Acopio Pampeano SA", "Pergamino", "Buenos Aires"],
     ["[DEMO] Cereales del Litoral SRL", "Rosario", "Santa Fe"],
     ["[DEMO] Molinos Río Tercero SA", "Río Tercero", "Córdoba"],
     ["[DEMO] Terminal Puerto Quequén SA", "Necochea", "Buenos Aires"],
     ["[DEMO] Cooperativa Agrícola Unión", "Venado Tuerto", "Santa Fe"],
     ["[DEMO] Fertilizantes del Sur SA", "Bahía Blanca", "Buenos Aires"],
-  ]) clientes.push(await prisma.cliente.create({ data: { razonSocial, localidad, provincia, condicionFiscal: "RI", esDemo } }));
+  ].entries()) clientes.push(await prisma.cliente.create({ data: { razonSocial, localidad, provincia, condicionFiscal: "RI", cuit: CUITS_DEMO[i], esDemo } }));
   await prisma.proveedor.createMany({
     data: [
       ["[DEMO] YPF Estación Ruta 8", "COMBUSTIBLE", "Cuenta corriente 15 días"],

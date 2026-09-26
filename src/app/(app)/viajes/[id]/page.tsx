@@ -4,7 +4,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ESTADOS_CERRADOS, ESTADOS_VIAJE, RETORNO, diferenciaToneladas, infoEstado, numeroViaje, puedeTransicionar, resultadoViaje, toneladasLiquidables, type EstadoViaje } from "@/lib/viajes/calculos";
 import { includeViaje } from "@/lib/viajes/consultas";
-import { fecha, fechaHora, num, pesos } from "@/lib/formato";
+import { tn, fecha, fechaHora, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { AccionesEstado } from "../AccionesEstado";
@@ -78,9 +78,9 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Origen">{v.origen.nombre}</Dato>
             <Dato t="Destino">{v.destino.nombre}</Dato>
             <Dato t="Producto">{v.producto?.nombre ?? "—"}</Dato>
-            <Dato t="Toneladas en origen">{num(v.toneladas)}</Dato>
-            <Dato t="Toneladas en destino">{num(v.toneladasDestino)}</Dato>
-            <Dato t="Diferencia destino − origen">{dif ? <span className={dif.diferencia.isNegative() ? "text-red-700" : ""}>{num(dif.diferencia.toString())} t{dif.porcentaje ? ` (${num(dif.porcentaje.toString())} %)` : ""}</span> : "—"}</Dato>
+            <Dato t="Toneladas en origen">{tn(v.toneladas)}</Dato>
+            <Dato t="Toneladas en destino">{tn(v.toneladasDestino)}</Dato>
+            <Dato t="Diferencia destino − origen">{dif ? <span className={dif.diferencia.isNegative() ? "text-red-700" : ""}>{tn(dif.diferencia.toString())} t</span> : "—"}</Dato>
             {v.tipoTransporte === "CONTRATADO" ? (
               <Dato t="Equipo de tercero · fletero">{v.transportista?.razonSocial ?? "—"}</Dato>
             ) : (
@@ -120,7 +120,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               <tr className="border-t font-semibold"><td className="pt-1">Margen</td><td className={`pt-1 text-right ${res.margen.isNegative() ? "text-red-700" : "text-green-700"}`}>{pesos(res.margen)}{res.margenPorc ? ` (${num(res.margenPorc)} %)` : ""}</td></tr>
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-gray-500">Las tarifas quedan guardadas en el viaje y se aplican sobre {tnBase ? `${num(tnBase)} t` : "las toneladas"} ({v.toneladasDestino ? "descargadas en destino" : "de origen, hasta que se carguen las de destino"}).</p>
+          <p className="mt-2 text-xs text-gray-500">Las tarifas quedan guardadas en el viaje y se aplican sobre {tnBase ? `${tn(tnBase)} t` : "las toneladas"} ({v.toneladasDestino ? "descargadas en destino" : "de origen, hasta que se carguen las de destino"}).</p>
         </section>
       </div>
 

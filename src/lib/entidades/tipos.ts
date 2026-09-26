@@ -74,4 +74,9 @@ export interface EntidadDef {
   /** Campos que forman el nombre visible del registro */
   etiqueta: string[];
   descripcion?: string;
+  /**
+   * Ficha completa: campos que deberían estar cargados y/o marca `revisar` (alta rápida desde un viaje).
+   * Si falta algo se avisa en el listado y en la ficha, sin impedir guardar. Al guardar la ficha se quita la marca.
+   */
+  completitud?: { campos?: string[]; revisar?: boolean };
 }

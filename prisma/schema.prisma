@@ -129,6 +129,7 @@ model Cliente {
   email           String?
   condicionFiscal String?  @map("condicion_fiscal")
   observaciones   String?
+  revisar         Boolean  @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo          Boolean  @default(true)
   esDemo          Boolean  @default(false) @map("es_demo")
   creadoEn        DateTime @default(now()) @map("creado_en")
@@ -425,6 +426,7 @@ model Lugar {
   zona          Zona?   @relation(fields: [zonaId], references: [id])
   kmDesdeBase   Int?    @map("km_desde_base")
   observaciones String?
+  revisar       Boolean @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo        Boolean @default(true)
   esDemo        Boolean @default(false) @map("es_demo")
 
@@ -439,6 +441,7 @@ model Lugar {
 model ProductoCarga {
   id                   Int                   @id @default(autoincrement())
   nombre               String                @unique
+  revisar              Boolean               @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo               Boolean               @default(true)
   viajes               Viaje[]
   tarifas              Tarifa[]
@@ -488,8 +491,8 @@ model Viaje {
   destino          Lugar          @relation("ViajeDestino", fields: [destinoId], references: [id])
   productoId       Int?           @map("producto_id")
   producto         ProductoCarga? @relation(fields: [productoId], references: [id])
-  toneladas        Decimal?       @db.Decimal(10, 3) // toneladas cargadas en origen
-  toneladasDestino Decimal?       @map("toneladas_destino") @db.Decimal(10, 3) // toneladas descargadas en destino
+  toneladas        Decimal?       @db.Decimal(12, 4) // toneladas cargadas en origen (se muestran con 2 decimales; admite 4)
+  toneladasDestino Decimal?       @map("toneladas_destino") @db.Decimal(12, 4) // toneladas descargadas en destino
 
   unidadId Int?    @map("unidad_id") // equipo completo asignado (tractor + acoplado)
   unidad   Unidad? @relation(fields: [unidadId], references: [id])
@@ -919,7 +922,7 @@ model Liquidacion {
   hasta          DateTime  @db.Date
   estado         String    @default("BORRADOR") // BORRADOR | REVISADA | APROBADA | PAGADA | ANULADA
   cantidadViajes Int       @default(0) @map("cantidad_viajes")
-  toneladas      Decimal   @default(0) @db.Decimal(12, 3)
+  toneladas      Decimal   @default(0) @db.Decimal(14, 4)
   facturacion    Decimal   @default(0) @db.Decimal(14, 2)
   comision       Decimal   @default(0) @db.Decimal(14, 2)
   sueldo         Decimal   @default(0) @db.Decimal(14, 2) // sueldo fijo del período (modalidades con sueldo)
@@ -954,7 +957,7 @@ model LiquidacionItem {
   adelantoId    Int?        @map("adelanto_id")
   descripcion   String
   fecha         DateTime?   @db.Date
-  toneladas     Decimal?    @db.Decimal(12, 3)
+  toneladas     Decimal?    @db.Decimal(14, 4)
   facturacion   Decimal?    @db.Decimal(14, 2)
   base          String?
   valor         Decimal?    @db.Decimal(14, 4)

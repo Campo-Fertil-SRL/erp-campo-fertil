@@ -17,11 +17,15 @@ export async function opcionesViaje() {
     clientes: clientes.map((c) => o(c.id, c.razonSocial)),
     lugares: lugares.map((l) => o(l.id, `${l.nombre}${l.provincia && l.provincia !== l.nombre ? ` (${l.provincia})` : ""}`)),
     productos: productos.map((p) => o(p.id, p.nombre)),
+    // Equipo ↔ chofer: el chofer del equipo (o el habitual del tractor) y, al revés, el equipo de cada chofer.
     unidades: unidades.map((u) => ({
       ...o(u.id, `${u.nombre} · ${u.camion.interno}${u.camion.patente ? ` ${u.camion.patente}` : ""}${u.acoplado ? ` + ${u.acoplado.interno}${u.acoplado.patente ? ` ${u.acoplado.patente}` : ""}` : " (sin acoplado)"} — ${u.camion.estado.nombre}`),
-      chofer: u.choferId ? String(u.choferId) : "",
+      chofer: String(u.choferId ?? u.camion.choferHabitualId ?? ""),
     })),
-    choferes: choferes.map((c) => o(c.id, `${c.apellido}, ${c.nombre}`)),
+    choferes: choferes.map((c) => ({
+      ...o(c.id, `${c.apellido}, ${c.nombre}`),
+      unidad: String(unidades.find((u) => u.choferId === c.id)?.id ?? unidades.find((u) => !u.choferId && u.camion.choferHabitualId === c.id)?.id ?? ""),
+    })),
     cosechas: cosechas.map((c) => ({ ...o(c.id, `${c.fecha.toISOString().slice(0, 10)} · ${c.siembra.lote.nombre} · ${c.siembra.cultivo.nombre} · ${c.toneladas.toString()} t`), campo: String(c.siembra.lote.campoId) })),
     campos: campos.map((c) => o(c.id, c.nombre)),
     transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),

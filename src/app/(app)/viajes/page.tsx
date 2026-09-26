@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ESTADOS_VIAJE, diferenciaToneladas, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
-import { fecha, num, pesos } from "@/lib/formato";
+import { tn, fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 
 export const metadata = { title: "Viajes" };
@@ -77,9 +77,9 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
                     <td>{v.origen.nombre} → {v.destino.nombre}</td>
                     <td className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.interno}` : ""}</div></> : v.camion?.interno ?? "—"}</td>
                     <td>{v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? "—" : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "—"}</td>
-                    <td className="text-right">{num(v.toneladas)}</td>
-                    <td className="text-right">{num(v.toneladasDestino)}</td>
-                    <td className={`text-right whitespace-nowrap ${dif && dif.diferencia.isNegative() ? "text-red-700" : ""}`}>{dif ? num(dif.diferencia.toString()) : "—"}</td>
+                    <td className="text-right">{tn(v.toneladas)}</td>
+                    <td className="text-right">{tn(v.toneladasDestino)}</td>
+                    <td className={`text-right whitespace-nowrap ${dif && dif.diferencia.isNegative() ? "text-red-700" : ""}`}>{dif ? tn(dif.diferencia.toString()) : "—"}</td>
                     <td className="text-right whitespace-nowrap">{pesos(v.importe)}</td>
                     <td><Insignia color={e.color}>{e.nombre}</Insignia></td>
                     <td className="whitespace-nowrap text-xs">

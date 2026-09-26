@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { crearLiquidacionAccion, vistaPreviaLiquidacion } from "./acciones";
-import { pesos, num } from "@/lib/formato";
+import { tn, pesos, num } from "@/lib/formato";
 
 type Previa = Awaited<ReturnType<typeof vistaPreviaLiquidacion>>;
 
@@ -30,7 +30,7 @@ export function FormNueva({ choferes, desde, hasta }: { choferes: { valor: strin
           <p className="mb-2 font-semibold">Pendiente de liquidar: {prev.viajes.length} viajes finalizados · {prev.adelantos.length} adelantos</p>
           {prev.viajes.length > 0 && (
             <table className="tabla mb-3"><thead><tr><th>Fecha</th><th>Viaje</th><th>Recorrido</th><th className="text-right">t</th><th className="text-right">Facturación</th><th className="text-right">Comisión</th><th className="text-right">Viáticos</th></tr></thead>
-              <tbody>{prev.viajes.map((x) => <tr key={x.id}><td>{x.fecha}</td><td>{x.numero}</td><td>{x.recorrido}</td><td className="text-right">{num(x.toneladas)}</td><td className="text-right">{pesos(x.importe)}</td><td className="text-right">{pesos(x.comision)}</td><td className="text-right">{pesos(x.viaticos)}</td></tr>)}</tbody></table>
+              <tbody>{prev.viajes.map((x) => <tr key={x.id}><td>{x.fecha}</td><td>{x.numero}</td><td>{x.recorrido}</td><td className="text-right">{tn(x.toneladas)}</td><td className="text-right">{pesos(x.importe)}</td><td className="text-right">{pesos(x.comision)}</td><td className="text-right">{pesos(x.viaticos)}</td></tr>)}</tbody></table>
           )}
           {sueldo > 0 && <p className="text-marca-800">Sueldo fijo del período: {pesos(sueldo)}</p>}
           {prev.adelantos.map((a) => <p key={a.id} className="text-orange-700">Adelanto {a.fecha}: {a.concepto} − {pesos(a.importe)}</p>)}

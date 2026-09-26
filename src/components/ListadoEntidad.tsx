@@ -3,7 +3,7 @@ import { tienePermiso } from "@/lib/auth";
 import type { UsuarioSesion } from "@/lib/auth-core";
 import { permisoDe } from "@/lib/entidades/catalogo";
 import type { EntidadDef } from "@/lib/entidades/tipos";
-import { listar } from "@/lib/entidades/servicio";
+import { faltantesFicha, listar } from "@/lib/entidades/servicio";
 import { formatearCelda } from "@/lib/entidades/presentacion";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 
@@ -21,6 +21,11 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
 }) {
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
   const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1 });
+  // Fichas incompletas definidas en el catálogo (ej. clientes creados rápido desde un viaje)
+  if (!avisos && def.completitud) {
+    avisos = new Map();
+    for (const f of filas) { const x = faltantesFicha(def, f); if (x.length) avisos.set(f.id as number, x); }
+  }
   const cols = def.columnas.map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));
   const qs = (extra: Record<string, string | number>) => {
     const p = new URLSearchParams({ ...fijos, ...(sp.q ? { q: sp.q } : {}), estado, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });

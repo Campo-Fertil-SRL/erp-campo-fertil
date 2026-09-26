@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ESTADOS_ACTIVOS, ESTADOS_VIAJE, infoEstado, numeroViaje, puedeTransicionar } from "@/lib/viajes/calculos";
-import { fecha, num, pesos } from "@/lib/formato";
+import { tn, fecha, num, pesos } from "@/lib/formato";
 import { Insignia } from "@/components/ui";
 import { AccionesEstado } from "../viajes/AccionesEstado";
 import { FormGasto } from "../viajes/FormGasto";
@@ -45,7 +45,7 @@ export default async function AppChofer() {
               <div><span className="text-gray-500">Fecha</span><br />{fecha(v.fecha)}</div>
               <div><span className="text-gray-500">Camión</span><br />{v.camion?.interno ?? "—"} {v.acoplado ? `+ ${v.acoplado.interno}` : ""}</div>
               <div><span className="text-gray-500">Producto</span><br />{v.producto?.nombre ?? "—"}</div>
-              <div><span className="text-gray-500">Toneladas</span><br />{num(v.toneladas)}</div>
+              <div><span className="text-gray-500">Toneladas</span><br />{tn(v.toneladas)}</div>
               <div className="col-span-2"><span className="text-gray-500">Destino</span><br />{v.destino.localidad ?? v.destino.nombre}</div>
             </div>
             {puedeEditar && <AccionesEstado grande accion={cambiarEstadoAccion.bind(null, v.id)} siguientes={siguientes} puedeCancelar={false} toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />}
@@ -70,7 +70,7 @@ export default async function AppChofer() {
       {finalizados.length > 0 && (
         <div className="tarjeta p-4 text-sm">
           <p className="mb-2 font-semibold">Finalizados (últimos 7 días)</p>
-          <ul className="space-y-1">{finalizados.map((v) => <li key={v.id}>{numeroViaje(v.numero)} · {v.origen.nombre} → {v.destino.nombre} · {num(v.toneladas)} t</li>)}</ul>
+          <ul className="space-y-1">{finalizados.map((v) => <li key={v.id}>{numeroViaje(v.numero)} · {v.origen.nombre} → {v.destino.nombre} · {tn(v.toneladas)} t</li>)}</ul>
         </div>
       )}
       {liquidaciones.length > 0 && (

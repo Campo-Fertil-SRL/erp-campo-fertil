@@ -14,8 +14,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 1 h 39 m | 0 h 11 m | 0 h 32 m | 0 h 23 m | **2 h 45 m** |
-| **Interactivo** | 0 h 03 m | 0 h 22 m | — | 0 h 11 m | **0 h 36 m** |
-| **Total trabajo** | | | | | **3 h 21 m** |
+| **Interactivo** | 0 h 03 m | 0 h 35 m | — | 0 h 12 m | **0 h 50 m** |
+| **Total trabajo** | | | | | **3 h 35 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -74,6 +74,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 11:41 | 11:43 | 0 h 02 m | Autónomo | Despliegue/config. | 5 | Documentación, versión 0.5.0, publicación |
 | 2026-09-26 | 12:06 | 12:12 | 0 h 06 m | Interactivo | Correcciones | 5 | FB-010: campos obligatorios de tractores/acoplados, interno y tipo automáticos, ficha incompleta, importación combinada; pruebas (103) y navegador |
 | 2026-09-26 | 12:12 | 12:13 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.1 |
+| 2026-09-26 | 12:14 | 12:27 | 0 h 13 m | Interactivo | Correcciones | 5 | FB-011: diagnóstico de edición de choferes, buscador con alta rápida, fichas incompletas, toneladas 4 decimales, equipo ↔ chofer; pruebas (105) y navegador |
+| 2026-09-26 | 12:27 | 12:28 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.2 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

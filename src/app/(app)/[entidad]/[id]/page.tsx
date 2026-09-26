@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
-import { obtener, opcionesRelaciones, etiquetaDe } from "@/lib/entidades/servicio";
+import { obtener, opcionesRelaciones, etiquetaDe, faltantesFicha } from "@/lib/entidades/servicio";
 import { valoresIniciales } from "@/lib/entidades/presentacion";
 import { FormularioEntidad } from "@/components/FormularioEntidad";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
@@ -37,7 +37,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   const puedeAnular = tienePermiso(u, permisoDe(def, "anular"));
   const opciones = await opcionesRelaciones(def, reg);
   const activo = reg.activo !== false;
-  const faltan = def.slug === "camiones" || def.slug === "acoplados" ? (await fichasIncompletas([id])).get(id) : undefined;
+  const faltanCat = faltantesFicha(def, reg);
+  const faltan = def.slug === "camiones" || def.slug === "acoplados" ? (await fichasIncompletas([id])).get(id) : faltanCat.length ? faltanCat : undefined;
 
   return (
     <>

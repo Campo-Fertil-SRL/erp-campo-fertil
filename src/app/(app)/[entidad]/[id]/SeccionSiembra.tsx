@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { resultadoDeSiembra } from "@/lib/agro/resultados";
-import { fecha, num, pesos } from "@/lib/formato";
+import { tn as fmtTn, fecha, num, pesos } from "@/lib/formato";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { Insignia } from "@/components/ui";
 import { calcularComisionAccion, estadoComisionAccion } from "../../comisiones-agricolas/acciones";
@@ -63,7 +63,7 @@ export async function SeccionSiembra({ siembraId, permisos, ok }: { siembraId: n
         </section>
         <section className="tarjeta p-4 text-sm">
           <h2 className="mb-2 font-semibold">Transporte de la cosecha ({detalle.viajes.length} viajes)</h2>
-          <ul className="space-y-1">{detalle.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> · {num(v.toneladas)} t · {v.tipoTransporte === "CONTRATADO" ? "contratado (flete)" : `propio (${v.camion?.interno ?? "—"})`} — {pesos(v.costo)}</li>)}</ul>
+          <ul className="space-y-1">{detalle.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> · {fmtTn(v.toneladas)} t · {v.tipoTransporte === "CONTRATADO" ? "contratado (flete)" : `propio (${v.camion?.interno ?? "—"})`} — {pesos(v.costo)}</li>)}</ul>
           {detalle.viajes.length === 0 && <p className="text-gray-500">Vinculá los viajes desde el formulario del viaje (campo “Cosecha”).</p>}
         </section>
       </div>

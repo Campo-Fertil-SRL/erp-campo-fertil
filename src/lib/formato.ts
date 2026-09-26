@@ -6,6 +6,13 @@ export function num(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? nf.format(n) : String(v);
 }
+const tnf = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Toneladas: siempre con 2 decimales (se cargan con hasta 4). */
+export function tn(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? tnf.format(n) : String(v);
+}
 export function pesos(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   const n = Number(v);

@@ -55,6 +55,9 @@
 - **Mercadería propia**: se tilda y se indica el **campo** de donde sale (obligatorio) y, opcionalmente, la cosecha; así el costo del flete va al resultado agrícola.
 - **Margen del viaje** = facturación al cliente − fletero − chofer − peajes − viáticos − otros − combustible cargado al viaje. Gastos anulados no cuentan; un viaje cancelado no factura.
 - **Retornos** (FB-008): el retorno es **un viaje más** (con su cliente, carga y tarifas) vinculado al viaje de origen; se carga desde la ficha del viaje. Destinos en zonas que requieren retorno dejan la ida con retorno pendiente → alerta hasta cargar la vuelta o marcar “vuelve sin carga”. Una ida admite una sola vuelta; cancelar la vuelta deja la ida pendiente otra vez.
+- **Buscador y altas rápidas (FB-011)**: todos los campos de selección del viaje se buscan escribiendo. Cliente, producto y origen/destino que no existan se pueden crear desde el viaje (solo con el nombre; si ya existe uno igual se usa ese). Quedan marcados “revisar” y su maestro los muestra como ficha incompleta hasta que alguien guarda la ficha. También se ven incompletos los clientes sin CUIT, condición fiscal o localidad y los lugares sin provincia (nunca se bloquea su uso).
+- **Equipo ↔ chofer**: al elegir un equipo se propone su chofer (el del equipo o el habitual del tractor); al elegir un chofer sin equipo elegido se propone el suyo.
+- **Toneladas**: se cargan con hasta 4 decimales y se muestran con 2; la diferencia destino − origen se muestra solo en toneladas.
 - **Orígenes y destinos**: vienen precargadas las principales ciudades y puertos cerealeros del país (se pueden desactivar o agregar otros); la zona es opcional.
 - **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados (cargando toneladas de origen y destino) y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.
 
