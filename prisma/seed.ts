@@ -9,6 +9,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { MODULOS, ROLES_BASE, permisosInicialesDeRol } from "../src/lib/permisos-catalogo";
+import { LUGARES_ARGENTINA } from "../src/lib/lugares-argentina";
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 
@@ -98,7 +99,6 @@ async function main() {
   }
   // Parámetros configurables
   const PARAMETROS: [string, string, string, string][] = [
-    ["KM_TOLERANCIA_PORC", "Tolerancia de km reales sobre estimados (%)", "20", "Se alerta si los km reales superan a los estimados en más de este porcentaje"],
     ["DIAS_PARADO_ALERTA", "Días parado para alertar", "2", "Se alerta cuando un equipo lleva este número de días o más en un estado que cuenta como parado"],
   ];
   for (const [clave, nombre, valor, descripcion] of PARAMETROS) {
@@ -112,6 +112,8 @@ async function main() {
   ] as [string, string, number, boolean][]) {
     await prisma.zona.upsert({ where: { nombre }, update: {}, create: { nombre, tipo, kmMaximo, requiereRetorno } });
   }
+  // Orígenes y destinos: ciudades y puertos cerealeros de Argentina (solo los que falten)
+  await prisma.lugar.createMany({ data: LUGARES_ARGENTINA.map(([nombre, localidad, provincia]) => ({ nombre, localidad, provincia })), skipDuplicates: true });
   for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo", "Fertilizante", "Semilla", "Otros"]) {
     await prisma.productoCarga.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }

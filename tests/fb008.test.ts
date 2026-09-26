@@ -74,3 +74,14 @@ describe("equipos (tractor + acoplado) y choferes", () => {
     expect(ok.ok).toBe(true);
   });
 });
+
+describe("orígenes y destinos precargados", () => {
+  it("lista sin nombres repetidos, con provincia válida y los nodos principales", async () => {
+    const { LUGARES_ARGENTINA } = await import("@/lib/lugares-argentina");
+    const { PROVINCIAS } = await import("@/lib/entidades/catalogo");
+    const nombres = LUGARES_ARGENTINA.map((l) => l[0]);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    expect(LUGARES_ARGENTINA.every(([, , p]) => PROVINCIAS.some((x) => x.valor === p))).toBe(true);
+    for (const n of ["Villaguay", "Rosario (puerto)", "Puerto Quequén", "Bahía Blanca (puerto Ing. White)", "Timbúes (puerto)"]) expect(nombres).toContain(n);
+  });
+});
