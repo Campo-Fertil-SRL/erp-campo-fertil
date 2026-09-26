@@ -54,6 +54,40 @@ function Ejecutar([string]$exe, [string[]]$argumentos, [switch]$Mostrar) {
     if ($Mostrar) { $salida | ForEach-Object { Write-Host "     $_" -ForegroundColor DarkGray } }
     return @{ Codigo = $codigo; Salida = ($salida -join "`n") }
 }
+# Git solo para esta carpeta: `safe.directory` por línea de comandos (no toca la configuración global),
+# así funciona aunque la carpeta se haya creado con otro usuario o con permisos de administrador.
+function Git-Repo([string[]]$argumentos, [switch]$Mostrar) { return Ejecutar 'git' (@('-c', "safe.directory=$($script:Raiz -replace '\\', '/')", '-C', $script:Raiz) + $argumentos) -Mostrar:$Mostrar }
+function Repo-Tiene-Commit { return (Git-Repo @('rev-parse', '--verify', '-q', 'HEAD^{commit}')).Codigo -eq 0 }
+function Marca-Zip { return (Join-Path (Join-Path $script:Raiz '.git') 'erp-desde-zip') }
+
+# Conecta (o repara) la carpeta con el repositorio de GitHub sin tocar los archivos.
+# Una carpeta descargada como ZIP queda marcada: su primera actualización reemplaza los archivos
+# del programa por los de GitHub (nunca toca .env, backups, logs ni la base de datos).
+function Conectar-Repositorio {
+    if (-not (Test-Path (Join-Path $script:Raiz '.git'))) {
+        $i = Git-Repo @('init', '-q')
+        if ($i.Codigo -ne 0) { return @{ Ok = $false; Error = $i.Salida } }
+    }
+    if ((Git-Repo @('remote', 'get-url', 'origin')).Codigo -eq 0) { [void](Git-Repo @('remote', 'set-url', 'origin', $script:RepoUrl)) }
+    else { [void](Git-Repo @('remote', 'add', 'origin', $script:RepoUrl)) }
+    $f = Git-Repo @('fetch', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+    if ($f.Codigo -ne 0) { return @{ Ok = $false; Error = $f.Salida } }
+    if (-not (Repo-Tiene-Commit)) {
+        # Carpeta sin historial (ZIP o conexión anterior incompleta): se apunta a la versión de GitHub
+        # sin modificar ningún archivo; la próxima actualización instala los archivos nuevos.
+        $sha = (Git-Repo @('rev-parse', 'refs/remotes/origin/main')).Salida.Trim()
+        $r = Git-Repo @('update-ref', 'refs/heads/main', $sha)
+        if ($r.Codigo -ne 0) { return @{ Ok = $false; Error = $r.Salida } }
+        [void](Git-Repo @('symbolic-ref', 'HEAD', 'refs/heads/main'))
+        [void](Git-Repo @('reset', '-q', '--mixed', 'HEAD'))
+        [void](Git-Repo @('config', 'branch.main.remote', 'origin'))
+        [void](Git-Repo @('config', 'branch.main.merge', 'refs/heads/main'))
+        [System.IO.File]::WriteAllText((Marca-Zip), (Get-Date -Format 's'))
+    }
+    if (-not (Repo-Tiene-Commit)) { return @{ Ok = $false; Error = 'No se pudo registrar la versión descargada.' } }
+    return @{ Ok = $true; Error = '' }
+}
+
 function Compose([string[]]$argumentos, [switch]$Mostrar) { return Ejecutar 'docker' (@('compose') + $argumentos) -Mostrar:$Mostrar }
 
 function Tamano([long]$bytes) { if ($bytes -ge 1MB) { return ('{0:N1} MB' -f ($bytes / 1MB)) } else { return ('{0:N0} KB' -f [Math]::Ceiling($bytes / 1KB)) } }

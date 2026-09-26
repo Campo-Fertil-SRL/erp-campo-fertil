@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.4.1 — Actualizador para carpetas descargadas como ZIP (2026-09-26)
+- ACTUALIZAR ERP ya no falla con “invalid refspec 'HEAD'” (FB-009): conecta o repara sola la carpeta con GitHub y, la primera vez, instala los archivos del programa de la última versión (con backup previo; nunca toca `.env`, backups, registros ni la base de datos).
+- PREPARAR ERP usa la misma conexión reparable y muestra el detalle si GitHub no responde.
+- Git se ejecuta solo para la carpeta del ERP (sin cambiar la configuración global), aunque la carpeta se haya creado con otro usuario o como administrador.
+
 ## v0.4.0 — Etapa 4: liquidación de choferes (2026-09-26)
 - **Reglas de comisión** por chofer, cliente, producto, zona y rango de distancia, con vigencia: % sobre la facturación, $/t, $/km o $ fijo por viaje. Al asignar el chofer, el viaje guarda la regla aplicada (si no hay regla, el % de la ficha del chofer). Cambiar una regla no altera viajes ni liquidaciones anteriores.
 - **Liquidaciones por período**: vista previa y creación con los viajes finalizados no liquidados, toneladas, facturación, comisión, viáticos y adelantos pendientes; adicionales y descuentos manuales; cada viaje y adelanto se liquida una sola vez.
