@@ -9,7 +9,7 @@ import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } from "../acciones";
 
 const BASE: Record<string, string> = { FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
-const TIPO: Record<string, string> = { VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
+const TIPO: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
 const BOTON: Record<string, { texto: string; permiso: string; clase: string }> = {
   REVISADA: { texto: "Marcar como revisada", permiso: "liquidaciones.editar", clase: "btn-primario" },
   BORRADOR: { texto: "Volver a borrador", permiso: "liquidaciones.editar", clase: "btn-secundario" },
@@ -66,7 +66,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
 
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="tarjeta p-4 text-sm lg:col-span-2">
-          <h2 className="mb-2 font-semibold">Viáticos, adicionales, descuentos y adelantos</h2>
+          <h2 className="mb-2 font-semibold">Sueldo, viáticos, adicionales, descuentos y adelantos</h2>
           {otros.length === 0 ? <p className="text-gray-500">Sin renglones.</p> : (
             <table className="tabla mb-3"><tbody>{otros.map((i) => (
               <tr key={i.id}><td>{fecha(i.fecha)}</td><td>{TIPO[i.tipo]}: {i.descripcion}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td>
@@ -85,7 +85,8 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
         <section className="tarjeta p-4 text-sm">
           <h2 className="mb-2 font-semibold">Total</h2>
           <table className="w-full"><tbody>
-            <tr><td>Comisión por viajes</td><td className="text-right">{pesos(l.comision)}</td></tr>
+            {Number(l.sueldo) > 0 && <tr><td>Sueldo fijo</td><td className="text-right">{pesos(l.sueldo)}</td></tr>}
+            <tr><td>{Number(l.sueldo) > 0 ? "+ " : ""}Comisión por viajes</td><td className="text-right">{pesos(l.comision)}</td></tr>
             <tr><td>+ Viáticos</td><td className="text-right">{pesos(l.viaticos)}</td></tr>
             <tr><td>+ Adicionales</td><td className="text-right">{pesos(l.adicionales)}</td></tr>
             <tr><td>− Descuentos</td><td className="text-right">{pesos(l.descuentos)}</td></tr>

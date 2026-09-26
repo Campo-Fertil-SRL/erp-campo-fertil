@@ -9,7 +9,8 @@ import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { Aviso, Encabezado } from "@/components/ui";
 import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
 import { SeccionEquipo } from "./SeccionEquipo";
-import { SeccionCampo, SeccionChofer, SeccionCosecha } from "./Secciones";
+import { SeccionChofer, SeccionCosecha } from "./Secciones";
+import { SeccionCampo } from "./SeccionCampo";
 import { SeccionSiembra } from "./SeccionSiembra";
 
 const MENSAJES: Record<string, string> = {
@@ -20,7 +21,7 @@ const MENSAJES: Record<string, string> = {
   estado: "Estado actualizado.",
 };
 
-export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string }> }) {
+export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string; ciclo?: string }> }) {
   const p = await params;
   const def = obtenerEntidad(p.entidad);
   const id = Number(p.id);
@@ -28,7 +29,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   const u = await requerirPermisoPagina(permisoDe(def, "ver"));
   const reg = await obtener(def, id);
   if (!reg) notFound();
-  const ok = (await searchParams).ok;
+  const sp = await searchParams;
+  const ok = sp.ok;
   const puedeEditar = tienePermiso(u, permisoDe(def, "editar"));
   const puedeAnular = tienePermiso(u, permisoDe(def, "anular"));
   const opciones = await opcionesRelaciones(def, reg);
@@ -48,11 +50,12 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
 
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
       {def.slug === "siembras" && <SeccionSiembra siembraId={id} permisos={u.permisos} ok={ok} />}
+      {def.slug === "campos" && <SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} />}
+      {def.slug === "campos" && <h2 className="mb-2 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Datos del campo</h2>}
 
       <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
 
-      {def.slug === "campos" && <SeccionCampo campoId={id} />}
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "cosechas" && <SeccionCosecha cosechaId={id} />}
       {def.slug === "lotes" && (

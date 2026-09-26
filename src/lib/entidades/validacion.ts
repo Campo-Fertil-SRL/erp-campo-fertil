@@ -79,7 +79,7 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     if (s !== null && p !== null && p > s) e.superficieProductiva = "No puede superar la superficie del lote";
   }
   if (slug === "campanias") {
-    if (typeof d.nombre === "string" && !campaniaValida(d.nombre)) e.nombre = "Formato AAAA/AAAA con años consecutivos (ej. 2026/2027)";
+    if (typeof d.ciclo === "string" && !campaniaValida(d.ciclo)) e.ciclo = "Formato AAAA/AAAA con años consecutivos (ej. 2026/2027)";
     if (d.fechaInicio instanceof Date && d.fechaFin instanceof Date && d.fechaFin < d.fechaInicio) e.fechaFin = "Debe ser posterior al inicio";
   }
   if (slug === "tarifas") {
@@ -97,6 +97,8 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
   if (slug === "choferes") {
     if (typeof d.dni === "string" && !/^\d{7,8}$/.test(d.dni.replace(/\./g, ""))) e.dni = "DNI inválido (7 u 8 dígitos)";
     else if (typeof d.dni === "string") d.dni = d.dni.replace(/\./g, "");
+    if (typeof d.modalidadLiquidacion === "string" && d.modalidadLiquidacion.startsWith("SUELDO_FIJO") && !(Number(d.sueldoFijo) > 0))
+      e.sueldoFijo = "Indicá el sueldo fijo mensual";
   }
 }
 

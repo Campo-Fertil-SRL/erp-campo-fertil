@@ -15,6 +15,7 @@ export function FormNueva({ choferes, desde, hasta }: { choferes: { valor: strin
   const comision = prev?.viajes.reduce((a, x) => a + Number(x.comision), 0) ?? 0;
   const viaticos = prev?.viajes.reduce((a, x) => a + x.viaticos, 0) ?? 0;
   const adelantos = prev?.adelantos.reduce((a, x) => a + Number(x.importe), 0) ?? 0;
+  const sueldo = Number(prev?.sueldo ?? 0);
   return (
     <form action={enviar} className="space-y-4">
       {estado?.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{estado.error}</p>}
@@ -31,12 +32,13 @@ export function FormNueva({ choferes, desde, hasta }: { choferes: { valor: strin
             <table className="tabla mb-3"><thead><tr><th>Fecha</th><th>Viaje</th><th>Recorrido</th><th className="text-right">t</th><th className="text-right">Facturación</th><th className="text-right">Comisión</th><th className="text-right">Viáticos</th></tr></thead>
               <tbody>{prev.viajes.map((x) => <tr key={x.id}><td>{x.fecha}</td><td>{x.numero}</td><td>{x.recorrido}</td><td className="text-right">{num(x.toneladas)}</td><td className="text-right">{pesos(x.importe)}</td><td className="text-right">{pesos(x.comision)}</td><td className="text-right">{pesos(x.viaticos)}</td></tr>)}</tbody></table>
           )}
+          {sueldo > 0 && <p className="text-marca-800">Sueldo fijo del período: {pesos(sueldo)}</p>}
           {prev.adelantos.map((a) => <p key={a.id} className="text-orange-700">Adelanto {a.fecha}: {a.concepto} − {pesos(a.importe)}</p>)}
-          <p className="mt-2 font-semibold">Total estimado: {pesos(comision + viaticos - adelantos)} <span className="font-normal text-gray-500">(comisión {pesos(comision)} + viáticos {pesos(viaticos)} − adelantos {pesos(adelantos)}; adicionales y descuentos se agregan después)</span></p>
+          <p className="mt-2 font-semibold">Total estimado: {pesos(sueldo + comision + viaticos - adelantos)} <span className="font-normal text-gray-500">({sueldo > 0 ? `sueldo ${pesos(sueldo)} + ` : ""}comisión {pesos(comision)} + viáticos {pesos(viaticos)} − adelantos {pesos(adelantos)}; adicionales y descuentos se agregan después)</span></p>
         </div>
       )}
       <div className="flex gap-2">
-        <button className="btn-primario" disabled={pend || !prev || (!prev.viajes.length && !prev.adelantos.length)}>{pend ? "Creando…" : "Crear liquidación (Borrador)"}</button>
+        <button className="btn-primario" disabled={pend || !prev || (!prev.viajes.length && !prev.adelantos.length && !sueldo)}>{pend ? "Creando…" : "Crear liquidación (Borrador)"}</button>
         <Link href="/liquidaciones" className="btn-secundario">Cancelar</Link>
       </div>
     </form>

@@ -1,89 +1,35 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { notFound, redirect } from "next/navigation";
+import { requerirPermisoPagina } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
-import { listar } from "@/lib/entidades/servicio";
-import { formatearCelda } from "@/lib/entidades/presentacion";
-import { Encabezado, Insignia, Vacio } from "@/components/ui";
-
-type SP = Promise<{ q?: string; estado?: string; pagina?: string }>;
+import { SOLAPAS_FLOTA } from "@/lib/nav";
+import { ListadoEntidad, type FiltrosPagina } from "@/components/ListadoEntidad";
+import { tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { CrearPorProducto } from "../campanias/CrearPorProducto";
 
 export async function generateMetadata({ params }: { params: Promise<{ entidad: string }> }) {
   return { title: obtenerEntidad((await params).entidad)?.titulo ?? "No encontrado" };
 }
 
-export default async function ListadoEntidad({ params, searchParams }: { params: Promise<{ entidad: string }>; searchParams: SP }) {
-  const def = obtenerEntidad((await params).entidad);
+export default async function ListadoEntidadPagina({ params, searchParams }: { params: Promise<{ entidad: string }>; searchParams: Promise<FiltrosPagina> }) {
+  const slug = (await params).entidad;
+  const def = obtenerEntidad(slug);
   if (!def) notFound();
-  const u = await requerirPermisoPagina(permisoDe(def, "ver"));
   const sp = await searchParams;
-  const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
-  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1 });
-  const cols = def.columnas.map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));
-  const qs = (extra: Record<string, string | number>) => {
-    const p = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), estado, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
-    return `?${p}`;
-  };
-
-  return (
-    <>
-      <Encabezado titulo={def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
-        {tienePermiso(u, permisoDe(def, "exportar")) && (
-          <a href={`/api/exportar/${def.slug}${qs({})}`} className="btn-secundario">Exportar CSV</a>
-        )}
-        {tienePermiso(u, permisoDe(def, "crear")) && (
-          <Link href={`/${def.slug}/nuevo`} className="btn-primario">+ Nuevo {def.singular}</Link>
-        )}
-      </Encabezado>
-
-      <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={sp.q} placeholder="Buscar…" className="input max-w-xs" />
-        <select name="estado" defaultValue={estado} className="input w-auto">
-          <option value="activos">Activos</option>
-          <option value="inactivos">Inactivos</option>
-          <option value="todos">Todos</option>
-        </select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
-
-      <div className="tarjeta overflow-x-auto">
-        {filas.length === 0 ? (
-          <Vacio>No hay registros{sp.q ? " que coincidan con la búsqueda" : ""}.</Vacio>
-        ) : (
-          <table className="tabla">
-            <thead>
-              <tr>
-                {cols.map((c) => <th key={c.nombre}>{c.campo?.etiqueta ?? c.nombre}</th>)}
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={String(f.id)} className={f.activo === false ? "opacity-60" : ""}>
-                  {cols.map((c, i) => {
-                    const cel = formatearCelda(c.campo, f, c.nombre);
-                    const cont = cel.color ? <Insignia color={cel.color}>{cel.texto}</Insignia> : cel.texto;
-                    return (
-                      <td key={c.nombre} className={i === 0 ? "font-medium" : ""}>
-                        {i === 0 ? <Link href={`/${def.slug}/${f.id}`} className="text-marca-700 hover:underline">{cont}</Link> : cont}
-                      </td>
-                    );
-                  })}
-                  <td className="text-right">{f.activo === false && <Insignia>Inactivo</Insignia>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      {paginas > 1 && (
-        <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-          {pagina > 1 && <Link className="btn-secundario" href={qs({ pagina: pagina - 1 })}>← Anterior</Link>}
-          <span className="text-gray-500">Página {pagina} de {paginas}</span>
-          {pagina < paginas && <Link className="btn-secundario" href={qs({ pagina: pagina + 1 })}>Siguiente →</Link>}
-        </div>
-      )}
-    </>
-  );
+  // Flota se maneja en una sola pantalla con solapas; los lotes, dentro de cada campo.
+  if (SOLAPAS_FLOTA.some((s) => s.slug === slug)) redirect(`/flota?${new URLSearchParams({ solapa: slug, ...(sp.q ? { q: sp.q } : {}), ...(sp.estado ? { estado: sp.estado } : {}) })}`);
+  if (slug === "lotes") redirect("/campos");
+  const u = await requerirPermisoPagina(permisoDe(def, "ver"));
+  if (slug === "campanias" && tienePermiso(u, "campanias.crear")) {
+    const cultivos = await prisma.cultivo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
+    const hoy = new Date();
+    const anio = hoy.getUTCMonth() >= 5 ? hoy.getUTCFullYear() : hoy.getUTCFullYear() - 1; // el ciclo agrícola arranca a mitad de año
+    return (
+      <>
+        <CrearPorProducto cultivos={cultivos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre }))} ciclo={`${anio}/${anio + 1}`} />
+        <ListadoEntidad def={def} u={u} sp={sp} />
+      </>
+    );
+  }
+  return <ListadoEntidad def={def} u={u} sp={sp} />;
 }

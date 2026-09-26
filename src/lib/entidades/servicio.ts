@@ -125,9 +125,36 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     ]);
     if (lote && datos.superficieSembrada !== null && Number(datos.superficieSembrada) > Number(lote.superficie))
       errores.superficieSembrada = `No puede superar la superficie del lote (${lote.superficie} ha)`;
+    // Varios cultivos en un mismo lote (ej. 50 ha de maíz + 50 ha de soja): entre todos no pueden superar el lote en el mismo ciclo.
+    if (lote && campania && !errores.superficieSembrada && datos.superficieSembrada !== null) {
+      const ciclo = campania.ciclo ?? campania.nombre;
+      const otras = await prisma.siembra.findMany({
+        where: { loteId: lote.id, activo: true, id: { not: (actual?.id as number | undefined) ?? 0 }, campania: { OR: [{ ciclo }, { nombre: ciclo }] } },
+        include: { cultivo: true },
+      });
+      const ocupadas = otras.reduce((a, o) => a + Number(o.superficieSembrada), 0);
+      if (ocupadas + Number(datos.superficieSembrada) > Number(lote.superficie))
+        errores.superficieSembrada = `El lote tiene ${lote.superficie} ha y ya hay ${ocupadas} ha con ${otras.map((o) => o.cultivo.nombre).join(", ")} en ${ciclo}: quedan ${Math.max(0, Number(lote.superficie) - ocupadas)} ha libres`;
+    }
+    if (campania?.cultivoId && cultivo && campania.cultivoId !== cultivo.id) errores.cultivoId = `La campaña “${campania.nombre}” es de otro cultivo`;
     if (datos.hectareasCosechadas !== null && datos.hectareasCosechadas !== undefined && Number(datos.hectareasCosechadas) > Number(datos.superficieSembrada))
       errores.hectareasCosechadas = "No puede superar la superficie sembrada";
     if (lote && campania && cultivo) datos.nombre = `${campania.nombre} · ${lote.campo.nombre} · ${lote.nombre} · ${cultivo.nombre}`;
+  }
+  if (def.slug === "campanias" && !errores.ciclo) {
+    const cultivoId = (datos.cultivoId ?? null) as number | null;
+    const cultivo = cultivoId ? await prisma.cultivo.findUnique({ where: { id: cultivoId } }) : null;
+    if (!datos.nombre) datos.nombre = cultivo ? `${cultivo.nombre} ${datos.ciclo}` : String(datos.ciclo);
+  }
+  if (def.slug === "unidades") {
+    // Un tractor o un acoplado forma parte de un solo equipo activo a la vez.
+    const id = (actual?.id as number | undefined) ?? 0;
+    for (const campo of ["camionId", "acopladoId"] as const) {
+      const eq = (datos[campo] ?? null) as number | null;
+      if (!eq || errores[campo]) continue;
+      const otro = await prisma.unidad.findFirst({ where: { [campo]: eq, activo: true, id: { not: id } } });
+      if (otro) errores[campo] = `Ya forma parte del equipo "${otro.nombre}"`;
+    }
   }
   if (def.slug === "cosechas") {
     const tn = datos.toneladas !== null ? Number(datos.toneladas) : 0;

@@ -7,7 +7,7 @@ import { logout } from "../login/acciones";
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requerirUsuario();
   // "Mis viajes" es la vista del chofer: no se muestra a quien ya gestiona todos los viajes.
-  const visible = (permiso: string) => tienePermiso(u, permiso) && !(permiso === "chofer_app.ver" && tienePermiso(u, "viajes.ver"));
+  const visible = (permiso: string | string[]) => tienePermiso(u, permiso) && !(permiso === "chofer_app.ver" && tienePermiso(u, "viajes.ver"));
   const grupos = NAVEGACION.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.permiso)) })).filter((g) => g.items.length);
   return (
     <div className="min-h-screen">

@@ -1,4 +1,4 @@
-export interface ItemNav { href: string; etiqueta: string; permiso: string }
+export interface ItemNav { href: string; etiqueta: string; permiso: string | string[] }
 export interface GrupoNav { titulo: string; items: ItemNav[] }
 
 export const NAVEGACION: GrupoNav[] = [
@@ -8,8 +8,6 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Transporte",
     items: [
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
-      { href: "/viajes/retornos", etiqueta: "Retornos", permiso: "viajes.ver" },
-      { href: "/tarifas", etiqueta: "Tarifas", permiso: "tarifas.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
       { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },
       { href: "/adelantos", etiqueta: "Adelantos a choferes", permiso: "adelantos.ver" },
@@ -19,8 +17,7 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Agricultura",
     items: [
-      { href: "/campos", etiqueta: "Campos", permiso: "campos.ver" },
-      { href: "/lotes", etiqueta: "Lotes", permiso: "lotes.ver" },
+      { href: "/campos", etiqueta: "Campos y lotes", permiso: "campos.ver" },
       { href: "/campanias", etiqueta: "Campañas", permiso: "campanias.ver" },
       { href: "/siembras", etiqueta: "Siembras", permiso: "siembras.ver" },
       { href: "/labores", etiqueta: "Labores", permiso: "labores.ver" },
@@ -40,10 +37,7 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Flota",
     items: [
-      { href: "/camiones", etiqueta: "Camiones", permiso: "camiones.ver" },
-      { href: "/acoplados", etiqueta: "Acoplados", permiso: "acoplados.ver" },
-      { href: "/equipos", etiqueta: "Otros equipos", permiso: "equipos.ver" },
-      { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
+      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "choferes.ver"] },
     ],
   },
   {
@@ -62,6 +56,15 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/configuracion", etiqueta: "Configuración", permiso: "configuracion.ver" },
     ],
   },
+];
+
+/** Solapas de la pantalla única de Flota (FB-008). */
+export const SOLAPAS_FLOTA = [
+  { slug: "unidades", etiqueta: "Equipos" },
+  { slug: "camiones", etiqueta: "Tractores" },
+  { slug: "acoplados", etiqueta: "Acoplados" },
+  { slug: "equipos", etiqueta: "Maquinaria" },
+  { slug: "choferes", etiqueta: "Choferes" },
 ];
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */

@@ -116,4 +116,16 @@ describe("liquidaciones", () => {
     const pdf = await pdfLiquidacion(nueva);
     expect(pdf.subarray(0, 4).toString()).toBe("%PDF");
   });
+
+  it("sueldo fijo + comisión: suma el sueldo una vez y la comisión de cada viaje", async () => {
+    await prisma.chofer.update({ where: { id: ctx.ch }, data: { modalidadLiquidacion: "SUELDO_FIJO_COMISION", sueldoFijo: "650000" } });
+    await viajeFinalizado({ tarifaChoferModalidad: "TONELADA", tarifaChoferValor: "1000" }); // 30 t × 1000
+    const id = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
+    const l = await prisma.liquidacion.findUniqueOrThrow({ where: { id }, include: { items: true } });
+    expect([l.sueldo.toString(), l.comision.toString(), l.total.toString()]).toEqual(["650000", "30000", "680000"]);
+    expect(l.items.filter((i) => i.tipo === "SUELDO")).toHaveLength(1);
+    // solo sueldo (sin viajes en el período) también se puede liquidar
+    const id2 = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-10-01"), hasta: d("2026-10-31") }, actor);
+    expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: id2 } })).total.toString()).toBe("650000");
+  });
 });

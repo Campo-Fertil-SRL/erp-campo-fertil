@@ -78,7 +78,7 @@ export async function cargarDemo(): Promise<string> {
   const producto = async (n: string) => (await prisma.productoCarga.findUniqueOrThrow({ where: { nombre: n } })).id;
 
   for (const [nombre, est, ini, fin] of [["2025/2026", "CERRADA", "2025-06-01", "2026-05-31"], ["2026/2027", "EN_CURSO", "2026-06-01", "2027-05-31"]]) {
-    if (!(await prisma.campania.findUnique({ where: { nombre } }))) await prisma.campania.create({ data: { nombre, estado: est, fechaInicio: fecha(ini), fechaFin: fecha(fin), esDemo } });
+    if (!(await prisma.campania.findUnique({ where: { nombre } }))) await prisma.campania.create({ data: { nombre, ciclo: nombre, estado: est, fechaInicio: fecha(ini), fechaFin: fecha(fin), esDemo } });
   }
 
   const campos = [
@@ -155,7 +155,7 @@ export async function cargarDemo(): Promise<string> {
     await prisma.historialEstadoEquipo.create({ data: { equipoId: e.id, estadoId: disponible, desde: dias(-60), motivo: "Carga inicial demo", usuarioId: admin.id } });
   }
 
-  // Transporte: lugares, tarifas y 30 viajes con retornos
+  // Transporte: lugares, equipos completos y 30 viajes con sus tarifas y retornos
   const lugar = async (nombre: string, localidad: string, provincia: string, z: string, km: number) =>
     prisma.lugar.create({ data: { nombre: `[DEMO] ${nombre}`, localidad, provincia, zonaId: await zona(z), kmDesdeBase: km, esDemo } });
   const L = {
@@ -260,7 +260,7 @@ export async function cargarDemo(): Promise<string> {
     } catch { /* sin viajes en el período: queda el adelanto pendiente */ }
   }
   const agro = await cargarDemoAgro(admin.id);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 camiones, 5 acoplados, 6 equipos, 8 lugares, 8 tarifas, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */

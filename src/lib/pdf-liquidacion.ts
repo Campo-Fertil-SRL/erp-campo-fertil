@@ -40,12 +40,12 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
   if (otros.length) {
-    doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Viáticos, adicionales, descuentos y adelantos", 40).fillColor("#000").moveDown(0.3);
-    const NOMBRE: Record<string, string> = { VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
+    doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo, viáticos, adicionales, descuentos y adelantos", 40).fillColor("#000").moveDown(0.3);
+    const NOMBRE: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
     for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${i.descripcion.replace(/^(Adelanto|Viático):\s*/, "")}`, "", "", "", pesos(i.importe)]);
   }
   doc.moveDown();
-  const resumen: [string, unknown][] = [["Comisión por viajes", l.comision], ["+ Viáticos", l.viaticos], ["+ Adicionales", l.adicionales], ["- Descuentos", l.descuentos], ["- Adelantos", l.adelantos]];
+  const resumen: [string, unknown][] = [...(Number(l.sueldo) > 0 ? [["Sueldo fijo", l.sueldo] as [string, unknown]] : []), [Number(l.sueldo) > 0 ? "+ Comisión por viajes" : "Comisión por viajes", l.comision], ["+ Viáticos", l.viaticos], ["+ Adicionales", l.adicionales], ["- Descuentos", l.descuentos], ["- Adelantos", l.adelantos]];
   if (doc.y > 650) doc.addPage();
   for (const [texto, v] of resumen) {
     const y = doc.y;

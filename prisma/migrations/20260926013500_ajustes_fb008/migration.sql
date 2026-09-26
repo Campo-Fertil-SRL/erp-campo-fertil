@@ -72,3 +72,6 @@ UPDATE "viajes"
 SET "fletero_importe" = "importe", "fletero_valor" = "tarifa_valor", "fletero_modalidad" = "tarifa_modalidad",
     "importe" = 0, "tarifa_valor" = NULL, "tarifa_modalidad" = NULL, "tarifa_id" = NULL
 WHERE "tipo_transporte" = 'CONTRATADO' AND "fletero_importe" = 0;
+
+-- Campañas existentes (ej. "2026/2027"): su ciclo es el propio nombre. Siguen siendo campañas generales del ciclo.
+UPDATE "campanias" SET "ciclo" = "nombre" WHERE "ciclo" IS NULL AND "nombre" ~ '^[0-9]{4}/[0-9]{4}$';

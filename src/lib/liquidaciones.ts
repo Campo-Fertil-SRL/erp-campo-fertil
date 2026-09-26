@@ -51,19 +51,26 @@ function itemsDe(p: Awaited<ReturnType<typeof pendientes>>) {
   return items;
 }
 
+/** Modalidades con sueldo: el sueldo fijo mensual se suma una vez por liquidación (copia del valor de la ficha). */
+export function sueldoDelPeriodo(chofer: { modalidadLiquidacion: string | null; sueldoFijo: Decimal.Value | { toString(): string } | null }, desde: Date, hasta: Date) {
+  if (!chofer.modalidadLiquidacion?.startsWith("SUELDO_FIJO") || !chofer.sueldoFijo || d(chofer.sueldoFijo).lte(0)) return null;
+  const f = (x: Date) => x.toISOString().slice(0, 10).split("-").reverse().join("/");
+  return { tipo: "SUELDO", fecha: hasta, descripcion: `Sueldo fijo del ${f(desde)} al ${f(hasta)}`, importe: d(chofer.sueldoFijo).toString() };
+}
+
 async function recalcular(tx: Tx, id: number) {
   const items = await tx.liquidacionItem.findMany({ where: { liquidacionId: id } });
   const suma = (t: string) => items.filter((i) => i.tipo === t).reduce((a, i) => a.add(d(i.importe)), new Decimal(0));
   const viajes = items.filter((i) => i.tipo === "VIAJE");
-  const comision = suma("VIAJE"), viaticos = suma("VIATICO"), adicionales = suma("ADICIONAL"), descuentos = suma("DESCUENTO").abs(), adelantos = suma("ADELANTO").abs();
+  const comision = suma("VIAJE"), sueldo = suma("SUELDO"), viaticos = suma("VIATICO"), adicionales = suma("ADICIONAL"), descuentos = suma("DESCUENTO").abs(), adelantos = suma("ADELANTO").abs();
   await tx.liquidacion.update({
     where: { id },
     data: {
       cantidadViajes: viajes.length,
       toneladas: viajes.reduce((a, i) => a.add(d(i.toneladas)), new Decimal(0)).toString(),
       facturacion: viajes.reduce((a, i) => a.add(d(i.facturacion)), new Decimal(0)).toString(),
-      comision: comision.toString(), viaticos: viaticos.toString(), adicionales: adicionales.toString(), descuentos: descuentos.toString(), adelantos: adelantos.toString(),
-      total: comision.add(viaticos).add(adicionales).sub(descuentos).sub(adelantos).toString(),
+      comision: comision.toString(), sueldo: sueldo.toString(), viaticos: viaticos.toString(), adicionales: adicionales.toString(), descuentos: descuentos.toString(), adelantos: adelantos.toString(),
+      total: comision.add(sueldo).add(viaticos).add(adicionales).sub(descuentos).sub(adelantos).toString(),
     },
   });
 }
@@ -74,9 +81,10 @@ export async function crearLiquidacion(p: { choferId: number; desde: Date; hasta
     const chofer = await tx.chofer.findUnique({ where: { id: p.choferId } });
     if (!chofer) throw new Error("Chofer inexistente");
     const pen = await pendientes(tx, p.choferId, p.desde, p.hasta);
-    if (!pen.viajes.length && !pen.adelantos.length) throw new Error("No hay viajes finalizados ni adelantos pendientes de liquidar en ese período");
+    const sueldo = sueldoDelPeriodo(chofer, p.desde, p.hasta);
+    if (!pen.viajes.length && !pen.adelantos.length && !sueldo) throw new Error("No hay viajes finalizados ni adelantos pendientes de liquidar en ese período");
     const liq = await tx.liquidacion.create({ data: { choferId: p.choferId, desde: p.desde, hasta: p.hasta, observaciones: p.observaciones ?? null, usuarioId, esDemo: p.esDemo ?? false } });
-    await tx.liquidacionItem.createMany({ data: itemsDe(pen).map((i) => ({ ...i, liquidacionId: liq.id })) });
+    await tx.liquidacionItem.createMany({ data: [...(sueldo ? [sueldo] : []), ...itemsDe(pen)].map((i) => ({ ...i, liquidacionId: liq.id })) });
     // Marca viajes y adelantos como liquidados (no pueden entrar en otra liquidación)
     const v = await tx.viaje.updateMany({ where: { id: { in: pen.viajes.map((x) => x.id) }, liquidacionId: null }, data: { liquidacionId: liq.id } });
     if (v.count !== pen.viajes.length) throw new Error("Algún viaje fue liquidado al mismo tiempo por otro usuario; volvé a intentar");

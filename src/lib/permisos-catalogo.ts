@@ -38,12 +38,12 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
   { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "stock", nombre: "Stock: ingresos, ajustes y movimientos", grupo: "Stock", acciones: ["ver", "crear", "editar", "exportar"] },
+  { codigo: "unidades", nombre: "Equipos (tractor + acoplado)", grupo: "Flota", acciones: ABM },
   { codigo: "camiones", nombre: "Camiones", grupo: "Flota", acciones: ABM },
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
-  { codigo: "equipos", nombre: "Otros equipos", grupo: "Flota", acciones: ABM },
+  { codigo: "equipos", nombre: "Maquinaria y otros equipos", grupo: "Flota", acciones: ABM },
   { codigo: "choferes", nombre: "Choferes", grupo: "Flota", acciones: ABM },
   { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
-  { codigo: "tarifas", nombre: "Tarifas", grupo: "Transporte", acciones: ABM },
   { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
   { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },
   { codigo: "liquidaciones", nombre: "Liquidaciones de choferes", grupo: "Transporte", acciones: ["ver", "crear", "editar", "anular", "aprobar", "liquidar", "exportar"] },
@@ -104,7 +104,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "LOGISTICA":
       return [
         "dashboard.ver",
-        ...conAcciones(["camiones", "acoplados", "equipos", "choferes", "viajes", "tarifas", "lugares"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["unidades", "camiones", "acoplados", "equipos", "choferes", "viajes", "lugares"], ["ver", "crear", "editar", "exportar"]),
         "viajes.anular",
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
@@ -112,7 +112,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "MANTENIMIENTO":
       return [
         "dashboard.ver",
-        ...conAcciones(["camiones", "acoplados", "equipos"], ["ver", "editar"]),
+        ...conAcciones(["unidades", "camiones", "acoplados", "equipos"], ["ver", "editar"]),
         ...conAcciones(["proveedores", "choferes", "insumos", "stock"], ["ver"]),
       ];
     case "CHOFER":
