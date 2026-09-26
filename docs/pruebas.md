@@ -17,6 +17,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `agro-calculos.test.ts` | Prorrateo exacto por ha/producción/%/manual, rendimiento, costo promedio, escalas, resultado de siembra |
 | `agro-integracion.test.ts` | Siembras y cosechas, stock y labores con consumo/devolución, gastos prorrateados, resultado completo con transporte propio y contratado, comisiones con snapshot |
 | `liquidaciones.test.ts` | Regla más específica, cálculo por base, tarifa del chofer guardada en el viaje, sueldo fijo + comisión, total con viáticos/adicionales/descuentos/adelantos, no liquidar dos veces, estados, anulación que libera, PDF |
+| `flota-etapa5.test.ts` | Consumo tanque lleno a tanque lleno y anormales, niveles de vencimiento, próximo service, costo por km de cubiertas; cargas (odómetro, km del equipo, anulación, combustible en el resultado del viaje), mantenimiento con repuestos del stock y anulación, ciclo de cubiertas, documentos y tablero de vencimientos |
 | `fb008.test.ts` | Campañas por producto, varios cultivos por lote sin superar la superficie, tractor/acoplado en un solo equipo, sueldo fijo obligatorio, orígenes/destinos precargados |
 | `importacion.test.ts` | Lectura de CSV y Excel, plantilla, validación por fila (opciones, relaciones, repetidos), confirmación revalidada y auditada |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |

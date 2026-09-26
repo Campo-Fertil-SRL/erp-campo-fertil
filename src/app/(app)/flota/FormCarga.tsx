@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { crearCargaAccion } from "./acciones";
 import { pesos } from "@/lib/formato";
 
@@ -21,7 +21,7 @@ export function FormCarga({ opciones, fijo, compacto }: { opciones: OpcionesCarg
   const [equipo, setEquipo] = useState(fijo?.equipoId ?? "");
   const [litros, setLitros] = useState("");
   const [precio, setPrecio] = useState("");
-  useEffect(() => { if (estado?.ok) { ref.current?.reset(); setLitros(""); } }, [estado]);
+  useEffect(() => { if (estado?.ok) { ref.current?.reset(); setLitros(""); if (!fijo) setEquipo(""); } }, [estado, fijo]);
   const err = estado?.errores ?? {};
   const eq = opciones.equipos.find((e) => e.valor === equipo);
   const importe = n(litros) !== null && n(precio) !== null ? n(litros)! * n(precio)! : null;
@@ -30,7 +30,7 @@ export function FormCarga({ opciones, fijo, compacto }: { opciones: OpcionesCarg
     <label className="block"><span className="etiqueta">{label}</span>{children}{err[k] && <span className="text-xs text-red-600">{err[k]}</span>}</label>
   );
   return (
-    <form ref={ref} action={enviar} className={compacto ? "space-y-3" : "tarjeta space-y-3 p-4"}>
+    <form ref={ref} onSubmit={(e) => { e.preventDefault(); const datos = new FormData(e.currentTarget); startTransition(() => enviar(datos)); }} className={compacto ? "space-y-3" : "tarjeta space-y-3 p-4"}>
       {!compacto && <p className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Nueva carga de combustible</p>}
       {fijo ? (
         <><input type="hidden" name="equipoId" value={fijo.equipoId} /><input type="hidden" name="viajeId" value={fijo.viajeId} /></>

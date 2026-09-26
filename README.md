@@ -16,7 +16,7 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | 3 | Agricultura: siembras, insumos y stock, labores, cosechas, gastos prorrateados, rendimientos, comisiones + permisos por usuario | ✅ v0.3.0 |
 | 4 | Liquidación de choferes: reglas de comisión, liquidaciones, adelantos, PDF | ✅ v0.4.0 |
 | — | Cambios pedidos FB-008 (viajes con equipo completo y tarifas en el viaje, campos con lotes y cultivos, campañas por producto, flota en una pantalla, importación de maestros) + marca Campo Fértil | ✅ v0.4.2 |
-| 5 | Flota: combustible, mantenimiento, cubiertas, documentación y vencimientos | En pausa (a indicación de la usuaria) |
+| 5 | Flota: combustible, mantenimiento, cubiertas, documentación, vencimientos y costos por equipo | ✅ v0.5.0 |
 | 4–10 | Agricultura, liquidaciones, flota, compras/stock, finanzas, costos, reportes, optimización | Pendiente |
 
 ## Uso (Windows)

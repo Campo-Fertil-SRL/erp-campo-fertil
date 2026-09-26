@@ -51,7 +51,7 @@
 - **Tarifas dentro de cada viaje** (FB-008, ya no hay tabla de tarifas): tarifa **cliente** (lo que se factura), tarifa **fletero** (equipo de tercero: lo que se le paga) y tarifa **chofer** (equipo propio: lo que cobra el chofer). Cliente y fletero: $ por tonelada o $ por viaje; chofer: $ por tonelada, % de la facturación o $ por viaje. Las tarifas por tonelada se aplican sobre las **toneladas de destino** (si todavía no están, las de origen). Quedan guardadas en el viaje.
 - **Sugerencias**: al cargar un viaje se proponen las tarifas del último viaje con el mismo cliente, origen y destino; la del chofer, la de su último viaje en ese recorrido o su regla de comisión / % de la ficha. Siempre se pueden cambiar.
 - **Mercadería propia**: se tilda y se indica el **campo** de donde sale (obligatorio) y, opcionalmente, la cosecha; así el costo del flete va al resultado agrícola.
-- **Margen del viaje** = facturación al cliente − fletero − chofer − peajes − viáticos − otros (combustible desde la Etapa 5). Gastos anulados no cuentan; un viaje cancelado no factura.
+- **Margen del viaje** = facturación al cliente − fletero − chofer − peajes − viáticos − otros − combustible cargado al viaje. Gastos anulados no cuentan; un viaje cancelado no factura.
 - **Retornos** (FB-008): el retorno es **un viaje más** (con su cliente, carga y tarifas) vinculado al viaje de origen; se carga desde la ficha del viaje. Destinos en zonas que requieren retorno dejan la ida con retorno pendiente → alerta hasta cargar la vuelta o marcar “vuelve sin carga”. Una ida admite una sola vuelta; cancelar la vuelta deja la ida pendiente otra vez.
 - **Orígenes y destinos**: vienen precargadas las principales ciudades y puertos cerealeros del país (se pueden desactivar o agregar otros); la zona es opcional.
 - **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados (cargando toneladas de origen y destino) y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.
@@ -73,7 +73,7 @@
 - **Labores**: los insumos se descuentan del stock al costo promedio vigente (queda congelado en el movimiento) — **no se vuelve a cargar el costo**. Costo de la labor = insumos + servicio. Anular devuelve los insumos al mismo costo con que salieron.
 - **Cosechas**: varias por siembra; ingreso = toneladas × precio. Rendimiento sobre hectáreas cosechadas (o sembradas si no se informaron).
 - **Gastos agrícolas**: se cargan una vez y se distribuyen entre siembras de la campaña (opcionalmente de un campo) por hectáreas, producción, porcentaje (debe sumar 100 %) o importes manuales (deben sumar el total). El reparto se guarda; la suma siempre es exacta.
-- **Transporte de la cosecha**: viajes vinculados a la cosecha. Propio: costo real (comisión del chofer + gastos del viaje; combustible desde la Etapa 5). Contratado: el flete pagado.
+- **Transporte de la cosecha**: viajes vinculados a la cosecha. Propio: costo real (chofer + gastos del viaje + combustible cargado al viaje). Contratado: el flete pagado.
 - **Costo real** = insumos + labores + gastos asignados (costo productivo) + transporte (costo logístico). Margen = ingreso − costo real.
 - **Comisiones agrícolas**: regla con escalas por rendimiento (kg/ha, desde inclusive, hasta exclusive), base ingreso o margen (margen negativo ⇒ base 0). Se guarda rendimiento, regla (copia), base, % e importe. Recalcular anula la anterior no aprobada; una aprobada no se recalcula.
 
@@ -85,3 +85,13 @@
 - Estados: Borrador ⇄ Revisada → Aprobada → Pagada. Anulada desde Borrador, Revisada o Aprobada (con motivo): libera viajes y adelantos. Solo en Borrador se agregan/quitan renglones. Pagada exige fecha de pago y no se anula.
 - Un viaje o adelanto no puede estar en dos liquidaciones; un adelanto ya incluido no se anula.
 - El chofer ve y descarga solo SUS liquidaciones aprobadas o pagadas.
+
+## Flota (Etapa 5)
+- **Combustible**: cada carga (fecha, vehículo o máquina, litros, precio, km del odómetro u horas, tanque lleno, estación, chofer) se registra una sola vez y alimenta el consumo del equipo, el costo del viaje o de la labor a la que se imputa y el costo del equipo. Los km no pueden ser menores a los de una carga anterior; si son mayores, actualizan los km del equipo. Las cargas no se borran: se anulan.
+- **Consumo** de tanque lleno a tanque lleno (las cargas parciales suman al tramo): km/l, l/100 km y $/km. Un tramo que consume más que el promedio del equipo + `CONSUMO_DESVIO_PORC` (15 %) genera alerta.
+- El chofer puede cargar combustible desde el celular, solo para el camión de un viaje suyo.
+- **Mantenimiento** preventivo o correctivo: los repuestos se descuentan del stock a su costo promedio (no se cargan dos veces); costo total = mano de obra + repuestos. Anular devuelve los repuestos al stock. El próximo service se define por fecha, km u horas (lo que llegue primero) y se avisa `MANTENIMIENTO_AVISO_KM` km antes.
+- **Cubiertas**: cada una con código propio (CUB-0001…). Estados: stock → instalada → retirada → reparación / recapado → stock, o baja. Una posición de un equipo admite una sola cubierta instalada. Al retirar se suman los km recorridos; el costo acumulado suma compra + reparaciones + recapados; costo por km = costo acumulado / km.
+- **Documentación**: cada tipo de documento aplica a vehículo, chofer o empresa (el sistema exige el que corresponda). Para renovar se carga el nuevo; el tablero toma el más reciente de cada tipo.
+- **Vencimientos**: un solo tablero con documentos, licencias, contratos de campos, services e insumos; avisos a 30, 15 y 7 días (`ALERTA_VENCIMIENTO_DIAS`). Lo vencido y urgente aparece también en el Dashboard.
+- **Costo del equipo** (ficha, últimos 12 meses): combustible + mantenimiento + cubiertas instaladas + gastos de flota; costo por km según los km medidos en las cargas.

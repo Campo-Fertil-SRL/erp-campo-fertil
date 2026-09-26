@@ -52,7 +52,9 @@ export async function vencimientos(): Promise<Vencimiento[]> {
   for (const m of await ultimosPorServicio()) {
     const p = proximoMantenimiento(m, { hoy: new Date(), km: m.equipo.kilometros, horas: m.equipo.horas }, margen);
     if (!p) continue;
-    const dias = m.proximaFecha ? diasHasta(m.proximaFecha) : null;
+    // Los días solo se muestran si el aviso es por fecha (si es por km u horas, no aplican).
+    const porFecha = p.motivos.some((x) => /días/.test(x.texto));
+    const dias = porFecha && m.proximaFecha ? diasHasta(m.proximaFecha) : null;
     lista.push({
       origen: "Mantenimiento", titulo: `${m.servicio} · ${m.equipo.interno}`, detalle: p.motivos.map((x) => x.texto).join(" · "), fecha: m.proximaFecha, dias,
       nivel: p.vencido ? "VENCIDO" : nivelVencimiento(dias, umbrales) ?? "PROXIMO", href: `/${CATEGORIA_A_SLUG[m.equipo.categoria]}/${m.equipoId}`,

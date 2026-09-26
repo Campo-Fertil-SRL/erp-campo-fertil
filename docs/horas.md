@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 1 h 28 m | 0 h 09 m | 0 h 28 m | 0 h 21 m | **2 h 26 m** |
+| **Autónomo** | 1 h 39 m | 0 h 11 m | 0 h 32 m | 0 h 23 m | **2 h 45 m** |
 | **Interactivo** | 0 h 03 m | 0 h 16 m | — | 0 h 10 m | **0 h 29 m** |
-| **Total trabajo** | | | | | **2 h 55 m** |
+| **Total trabajo** | | | | | **3 h 14 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -68,6 +68,10 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 01:47 | 01:54 | 0 h 07 m | Autónomo | Pruebas automáticas | — | Pruebas nuevas y actualizadas (92 en total) + recorrido completo en navegador |
 | 2026-09-26 | 01:54 | 01:55 | 0 h 01 m | Autónomo | Correcciones | — | Tablero sin km, rinde vacío antes de cosechar, alerta de retorno solo para equipos propios |
 | 2026-09-26 | 01:55 | 01:58 | 0 h 03 m | Autónomo | Despliegue/config. | — | Documentación, versión 0.4.2, publicación |
+| 2026-09-26 | 11:24 | 11:35 | 0 h 11 m | Autónomo | Desarrollo | 5 | Retomada a pedido de la usuaria: permisos, maestros (repuestos, documentos, gastos), pantallas de combustible, mantenimiento, cubiertas y vencimientos, costos por equipo, combustible en viajes y agro, app del chofer, alertas, datos demo |
+| 2026-09-26 | 11:35 | 11:39 | 0 h 04 m | Autónomo | Pruebas automáticas | 5 | 8 pruebas nuevas (100 en total) + recorrido en navegador |
+| 2026-09-26 | 11:39 | 11:41 | 0 h 02 m | Autónomo | Correcciones | 5 | Formularios que perdían lo escrito tras un error; días en services por km |
+| 2026-09-26 | 11:41 | 11:43 | 0 h 02 m | Autónomo | Despliegue/config. | 5 | Documentación, versión 0.5.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

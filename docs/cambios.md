@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.5.0 — Etapa 5: flota (2026-09-26)
+- Todo dentro de **Flota**, con solapas nuevas: Combustible, Mantenimiento, Cubiertas, Documentación, Vencimientos y Gastos.
+- **Combustible**: carga con litros, precio, km u horas y tanque lleno; imputable a un viaje o a una labor; consumo por equipo (km/l, l/100 km, $/km) con alerta de consumo anormal. El chofer carga desde el celular.
+- **Mantenimiento** preventivo y correctivo con repuestos que salen del stock (nuevo catálogo **Repuestos**), mano de obra, taller y próximo service por fecha, km u horas.
+- **Cubiertas** con código propio: alta por cantidad, instalación por posición, retiro con km, reparación, recapado, baja, historial y costo por km.
+- **Documentación y vencimientos**: seguros, VTV/RTO, RUTA, cursos, etc. con tablero único de vencimientos (documentos, licencias, contratos, services, insumos) y avisos a 30/15/7 días.
+- **Costos**: el combustible resta en el resultado de cada viaje y en el costo agrícola (viajes de cosecha y labores); la ficha de cada vehículo muestra combustible, mantenimiento, cubiertas, gastos y costo por km.
+- Dashboard: combustible del mes, vencimientos y alertas de documentos, services y consumo anormal.
+- Corrección: los formularios de combustible y mantenimiento conservan lo escrito si hay un error.
+
 ## v0.4.2 — Cambios pedidos (FB-008) e identidad Campo Fértil (2026-09-26)
 - **Marca Campo Fértil**: logo en el menú, el ingreso y el ícono; colores verde campo y naranja; títulos en tipografía condensada (Barlow Condensed, equivalente libre de la DIN de la marca), incluida en la app sin depender de Internet.
 - **Viajes**: toneladas en origen y en destino con su diferencia; asignación por **equipo completo** (tractor + acoplado) armado en el maestro de Equipos y modificable; **sin kilómetros**; **tarifas dentro de cada viaje** (cliente, fletero para equipos de terceros, chofer para equipos propios) con sugerencia del último viaje igual; **mercadería propia** con el campo de donde sale; el **retorno** es un viaje más vinculado al de origen. Se quitaron las solapas Tarifas y Retornos.

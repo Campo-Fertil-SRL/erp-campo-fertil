@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { crearMantenimientoAccion } from "./acciones";
 
 type Op = { valor: string; etiqueta: string };
@@ -14,7 +14,7 @@ export function FormMantenimiento({ equipos, talleres, repuestos, depositos, ser
   const hoy = new Date().toISOString().slice(0, 10);
   const E = ({ k }: { k: string }) => (err[k] ? <span className="text-xs text-red-600">{err[k]}</span> : null);
   return (
-    <form ref={ref} action={enviar} className="tarjeta space-y-3 p-4">
+    <form ref={ref} onSubmit={(e) => { e.preventDefault(); const datos = new FormData(e.currentTarget); startTransition(() => enviar(datos)); }} className="tarjeta space-y-3 p-4">
       <p className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Registrar mantenimiento</p>
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <label className="block lg:col-span-2"><span className="etiqueta">Vehículo / máquina *</span>

@@ -101,3 +101,15 @@ Principio: **una operación económica se registra una sola vez** y sus consecue
 (stock, cuenta corriente, caja, costo del equipo/lote/viaje) se generan automáticamente.
 Los valores que dependen de reglas variables (tarifas, comisiones, precios, costos de insumos)
 se guardan como **snapshot** en la operación para que los históricos no cambien.
+
+## Etapa 5 — Flota (migración `20260926011643_etapa5_flota`, aditiva)
+
+| Tabla | Descripción |
+|---|---|
+| `cargas_combustible` | Fecha, equipo, chofer, proveedor, viaje o labor imputados, litros, precio, importe, odómetro/horómetro, tanque lleno, anulación. |
+| `mantenimientos` | Preventivo/correctivo, servicio, km/horas, taller, mano de obra, costo de repuestos (desde `movimientos_stock.mantenimiento_id`), próximo por fecha/km/horas. |
+| `cubiertas`, `instalaciones_cubiertas`, `eventos_cubiertas` | Cada cubierta con código, estado, km y costo acumulados; historial de instalaciones (equipo, posición, km) y eventos. |
+| `tipos_documento`, `documentos` | Documentos con vencimiento de vehículos, choferes o la empresa. |
+| `gastos_flota` | Seguros, patentes, VTV, lavados, multas y otros por equipo. |
+
+Repuestos: `articulos` con `tipo = REPUESTO` (mismo stock que los insumos).
