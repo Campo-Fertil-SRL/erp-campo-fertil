@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 1 h 10 m | 0 h 08 m | 0 h 21 m | 0 h 18 m | **1 h 57 m** |
+| **Autónomo** | 1 h 28 m | 0 h 09 m | 0 h 28 m | 0 h 21 m | **2 h 26 m** |
 | **Interactivo** | 0 h 03 m | 0 h 16 m | — | 0 h 10 m | **0 h 29 m** |
-| **Total trabajo** | | | | | **2 h 26 m** |
+| **Total trabajo** | | | | | **2 h 55 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -64,6 +64,10 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 01:19 | 01:22 | 0 h 03 m | Interactivo | Desarrollo | — | Análisis de FB-008 y de la guía de marca Campo Fértil |
 | 2026-09-26 | 01:22 | 01:28 | 0 h 06 m | Interactivo | Correcciones | — | FB-009: actualizador con carpeta ZIP; simulación y prueba |
 | 2026-09-26 | 01:28 | 01:29 | 0 h 01 m | Interactivo | Despliegue/config. | — | Publicación v0.4.1 |
+| 2026-09-26 | 01:29 | 01:47 | 0 h 18 m | Autónomo | Desarrollo | — | FB-008: marca Campo Fértil, migración, viajes (equipo completo, t origen/destino, tarifas en el viaje, mercadería propia, retornos), flota en una pantalla, choferes con sueldo fijo + comisión, campos con lotes y cultivos, campañas por producto, lugares precargados, importación de maestros |
+| 2026-09-26 | 01:47 | 01:54 | 0 h 07 m | Autónomo | Pruebas automáticas | — | Pruebas nuevas y actualizadas (92 en total) + recorrido completo en navegador |
+| 2026-09-26 | 01:54 | 01:55 | 0 h 01 m | Autónomo | Correcciones | — | Tablero sin km, rinde vacío antes de cosechar, alerta de retorno solo para equipos propios |
+| 2026-09-26 | 01:55 | 01:58 | 0 h 03 m | Autónomo | Despliegue/config. | — | Documentación, versión 0.4.2, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

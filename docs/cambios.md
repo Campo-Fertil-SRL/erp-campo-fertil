@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## v0.4.2 — Cambios pedidos (FB-008) e identidad Campo Fértil (2026-09-26)
+- **Marca Campo Fértil**: logo en el menú, el ingreso y el ícono; colores verde campo y naranja; títulos en tipografía condensada (Barlow Condensed, equivalente libre de la DIN de la marca), incluida en la app sin depender de Internet.
+- **Viajes**: toneladas en origen y en destino con su diferencia; asignación por **equipo completo** (tractor + acoplado) armado en el maestro de Equipos y modificable; **sin kilómetros**; **tarifas dentro de cada viaje** (cliente, fletero para equipos de terceros, chofer para equipos propios) con sugerencia del último viaje igual; **mercadería propia** con el campo de donde sale; el **retorno** es un viaje más vinculado al de origen. Se quitaron las solapas Tarifas y Retornos.
+- **Orígenes y destinos** precargados con las principales ciudades y puertos cerealeros (incluida Villaguay).
+- **Campos y lotes** en la misma pantalla: los lotes de cada campo con **varios cultivos por lote** (ej. 50 ha maíz + 50 ha soja) y lo cosechado con su rinde; altas rápidas de lote, cultivo y cosecha.
+- **Campañas por producto** (ej. “Soja 2026/2027”) y creación de varias de una vez.
+- **Flota en una sola pantalla** con solapas: Equipos, Tractores, Acoplados, Maquinaria y Choferes.
+- **Choferes**: sin sección de contacto; modalidad **sueldo fijo + comisión** (el sueldo se suma en la liquidación y aparece en el PDF).
+- **Importar** desde Excel (.xlsx) o CSV en todos los maestros: plantilla, vista previa con errores por fila y confirmación revalidada en el servidor.
+- Base de datos: migración que solo agrega columnas y tablas (no borra datos). Incluye además las tablas de flota de la Etapa 5 (combustible, mantenimiento, cubiertas, documentos), todavía sin pantallas: esa etapa sigue en pausa.
+
 ## v0.4.1 — Actualizador para carpetas descargadas como ZIP (2026-09-26)
 - ACTUALIZAR ERP ya no falla con “invalid refspec 'HEAD'” (FB-009): conecta o repara sola la carpeta con GitHub y, la primera vez, instala los archivos del programa de la última versión (con backup previo; nunca toca `.env`, backups, registros ni la base de datos).
 - PREPARAR ERP usa la misma conexión reparable y muestra el detalle si GitHub no responde.

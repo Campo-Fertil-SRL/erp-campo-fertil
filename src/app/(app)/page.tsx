@@ -32,10 +32,15 @@ export default async function Dashboard() {
   ]);
   const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
   const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
+  const [unidades, descargados] = await Promise.all([
+    prisma.unidad.count({ where: { activo: true } }),
+    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" }, toneladas: { not: null }, toneladasDestino: { not: null } }, _sum: { toneladas: true, toneladasDestino: true } }),
+  ]);
+  const difMes = descargados._sum.toneladas && descargados._sum.toneladasDestino ? Number(descargados._sum.toneladasDestino) - Number(descargados._sum.toneladas) : null;
   const [transporte, viajesActivos, viajesMes] = await Promise.all([
     alertasTransporte(),
     prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
-    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" } }, _count: true, _sum: { importe: true, toneladas: true, kmCargados: true, kmVacios: true } }),
+    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" } }, _count: true, _sum: { importe: true, toneladas: true } }),
   ]);
   const en30 = new Date(Date.now() + 30 * 86400000);
   const [campos, lotes, campaniaActual, porEstado, choferes, clientes, proveedores, licencias, contratos, parados] = await Promise.all([
@@ -93,15 +98,15 @@ export default async function Dashboard() {
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Transporte y flota</h2>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Camiones" valor={totalCamiones} href="/camiones"
+        <Kpi titulo="Tractores" valor={totalCamiones} href="/flota?solapa=camiones"
           detalle={<div className="mt-1 flex flex-wrap gap-1">{camiones.map((c) => { const e = nombreEstado(c.estadoId); return <Insignia key={c.estadoId} color={e?.color}>{e?.nombre}: {c._count}</Insignia>; })}</div>} />
-        <Kpi titulo="Acoplados" valor={porEstado.filter((p) => p.categoria === "ACOPLADO").reduce((a, p) => a + p._count, 0)} href="/acoplados" />
-        <Kpi titulo="Otros equipos" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/equipos" />
-        <Kpi titulo="Choferes activos" valor={choferes} href="/choferes" />
+        <Kpi titulo="Equipos (tractor + acoplado)" valor={unidades} href="/flota?solapa=unidades" detalle={`${porEstado.filter((p) => p.categoria === "ACOPLADO").reduce((a, p) => a + p._count, 0)} acoplados`} />
+        <Kpi titulo="Maquinaria" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/flota?solapa=equipos" />
+        <Kpi titulo="Choferes activos" valor={choferes} href="/flota?solapa=choferes" />
         <Kpi titulo="Viajes en curso" valor={viajesActivos} href="/viajes?estado=activos" />
         <Kpi titulo="Viajes del mes" valor={viajesMes._count} href="/viajes" detalle={`${num(viajesMes._sum.toneladas ?? 0)} t transportadas`} />
         <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
-        <Kpi titulo="Sin retorno (fuera de zona)" valor={transporte.sinRetorno.length} href="/viajes/retornos" detalle={`Km cargados/vacíos del mes: ${num(viajesMes._sum.kmCargados ?? 0)} / ${num(viajesMes._sum.kmVacios ?? 0)}`} />
+        <Kpi titulo="Sin retorno cargado" valor={transporte.sinRetorno.length} href="/viajes" detalle={difMes !== null ? `Diferencia del mes destino − origen: ${num(difMes.toFixed(3))} t` : undefined} />
       </div>
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial</h2>

@@ -85,7 +85,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                             <td className="text-right">{num(s.superficieSembrada)}</td>
                             <td><Insignia color={color}>{txt}</Insignia></td>
                             <td className="text-right">{tn.isZero() ? "—" : num(tn.toString())}</td>
-                            <td className="text-right">{r.kgHa ? num(r.kgHa.toString()) : "—"}</td>
+                            <td className="text-right">{r.kgHa && !tn.isZero() ? num(r.kgHa.toString()) : "—"}</td>
                             <td className="text-xs text-gray-600">{s.cosechas.map((c) => `${fecha(c.fecha)}: ${num(c.toneladas)} t`).join(" · ") || "—"}</td>
                           </tr>
                         );

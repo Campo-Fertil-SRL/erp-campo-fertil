@@ -67,6 +67,21 @@ PostgreSQL + Prisma 7. Esquema: `prisma/schema.prisma`. Migraciones: `prisma/mig
 | `historial_liquidaciones` | Cambios de estado con usuario y observación. |
 | `adelantos_chofer` | Adelantos; `liquidacion_id` indica en qué liquidación se descontó. |
 
+## Ajustes FB-008 (migración `20260926013500_ajustes_fb008`, solo agrega columnas y tablas)
+
+| Tabla | Cambio |
+|---|---|
+| `unidades` (nueva) | Equipo completo: nombre, tractor (`camion_id`), acoplado (`acoplado_id`), chofer habitual. |
+| `viajes` (+) | `unidad_id`; `toneladas_destino` (las de origen siguen en `toneladas`); tarifa del fletero (`fletero_modalidad`, `fletero_valor`, `fletero_importe`); `mercaderia_propia` y `campo_id`. La tarifa cliente usa `tarifa_modalidad`/`tarifa_valor`/`importe` y la del chofer `comision_base`/`comision_valor`/`comision_importe`. Las columnas de km y `tarifa_id` quedan para los viajes viejos. |
+| `campanias` (+) | `ciclo` y `cultivo_id` (campañas por producto). Las campañas existentes quedaron con `ciclo` = su nombre. |
+| `choferes` (+) | `sueldo_fijo`. |
+| `liquidaciones` (+) | `sueldo`; renglón nuevo de tipo `SUELDO`. |
+| `lugares` | `zona_id` pasa a ser opcional. Se precargan ciudades y puertos cerealeros. |
+| `tarifas` | Sin uso desde FB-008 (se conserva con sus datos). |
+
+Datos: en los viajes con flete contratado cargados antes, el importe (lo pagado al tercero) pasó a
+`fletero_importe` y la facturación al cliente quedó en 0 hasta cargarla.
+
 ## Modelo completo planificado (próximas etapas)
 
 ```
@@ -74,7 +89,7 @@ CAMPAÑA ─┬─ LOTE_CAMPAÑA (lote + cultivo + superficie sembrada)  [E3]
          ├─ LABOR ── consumos de INSUMO (desde STOCK) ── costo   [E3/E6]
          ├─ GASTO (directo / prorrateable por ha, producción, %)  [E3/E8]
          └─ COSECHA ── VIAJE(s)                                   [E3/E2]
-VIAJE ── camión, acoplado, chofer, cliente, tarifa (snapshot), km, gastos, retorno ↔ viaje  [E2]
+VIAJE ── equipo (tractor + acoplado), chofer o fletero, cliente, t origen/destino, tarifas cliente/fletero/chofer (en el viaje), gastos, retorno ↔ viaje  [E2 + FB-008]
 LIQUIDACIÓN ── viajes + regla de comisión (snapshot) + adelantos/descuentos  [E4]
 EQUIPO ── combustible, mantenimiento (repuestos desde stock), cubiertas (unidad individual), documentos/vencimientos  [E5]
 COMPRA: solicitud → OC → recepción (mueve stock) → factura proveedor → CC proveedor → pago  [E6/E7]

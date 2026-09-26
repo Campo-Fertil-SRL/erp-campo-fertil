@@ -16,19 +16,24 @@
 - La suma de lotes activos que supere la superficie del campo se **advierte** (no bloquea).
 - El nombre de un lote es único dentro de su campo.
 - Alertas: contrato de alquiler vencido o por vencer en 90 días.
+- **FB-008**: los lotes se administran dentro de la ficha del campo (misma pantalla). Un lote puede tener **varios cultivos en el mismo ciclo** (ej. 100 ha = 50 ha maíz + 50 ha soja): cada cultivo es una siembra; entre todas no pueden superar la superficie del lote en ese ciclo. Lo cosechado se registra por cultivo del lote y se muestra con su rinde (kg/ha).
 
 ## Campañas
-- Nombre `AAAA/AAAA` con años consecutivos; fecha fin ≥ inicio.
+- **Por producto** (FB-008): cada campaña tiene un ciclo `AAAA/AAAA` (años consecutivos) y, opcionalmente, un producto (cultivo). El nombre se arma solo: “Soja 2026/2027”. Sin producto es una campaña general del ciclo (las existentes quedaron así).
+- En una campaña por producto solo se pueden sembrar lotes con ese cultivo. Desde Campañas se crean de una vez las campañas de varios productos para un ciclo.
+- Fecha fin ≥ inicio.
 
 ## Flota
 - Camiones, acoplados y otros equipos comparten el modelo `equipos`; la categoría la fija el módulo y el tipo debe pertenecer a esa categoría.
 - Interno y patente únicos (patente normalizada: mayúsculas sin espacios ni guiones).
 - El **estado** se elige al dar de alta y luego solo se cambia desde la ficha, con fecha y motivo: se cierra el tramo vigente y se abre uno nuevo. No se puede cambiar al mismo estado ni a una fecha anterior al inicio del estado vigente.
 - **Días parado** = suma de tramos en estados marcados “cuenta como parado” (Parado, Mantenimiento, Fuera de servicio por defecto), recortados a la ventana consultada.
-- Chofer habitual: se asigna en el camión (una única fuente de verdad); la ficha del chofer lo muestra.
+- **Equipos (FB-008)**: un equipo es un tractor + su acoplado (+ chofer habitual) y se asigna entero al viaje. Un tractor o un acoplado forma parte de un solo equipo activo. Si cambian, se edita el equipo (queda auditado): los viajes ya cargados conservan el tractor y acoplado con que se hicieron.
+- Toda la flota se maneja en una sola pantalla con solapas: Equipos, Tractores, Acoplados, Maquinaria y Choferes.
 
 ## Choferes
-- DNI de 7 u 8 dígitos, único. CUIL validado. % de comisión 0–100.
+- DNI de 7 u 8 dígitos, único. CUIL validado. % de comisión 0–100. Sin sección de contacto (FB-008).
+- Modalidades de liquidación: comisión (% de la facturación, por tonelada o por viaje), **sueldo fijo** o **sueldo fijo + comisión**; las dos últimas exigen el sueldo mensual.
 - Alertas de licencia: vencida, ≤7, ≤15, ≤30 días.
 
 ## Usuarios y permisos
@@ -37,20 +42,25 @@
 - El seed solo asigna permisos iniciales al **crear** un rol: los cambios hechos desde la app nunca se pisan.
 - No se puede desactivar el propio usuario ni cambiar el propio rol; siempre queda un Administrador activo.
 
-## Transporte (Etapa 2)
+## Transporte (Etapa 2, ajustado por FB-008)
 - **Número de viaje** automático (V-00001…), nunca se reutiliza.
-- **Asignación**: con camión y chofer el viaje nace “Asignado”. Un camión, acoplado o chofer no puede estar en dos viajes en curso (Asignado → Retornando). El chofer debe estar Activo.
-- **Estados**: Pendiente → Asignado → Cargando → En viaje → En destino → Descargando → Retornando → Finalizado; Cancelado desde cualquiera no cerrado. Solo hacia adelante (se pueden saltear pasos). Cada cambio queda en el historial y sincroniza el estado del camión y del acoplado (Finalizado/Cancelado ⇒ Disponible).
-- **Finalizar** exige toneladas y km reales. Un viaje Finalizado o Cancelado queda **congelado** (no se edita).
-- **Tarifas**: vigentes a la fecha del viaje, todos sus criterios informados deben coincidir; gana la más específica (más criterios), a igualdad la de vigencia más reciente. El viaje guarda modalidad y valor (**snapshot**): cambiar la tarifa después no altera viajes cargados. Solo se re-busca la tarifa si cambian cliente, origen, destino, producto o fecha. Importe manual opcional reemplaza al calculado.
-- **Importe**: por tonelada = valor × t; por km = valor × km cargados (o estimados); por viaje = valor.
-- **Comisión preliminar**: % del chofer al momento de asignarlo (snapshot) × importe. La liquidación formal es la Etapa 4.
-- **Margen del viaje** = importe − comisión − peajes − viáticos − otros (combustible desde la Etapa 5). Gastos anulados no cuentan; un viaje cancelado no factura.
-- **Km**: si no se informa el desglose, un viaje con carga cuenta todos sus km como cargados; cargados + vacíos debe igualar los reales.
-- **Retornos**: destinos en zonas “fuera de zona” dejan la ida con retorno pendiente → alerta “Camión X viajó a Y y todavía no tiene retorno asignado” hasta cargar la vuelta, marcar regreso vacío (con sus km) o sin retorno. Una ida admite una sola vuelta; cancelar la vuelta deja la ida pendiente otra vez.
-- **Circuito**: km totales, cargados, vacíos, % productivo, ingreso ida/vuelta, costos y margen.
-- **Recorrido excepcional**: km mayores al máximo de la zona del destino, o km reales que superan los estimados en más del % del parámetro `KM_TOLERANCIA_PORC`.
-- **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.
+- **Asignación**: equipo propio (un **equipo** = tractor + acoplado, más el chofer, que se propone desde el equipo y se puede cambiar) o **equipo de tercero** (fletero). Con equipo y chofer el viaje nace “Asignado”. Un equipo, tractor, acoplado o chofer no puede estar en dos viajes en curso. El chofer debe estar Activo.
+- **Estados**: Pendiente → Asignado → Cargando → En viaje → En destino → Descargando → Retornando → Finalizado; Cancelado desde cualquiera no cerrado. Solo hacia adelante (se pueden saltear pasos). Cada cambio queda en el historial y sincroniza el estado del tractor y del acoplado (Finalizado/Cancelado ⇒ Disponible).
+- **Toneladas**: se cargan las de origen y las de destino; se muestra la **diferencia** (destino − origen, en t y %). Finalizar exige las de origen. Un viaje Finalizado o Cancelado queda **congelado**.
+- **Sin kilómetros** (FB-008): los viajes ya no piden ni calculan km. Los datos de km de viajes anteriores se conservan en la base, pero no se muestran.
+- **Tarifas dentro de cada viaje** (FB-008, ya no hay tabla de tarifas): tarifa **cliente** (lo que se factura), tarifa **fletero** (equipo de tercero: lo que se le paga) y tarifa **chofer** (equipo propio: lo que cobra el chofer). Cliente y fletero: $ por tonelada o $ por viaje; chofer: $ por tonelada, % de la facturación o $ por viaje. Las tarifas por tonelada se aplican sobre las **toneladas de destino** (si todavía no están, las de origen). Quedan guardadas en el viaje.
+- **Sugerencias**: al cargar un viaje se proponen las tarifas del último viaje con el mismo cliente, origen y destino; la del chofer, la de su último viaje en ese recorrido o su regla de comisión / % de la ficha. Siempre se pueden cambiar.
+- **Mercadería propia**: se tilda y se indica el **campo** de donde sale (obligatorio) y, opcionalmente, la cosecha; así el costo del flete va al resultado agrícola.
+- **Margen del viaje** = facturación al cliente − fletero − chofer − peajes − viáticos − otros (combustible desde la Etapa 5). Gastos anulados no cuentan; un viaje cancelado no factura.
+- **Retornos** (FB-008): el retorno es **un viaje más** (con su cliente, carga y tarifas) vinculado al viaje de origen; se carga desde la ficha del viaje. Destinos en zonas que requieren retorno dejan la ida con retorno pendiente → alerta hasta cargar la vuelta o marcar “vuelve sin carga”. Una ida admite una sola vuelta; cancelar la vuelta deja la ida pendiente otra vez.
+- **Orígenes y destinos**: vienen precargadas las principales ciudades y puertos cerealeros del país (se pueden desactivar o agregar otros); la zona es opcional.
+- **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados (cargando toneladas de origen y destino) y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.
+
+## Importación de maestros (FB-008)
+- Todos los maestros tienen **Importar**: plantilla descargable (CSV que abre Excel), archivo Excel (.xlsx) o CSV de hasta 2000 filas y 5 MB.
+- Las columnas se reconocen por su título; opciones y registros relacionados se escriben con el nombre que tienen en el sistema; fechas dd/mm/aaaa.
+- Vista previa con los errores de cada fila (formato, opciones, relaciones, repetidos en el archivo). Las filas con error no se importan; las correctas se pueden excluir una por una.
+- Al confirmar se **vuelve a validar todo en el servidor** y cada alta usa el mismo servicio que el alta manual (misma auditoría). Lo que falle en ese momento (por ejemplo, un duplicado con la base) se informa por fila.
 
 ## Permisos por usuario (FB-007)
 - Permisos efectivos = los del rol + los **agregados** al usuario − los **quitados** al usuario. Solo se guardan las diferencias con el rol.
@@ -68,10 +78,10 @@
 - **Comisiones agrícolas**: regla con escalas por rendimiento (kg/ha, desde inclusive, hasta exclusive), base ingreso o margen (margen negativo ⇒ base 0). Se guarda rendimiento, regla (copia), base, % e importe. Recalcular anula la anterior no aprobada; una aprobada no se recalcula.
 
 ## Liquidación de choferes (Etapa 4)
-- **Regla de comisión aplicable**: vigente a la fecha del viaje, todos sus criterios informados coinciden (chofer, cliente, producto, zona de destino, rango de km estimados: desde inclusive, hasta exclusive); gana la más específica. Sin regla: % de la ficha del chofer sobre la facturación. Flete contratado: sin comisión.
-- La regla, su base y su valor se **guardan en el viaje** al asignar el chofer (snapshot). Si cambian toneladas o km, la comisión se recalcula con esa copia, nunca con la regla actual.
+- La **tarifa del chofer** se carga en cada viaje (desde FB-008) y queda guardada en él: si cambian las toneladas, el importe se recalcula con esa tarifa, nunca con reglas o fichas actuales. Las **reglas de comisión** solo sirven para proponerla (la más específica por chofer, cliente, producto y zona). Equipo de tercero: sin chofer propio.
 - **Liquidación**: incluye los viajes FINALIZADOS de transporte propio del chofer en el período que no estén en otra liquidación, sus viáticos (los peajes y otros gastos no se liquidan al chofer) y los adelantos pendientes hasta el fin del período.
-- **Total** = comisión + viáticos + adicionales − descuentos − adelantos.
+- **Sueldo fijo** (modalidades “sueldo fijo” y “sueldo fijo + comisión”): se suma una vez por liquidación con el importe de la ficha del chofer en ese momento (copia). Se puede liquidar un período sin viajes si el chofer tiene sueldo fijo.
+- **Total** = sueldo fijo + comisión + viáticos + adicionales − descuentos − adelantos.
 - Estados: Borrador ⇄ Revisada → Aprobada → Pagada. Anulada desde Borrador, Revisada o Aprobada (con motivo): libera viajes y adelantos. Solo en Borrador se agregan/quitan renglones. Pagada exige fecha de pago y no se anula.
 - Un viaje o adelanto no puede estar en dos liquidaciones; un adelanto ya incluido no se anula.
 - El chofer ve y descarga solo SUS liquidaciones aprobadas o pagadas.

@@ -50,7 +50,7 @@ export async function parametroNumero(clave: string, porDefecto: number) {
 /** Alertas de transporte: camiones que viajaron a un destino que requiere retorno y todavía no lo tienen. */
 export async function alertasTransporte() {
   const sinRetorno = await prisma.viaje.findMany({
-    where: { retornoEstado: "PENDIENTE", viajeIdaId: null, estado: { in: ["EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO", "FINALIZADO"] }, destino: { zona: { requiereRetorno: true } } },
+    where: { retornoEstado: "PENDIENTE", viajeIdaId: null, tipoTransporte: "PROPIO", estado: { in: ["EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO", "FINALIZADO"] }, destino: { zona: { requiereRetorno: true } } },
     include: { camion: true, destino: true },
     orderBy: { fecha: "asc" },
   });
