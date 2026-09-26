@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso, ErrorPermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { crear, actualizar, cambiarActivo } from "@/lib/entidades/servicio";
-import { cambiarEstadoEquipo } from "@/lib/flota";
+import { cambiarEstadoEquipo } from "@/lib/flota/estados";
 import type { Errores } from "@/lib/entidades/validacion";
 
 export type EstadoForm = { errores?: Errores; mensaje?: string; valores?: Record<string, string> } | undefined;

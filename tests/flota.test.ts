@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diasParado } from "@/lib/flota";
+import { diasParado } from "@/lib/flota/estados";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 

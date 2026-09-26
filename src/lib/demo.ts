@@ -227,7 +227,7 @@ export async function cargarDemo(): Promise<string> {
     }
   }
   // Un camión en mantenimiento y otro parado para ver alertas
-  const { sincronizarEstadoEquipo } = await import("./flota");
+  const { sincronizarEstadoEquipo } = await import("./flota/estados");
   await prisma.$transaction(async (tx) => {
     await sincronizarEstadoEquipo(tx, camiones[2].id, "Mantenimiento", "Service 750.000 km (demo)", admin.id);
   });

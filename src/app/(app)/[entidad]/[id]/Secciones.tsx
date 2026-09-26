@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { num } from "@/lib/formato";
-import { CATEGORIA_A_SLUG } from "@/lib/flota";
+import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
 import { Insignia } from "@/components/ui";
 
 export async function SeccionCampo({ campoId }: { campoId: number }) {

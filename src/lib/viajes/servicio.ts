@@ -4,7 +4,7 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
-import { sincronizarEstadoEquipo } from "../flota";
+import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
   ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, resolverReglaComision, resolverTarifa, type EstadoViaje,
 } from "./calculos";

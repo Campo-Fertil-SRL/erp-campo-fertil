@@ -1,5 +1,5 @@
-import { prisma, type Tx } from "./db";
-import { auditar } from "./auditoria";
+import { prisma, type Tx } from "../db";
+import { auditar } from "../auditoria";
 
 export interface TramoEstado {
   desde: Date;

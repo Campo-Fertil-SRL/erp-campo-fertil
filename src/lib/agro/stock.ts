@@ -50,7 +50,7 @@ export async function ingresarStockTx(tx: Tx, i: Ingreso, usuarioId: number) {
 export const ingresarStock = (i: Ingreso, usuarioId: number) => prisma.$transaction((tx) => ingresarStockTx(tx, i, usuarioId));
 
 /** Consumo al costo promedio vigente (el costo queda congelado en el movimiento). No permite stock negativo. */
-export async function consumirTx(tx: Tx, c: { articuloId: number; depositoId: number; cantidad: string; fecha: Date; laborId?: number; observaciones?: string; esDemo?: boolean }, usuarioId: number) {
+export async function consumirTx(tx: Tx, c: { articuloId: number; depositoId: number; cantidad: string; fecha: Date; laborId?: number; mantenimientoId?: number; observaciones?: string; esDemo?: boolean }, usuarioId: number) {
   if (d(c.cantidad).lte(0)) throw new Error("La cantidad a consumir debe ser mayor a cero");
   const s = await saldo(tx, c.articuloId, c.depositoId);
   if (d(s.cantidad).lessThan(d(c.cantidad))) {
@@ -62,7 +62,7 @@ export async function consumirTx(tx: Tx, c: { articuloId: number; depositoId: nu
   return tx.movimientoStock.create({
     data: {
       fecha: c.fecha, tipo: "CONSUMO", articuloId: c.articuloId, depositoId: c.depositoId, cantidad: d(c.cantidad).neg().toString(), costoUnitario: costo.toString(),
-      costoTotal: d(c.cantidad).mul(costo).toDecimalPlaces(2).toString(), laborId: c.laborId ?? null, observaciones: c.observaciones ?? null, usuarioId, esDemo: c.esDemo ?? false,
+      costoTotal: d(c.cantidad).mul(costo).toDecimalPlaces(2).toString(), laborId: c.laborId ?? null, mantenimientoId: c.mantenimientoId ?? null, observaciones: c.observaciones ?? null, usuarioId, esDemo: c.esDemo ?? false,
     },
   });
 }
@@ -76,7 +76,7 @@ export async function devolverTx(tx: Tx, movimientoId: number, usuarioId: number
   const nuevoCosto = costoPromedio(s.cantidad.toString(), s.costoPromedio.toString(), cant.toString(), m.costoUnitario.toString());
   await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: m.articuloId, depositoId: m.depositoId } }, data: { cantidad: { increment: cant.toString() }, costoPromedio: nuevoCosto.toString() } });
   return tx.movimientoStock.create({
-    data: { fecha: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), tipo: "DEVOLUCION", articuloId: m.articuloId, depositoId: m.depositoId, cantidad: cant.toString(), costoUnitario: m.costoUnitario, costoTotal: d(m.costoTotal).abs().toString(), laborId: m.laborId, observaciones: motivo, usuarioId },
+    data: { fecha: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), tipo: "DEVOLUCION", articuloId: m.articuloId, depositoId: m.depositoId, cantidad: cant.toString(), costoUnitario: m.costoUnitario, costoTotal: d(m.costoTotal).abs().toString(), laborId: m.laborId, mantenimientoId: m.mantenimientoId, observaciones: motivo, usuarioId },
   });
 }
 

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { diasParado } from "@/lib/flota";
+import { diasParado } from "@/lib/flota/estados";
 import { fechaHora } from "@/lib/formato";
 import { CambioEstado } from "@/components/CambioEstado";
 import { Insignia } from "@/components/ui";

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { iniciarSesion, validarToken, cerrarSesionToken, MAX_INTENTOS, tienePermiso } from "@/lib/auth-core";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { crear, actualizar, cambiarActivo, listar } from "@/lib/entidades/servicio";
-import { cambiarEstadoEquipo } from "@/lib/flota";
+import { cambiarEstadoEquipo } from "@/lib/flota/estados";
 import { crearUsuario, actualizarUsuario, guardarPermisosRol } from "@/lib/usuarios";
 import { limpiar, adminId } from "./helpers";
 

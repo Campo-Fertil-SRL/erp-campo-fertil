@@ -7,7 +7,7 @@ import { resultadosCampania } from "@/lib/agro/resultados";
 import { prisma } from "@/lib/db";
 import { num, fecha, diasHasta, pesos } from "@/lib/formato";
 import { alertaVencimiento } from "@/lib/entidades/presentacion";
-import { CATEGORIA_A_SLUG } from "@/lib/flota";
+import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
