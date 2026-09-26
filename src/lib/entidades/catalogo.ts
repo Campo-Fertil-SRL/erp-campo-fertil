@@ -172,8 +172,8 @@ export const ENTIDADES: EntidadDef[] = [
     descripcion: "Cada equipo es un tractor con su acoplado (y su chofer habitual) y se asigna entero a los viajes. Si cambia el acoplado o el tractor, se edita acá: los viajes ya cargados conservan con qué se hicieron.",
     campos: [
       { nombre: "nombre", etiqueta: "Nombre del equipo", tipo: "texto", requerido: true, placeholder: "Ej. Equipo 1" },
-      { nombre: "camionId", etiqueta: "Tractor (camión)", tipo: "relacion", requerido: true, relacion: { modelo: "equipo", include: "camion", etiqueta: ["interno", "patente"], where: { categoria: "CAMION", activo: true }, orderBy: { interno: "asc" } } },
-      { nombre: "acopladoId", etiqueta: "Acoplado / semirremolque", tipo: "relacion", relacion: { modelo: "equipo", include: "acoplado", etiqueta: ["interno", "patente"], where: { categoria: "ACOPLADO", activo: true }, orderBy: { interno: "asc" } } },
+      { nombre: "camionId", etiqueta: "Tractor (camión)", tipo: "relacion", requerido: true, relacion: { modelo: "equipo", include: "camion", etiqueta: ["patente"], where: { categoria: "CAMION", activo: true }, orderBy: { patente: "asc" } } },
+      { nombre: "acopladoId", etiqueta: "Acoplado / semirremolque", tipo: "relacion", relacion: { modelo: "equipo", include: "acoplado", etiqueta: ["patente"], where: { categoria: "ACOPLADO", activo: true }, orderBy: { patente: "asc" } } },
       { nombre: "choferId", etiqueta: "Chofer habitual", tipo: "relacion", relacion: { modelo: "chofer", include: "chofer", etiqueta: ["apellido", "nombre"], where: { activo: true }, orderBy: { apellido: "asc" } }, ayuda: "Se propone al cargar un viaje con este equipo (se puede cambiar en el viaje)" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],

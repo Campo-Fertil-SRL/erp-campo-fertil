@@ -163,7 +163,7 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
   const ocupado = async (campo: "unidadId" | "camionId" | "acopladoId" | "choferId", id: number | null | undefined, clave: string) => {
     if (!id || e[clave]) return;
     const otro = await tx.viaje.findFirst({ where: { [campo]: id, estado: { in: ESTADOS_ACTIVOS }, ...(viajeId ? { id: { not: viajeId } } : {}) } });
-    if (otro) e[clave] = `${campo === "choferId" ? "El chofer" : campo === "unidadId" ? "El equipo" : campo === "camionId" ? `El camión ${unidad?.camion.interno ?? ""}` : `El acoplado ${unidad?.acoplado?.interno ?? ""}`} ya está en el viaje ${numeroViaje(otro.numero)} en curso`;
+    if (otro) e[clave] = `${campo === "choferId" ? "El chofer" : campo === "unidadId" ? "El equipo" : campo === "camionId" ? `El camión ${unidad?.camion.patente ?? unidad?.camion.interno ?? ""}` : `El acoplado ${unidad?.acoplado?.patente ?? unidad?.acoplado?.interno ?? ""}`} ya está en el viaje ${numeroViaje(otro.numero)} en curso`;
   };
   await ocupado("unidadId", d.unidadId, "unidadId");
   await ocupado("camionId", unidad?.camionId, "unidadId");

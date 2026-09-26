@@ -19,7 +19,7 @@ export async function opcionesViaje() {
     productos: productos.map((p) => o(p.id, p.nombre)),
     // Equipo ↔ chofer: el chofer del equipo (o el habitual del tractor) y, al revés, el equipo de cada chofer.
     unidades: unidades.map((u) => ({
-      ...o(u.id, `${u.nombre} · ${u.camion.interno}${u.camion.patente ? ` ${u.camion.patente}` : ""}${u.acoplado ? ` + ${u.acoplado.interno}${u.acoplado.patente ? ` ${u.acoplado.patente}` : ""}` : " (sin acoplado)"} — ${u.camion.estado.nombre}`),
+      ...o(u.id, `${u.nombre} - ${(u.camion.patente || u.camion.interno).toUpperCase()}${u.acoplado ? ` + ${(u.acoplado.patente || u.acoplado.interno).toUpperCase()}` : " (sin acoplado)"}`),
       chofer: String(u.choferId ?? u.camion.choferHabitualId ?? ""),
     })),
     choferes: choferes.map((c) => ({

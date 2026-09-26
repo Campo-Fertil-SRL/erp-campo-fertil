@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.5.4 — Patentes en equipos y viajes (FB-013) (2026-09-26)
+- En el maestro de **Equipos** el tractor y el acoplado se muestran solo con su **patente** (sin el interno).
+- En **Viajes** el equipo se elige como “UNIDAD 5 - AF500KD + AF631BN”; el listado, la ficha del viaje, la exportación y la app del chofer también muestran patentes.
+
 ## v0.5.3 — Flota reorganizada (FB-012) (2026-09-26)
 - Solapas de Flota: **Equipos**, **Tractores y acoplados** (juntos en un solo listado, con su tipo) y **Maquinaria**; debajo, **Combustible, Mantenimiento, Cubiertas, Vencimientos y Gastos**.
 - **Choferes** pasa a ser un ítem propio del menú (fuera de Flota).

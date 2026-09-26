@@ -75,7 +75,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
                     <td className="whitespace-nowrap">{fecha(v.fecha)}</td>
                     <td>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</td>
                     <td>{v.origen.nombre} → {v.destino.nombre}</td>
-                    <td className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.interno}` : ""}</div></> : v.camion?.interno ?? "—"}</td>
+                    <td className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.patente ?? v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.patente ?? v.acoplado.interno}` : ""}</div></> : v.camion?.patente ?? v.camion?.interno ?? "—"}</td>
                     <td>{v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? "—" : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "—"}</td>
                     <td className="text-right">{tn(v.toneladas)}</td>
                     <td className="text-right">{tn(v.toneladasDestino)}</td>

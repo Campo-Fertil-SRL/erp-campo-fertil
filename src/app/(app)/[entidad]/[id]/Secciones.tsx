@@ -17,7 +17,7 @@ export async function SeccionChofer({ choferId }: { choferId: number }) {
       ) : (
         <ul className="space-y-1 text-sm">
           {unidades.map((e) => (
-            <li key={e.id}><Link className="text-marca-700 hover:underline" href={`/unidades/${e.id}`}>{e.nombre}</Link>: {e.camion.interno} · {e.camion.patente}{e.acoplado ? ` + ${e.acoplado.interno} · ${e.acoplado.patente}` : ""} <Insignia color={e.camion.estado.color}>{e.camion.estado.nombre}</Insignia></li>
+            <li key={e.id}><Link className="text-marca-700 hover:underline" href={`/unidades/${e.id}`}>{e.nombre}</Link>: {e.camion.patente ?? e.camion.interno}{e.acoplado ? ` + ${e.acoplado.patente ?? e.acoplado.interno}` : ""} <Insignia color={e.camion.estado.color}>{e.camion.estado.nombre}</Insignia></li>
           ))}
         </ul>
       )}
@@ -33,7 +33,7 @@ export async function SeccionCosecha({ cosechaId }: { cosechaId: number }) {
       <p className="mb-2">Siembra: <Link className="text-marca-700 hover:underline" href={`/siembras/${c.siembraId}`}>{c.siembra.nombre}</Link></p>
       <h2 className="mb-2 font-semibold">Viajes que transportan esta cosecha ({c.viajes.length}) · {num(tnViajes)} t de {num(c.toneladas)} t</h2>
       {c.viajes.length === 0 ? <p className="text-gray-500">Para vincular un viaje, elegí esta cosecha en el campo “Cosecha” del viaje.</p> : (
-        <ul className="space-y-1">{c.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>V-{String(v.numero).padStart(5, "0")}</Link> · {tn(v.toneladas)} t → {v.destino.nombre} · {v.tipoTransporte === "CONTRATADO" ? "contratado" : v.camion?.interno ?? "propio"}</li>)}</ul>
+        <ul className="space-y-1">{c.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>V-{String(v.numero).padStart(5, "0")}</Link> · {tn(v.toneladas)} t → {v.destino.nombre} · {v.tipoTransporte === "CONTRATADO" ? "contratado" : v.camion?.patente ?? v.camion?.interno ?? "propio"}</li>)}</ul>
       )}
     </section>
   );

@@ -43,7 +43,7 @@ export default async function AppChofer() {
             <div className="text-lg font-medium leading-snug">{v.origen.nombre} → {v.destino.nombre}</div>
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div><span className="text-gray-500">Fecha</span><br />{fecha(v.fecha)}</div>
-              <div><span className="text-gray-500">Camión</span><br />{v.camion?.interno ?? "—"} {v.acoplado ? `+ ${v.acoplado.interno}` : ""}</div>
+              <div><span className="text-gray-500">Camión</span><br />{v.camion?.patente ?? v.camion?.interno ?? "—"} {v.acoplado ? `+ ${v.acoplado.patente ?? v.acoplado.interno}` : ""}</div>
               <div><span className="text-gray-500">Producto</span><br />{v.producto?.nombre ?? "—"}</div>
               <div><span className="text-gray-500">Toneladas</span><br />{tn(v.toneladas)}</div>
               <div className="col-span-2"><span className="text-gray-500">Destino</span><br />{v.destino.localidad ?? v.destino.nombre}</div>
@@ -59,7 +59,7 @@ export default async function AppChofer() {
               <details className="text-sm">
                 <summary className="cursor-pointer text-marca-700">Cargar combustible ({v.cargasCombustible.length} cargas · {num(v.cargasCombustible.reduce((a, c) => a + Number(c.litros), 0))} l)</summary>
                 <div className="mt-2">
-                  <FormCarga compacto fijo={{ equipoId: String(v.camion.id), viajeId: String(v.id) }} opciones={{ equipos: [{ valor: String(v.camion.id), etiqueta: v.camion.interno, categoria: "CAMION", km: v.camion.kilometros, horas: null }], choferes: [], proveedores: [], viajes: [], labores: [] }} />
+                  <FormCarga compacto fijo={{ equipoId: String(v.camion.id), viajeId: String(v.id) }} opciones={{ equipos: [{ valor: String(v.camion.id), etiqueta: v.camion.patente ?? v.camion.interno, categoria: "CAMION", km: v.camion.kilometros, horas: null }], choferes: [], proveedores: [], viajes: [], labores: [] }} />
                 </div>
               </details>
             )}

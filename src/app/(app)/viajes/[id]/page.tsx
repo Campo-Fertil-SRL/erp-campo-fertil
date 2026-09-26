@@ -86,7 +86,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             ) : (
               <>
                 <Dato t="Equipo">{v.unidad ? <Link className="text-marca-700 hover:underline" href={`/unidades/${v.unidad.id}`}>{v.unidad.nombre}</Link> : "—"}</Dato>
-                <Dato t="Tractor + acoplado">{v.camion ? <Link className="text-marca-700 hover:underline" href={`/camiones/${v.camion.id}`}>{v.camion.interno} · {v.camion.patente}</Link> : "—"}{v.acoplado && <> + <Link className="text-marca-700 hover:underline" href={`/acoplados/${v.acoplado.id}`}>{v.acoplado.interno} · {v.acoplado.patente}</Link></>}</Dato>
+                <Dato t="Tractor + acoplado">{v.camion ? <Link className="text-marca-700 hover:underline" href={`/camiones/${v.camion.id}`}>{v.camion.patente ?? v.camion.interno}</Link> : "—"}{v.acoplado && <> + <Link className="text-marca-700 hover:underline" href={`/acoplados/${v.acoplado.id}`}>{v.acoplado.patente ?? v.acoplado.interno}</Link></>}</Dato>
                 <Dato t="Chofer">{v.chofer ? <Link className="text-marca-700 hover:underline" href={`/choferes/${v.chofer.id}`}>{v.chofer.apellido}, {v.chofer.nombre}</Link> : "—"}</Dato>
               </>
             )}
