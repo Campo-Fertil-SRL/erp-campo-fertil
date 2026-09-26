@@ -8,13 +8,14 @@ export const metadata = { title: "Ingresar" };
 export default async function LoginPage() {
   if (await obtenerUsuario()) redirect("/");
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-marca-900 to-marca-700 p-4">
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-marca-900 via-marca-800 to-marca-600 p-4">
       <div className="w-full max-w-sm">
-        <div className="tarjeta p-7">
+        <div className="tarjeta border-t-4 border-t-acento-500 p-7">
           <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-marca-100 text-2xl">🌾</div>
-            <h1 className="text-xl font-semibold">ERP Agro-Transporte</h1>
-            <p className="text-sm text-gray-500">Ingresá con tu usuario</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/marca/logo.png" alt="Campo Fértil" className="mx-auto mb-4 h-auto w-44" />
+            <h1 className="sr-only">Campo Fértil</h1>
+            <p className="font-titulo text-sm uppercase tracking-[0.2em] text-gray-500">Sistema de gestión</p>
           </div>
           <FormLogin />
         </div>

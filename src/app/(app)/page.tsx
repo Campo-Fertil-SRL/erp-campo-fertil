@@ -72,7 +72,6 @@ export default async function Dashboard() {
     ...stockBajo.map((x) => ({ texto: `Stock de ${x.nombre} debajo del mínimo (${num(x.total)} de ${num(x.minimo)})`, color: "orange", href: `/stock?articulo=${x.id}` })),
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
-    ...transporte.excesivos.map((a) => ({ texto: a.texto, color: "amber", href: `/viajes/${a.id}` })),
     ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
       const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);
       return { texto: `${h.equipo.interno} lleva ${dias} día${dias === 1 ? "" : "s"} en estado “${h.estado.nombre}”`, color: dias >= 3 ? "orange" : "amber", href: `/${CATEGORIA_A_SLUG[h.equipo.categoria]}/${h.equipo.id}` };

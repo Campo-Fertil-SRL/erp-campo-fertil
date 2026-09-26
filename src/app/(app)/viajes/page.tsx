@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ESTADOS_VIAJE, RETORNO, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
+import { ESTADOS_VIAJE, diferenciaToneladas, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 
@@ -15,16 +15,16 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   const where: Record<string, unknown> = {};
   if (sp.estado === "activos") where.estado = { in: ["PENDIENTE", "ASIGNADO", "CARGANDO", "EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO"] };
   else if (sp.estado) where.estado = sp.estado;
-  if (sp.camion) where.camionId = Number(sp.camion);
+  if (sp.unidad) where.unidadId = Number(sp.unidad);
   if (sp.chofer) where.choferId = Number(sp.chofer);
   if (sp.cliente) where.clienteId = Number(sp.cliente);
   if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
   if (sp.q && /^\D*\d+$/.test(sp.q)) where.numero = Number(sp.q.replace(/\D/g, ""));
 
-  const [viajes, total, camiones, choferes, clientes, totales] = await Promise.all([
-    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, camion: true, chofer: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
+  const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
+    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, campo: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     prisma.viaje.count({ where }),
-    prisma.equipo.findMany({ where: { categoria: "CAMION" }, orderBy: { interno: "asc" } }),
+    prisma.unidad.findMany({ orderBy: { nombre: "asc" } }),
     prisma.chofer.findMany({ orderBy: { apellido: "asc" } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
     prisma.viaje.aggregate({ where: { ...where, estado: where.estado ?? { not: "CANCELADO" } }, _sum: { importe: true, toneladas: true } }),
@@ -45,9 +45,9 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
           <option value="activos">En curso / pendientes</option>
           {ESTADOS_VIAJE.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}
         </select>
-        <select name="camion" defaultValue={sp.camion ?? ""} className="input w-auto">
-          <option value="">Todos los camiones</option>
-          {camiones.map((c) => <option key={c.id} value={c.id}>{c.interno}</option>)}
+        <select name="unidad" defaultValue={sp.unidad ?? ""} className="input w-auto">
+          <option value="">Todos los equipos</option>
+          {unidades.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </select>
         <select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto">
           <option value="">Todos los choferes</option>
@@ -64,23 +64,29 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
       <div className="tarjeta overflow-x-auto">
         {viajes.length === 0 ? <Vacio>No hay viajes con estos filtros.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th>Camión</th><th>Chofer</th><th className="text-right">t</th><th className="text-right">Importe</th><th>Estado</th><th>Retorno</th></tr></thead>
+            <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th>Equipo</th><th>Chofer / fletero</th><th className="text-right">t origen</th><th className="text-right">t destino</th><th className="text-right">Dif.</th><th className="text-right">Facturación</th><th>Estado</th><th>Retorno</th></tr></thead>
             <tbody>
               {viajes.map((v) => {
                 const e = infoEstado(v.estado);
-                const r = RETORNO[v.retornoEstado as keyof typeof RETORNO];
+                const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
                 return (
                   <tr key={v.id} className={v.estado === "CANCELADO" ? "opacity-60" : ""}>
-                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.viajeIdaId && <span className="ml-1 text-xs text-gray-500">(vuelta)</span>}</td>
+                    <td className="font-medium whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link></td>
                     <td className="whitespace-nowrap">{fecha(v.fecha)}</td>
-                    <td>{v.cliente.razonSocial}</td>
+                    <td>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</td>
                     <td>{v.origen.nombre} → {v.destino.nombre}</td>
-                    <td>{v.camion?.interno ?? "—"}</td>
-                    <td>{v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "—"}</td>
+                    <td className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.interno}` : ""}</div></> : v.camion?.interno ?? "—"}</td>
+                    <td>{v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? "—" : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "—"}</td>
                     <td className="text-right">{num(v.toneladas)}</td>
+                    <td className="text-right">{num(v.toneladasDestino)}</td>
+                    <td className={`text-right whitespace-nowrap ${dif && dif.diferencia.isNegative() ? "text-red-700" : ""}`}>{dif ? num(dif.diferencia.toString()) : "—"}</td>
                     <td className="text-right whitespace-nowrap">{pesos(v.importe)}</td>
                     <td><Insignia color={e.color}>{e.nombre}</Insignia></td>
-                    <td>{v.retornoEstado !== "NO_APLICA" && r && <Insignia color={r.color}>{r.nombre}</Insignia>}</td>
+                    <td className="whitespace-nowrap text-xs">
+                      {v.viajeIda && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeIda.id}`}>↩ retorno de {numeroViaje(v.viajeIda.numero)}</Link>}
+                      {v.viajeRetorno && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeRetorno.id}`}>↪ vuelta {numeroViaje(v.viajeRetorno.numero)}</Link>}
+                      {!v.viajeIda && !v.viajeRetorno && v.retornoEstado === "PENDIENTE" && <Insignia color="amber">Sin retorno</Insignia>}
+                    </td>
                   </tr>
                 );
               })}

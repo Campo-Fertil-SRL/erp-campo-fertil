@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/barlow/400.css";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "ERP Agro-Transporte", template: "%s · ERP" },
+  title: { default: "Campo Fértil · ERP", template: "%s · Campo Fértil" },
   description: "Gestión integral: campos, campañas, transporte, flota y administración",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2f7536" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#28381f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

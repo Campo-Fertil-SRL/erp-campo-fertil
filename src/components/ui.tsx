@@ -5,7 +5,8 @@ export function Encabezado({ titulo, subtitulo, children, volver }: { titulo: st
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         {volver && <Link href={volver} className="mb-1 inline-block text-xs text-marca-600 hover:underline">← Volver</Link>}
-        <h1 className="text-xl font-semibold text-gray-900">{titulo}</h1>
+        <h1 className="text-2xl font-semibold uppercase tracking-wide text-marca-900">{titulo}</h1>
+        <div className="mt-1 h-0.5 w-10 rounded bg-acento-500" />
         {subtitulo && <p className="text-sm text-gray-500">{subtitulo}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}

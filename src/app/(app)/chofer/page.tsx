@@ -45,9 +45,9 @@ export default async function AppChofer() {
               <div><span className="text-gray-500">Camión</span><br />{v.camion?.interno ?? "—"} {v.acoplado ? `+ ${v.acoplado.interno}` : ""}</div>
               <div><span className="text-gray-500">Producto</span><br />{v.producto?.nombre ?? "—"}</div>
               <div><span className="text-gray-500">Toneladas</span><br />{num(v.toneladas)}</div>
-              <div className="col-span-2"><span className="text-gray-500">Destino</span><br />{v.destino.localidad ?? v.destino.nombre}{v.kmEstimados ? ` · ~${num(v.kmEstimados)} km` : ""}</div>
+              <div className="col-span-2"><span className="text-gray-500">Destino</span><br />{v.destino.localidad ?? v.destino.nombre}</div>
             </div>
-            {puedeEditar && <AccionesEstado grande accion={cambiarEstadoAccion.bind(null, v.id)} siguientes={siguientes} puedeCancelar={false} toneladas={v.toneladas?.toString() ?? ""} kmReales={v.kmReales?.toString() ?? ""} />}
+            {puedeEditar && <AccionesEstado grande accion={cambiarEstadoAccion.bind(null, v.id)} siguientes={siguientes} puedeCancelar={false} toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />}
             {puedeEditar && (
               <details className="text-sm">
                 <summary className="cursor-pointer text-marca-700">Cargar peaje / viático ({v.gastos.length} cargados · {pesos(v.gastos.reduce((a, g) => a + Number(g.importe), 0))})</summary>

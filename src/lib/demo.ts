@@ -48,6 +48,7 @@ export async function borrarDemo(): Promise<string> {
       await tx.viaje.deleteMany({ where: { id: { in: viajes } } });
       await tx.tarifa.deleteMany({ where: { esDemo: true } });
       await tx.lugar.deleteMany({ where: { esDemo: true } });
+      await tx.unidad.deleteMany({ where: { esDemo: true } });
       await tx.historialEstadoEquipo.deleteMany({ where: { equipoId: { in: equipos } } });
       await tx.equipo.deleteMany({ where: { esDemo: true } });
       await tx.chofer.deleteMany({ where: { esDemo: true } });
@@ -126,7 +127,10 @@ export async function cargarDemo(): Promise<string> {
     ["Sosa", "Diego", "33456789", -3], ["Acosta", "Walter", "25567890", 120], ["Benítez", "Hugo", "31678901", 300],
   ] as [string, string, string, number][]).entries()) {
     choferes.push(await prisma.chofer.create({
-      data: { apellido, nombre, dni, telefono: `+54 9 2477 ${dni.slice(-6)}`, licenciaCategoria: "E1", licenciaNumero: dni, licenciaVencimiento: dias(venc), fechaIngreso: fecha("2022-03-01"), estado: "ACTIVO", porcentajeComision: "8", modalidadLiquidacion: "PORCENTAJE_FACTURACION", usuarioId: i === 0 ? usuarioChofer.id : null, esDemo },
+      data: {
+        apellido, nombre, dni, telefono: `+54 9 2477 ${dni.slice(-6)}`, licenciaCategoria: "E1", licenciaNumero: dni, licenciaVencimiento: dias(venc), fechaIngreso: fecha("2022-03-01"), estado: "ACTIVO",
+        porcentajeComision: "8", modalidadLiquidacion: i === 1 ? "SUELDO_FIJO_COMISION" : "PORCENTAJE_FACTURACION", sueldoFijo: i === 1 ? "650000" : null, usuarioId: i === 0 ? usuarioChofer.id : null, esDemo,
+      },
     }));
   }
 
@@ -174,18 +178,16 @@ export async function cargarDemo(): Promise<string> {
       { nombre: "[DEMO] Local $ fijo por viaje", base: "VIAJE", valor: "25000", zonaId: await zona("Local"), vigenciaDesde: desde, esDemo },
     ],
   });
-  await prisma.tarifa.createMany({
-    data: [
-      { nombre: "[DEMO] Soja a Rosario", modalidad: "POR_TONELADA", valor: "16500", destinoId: L.rosario.id, productoId: soja, vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Granos a Rosario", modalidad: "POR_TONELADA", valor: "15800", destinoId: L.rosario.id, vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Puerto Quequén", modalidad: "POR_TONELADA", valor: "34000", destinoId: L.quequen.id, vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Bahía Blanca", modalidad: "POR_TONELADA", valor: "39500", destinoId: L.bahia.id, vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Molino Río Tercero (cliente)", modalidad: "POR_TONELADA", valor: "27000", clienteId: clientes[2].id, destinoId: L.tercero.id, vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Regional por km", modalidad: "POR_KM", valor: "2600", zonaId: await zona("Regional"), vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Local por viaje", modalidad: "POR_VIAJE", valor: "210000", zonaId: await zona("Local"), vigenciaDesde: desde, esDemo },
-      { nombre: "[DEMO] Larga distancia por km", modalidad: "POR_KM", valor: "2300", zonaId: await zona("Larga distancia"), vigenciaDesde: desde, esDemo },
-    ],
-  });
+  // Equipos completos: cada tractor con su acoplado y su chofer habitual
+  const unidades: { id: number }[] = [];
+  for (let i = 0; i < 5; i++) {
+    unidades.push(await prisma.unidad.create({ data: { nombre: `[DEMO] Equipo ${i + 1}`, camionId: camiones[i].id, acopladoId: acoplados[i].id, choferId: choferes[i].id, esDemo } }));
+  }
+  // Tarifas de referencia por destino ($/t cliente) y tarifa del chofer ($/t)
+  const tarifaTn: Record<string, [string, string]> = {
+    rosario: ["16500", "1300"], venado: ["14800", "1200"], quequen: ["34000", "2700"], bahia: ["39500", "3100"], tercero: ["27000", "2200"], acopio: ["9500", "800"],
+  };
+  const fletero = await prisma.proveedor.create({ data: { razonSocial: "[DEMO] Transportes Rivadavia (fletero)", rubro: "TRANSPORTE", condicionFiscal: "RI", condicionesPago: "15 días", esDemo } });
 
   const rutas: [keyof typeof L, keyof typeof L, number, number][] = [
     ["esperanza", "rosario", 1, soja], ["acopio", "quequen", 3, trigo], ["esperanza", "tercero", 2, maiz], ["acopio", "bahia", 0, trigo],
@@ -197,11 +199,17 @@ export async function cargarDemo(): Promise<string> {
     const [o, d, cli, prod] = rutas[n % rutas.length];
     const lejos = ["quequen", "bahia", "tercero"].includes(d);
     const p = { dia, cli, o, d, prod, t: String(28 + (n % 5) + 0.5), cam: creados >= 27 ? creados - 27 : n % 5, fin: creados < 27, ret: lejos ? (n % 3 === 0 ? "vacio" : n % 4 === 3 ? "pendiente" : "vuelta") : undefined };
-    const cam = camiones[p.cam];
     const km = Math.abs(L[p.d].kmDesdeBase! - L[p.o].kmDesdeBase!) || 20;
+    const [tCli, tCho] = tarifaTn[p.d] ?? ["12000", "1000"];
+    // Cada 6 viajes, uno con equipo de tercero (fletero)
+    const tercero = p.fin && n % 6 === 5;
+    const tnO = Number(p.t);
     const r = await guardarViaje({
-      fecha: iso(dias(p.dia)), clienteId: String(clientes[p.cli].id), origenId: String(L[p.o].id), destinoId: String(L[p.d].id), productoId: String(p.prod),
-      toneladas: p.t, camionId: String(cam.id), acopladoId: String(acoplados[p.cam].id), choferId: String(choferes[p.cam].id), kmEstimados: String(km),
+      fecha: iso(dias(p.dia)), clienteId: String(clientes[p.cli].id), origenId: String(L[p.o].id), destinoId: String(L[p.d].id), productoId: String(p.prod), toneladas: p.t,
+      ...(tercero
+        ? { tipoTransporte: "CONTRATADO", transportistaId: String(fletero.id), tarifaFleteroModalidad: "POR_TONELADA", tarifaFleteroValor: String(Math.round(Number(tCli) * 0.85)) }
+        : { unidadId: String(unidades[p.cam].id), choferId: String(choferes[p.cam].id), tarifaChoferModalidad: "TONELADA", tarifaChoferValor: tCho }),
+      tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: tCli,
     }, null, admin.id);
     if (!r.ok) throw new Error(`Demo viaje: ${JSON.stringify(r.errores)}`);
     await prisma.viaje.update({ where: { id: r.id }, data: { esDemo } });
@@ -213,17 +221,20 @@ export async function cargarDemo(): Promise<string> {
       continue;
     }
     await cambiarEstadoViaje(r.id, "EN_VIAJE", admin.id);
-    await cambiarEstadoViaje(r.id, "FINALIZADO", admin.id, { kmReales: Math.round(km * (p.cam === 3 ? 1.3 : 1.04)) });
-    if (p.ret === "vacio") await marcarRetorno(r.id, "VACIO", km, admin.id);
-    if (p.ret === "vuelta" && creados < 30) {
+    // Merma de descarga entre 0,1 % y 0,6 % (a veces algo más, para ver la diferencia)
+    const merma = (n % 7 === 3 ? 1.4 : 0.1 + (n % 6) * 0.1) / 100;
+    await cambiarEstadoViaje(r.id, "FINALIZADO", admin.id, { toneladasDestino: (tnO * (1 - merma)).toFixed(3) });
+    if (p.ret === "vacio") await marcarRetorno(r.id, "SIN_RETORNO", admin.id);
+    if (p.ret === "vuelta" && creados < 30 && !tercero) {
       const v = await guardarViaje({
-        fecha: iso(dias(p.dia + 1)), clienteId: String(clientes[5].id), origenId: String(L[p.d].id), destinoId: String(L.acopio.id), productoId: String(fert),
-        toneladas: "27", camionId: String(cam.id), acopladoId: String(acoplados[p.cam].id), choferId: String(choferes[p.cam].id), kmEstimados: String(km), viajeIdaId: String(r.id),
+        fecha: iso(dias(p.dia + 1)), clienteId: String(clientes[5].id), origenId: String(L[p.d].id), destinoId: String(L.acopio.id), productoId: String(fert), toneladas: "27",
+        unidadId: String(unidades[p.cam].id), choferId: String(choferes[p.cam].id), viajeIdaId: String(r.id),
+        tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: String(Math.round(Number(tCli) * 0.7)), tarifaChoferModalidad: "TONELADA", tarifaChoferValor: String(Math.round(Number(tCho) * 0.7)),
       }, null, admin.id);
       if (!v.ok) throw new Error(`Demo retorno: ${JSON.stringify(v.errores)}`);
       await prisma.viaje.update({ where: { id: v.id }, data: { esDemo } });
       creados++;
-      await cambiarEstadoViaje(v.id, "FINALIZADO", admin.id, { kmReales: km + 10 });
+      await cambiarEstadoViaje(v.id, "FINALIZADO", admin.id, { toneladasDestino: "26.9" });
     }
   }
   // Un camión en mantenimiento y otro parado para ver alertas
@@ -334,6 +345,9 @@ async function cargarDemoAgro(adminId: number): Promise<string> {
   }
   // Viajes demo de maíz desde La Esperanza → vinculados a la primera cosecha de maíz de ese campo
   const cosechaMaiz = await prisma.cosecha.findFirst({ where: { esDemo: true, siembra: { cultivoId: maiz, campaniaId: c25.id, lote: { campo: { nombre: "[DEMO] La Esperanza" } } } }, orderBy: { id: "asc" } });
+  const esperanza = await prisma.campo.findFirst({ where: { esDemo: true, nombre: "[DEMO] La Esperanza" } });
+  // Todo lo que sale del campo La Esperanza es mercadería propia
+  if (esperanza) await prisma.viaje.updateMany({ where: { esDemo: true, origen: { nombre: "[DEMO] Campo La Esperanza" } }, data: { mercaderiaPropia: true, campoId: esperanza.id } });
   if (cosechaMaiz) await prisma.viaje.updateMany({ where: { esDemo: true, producto: { nombre: "Maíz" }, origen: { nombre: "[DEMO] Campo La Esperanza" } }, data: { cosechaId: cosechaMaiz.id } });
 
   // Gastos agrícolas prorrateados

@@ -1,28 +1,41 @@
 "use client";
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { OpcionesViaje } from "@/lib/viajes/consultas";
-import { cotizarViaje, type EstadoAccion } from "./acciones";
+import { sugerirTarifasAccion, type EstadoAccion } from "./acciones";
 import { pesos } from "@/lib/formato";
 
 type Props = {
   accion: (p: EstadoAccion, f: FormData) => Promise<EstadoAccion>;
   opciones: OpcionesViaje;
   valores: Record<string, string>;
-  tarifaSnapshot?: string | null;
   cancelarHref: string;
 };
 
-const MODALIDAD: Record<string, string> = { POR_TONELADA: "por tonelada", POR_KM: "por km", POR_VIAJE: "por viaje" };
+const MOD_TARIFA = [
+  { valor: "POR_TONELADA", etiqueta: "$ por tonelada" },
+  { valor: "POR_VIAJE", etiqueta: "$ por viaje" },
+];
+const MOD_CHOFER = [
+  { valor: "TONELADA", etiqueta: "$ por tonelada" },
+  { valor: "FACTURACION", etiqueta: "% de la facturación" },
+  { valor: "VIAJE", etiqueta: "$ por viaje" },
+];
 
-export function FormViaje({ accion, opciones, valores, tarifaSnapshot, cancelarHref }: Props) {
+/** Número escrito como 1.234,5 o 1234.5 */
+function n(x: string | undefined): number | null {
+  const t = (x ?? "").trim();
+  if (!t) return null;
+  const v = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  return Number.isFinite(v) ? v : null;
+}
+
+export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const [estado, enviar, pendiente] = useActionState(accion, undefined);
-  const inicial = estado?.valores ?? valores;
-  const [v, setV] = useState<Record<string, string>>(inicial);
-  const [cot, setCot] = useState<Awaited<ReturnType<typeof cotizarViaje>>>(null);
+  const [v, setV] = useState<Record<string, string>>(estado?.valores ?? valores);
+  const [sugeridas, setSugeridas] = useState<Record<string, boolean>>({});
   const [, iniciar] = useTransition();
   const err = estado?.errores ?? {};
-  const primera = useRef(true);
 
   useEffect(() => {
     if (estado?.valores) setV(estado.valores);
@@ -30,29 +43,65 @@ export function FormViaje({ accion, opciones, valores, tarifaSnapshot, cancelarH
 
   const set = (k: string, val: string) =>
     setV((prev) => {
-      const n = { ...prev, [k]: val };
-      if (k === "camionId" && !prev.choferId) n.choferId = opciones.camiones.find((c) => c.valor === val)?.chofer ?? "";
-      if ((k === "origenId" || k === "destinoId") && !prev.kmEstimados) {
-        const o = opciones.lugares.find((l) => l.valor === n.origenId)?.km;
-        const d = opciones.lugares.find((l) => l.valor === n.destinoId)?.km;
-        if (o != null && d != null && n.origenId !== n.destinoId) n.kmEstimados = String(Math.abs(d - o));
-      }
-      return n;
+      const nv = { ...prev, [k]: val };
+      if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
+      if (k === "campoId" && prev.cosechaId && opciones.cosechas.find((c) => c.valor === prev.cosechaId)?.campo !== val) nv.cosechaId = "";
+      return nv;
     });
+  const tocar = (k: string, val: string) => {
+    set(k, val);
+    setSugeridas((s) => ({ ...s, [k]: false }));
+  };
 
-  const claveCot = [v.fecha, v.clienteId, v.origenId, v.destinoId, v.productoId, v.toneladas, v.kmCargados, v.kmEstimados].join("|");
+  // Tarifas sugeridas (último viaje igual): solo completan campos vacíos.
+  const clave = [v.clienteId, v.origenId, v.destinoId, v.choferId].join("|");
   useEffect(() => {
-    if (primera.current && tarifaSnapshot) { primera.current = false; return; }
-    primera.current = false;
-    const t = setTimeout(() => iniciar(async () => setCot(await cotizarViaje({ fecha: v.fecha ?? "", clienteId: v.clienteId ?? "", origenId: v.origenId ?? "", destinoId: v.destinoId ?? "", productoId: v.productoId ?? "", toneladas: v.toneladas ?? "", kmCargados: v.kmCargados ?? "", kmEstimados: v.kmEstimados ?? "" }))), 350);
+    if (!v.clienteId && !v.choferId) return;
+    const t = setTimeout(() =>
+      iniciar(async () => {
+        const r = await sugerirTarifasAccion({ fecha: v.fecha ?? "", clienteId: v.clienteId ?? "", origenId: v.origenId ?? "", destinoId: v.destinoId ?? "", productoId: v.productoId ?? "", choferId: v.choferId ?? "" });
+        const marcas: Record<string, boolean> = {};
+        setV((prev) => {
+          const nv = { ...prev };
+          const poner = (pref: string, s?: { modalidad: string; valor: string }) => {
+            if (!s || prev[`${pref}Valor`]) return;
+            nv[`${pref}Modalidad`] = s.modalidad;
+            nv[`${pref}Valor`] = s.valor;
+            marcas[`${pref}Valor`] = true;
+          };
+          poner("tarifaCliente", r.cliente);
+          poner("tarifaFletero", r.fletero);
+          poner("tarifaChofer", r.chofer);
+          return nv;
+        });
+        setSugeridas((s) => ({ ...s, ...marcas }));
+      }), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [claveCot]);
+  }, [clave]);
+
+  const contratado = v.tipoTransporte === "CONTRATADO";
+  const propia = v.mercaderiaPropia === "1";
+  const tnO = n(v.toneladas);
+  const tnD = n(v.toneladasDestino);
+  const tnBase = tnD ?? tnO;
+  const dif = tnO !== null && tnD !== null ? tnD - tnO : null;
+  const calc = (mod: string | undefined, valor: string | undefined, facturacion: number | null) => {
+    const val = n(valor);
+    if (val === null || !mod) return null;
+    if (mod === "POR_VIAJE" || mod === "VIAJE") return val;
+    if (mod === "FACTURACION") return facturacion === null ? null : (facturacion * val) / 100;
+    return tnBase === null ? null : tnBase * val;
+  };
+  const impCliente = calc(v.tarifaClienteModalidad || "POR_TONELADA", v.tarifaClienteValor, null);
+  const impFletero = calc(v.tarifaFleteroModalidad || "POR_TONELADA", v.tarifaFleteroValor, null);
+  const impChofer = calc(v.tarifaChoferModalidad || "TONELADA", v.tarifaChoferValor, impCliente);
+  const cosechas = opciones.cosechas.filter((c) => !v.campoId || c.campo === v.campoId);
 
   const Sel = ({ k, label, lista, req }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean }) => (
     <div>
       <label className="etiqueta" htmlFor={k}>{label} {req && <span className="text-red-500">*</span>}</label>
-      <select id={k} name={k} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`}>
+      <select id={k} name={k} value={v[k] ?? ""} onChange={(e) => tocar(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`}>
         <option value="">{req ? "Seleccionar…" : "— Ninguno —"}</option>
         {lista.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
       </select>
@@ -62,8 +111,22 @@ export function FormViaje({ accion, opciones, valores, tarifaSnapshot, cancelarH
   const Inp = ({ k, label, tipo = "text", req, ph, modo }: { k: string; label: string; tipo?: string; req?: boolean; ph?: string; modo?: "decimal" | "numeric" }) => (
     <div>
       <label className="etiqueta" htmlFor={k}>{label} {req && <span className="text-red-500">*</span>}</label>
-      <input id={k} name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
+      <input id={k} name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => tocar(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
       {err[k] && <p className="mt-1 text-xs text-red-600">{err[k]}</p>}
+    </div>
+  );
+  const Tarifa = ({ pref, titulo, modos, importe, ayuda }: { pref: string; titulo: string; modos: { valor: string; etiqueta: string }[]; importe: number | null; ayuda: string }) => (
+    <div className="rounded-md border border-gray-200 p-3">
+      <p className="mb-2 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">{titulo}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <select aria-label={`Modalidad ${titulo}`} name={`${pref}Modalidad`} value={v[`${pref}Modalidad`] || modos[0].valor} onChange={(e) => tocar(`${pref}Modalidad`, e.target.value)} className="input">
+          {modos.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
+        </select>
+        <input aria-label={titulo} id={`${pref}Valor`} name={`${pref}Valor`} inputMode="decimal" placeholder="Valor" value={v[`${pref}Valor`] ?? ""} onChange={(e) => tocar(`${pref}Valor`, e.target.value)} className={`input ${err[`${pref}Valor`] ? "!border-red-400" : ""}`} />
+      </div>
+      {err[`${pref}Valor`] && <p className="mt-1 text-xs text-red-600">{err[`${pref}Valor`]}</p>}
+      <p className="mt-2 text-sm">Importe: <b>{importe === null ? "—" : pesos(importe)}</b>{sugeridas[`${pref}Valor`] && <span className="ml-2 rounded bg-acento-50 px-1.5 py-0.5 text-xs text-acento-700">sugerida (último viaje)</span>}</p>
+      <p className="text-xs text-gray-500">{ayuda}</p>
     </div>
   );
 
@@ -72,69 +135,76 @@ export function FormViaje({ accion, opciones, valores, tarifaSnapshot, cancelarH
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <input type="hidden" name="viajeIdaId" value={v.viajeIdaId ?? ""} />
       <fieldset className="tarjeta p-4 md:p-5">
-        <legend className="px-1 text-sm font-semibold text-gray-700">Carga</legend>
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Carga</legend>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "clienteId", label: "Cliente", lista: opciones.clientes, req: true })}
           {Sel({ k: "productoId", label: "Producto", lista: opciones.productos })}
           {Sel({ k: "origenId", label: "Origen", lista: opciones.lugares, req: true })}
           {Sel({ k: "destinoId", label: "Destino", lista: opciones.lugares, req: true })}
-          {Inp({ k: "toneladas", label: "Toneladas", modo: "decimal", ph: "Ej. 30,5" })}
-        </div>
-      </fieldset>
-      <fieldset className="tarjeta p-4 md:p-5">
-        <legend className="px-1 text-sm font-semibold text-gray-700">Asignación</legend>
-        <div className="mb-3 flex gap-4 text-sm">
-          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="PROPIO" checked={(v.tipoTransporte ?? "PROPIO") === "PROPIO"} onChange={() => set("tipoTransporte", "PROPIO")} /> Transporte propio</label>
-          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={v.tipoTransporte === "CONTRATADO"} onChange={() => set("tipoTransporte", "CONTRATADO")} /> Flete contratado a un tercero</label>
-        </div>
-        {v.tipoTransporte === "CONTRATADO" ? (
-          <div className="grid gap-4 sm:grid-cols-3">
-            {Sel({ k: "transportistaId", label: "Transportista", lista: opciones.transportistas, req: true })}
-            <p className="text-xs text-gray-500 sm:col-span-2 self-end">El importe del viaje es lo que se le paga al transportista: cuenta como costo (por ejemplo, costo logístico de la cosecha).</p>
+          <div className="hidden lg:block" />
+          {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,5" })}
+          {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
+          <div>
+            <p className="etiqueta">Diferencia destino − origen</p>
+            <p className={`rounded-md bg-gray-50 px-3 py-2 text-sm ${dif !== null && dif < 0 ? "text-red-700" : ""}`}>
+              {dif === null ? "—" : `${dif.toLocaleString("es-AR", { maximumFractionDigits: 3 })} t${tnO ? ` (${((dif / tnO) * 100).toLocaleString("es-AR", { maximumFractionDigits: 2 })} %)` : ""}`}
+            </p>
           </div>
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              {Sel({ k: "camionId", label: "Camión", lista: opciones.camiones })}
-              {Sel({ k: "acopladoId", label: "Acoplado", lista: opciones.acoplados })}
-              {Sel({ k: "choferId", label: "Chofer", lista: opciones.choferes })}
+        </div>
+        <div className="mt-4 rounded-md bg-marca-50 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="mercaderiaPropia" value="1" checked={propia} onChange={(e) => tocar("mercaderiaPropia", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" />
+            Mercadería propia
+          </label>
+          {propia && (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {Sel({ k: "campoId", label: "Campo de donde sale", lista: opciones.campos, req: true })}
+              {Sel({ k: "cosechaId", label: "Cosecha (opcional)", lista: cosechas })}
             </div>
-            <p className="mt-2 text-xs text-gray-500">Con camión y chofer el viaje queda “Asignado” y el camión pasa a estado Asignado automáticamente.</p>
-          </>
-        )}
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {Sel({ k: "cosechaId", label: "Cosecha que transporta (opcional)", lista: opciones.cosechas })}
-        </div>
-      </fieldset>
-      <fieldset className="tarjeta p-4 md:p-5">
-        <legend className="px-1 text-sm font-semibold text-gray-700">Kilómetros</legend>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Inp({ k: "kmEstimados", label: "Km estimados", modo: "numeric" })}
-          {Inp({ k: "kmReales", label: "Km reales", modo: "numeric" })}
-          {Inp({ k: "kmCargados", label: "Km cargados", modo: "numeric" })}
-          {Inp({ k: "kmVacios", label: "Km vacíos", modo: "numeric" })}
-        </div>
-      </fieldset>
-      <fieldset className="tarjeta p-4 md:p-5">
-        <legend className="px-1 text-sm font-semibold text-gray-700">Facturación</legend>
-        <div className="mb-3 rounded-md bg-marca-50 px-3 py-2 text-sm">
-          {tarifaSnapshot && !cot ? (
-            <>Tarifa aplicada (guardada en el viaje): <b>{tarifaSnapshot}</b></>
-          ) : cot?.tarifa ? (
-            <>Tarifa: <b>{cot.tarifa.nombre}</b> — {pesos(cot.tarifa.valor)} {MODALIDAD[cot.tarifa.modalidad]} → importe estimado <b>{pesos(cot.importe)}</b></>
-          ) : cot ? (
-            <span className="text-orange-700">No hay tarifa vigente para esta combinación. Cargá una en Tarifas o informá el importe manual.</span>
-          ) : (
-            <span className="text-gray-500">Completá fecha, cliente, origen y destino para ver la tarifa.</span>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {Inp({ k: "importeManual", label: "Importe manual (opcional, reemplaza la tarifa)", modo: "decimal" })}
-          <div className="sm:col-span-2">
-            <label className="etiqueta" htmlFor="observaciones">Observaciones</label>
-            <textarea id="observaciones" name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(e) => set("observaciones", e.target.value)} className="input" />
-          </div>
+      </fieldset>
+
+      <fieldset className="tarjeta p-4 md:p-5">
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Transporte</legend>
+        <div className="mb-3 flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="PROPIO" checked={!contratado} onChange={() => tocar("tipoTransporte", "PROPIO")} /> Equipo propio</label>
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={contratado} onChange={() => tocar("tipoTransporte", "CONTRATADO")} /> Equipo de tercero (fletero)</label>
+        </div>
+        {contratado ? (
+          <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: opciones.transportistas, req: true })}</div>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {Sel({ k: "unidadId", label: "Equipo (tractor + acoplado)", lista: opciones.unidades })}
+              {Sel({ k: "choferId", label: "Chofer", lista: opciones.choferes })}
+            </div>
+            <p className="mt-2 text-xs text-gray-500">
+              Los equipos se arman en Flota → Equipos. Con equipo y chofer el viaje queda “Asignado” y el tractor y el acoplado pasan a estado Asignado.
+              {opciones.unidades.length === 0 && <> Todavía no hay equipos: <Link className="text-marca-700 underline" href="/flota?solapa=unidades">crear uno</Link>.</>}
+            </p>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset className="tarjeta p-4 md:p-5">
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Tarifas del viaje</legend>
+        <div className="grid gap-4 md:grid-cols-2">
+          {Tarifa({ pref: "tarifaCliente", titulo: "Tarifa cliente", modos: MOD_TARIFA, importe: impCliente, ayuda: "Lo que se le factura al cliente." })}
+          {contratado
+            ? Tarifa({ pref: "tarifaFletero", titulo: "Tarifa fletero", modos: MOD_TARIFA, importe: impFletero, ayuda: "Lo que se le paga al fletero (costo del viaje)." })
+            : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Lo que cobra el chofer por este viaje; se paga en su liquidación." })}
+        </div>
+        <p className="mt-3 text-xs text-gray-500">
+          Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR")} t)` : ""}. Quedan guardadas en el viaje.
+        </p>
+        {impCliente !== null && (
+          <p className="mt-2 text-sm">Resultado estimado (sin gastos): <b>{pesos(impCliente - (contratado ? impFletero ?? 0 : impChofer ?? 0))}</b></p>
+        )}
+        <div className="mt-4">
+          <label className="etiqueta" htmlFor="observaciones">Observaciones</label>
+          <textarea id="observaciones" name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(e) => set("observaciones", e.target.value)} className="input" />
         </div>
       </fieldset>
       <div className="flex gap-2">

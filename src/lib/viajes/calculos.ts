@@ -27,11 +27,31 @@ export const RETORNO = {
   NO_APLICA: { nombre: "—", color: "gray" },
 } as const;
 
+/** Modalidades de las tarifas que se cargan en cada viaje (cliente y fletero). POR_KM queda solo para viajes viejos. */
 export const MODALIDADES_TARIFA = [
-  { valor: "POR_TONELADA", etiqueta: "Por tonelada" },
-  { valor: "POR_KM", etiqueta: "Por km" },
-  { valor: "POR_VIAJE", etiqueta: "Por viaje" },
+  { valor: "POR_TONELADA", etiqueta: "$ por tonelada" },
+  { valor: "POR_VIAJE", etiqueta: "$ por viaje" },
 ];
+/** Tarifa del chofer (equipos propios). */
+export const MODALIDADES_CHOFER = [
+  { valor: "TONELADA", etiqueta: "$ por tonelada" },
+  { valor: "FACTURACION", etiqueta: "% de la facturación" },
+  { valor: "VIAJE", etiqueta: "$ por viaje" },
+];
+
+/** Toneladas sobre las que se calculan las tarifas: las de destino (descarga) y, si todavía no están, las de origen. */
+export function toneladasLiquidables(origen: Decimal.Value | { toString(): string } | null | undefined, destino: Decimal.Value | { toString(): string } | null | undefined): string | null {
+  const v = destino ?? origen;
+  return v == null ? null : v.toString();
+}
+
+/** Diferencia destino − origen (merma si es negativa) y su porcentaje sobre origen. */
+export function diferenciaToneladas(origen: Decimal.Value | { toString(): string } | null | undefined, destino: Decimal.Value | { toString(): string } | null | undefined) {
+  if (origen == null || destino == null) return null;
+  const o = new Decimal(origen.toString());
+  const dif = new Decimal(destino.toString()).sub(o);
+  return { diferencia: dif.toDecimalPlaces(3), porcentaje: o.isZero() ? null : dif.div(o).mul(100).toDecimalPlaces(2) };
+}
 
 /**
  * Transiciones permitidas: siempre hacia adelante (se pueden saltear pasos intermedios),
@@ -135,6 +155,7 @@ export function calcularComision(importe: Decimal.Value, porcentaje: Decimal.Val
 
 export interface ResultadoViaje {
   ingreso: Decimal;
+  fletero: Decimal;
   peajes: Decimal;
   viaticos: Decimal;
   otros: Decimal;
@@ -144,20 +165,22 @@ export interface ResultadoViaje {
   margenPorc: Decimal | null;
 }
 
-/** Resultado económico del viaje con su composición (trazabilidad). */
-export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string; tipoTransporte?: string }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[]): ResultadoViaje {
+/**
+ * Resultado económico del viaje con su composición (trazabilidad):
+ * ingreso = tarifa cliente; costos = fletero (equipos de terceros) + chofer (equipos propios) + gastos.
+ */
+export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string; fleteroImporte?: Decimal.Value | null }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[]): ResultadoViaje {
   const suma = (tipo: string) => gastos.filter((g) => !g.anulado && g.tipo === tipo).reduce((a, g) => a.add(d(g.importe)), new Decimal(0));
   const cancelado = v.estado === "CANCELADO";
-  // Flete contratado: el importe es lo que se paga al transportista (costo, no ingreso).
-  const contratado = v.tipoTransporte === "CONTRATADO";
-  const ingreso = cancelado || contratado ? new Decimal(0) : d(v.importe);
+  const ingreso = cancelado ? new Decimal(0) : d(v.importe);
+  const fletero = cancelado ? new Decimal(0) : d(v.fleteroImporte ?? 0);
   const comision = cancelado ? new Decimal(0) : d(v.comisionImporte);
   const peajes = suma("PEAJE");
   const viaticos = suma("VIATICO");
-  const otros = suma("OTRO").add(contratado && !cancelado ? d(v.importe) : 0);
-  const costoTotal = peajes.add(viaticos).add(otros).add(comision);
+  const otros = suma("OTRO");
+  const costoTotal = fletero.add(peajes).add(viaticos).add(otros).add(comision);
   const margen = ingreso.sub(costoTotal);
-  return { ingreso, peajes, viaticos, otros, comision, costoTotal, margen, margenPorc: ingreso.isZero() ? null : r2(margen.div(ingreso).mul(100)) };
+  return { ingreso, fletero, peajes, viaticos, otros, comision, costoTotal, margen, margenPorc: ingreso.isZero() ? null : r2(margen.div(ingreso).mul(100)) };
 }
 
 export interface KmViaje {

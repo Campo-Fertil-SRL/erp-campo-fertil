@@ -7,12 +7,12 @@ interface Props {
   siguientes: { codigo: string; nombre: string }[];
   puedeCancelar: boolean;
   toneladas: string;
-  kmReales: string;
+  toneladasDestino: string;
   grande?: boolean;
 }
 
-/** Botones para avanzar el viaje. Finalizar pide toneladas y km reales. */
-export function AccionesEstado({ accion, siguientes, puedeCancelar, toneladas, kmReales, grande }: Props) {
+/** Botones para avanzar el viaje. Descargar/finalizar piden las toneladas de origen y de destino. */
+export function AccionesEstado({ accion, siguientes, puedeCancelar, toneladas, toneladasDestino, grande }: Props) {
   const [estado, enviar, pendiente] = useActionState(accion, undefined);
   const [destino, setDestino] = useState<string | null>(null);
   useEffect(() => { if (estado?.valores?.ok) setDestino(null); }, [estado]);
@@ -35,17 +35,15 @@ export function AccionesEstado({ accion, siguientes, puedeCancelar, toneladas, k
           {(destino === "FINALIZADO" || destino === "DESCARGANDO") && (
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="etiqueta">Toneladas {destino === "FINALIZADO" && <span className="text-red-500">*</span>}</label>
+                <label className="etiqueta">Toneladas en origen {destino === "FINALIZADO" && <span className="text-red-500">*</span>}</label>
                 <input name="toneladas" inputMode="decimal" defaultValue={toneladas} className="input" />
                 {estado?.errores?.toneladas && <p className="text-xs text-red-600">{estado.errores.toneladas}</p>}
               </div>
-              {destino === "FINALIZADO" && (
-                <div>
-                  <label className="etiqueta">Km reales <span className="text-red-500">*</span></label>
-                  <input name="kmReales" inputMode="numeric" defaultValue={kmReales} className="input" />
-                  {estado?.errores?.kmReales && <p className="text-xs text-red-600">{estado.errores.kmReales}</p>}
-                </div>
-              )}
+              <div>
+                <label className="etiqueta">Toneladas en destino</label>
+                <input name="toneladasDestino" inputMode="decimal" defaultValue={toneladasDestino} className="input" />
+                {estado?.errores?.toneladasDestino && <p className="text-xs text-red-600">{estado.errores.toneladasDestino}</p>}
+              </div>
             </div>
           )}
           <div>

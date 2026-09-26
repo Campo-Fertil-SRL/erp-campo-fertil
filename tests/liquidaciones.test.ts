@@ -35,11 +35,14 @@ describe("reglas de comisión (cálculo)", () => {
 describe("liquidaciones", () => {
   let actor = 0;
   const ctx = {} as Record<string, number>;
-  const viaje = (o: Partial<EntradaViaje> = {}): EntradaViaje => ({ fecha: "2026-09-10", clienteId: String(ctx.cli), origenId: String(ctx.o), destinoId: String(ctx.dd), toneladas: "30", camionId: String(ctx.cam), choferId: String(ctx.ch), importeManual: "1000000", kmEstimados: "300", ...o });
+  const viaje = (o: Partial<EntradaViaje> = {}): EntradaViaje => ({
+    fecha: "2026-09-10", clienteId: String(ctx.cli), origenId: String(ctx.o), destinoId: String(ctx.dd), toneladas: "30", unidadId: String(ctx.uni), choferId: String(ctx.ch),
+    tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "8", ...o,
+  });
   const viajeFinalizado = async (o: Partial<EntradaViaje> = {}) => {
     const r = await guardarViaje(viaje(o), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
-    await cambiarEstadoViaje(r.id, "FINALIZADO", actor, { kmReales: 300 });
+    await cambiarEstadoViaje(r.id, "FINALIZADO", actor);
     return r.id;
   };
 
@@ -56,19 +59,19 @@ describe("liquidaciones", () => {
       cam: (await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } })).id,
       ch: (await prisma.chofer.create({ data: { apellido: "Gómez", nombre: "Raúl", dni: "28123456", porcentajeComision: "8" } })).id,
     });
+    ctx.uni = (await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: ctx.cam } })).id;
   });
 
-  it("la regla se congela en el viaje: cambiarla después no altera la liquidación", async () => {
-    const regla = await prisma.reglaComisionChofer.create({ data: { nombre: "Regional 9 %", base: "FACTURACION", valor: "9", zonaId: (await prisma.zona.findUniqueOrThrow({ where: { nombre: "Regional" } })).id, vigenciaDesde: d("2026-01-01") } });
-    const v = await viajeFinalizado();
+  it("la tarifa del chofer queda en el viaje: cambiar su ficha después no altera la liquidación", async () => {
+    const v = await viajeFinalizado({ tarifaChoferValor: "9" });
     const vj = await prisma.viaje.findUniqueOrThrow({ where: { id: v } });
-    expect([vj.comisionReglaId, vj.comisionBase, vj.comisionImporte.toString()]).toEqual([regla.id, "FACTURACION", "90000"]);
-    await prisma.reglaComisionChofer.update({ where: { id: regla.id }, data: { valor: "50" } });
+    expect([vj.comisionBase, vj.comisionImporte.toString()]).toEqual(["FACTURACION", "90000"]);
+    await prisma.chofer.update({ where: { id: ctx.ch }, data: { porcentajeComision: "50" } });
     const id = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id } })).comision.toString()).toBe("90000");
   });
 
-  it("sin regla usa el % de la ficha; total = comisión + viáticos + adicionales − descuentos − adelantos", async () => {
+  it("total = comisión + viáticos + adicionales − descuentos − adelantos", async () => {
     const v1 = await viajeFinalizado();
     await agregarGasto(v1, { tipo: "VIATICO", descripcion: "comidas", importe: "15000", fecha: "2026-09-10" }, actor);
     await agregarGasto(v1, { tipo: "PEAJE", descripcion: "", importe: "9999", fecha: "2026-09-10" }, actor); // el peaje no se liquida al chofer

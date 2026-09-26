@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Decimal } from "decimal.js";
-import { resolverTarifa, calcularImporte, calcularComision, puedeTransicionar, resultadoViaje, circuito, kmDe, recorridoExcesivo, numeroViaje } from "@/lib/viajes/calculos";
+import { resolverTarifa, calcularImporte, calcularComision, puedeTransicionar, resultadoViaje, circuito, kmDe, recorridoExcesivo, numeroViaje, diferenciaToneladas, toneladasLiquidables } from "@/lib/viajes/calculos";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const base = { clienteId: null, origenId: null, destinoId: null, productoId: null, zonaId: null, vigenciaHasta: null, activo: true };
@@ -87,5 +87,22 @@ describe("resultado y circuito", () => {
   });
   it("Decimal exacto (sin errores de coma flotante)", () => {
     expect(calcularImporte("POR_TONELADA", "0.1", { toneladas: "0.2" }).equals(new Decimal("0.02"))).toBe(true);
+  });
+});
+
+describe("toneladas origen / destino", () => {
+  it("la diferencia es destino − origen, con su porcentaje", () => {
+    const d = diferenciaToneladas("30", "29.7");
+    expect([d?.diferencia.toString(), d?.porcentaje?.toString()]).toEqual(["-0.3", "-1"]);
+    expect(diferenciaToneladas("30", null)).toBeNull();
+  });
+  it("las tarifas se aplican sobre destino y, si falta, sobre origen", () => {
+    expect(toneladasLiquidables("30", "29.5")).toBe("29.5");
+    expect(toneladasLiquidables("30", null)).toBe("30");
+    expect(toneladasLiquidables(null, null)).toBeNull();
+  });
+  it("el resultado descuenta al fletero", () => {
+    const r = resultadoViaje({ importe: "500000", comisionImporte: "0", estado: "FINALIZADO", fleteroImporte: "420000" }, [{ tipo: "PEAJE", importe: "10000", anulado: false }]);
+    expect([r.fletero.toString(), r.costoTotal.toString(), r.margen.toString()]).toEqual(["420000", "430000", "70000"]);
   });
 });

@@ -18,15 +18,16 @@ export default async function NuevoViaje({ searchParams }: { searchParams: Promi
     Object.assign(valores, {
       viajeIdaId: String(ida.id),
       origenId: String(ida.destinoId),
-      camionId: ida.camionId ? String(ida.camionId) : "",
-      acopladoId: ida.acopladoId ? String(ida.acopladoId) : "",
+      tipoTransporte: ida.tipoTransporte,
+      unidadId: ida.unidadId ? String(ida.unidadId) : "",
       choferId: ida.choferId ? String(ida.choferId) : "",
+      transportistaId: ida.transportistaId ? String(ida.transportistaId) : "",
     });
   }
   return (
     <>
       <Encabezado titulo={ida ? `Retorno de ${numeroViaje(ida.numero)}` : "Nuevo viaje"} volver={ida ? `/viajes/${ida.id}` : "/viajes"} />
-      {ida && <Aviso tipo="info">Viaje de vuelta: sale desde el destino de la ida con el mismo equipo. Al guardarlo, la ida queda con “retorno confirmado”. El camión debe estar libre (finalizá la ida primero si sigue en curso).</Aviso>}
+      {ida && <Aviso tipo="info">Viaje de retorno: es un viaje más (con su cliente, carga y tarifas) que queda vinculado al de origen. Sale desde el destino de la ida con el mismo equipo; el equipo debe estar libre (finalizá la ida primero si sigue en curso).</Aviso>}
       <FormViaje accion={guardarViajeAccion.bind(null, null)} opciones={opciones} valores={valores} cancelarHref="/viajes" />
     </>
   );

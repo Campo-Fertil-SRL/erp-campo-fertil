@@ -97,22 +97,25 @@ describe("gastos, resultado y comisiones", () => {
     const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
     const cam = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } });
     const ch = await prisma.chofer.create({ data: { apellido: "G", nombre: "R", dni: "28123456", porcentajeComision: "8" } });
-    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", camionId: String(cam.id), choferId: String(ch.id), importeManual: "1000000", cosechaId: String(co.id) }, null, actor);
+    const uni = await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: cam.id } });
+    const campo = (await prisma.siembra.findUniqueOrThrow({ where: { id: c.s1 }, include: { lote: true } })).lote.campoId;
+    const propia = { mercaderiaPropia: "1", campoId: String(campo), cosechaId: String(co.id) };
+    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", unidadId: String(uni.id), choferId: String(ch.id), tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "8", ...propia }, null, actor);
     if (!v1.ok) throw new Error(JSON.stringify(v1.errores));
     await agregarGasto(v1.id, { tipo: "PEAJE", descripcion: "", importe: "20000", fecha: "2027-04-11" }, actor);
     // flete contratado (sin camión ni chofer propio)
     const transp = await prisma.proveedor.create({ data: { razonSocial: "Fletes SRL" } });
-    const v2 = await guardarViaje({ fecha: "2027-04-12", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", tipoTransporte: "CONTRATADO", transportistaId: String(transp.id), camionId: String(cam.id), importeManual: "900000", cosechaId: String(co.id) }, null, actor);
+    const v2 = await guardarViaje({ fecha: "2027-04-12", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", tipoTransporte: "CONTRATADO", transportistaId: String(transp.id), unidadId: String(uni.id), tarifaFleteroModalidad: "POR_VIAJE", tarifaFleteroValor: "900000", ...propia }, null, actor);
     if (!v2.ok) throw new Error(JSON.stringify(v2.errores));
     const v2d = await prisma.viaje.findUniqueOrThrow({ where: { id: v2.id } });
     expect([v2d.camionId, v2d.estado]).toEqual([null, "ASIGNADO"]);
-    await cambiarEstadoViaje(v2.id, "FINALIZADO", actor, { kmReales: 180 });
+    await cambiarEstadoViaje(v2.id, "FINALIZADO", actor);
 
     const r = await resultadoDeSiembra(c.s1);
     expect(r.resultado.insumos.toString()).toBe("900000");
     expect(r.resultado.labores.toString()).toBe("900000");
     expect(r.resultado.gastos.toString()).toBe("10000000");
-    expect(r.resultado.transporte.toString()).toBe("1000000"); // propio: 80.000 comisión + 20.000 peaje; contratado: 900.000
+    expect(r.resultado.transporte.toString()).toBe("1000000"); // propio: 80.000 chofer + 20.000 peaje; tercero: 900.000 al fletero
     expect(r.resultado.ingreso.toString()).toBe("105000000");
     expect(r.rendimiento.kgHa?.toString()).toBe("3500");
     expect(r.resultado.margen.toString()).toBe("92200000");

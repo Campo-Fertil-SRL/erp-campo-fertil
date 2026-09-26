@@ -11,20 +11,21 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
 
   const contenido = (
     <nav className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-4 py-4">
-        <span className="text-xl">🌾</span>
-        <span className="font-semibold text-white">ERP Agro-Transporte</span>
+      <div className="px-5 pb-3 pt-5">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/marca/logo-blanco.png" alt="Campo Fértil" className="mx-auto h-auto w-36" />
+        <p className="mt-2 text-center font-titulo text-[11px] uppercase tracking-[0.25em] text-acento-400">Sistema de gestión</p>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-4">
         {grupos.map((g) => (
           <div key={g.titulo || "inicio"} className="mb-3">
-            {g.titulo && <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-marca-100/60">{g.titulo}</p>}
+            {g.titulo && <p className="px-3 pb-1 pt-2 font-titulo text-xs font-semibold uppercase tracking-widest text-marca-300">{g.titulo}</p>}
             {g.items.map((i) => (
               <Link
                 key={i.href}
                 href={i.href}
                 onClick={() => setAbierto(false)}
-                className={`block rounded-md px-3 py-1.5 text-sm ${activo(i.href) ? "bg-white/15 font-medium text-white" : "text-marca-50/80 hover:bg-white/10 hover:text-white"}`}
+                className={`block rounded-md border-l-[3px] px-3 py-1.5 text-sm ${activo(i.href) ? "border-acento-500 bg-white/10 font-medium text-white" : "border-transparent text-marca-50/80 hover:bg-white/10 hover:text-white"}`}
               >
                 {i.etiqueta}
               </Link>

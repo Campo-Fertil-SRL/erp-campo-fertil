@@ -15,16 +15,24 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const where: Record<string, unknown> = {};
   if (sp.get("estado") && sp.get("estado") !== "activos") where.estado = sp.get("estado");
-  for (const [k, c] of [["camion", "camionId"], ["chofer", "choferId"], ["cliente", "clienteId"]] as const) if (sp.get(k)) where[c] = Number(sp.get(k));
+  for (const [k, c] of [["unidad", "unidadId"], ["chofer", "choferId"], ["cliente", "clienteId"]] as const) if (sp.get(k)) where[c] = Number(sp.get(k));
   if (sp.get("desde") || sp.get("hasta")) where.fecha = { ...(sp.get("desde") ? { gte: new Date(`${sp.get("desde")}T00:00:00Z`) } : {}), ...(sp.get("hasta") ? { lte: new Date(`${sp.get("hasta")}T00:00:00Z`) } : {}) };
-  const viajes = await prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, producto: true, camion: true, acoplado: true, chofer: true, gastos: { where: { anulado: false } } }, orderBy: { numero: "asc" }, take: 10000 });
+  const viajes = await prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, producto: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, campo: true, viajeIda: true, gastos: { where: { anulado: false } } }, orderBy: { numero: "asc" }, take: 10000 });
   const csv = aCsv(
-    ["N°", "Fecha", "Estado", "Cliente", "Origen", "Destino", "Producto", "Toneladas", "Camión", "Acoplado", "Chofer", "Km estimados", "Km reales", "Km cargados", "Km vacíos", "Tarifa modalidad", "Tarifa valor", "Importe", "% comisión", "Comisión", "Gastos", "Retorno"],
+    [
+      "N°", "Fecha", "Estado", "Cliente", "Origen", "Destino", "Producto", "Toneladas origen", "Toneladas destino", "Diferencia (t)",
+      "Transporte", "Equipo", "Tractor", "Acoplado", "Chofer", "Fletero", "Mercadería propia", "Campo",
+      "Tarifa cliente", "Facturación", "Tarifa fletero", "Importe fletero", "Tarifa chofer", "Importe chofer", "Gastos", "Retorno de",
+    ],
     viajes.map((v) => [
-      numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "", n(v.toneladas),
-      v.camion?.interno ?? "", v.acoplado?.interno ?? "", v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "", n(v.kmEstimados), n(v.kmReales), n(v.kmCargados), n(v.kmVacios),
-      v.tarifaModalidad ?? (v.importeManual ? "MANUAL" : ""), n(v.tarifaValor), n(v.importe), n(v.comisionPorcentaje), n(v.comisionImporte),
-      n(v.gastos.reduce((a, g) => a + Number(g.importe), 0)), v.retornoEstado,
+      numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "",
+      n(v.toneladas), n(v.toneladasDestino), v.toneladas != null && v.toneladasDestino != null ? n((Number(v.toneladasDestino) - Number(v.toneladas)).toFixed(3)) : "",
+      v.tipoTransporte === "CONTRATADO" ? "Tercero" : "Propio", v.unidad?.nombre ?? "", v.camion?.interno ?? "", v.acoplado?.interno ?? "",
+      v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "", v.transportista?.razonSocial ?? "", v.mercaderiaPropia ? "Sí" : "No", v.campo?.nombre ?? "",
+      v.tarifaValor ? `${n(v.tarifaValor)} ${v.tarifaModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : "", n(v.importe),
+      v.fleteroValor ? `${n(v.fleteroValor)} ${v.fleteroModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : "", n(v.fleteroImporte),
+      v.comisionValor ? `${n(v.comisionValor)} ${{ TONELADA: "por t", FACTURACION: "%", VIAJE: "por viaje", KM: "por km" }[v.comisionBase ?? ""] ?? ""}` : "", n(v.comisionImporte),
+      n(v.gastos.reduce((a, g) => a + Number(g.importe), 0)), v.viajeIda ? numeroViaje(v.viajeIda.numero) : "",
     ]),
   );
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "viajes", despues: { registros: viajes.length } });

@@ -22,9 +22,9 @@ export async function resultadoDeSiembra(siembraId: number) {
   const gastos = s.distribuciones.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0));
   const viajes = s.cosechas.flatMap((c) => c.viajes);
   // Transporte propio: costo real (comisión del chofer + gastos del viaje; combustible desde Etapa 5).
-  // Transporte contratado: el flete pagado al tercero (importe del viaje).
+  // Equipo de tercero: lo pagado al fletero (más los gastos del viaje, si se cargaron).
   const costoViaje = (v: (typeof viajes)[number]) =>
-    v.tipoTransporte === "CONTRATADO" ? d(v.importe.toString()) : d(v.comisionImporte.toString()).add(v.gastos.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0)));
+    (v.tipoTransporte === "CONTRATADO" ? d(v.fleteroImporte.toString()) : d(v.comisionImporte.toString())).add(v.gastos.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0)));
   const transporte = viajes.reduce((a, v) => a.add(costoViaje(v)), new Decimal(0));
   const ha = s.hectareasCosechadas ?? s.superficieSembrada;
   return {
