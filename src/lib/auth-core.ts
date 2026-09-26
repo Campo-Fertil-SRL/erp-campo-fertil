@@ -80,7 +80,14 @@ export async function validarToken(token: string | undefined | null): Promise<Us
   if (!token) return null;
   const sesion = await prisma.sesion.findUnique({
     where: { tokenHash: hashToken(token) },
-    include: { usuario: { include: { rol: { include: { permisos: { include: { permiso: true } } } } } } },
+    include: {
+      usuario: {
+        include: {
+          rol: { include: { permisos: { include: { permiso: true } } } },
+          permisosPropios: { include: { permiso: true } },
+        },
+      },
+    },
   });
   if (!sesion || sesion.expiraEn < new Date() || !sesion.usuario.activo) return null;
   const u = sesion.usuario;
@@ -91,13 +98,31 @@ export async function validarToken(token: string | undefined | null): Promise<Us
     rolId: u.rolId,
     rolCodigo: u.rol.codigo,
     rolNombre: u.rol.nombre,
-    permisos: u.rol.permisos.map((rp) => rp.permiso.codigo),
+    permisos: permisosEfectivos(
+      u.rol.codigo,
+      u.rol.permisos.map((rp) => rp.permiso.codigo),
+      u.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo })),
+    ),
   };
 }
 
 export async function cerrarSesionToken(token: string | undefined | null) {
   if (!token) return;
   await prisma.sesion.deleteMany({ where: { tokenHash: hashToken(token) } });
+}
+
+/**
+ * Permisos efectivos = los del rol + los CONCEDIDOS al usuario − los DENEGADOS al usuario.
+ * El rol Administrador siempre conserva todos (no admite excepciones).
+ */
+export function permisosEfectivos(rolCodigo: string, delRol: string[], propios: { codigo: string; tipo: string }[]): string[] {
+  if (rolCodigo === "ADMINISTRADOR") return delRol;
+  const set = new Set(delRol);
+  for (const p of propios) {
+    if (p.tipo === "CONCEDER") set.add(p.codigo);
+    else if (p.tipo === "DENEGAR") set.delete(p.codigo);
+  }
+  return [...set];
 }
 
 export function tienePermiso(usuario: Pick<UsuarioSesion, "permisos"> | null, permiso: string | string[]): boolean {

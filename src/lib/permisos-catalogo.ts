@@ -44,6 +44,17 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "configuracion", nombre: "Configuración", grupo: "Administración", acciones: ["ver", "configurar"] },
 ];
 
+/** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
+export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Comercial", "Administración"];
+
+export function modulosConItems() {
+  const grupos = [...new Set(MODULOS.map((m) => m.grupo))].sort((a, b) => {
+    const ia = ORDEN_MODULOS.indexOf(a), ib = ORDEN_MODULOS.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  return grupos.map((g) => ({ nombre: g, items: MODULOS.filter((m) => m.grupo === g).map((m) => ({ codigo: m.codigo, nombre: m.nombre, acciones: m.acciones as string[] })) }));
+}
+
 export function todosLosPermisos(): string[] {
   return MODULOS.flatMap((m) => m.acciones.map((a) => `${m.codigo}.${a}`));
 }

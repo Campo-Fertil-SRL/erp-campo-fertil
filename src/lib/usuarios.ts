@@ -74,3 +74,30 @@ export async function guardarPermisosRol(rolId: number, permisos: string[], acto
     }, tx);
   });
 }
+
+/**
+ * Guarda los permisos de un usuario a partir de la lista EFECTIVA elegida en pantalla:
+ * se comparan con los de su rol y se guardan solo las diferencias (conceder/denegar).
+ */
+export async function guardarPermisosUsuario(usuarioId: number, efectivos: string[], actorId: number) {
+  if (usuarioId === actorId) throw new Error("No podés modificar tus propios permisos");
+  const u = await prisma.usuario.findUnique({ where: { id: usuarioId }, include: { rol: { include: { permisos: { include: { permiso: true } } } }, permisosPropios: { include: { permiso: true } } } });
+  if (!u) throw new Error("Usuario inexistente");
+  if (u.rol.codigo === "ADMINISTRADOR") throw new Error("Un Administrador tiene siempre todos los permisos; cambiale el rol si necesitás restringirlo");
+  const todos = await prisma.permiso.findMany();
+  const idDe = new Map(todos.map((p) => [p.codigo, p.id]));
+  const delRol = new Set(u.rol.permisos.map((p) => p.permiso.codigo));
+  const elegidos = new Set(efectivos.filter((c) => idDe.has(c)));
+  const excepciones = [
+    ...[...elegidos].filter((c) => !delRol.has(c)).map((c) => ({ codigo: c, tipo: "CONCEDER" })),
+    ...[...delRol].filter((c) => !elegidos.has(c)).map((c) => ({ codigo: c, tipo: "DENEGAR" })),
+  ];
+  const antes = u.permisosPropios.map((p) => `${p.tipo === "CONCEDER" ? "+" : "−"}${p.permiso.codigo}`).sort();
+  const despues = excepciones.map((e) => `${e.tipo === "CONCEDER" ? "+" : "−"}${e.codigo}`).sort();
+  await prisma.$transaction(async (tx) => {
+    await tx.usuarioPermiso.deleteMany({ where: { usuarioId } });
+    await tx.usuarioPermiso.createMany({ data: excepciones.map((e) => ({ usuarioId, permisoId: idDe.get(e.codigo)!, tipo: e.tipo })) });
+    await auditar({ usuarioId: actorId, operacion: "PERMISOS", modulo: "usuarios", registroId: usuarioId, antes: { excepciones: antes }, despues: { excepciones: despues } }, tx);
+  });
+  return excepciones.length;
+}

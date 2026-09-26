@@ -1,7 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { requerirPermiso } from "@/lib/auth";
-import { crearUsuario, actualizarUsuario } from "@/lib/usuarios";
+import { crearUsuario, actualizarUsuario, guardarPermisosUsuario } from "@/lib/usuarios";
+import { prisma } from "@/lib/db";
 
 export type EstadoU = { errores?: Record<string, string>; mensaje?: string; valores?: { nombre: string; email: string; rolId: number; activo: boolean } } | undefined;
 
@@ -20,4 +21,20 @@ export async function guardarUsuario(id: number | null, _p: EstadoU, f: FormData
     : await crearUsuario({ nombre, email: String(f.get("email") ?? ""), rolId, password }, actor.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores: { nombre, email: String(f.get("email") ?? ""), rolId, activo: f.get("activo") === "on" } };
   redirect(`/usuarios?ok=${id ? "editado" : "creado"}`);
+}
+
+export async function guardarPermisosUsuarioAccion(id: number, f: FormData) {
+  const actor = await requerirPermiso("usuarios.editar");
+  let efectivos = f.getAll("permiso").map(String);
+  if (f.get("restablecer")) {
+    const u = await prisma.usuario.findUniqueOrThrow({ where: { id }, include: { rol: { include: { permisos: { include: { permiso: true } } } } } });
+    efectivos = u.rol.permisos.map((p) => p.permiso.codigo);
+  }
+  let ok = "permisos";
+  try {
+    await guardarPermisosUsuario(id, efectivos, actor.id);
+  } catch (e) {
+    ok = `error:${encodeURIComponent((e as Error).message)}`;
+  }
+  redirect(`/usuarios/${id}?ok=${ok}#permisos`);
 }

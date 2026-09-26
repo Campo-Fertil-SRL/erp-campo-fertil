@@ -34,6 +34,7 @@ model Usuario {
   chofer          Chofer?
   cambiosEstado   HistorialEstadoEquipo[]
   cambiosViaje    HistorialEstadoViaje[]
+  permisosPropios UsuarioPermiso[]
 
   @@map("usuarios")
 }
@@ -54,10 +55,23 @@ model Permiso {
   id     Int          @id @default(autoincrement())
   codigo String       @unique // modulo.accion, ej. "clientes.crear"
   modulo String
-  accion String
-  roles  RolPermiso[]
+  accion   String
+  roles    RolPermiso[]
+  usuarios UsuarioPermiso[]
 
   @@map("permisos")
+}
+
+// Excepciones por usuario sobre los permisos de su rol: CONCEDER agrega, DENEGAR quita.
+model UsuarioPermiso {
+  usuarioId Int     @map("usuario_id")
+  permisoId Int     @map("permiso_id")
+  tipo      String // CONCEDER | DENEGAR
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  permiso   Permiso @relation(fields: [permisoId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, permisoId])
+  @@map("usuarios_permisos")
 }
 
 model RolPermiso {
