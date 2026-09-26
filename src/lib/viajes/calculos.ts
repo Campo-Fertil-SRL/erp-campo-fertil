@@ -156,6 +156,7 @@ export function calcularComision(importe: Decimal.Value, porcentaje: Decimal.Val
 export interface ResultadoViaje {
   ingreso: Decimal;
   fletero: Decimal;
+  combustible: Decimal;
   peajes: Decimal;
   viaticos: Decimal;
   otros: Decimal;
@@ -167,9 +168,9 @@ export interface ResultadoViaje {
 
 /**
  * Resultado económico del viaje con su composición (trazabilidad):
- * ingreso = tarifa cliente; costos = fletero (equipos de terceros) + chofer (equipos propios) + gastos.
+ * ingreso = tarifa cliente; costos = fletero (equipos de terceros) + chofer (equipos propios) + gastos + combustible.
  */
-export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string; fleteroImporte?: Decimal.Value | null }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[]): ResultadoViaje {
+export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string; fleteroImporte?: Decimal.Value | null }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[], combustibleCargado: Decimal.Value = 0): ResultadoViaje {
   const suma = (tipo: string) => gastos.filter((g) => !g.anulado && g.tipo === tipo).reduce((a, g) => a.add(d(g.importe)), new Decimal(0));
   const cancelado = v.estado === "CANCELADO";
   const ingreso = cancelado ? new Decimal(0) : d(v.importe);
@@ -178,9 +179,10 @@ export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Dec
   const peajes = suma("PEAJE");
   const viaticos = suma("VIATICO");
   const otros = suma("OTRO");
-  const costoTotal = fletero.add(peajes).add(viaticos).add(otros).add(comision);
+  const combustible = d(combustibleCargado); // cargas de combustible imputadas al viaje (Etapa 5)
+  const costoTotal = fletero.add(peajes).add(viaticos).add(otros).add(comision).add(combustible);
   const margen = ingreso.sub(costoTotal);
-  return { ingreso, fletero, peajes, viaticos, otros, comision, costoTotal, margen, margenPorc: ingreso.isZero() ? null : r2(margen.div(ingreso).mul(100)) };
+  return { ingreso, fletero, combustible, peajes, viaticos, otros, comision, costoTotal, margen, margenPorc: ingreso.isZero() ? null : r2(margen.div(ingreso).mul(100)) };
 }
 
 export interface KmViaje {

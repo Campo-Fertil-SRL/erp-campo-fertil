@@ -4,6 +4,7 @@ import { diasHasta, fecha } from "../formato";
 import { nivelVencimiento, proximoMantenimiento, type NivelAlerta } from "./calculos";
 import { ultimosPorServicio } from "./mantenimiento";
 import { CATEGORIA_A_SLUG } from "./estados";
+import { parametroNumero } from "../viajes/consultas";
 
 export interface Vencimiento {
   origen: string;
@@ -47,7 +48,7 @@ export async function vencimientos(): Promise<Vencimiento[]> {
   for (const m of await prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: limite }, articulo: { activo: true } }, include: { articulo: true } }))
     agregar({ origen: "Insumos", titulo: `${m.articulo.nombre}`, detalle: `lote ${m.loteProveedor ?? "—"} · vence ${fecha(m.vencimiento)}`, fecha: m.vencimiento, href: `/stock?articulo=${m.articuloId}` });
   // Mantenimientos por fecha, km u horas
-  const margen = { dias: umbrales[0], km: 2000, horas: 50 };
+  const margen = { dias: umbrales[0], km: await parametroNumero("MANTENIMIENTO_AVISO_KM", 2000), horas: 50 };
   for (const m of await ultimosPorServicio()) {
     const p = proximoMantenimiento(m, { hoy: new Date(), km: m.equipo.kilometros, horas: m.equipo.horas }, margen);
     if (!p) continue;

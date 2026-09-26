@@ -93,6 +93,9 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     if (d.kmDesde !== null && d.kmHasta !== null && d.kmDesde !== undefined && d.kmHasta !== undefined && Number(d.kmHasta) <= Number(d.kmDesde)) e.kmHasta = "Debe ser mayor a la distancia desde";
     if (d.base === "FACTURACION" && d.valor !== null && Number(d.valor) > 100) e.valor = "Un porcentaje no puede superar 100";
   }
+  if (slug === "documentos") {
+    if (d.emision instanceof Date && d.vencimiento instanceof Date && d.vencimiento < d.emision) e.vencimiento = "Debe ser posterior a la emisión";
+  }
   if (slug === "parametros" && typeof d.clave === "string" && !/^[A-Z0-9_]+$/.test(d.clave)) e.clave = "Solo mayúsculas, números y guion bajo";
   if (slug === "choferes") {
     if (typeof d.dni === "string" && !/^\d{7,8}$/.test(d.dni.replace(/\./g, ""))) e.dni = "DNI inválido (7 u 8 dígitos)";

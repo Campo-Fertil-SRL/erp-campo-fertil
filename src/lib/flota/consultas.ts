@@ -1,0 +1,75 @@
+// Consultas compartidas por las pantallas de flota.
+import { Decimal } from "decimal.js";
+import { prisma } from "../db";
+import { numeroViaje } from "../viajes/calculos";
+import { parametroNumero } from "../viajes/consultas";
+import { tramosConsumo, resumenConsumo, consumosAnormales, costoKmCubierta } from "./calculos";
+
+const CAT: Record<string, string> = { CAMION: "tractor", ACOPLADO: "acoplado", OTRO: "máquina" };
+
+export async function opcionesCarga() {
+  const desde = new Date(Date.now() - 60 * 86400000);
+  const [equipos, choferes, proveedores, viajes, labores] = await Promise.all([
+    prisma.equipo.findMany({ where: { activo: true, categoria: { in: ["CAMION", "OTRO"] } }, orderBy: [{ categoria: "asc" }, { interno: "asc" }] }),
+    prisma.chofer.findMany({ where: { activo: true }, orderBy: { apellido: "asc" } }),
+    prisma.proveedor.findMany({ where: { activo: true }, orderBy: [{ rubro: "asc" }, { razonSocial: "asc" }] }),
+    prisma.viaje.findMany({ where: { camionId: { not: null }, fecha: { gte: desde }, estado: { not: "CANCELADO" } }, include: { origen: true, destino: true }, orderBy: { fecha: "desc" } }),
+    prisma.labor.findMany({ where: { equipoId: { not: null }, fecha: { gte: desde }, anulada: false }, include: { tipoLabor: true, lote: true }, orderBy: { fecha: "desc" } }),
+  ]);
+  const f = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
+  return {
+    equipos: equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.patente ? ` · ${e.patente}` : ""} (${CAT[e.categoria]})`, categoria: e.categoria, km: e.kilometros, horas: e.horas })),
+    choferes: choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` })),
+    proveedores: [...proveedores.filter((p) => p.rubro === "COMBUSTIBLE"), ...proveedores.filter((p) => p.rubro !== "COMBUSTIBLE")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial })),
+    viajes: viajes.map((v) => ({ valor: String(v.id), etiqueta: `${numeroViaje(v.numero)} · ${f(v.fecha)} · ${v.origen.nombre} → ${v.destino.nombre}`, equipo: String(v.camionId) })),
+    labores: labores.map((l) => ({ valor: String(l.id), etiqueta: `${f(l.fecha)} · ${l.tipoLabor.nombre} · lote ${l.lote.nombre}`, equipo: String(l.equipoId) })),
+  };
+}
+
+/** Consumo de todos los equipos con cargas: resumen (tanque lleno a tanque lleno) y tramos anormales. */
+export async function consumosPorEquipo() {
+  const tolerancia = await parametroNumero("CONSUMO_DESVIO_PORC", 15);
+  const cargas = await prisma.cargaCombustible.findMany({ where: { activo: true }, include: { equipo: true }, orderBy: { fecha: "asc" } });
+  const porEquipo = new Map<number, typeof cargas>();
+  for (const c of cargas) porEquipo.set(c.equipoId, [...(porEquipo.get(c.equipoId) ?? []), c]);
+  return [...porEquipo.values()].map((lista) => {
+    const tramos = tramosConsumo(lista);
+    return {
+      equipo: lista[0].equipo,
+      litros: lista.reduce((a, c) => a.add(c.litros.toString()), new Decimal(0)),
+      importe: lista.reduce((a, c) => a.add(c.importe.toString()), new Decimal(0)),
+      cargas: lista.length,
+      resumen: resumenConsumo(tramos),
+      anormales: consumosAnormales(tramos, tolerancia),
+      tolerancia,
+    };
+  }).sort((a, b) => a.equipo.interno.localeCompare(b.equipo.interno));
+}
+
+/** Costos de un equipo en un período: combustible, mantenimiento, cubiertas y gastos; costo por km recorrido. */
+export async function costosEquipo(equipoId: number, desde: Date, hasta: Date) {
+  const rango = { gte: desde, lte: hasta };
+  const [cargas, mants, gastos, eventos] = await Promise.all([
+    prisma.cargaCombustible.findMany({ where: { equipoId, activo: true, fecha: rango } }),
+    prisma.mantenimiento.findMany({ where: { equipoId, anulado: false, fecha: rango } }),
+    prisma.gastoFlota.findMany({ where: { equipoId, activo: true, fecha: rango } }),
+    // Cubiertas: costo de compra al instalarse por primera vez en el equipo + reparaciones/recapados mientras estaban en él
+    prisma.instalacionCubierta.findMany({ where: { equipoId, fechaInstalacion: rango }, include: { cubierta: true } }),
+  ]);
+  const suma = (xs: { toString(): string }[]) => xs.reduce<Decimal>((a, x) => a.add(x.toString()), new Decimal(0));
+  const combustible = suma(cargas.map((c) => c.importe));
+  const mantenimiento = suma(mants.map((m) => m.costoTotal));
+  const otros = suma(gastos.map((g) => g.importe));
+  const primeras = new Map<number, Decimal>();
+  for (const i of eventos) {
+    const anteriores = await prisma.instalacionCubierta.count({ where: { cubiertaId: i.cubiertaId, id: { lt: i.id } } });
+    if (!anteriores) primeras.set(i.cubiertaId, new Decimal(i.cubierta.costoCompra.toString()));
+  }
+  const cubiertas = [...primeras.values()].reduce((a, x) => a.add(x), new Decimal(0));
+  const odos = cargas.map((c) => c.odometro).filter((x): x is number => x !== null);
+  const km = odos.length > 1 ? Math.max(...odos) - Math.min(...odos) : 0;
+  const total = combustible.add(mantenimiento).add(otros).add(cubiertas);
+  return { combustible, mantenimiento, cubiertas, otros, total, km, costoKm: km ? total.div(km).toDecimalPlaces(2) : null, litros: suma(cargas.map((c) => c.litros)) };
+}
+
+export { costoKmCubierta };

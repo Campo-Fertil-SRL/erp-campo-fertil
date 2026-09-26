@@ -15,6 +15,7 @@ export interface Carga {
 
 export interface TramoConsumo {
   cargaId: number; // carga que cierra el tramo
+  fecha: Date; // fecha de esa carga
   desde: number;
   hasta: number;
   km: number;
@@ -43,7 +44,7 @@ export function tramosConsumo(cargas: Carga[]): TramoConsumo[] {
       if (ultimoLleno && c.odometro! > ultimoLleno.odometro! && litros.gt(0)) {
         const km = c.odometro! - ultimoLleno.odometro!;
         tramos.push({
-          cargaId: c.id, desde: ultimoLleno.odometro!, hasta: c.odometro!, km, litros, importe,
+          cargaId: c.id, fecha: c.fecha, desde: ultimoLleno.odometro!, hasta: c.odometro!, km, litros, importe,
           kmPorLitro: new Decimal(km).div(litros).toDecimalPlaces(2), litrosCada100: litros.div(km).mul(100).toDecimalPlaces(2), costoKm: importe.div(km).toDecimalPlaces(2),
         });
       }

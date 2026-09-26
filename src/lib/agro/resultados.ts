@@ -10,21 +10,24 @@ export async function resultadoDeSiembra(siembraId: number) {
     where: { id: siembraId },
     include: {
       campania: true, cultivo: true, lote: { include: { campo: true } },
-      cosechas: { where: { activo: true }, orderBy: { fecha: "asc" }, include: { viajes: { where: { estado: { not: "CANCELADO" } }, include: { gastos: { where: { anulado: false } }, camion: true } } } },
-      labores: { where: { anulada: false }, orderBy: { fecha: "asc" }, include: { tipoLabor: true, contratista: true, consumos: { include: { articulo: true } } } },
+      cosechas: { where: { activo: true }, orderBy: { fecha: "asc" }, include: { viajes: { where: { estado: { not: "CANCELADO" } }, include: { gastos: { where: { anulado: false } }, camion: true, cargasCombustible: { where: { activo: true } } } } } },
+      labores: { where: { anulada: false }, orderBy: { fecha: "asc" }, include: { tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, cargasCombustible: { where: { activo: true } } } },
       distribuciones: { where: { gasto: { anulado: false } }, include: { gasto: { include: { categoria: true } } } },
     },
   });
   const toneladas = s.cosechas.reduce((a, c) => a.add(d(c.toneladas.toString())), new Decimal(0));
   const ingreso = s.cosechas.reduce((a, c) => a.add(d(c.ingreso.toString())), new Decimal(0));
   const insumos = s.labores.reduce((a, l) => a.add(d(l.costoInsumos.toString())), new Decimal(0));
-  const labores = s.labores.reduce((a, l) => a.add(d(l.costoServicio.toString())), new Decimal(0));
+  // Labores: servicio (contratista o costo propio) + combustible cargado a la labor (Etapa 5)
+  const labores = s.labores.reduce((a, l) => a.add(d(l.costoServicio.toString())).add(l.cargasCombustible.reduce((x, c) => x.add(d(c.importe.toString())), new Decimal(0))), new Decimal(0));
   const gastos = s.distribuciones.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0));
   const viajes = s.cosechas.flatMap((c) => c.viajes);
-  // Transporte propio: costo real (comisión del chofer + gastos del viaje; combustible desde Etapa 5).
+  // Transporte propio: costo real (chofer + gastos del viaje + combustible cargado al viaje).
   // Equipo de tercero: lo pagado al fletero (más los gastos del viaje, si se cargaron).
   const costoViaje = (v: (typeof viajes)[number]) =>
-    (v.tipoTransporte === "CONTRATADO" ? d(v.fleteroImporte.toString()) : d(v.comisionImporte.toString())).add(v.gastos.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0)));
+    (v.tipoTransporte === "CONTRATADO" ? d(v.fleteroImporte.toString()) : d(v.comisionImporte.toString()))
+      .add(v.gastos.reduce((a, g) => a.add(d(g.importe.toString())), new Decimal(0)))
+      .add(v.cargasCombustible.reduce((a, c) => a.add(d(c.importe.toString())), new Decimal(0)));
   const transporte = viajes.reduce((a, v) => a.add(costoViaje(v)), new Decimal(0));
   const ha = s.hectareasCosechadas ?? s.superficieSembrada;
   return {

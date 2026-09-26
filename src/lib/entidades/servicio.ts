@@ -146,6 +146,16 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     const cultivo = cultivoId ? await prisma.cultivo.findUnique({ where: { id: cultivoId } }) : null;
     if (!datos.nombre) datos.nombre = cultivo ? `${cultivo.nombre} ${datos.ciclo}` : String(datos.ciclo);
   }
+  if (def.slug === "documentos" && !errores.tipoDocumentoId) {
+    // El tipo manda: documentos de vehículo, de chofer o de la empresa.
+    const tipoId = (datos.tipoDocumentoId ?? actual?.tipoDocumentoId) as number;
+    const tipo = await prisma.tipoDocumento.findUnique({ where: { id: tipoId } });
+    if (tipo?.aplicaA === "EQUIPO" && !datos.equipoId) errores.equipoId = `${tipo.nombre}: indicá el vehículo o equipo`;
+    if (tipo?.aplicaA === "CHOFER" && !datos.choferId) errores.choferId = `${tipo.nombre}: indicá el chofer`;
+    if (tipo?.aplicaA === "EQUIPO") datos.choferId = null;
+    if (tipo?.aplicaA === "CHOFER") datos.equipoId = null;
+    if (tipo?.aplicaA === "EMPRESA") { datos.equipoId = null; datos.choferId = null; }
+  }
   if (def.slug === "unidades") {
     // Un tractor o un acoplado forma parte de un solo equipo activo a la vez.
     const id = (actual?.id as number | undefined) ?? 0;

@@ -8,6 +8,9 @@ import { prisma } from "@/lib/db";
 import { num, fecha, diasHasta, pesos } from "@/lib/formato";
 import { alertaVencimiento } from "@/lib/entidades/presentacion";
 import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
+import { vencimientos } from "@/lib/flota/vencimientos";
+import { consumosPorEquipo } from "@/lib/flota/consultas";
+import { COLOR_NIVEL } from "@/lib/flota/calculos";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
@@ -60,6 +63,14 @@ export default async function Dashboard() {
     }),
   ]);
   const estados = await prisma.estadoEquipo.findMany({ orderBy: { orden: "asc" } });
+  // Etapa 5: documentos y services por vencer, y consumos de combustible anormales de los últimos 60 días
+  const [venc, consumos, combustibleMes] = await Promise.all([
+    vencimientos(),
+    consumosPorEquipo(),
+    prisma.cargaCombustible.aggregate({ where: { activo: true, fecha: { gte: inicioMes } }, _sum: { litros: true, importe: true } }),
+  ]);
+  const hace60 = Date.now() - 60 * 86400000;
+  const anormales = consumos.flatMap((c) => c.anormales.filter((a) => a.fecha.getTime() >= hace60).map((a) => ({ equipo: c.equipo, a })));
   const camiones = porEstado.filter((p) => p.categoria === "CAMION");
   const totalCamiones = camiones.reduce((a, p) => a + p._count, 0);
   const nombreEstado = (id: number) => estados.find((e) => e.id === id);
@@ -77,6 +88,8 @@ export default async function Dashboard() {
     ...stockBajo.map((x) => ({ texto: `Stock de ${x.nombre} debajo del mínimo (${num(x.total)} de ${num(x.minimo)})`, color: "orange", href: `/stock?articulo=${x.id}` })),
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
+    ...venc.filter((v) => (v.origen === "Documentación" || v.origen === "Mantenimiento") && v.nivel !== "AVISO").map((v) => ({ texto: `${v.origen}: ${v.titulo} — ${v.detalle}`, color: COLOR_NIVEL[v.nivel!], href: v.href })),
+    ...anormales.map(({ equipo, a }) => ({ texto: `Consumo anormal de ${equipo.interno}: ${num(a.litrosCada100.toString())} l/100 km (${num(a.desvioPorc.toString())} % sobre su promedio) entre ${num(a.desde)} y ${num(a.hasta)} km`, color: "orange", href: `/flota/combustible?equipo=${equipo.id}` })),
     ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
       const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);
       return { texto: `${h.equipo.interno} lleva ${dias} día${dias === 1 ? "" : "s"} en estado “${h.estado.nombre}”`, color: dias >= 3 ? "orange" : "amber", href: `/${CATEGORIA_A_SLUG[h.equipo.categoria]}/${h.equipo.id}` };
@@ -104,6 +117,8 @@ export default async function Dashboard() {
         <Kpi titulo="Maquinaria" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/flota?solapa=equipos" />
         <Kpi titulo="Choferes activos" valor={choferes} href="/flota?solapa=choferes" />
         <Kpi titulo="Viajes en curso" valor={viajesActivos} href="/viajes?estado=activos" />
+        <Kpi titulo="Combustible del mes" valor={pesos(combustibleMes._sum.importe ?? 0)} href="/flota/combustible" detalle={`${num(combustibleMes._sum.litros ?? 0)} litros`} />
+        <Kpi titulo="Vencimientos" valor={venc.filter((v) => v.nivel === "VENCIDO" || v.nivel === "URGENTE").length} href="/flota/vencimientos" detalle={`${venc.length} en total a ${venc.length ? "revisar" : "—"}`} />
         <Kpi titulo="Viajes del mes" valor={viajesMes._count} href="/viajes" detalle={`${num(viajesMes._sum.toneladas ?? 0)} t transportadas`} />
         <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
         <Kpi titulo="Sin retorno cargado" valor={transporte.sinRetorno.length} href="/viajes" detalle={difMes !== null ? `Diferencia del mes destino − origen: ${num(difMes.toFixed(3))} t` : undefined} />

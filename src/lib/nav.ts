@@ -32,12 +32,13 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/stock", etiqueta: "Stock e ingresos", permiso: "stock.ver" },
       { href: "/insumos", etiqueta: "Insumos", permiso: "insumos.ver" },
+      { href: "/repuestos", etiqueta: "Repuestos", permiso: "repuestos.ver" },
     ],
   },
   {
     titulo: "Flota",
     items: [
-      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "choferes.ver"] },
+      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "choferes.ver", "combustible.ver", "mantenimiento.ver", "cubiertas.ver", "documentacion.ver", "gastos_flota.ver"] },
     ],
   },
   {
@@ -58,18 +59,26 @@ export const NAVEGACION: GrupoNav[] = [
   },
 ];
 
-/** Solapas de la pantalla única de Flota (FB-008). */
-export const SOLAPAS_FLOTA = [
-  { slug: "unidades", etiqueta: "Equipos" },
-  { slug: "camiones", etiqueta: "Tractores" },
-  { slug: "acoplados", etiqueta: "Acoplados" },
-  { slug: "equipos", etiqueta: "Maquinaria" },
-  { slug: "choferes", etiqueta: "Choferes" },
+/** Solapas de la pantalla única de Flota (FB-008 + Etapa 5). Las que tienen `slug` son maestros genéricos. */
+export interface SolapaFlota { etiqueta: string; href: string; permiso: string; slug?: string }
+export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
+  { slug: "unidades", etiqueta: "Equipos", href: "/flota?solapa=unidades", permiso: "unidades.ver" },
+  { slug: "camiones", etiqueta: "Tractores", href: "/flota?solapa=camiones", permiso: "camiones.ver" },
+  { slug: "acoplados", etiqueta: "Acoplados", href: "/flota?solapa=acoplados", permiso: "acoplados.ver" },
+  { slug: "equipos", etiqueta: "Maquinaria", href: "/flota?solapa=equipos", permiso: "equipos.ver" },
+  { slug: "choferes", etiqueta: "Choferes", href: "/flota?solapa=choferes", permiso: "choferes.ver" },
+  { etiqueta: "Combustible", href: "/flota/combustible", permiso: "combustible.ver" },
+  { etiqueta: "Mantenimiento", href: "/flota/mantenimiento", permiso: "mantenimiento.ver" },
+  { etiqueta: "Cubiertas", href: "/flota/cubiertas", permiso: "cubiertas.ver" },
+  { slug: "documentos", etiqueta: "Documentación", href: "/flota?solapa=documentos", permiso: "documentacion.ver" },
+  { etiqueta: "Vencimientos", href: "/flota/vencimientos", permiso: "documentacion.ver" },
+  { slug: "gastos-flota", etiqueta: "Gastos", href: "/flota?solapa=gastos-flota", permiso: "gastos_flota.ver" },
 ];
+/** Maestros que se muestran como solapa de Flota (sus listados redirigen ahí). */
+export const SOLAPAS_FLOTA = SOLAPAS_FLOTA_TODAS.filter((s): s is SolapaFlota & { slug: string } => !!s.slug);
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Combustible, mantenimiento, cubiertas y vencimientos (Etapa 5)",
   "Compras y stock (Etapa 6)",
   "Facturación, cobranzas, pagos, caja y bancos (Etapa 7)",
 ];

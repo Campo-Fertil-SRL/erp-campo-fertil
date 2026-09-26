@@ -100,6 +100,9 @@ async function main() {
   // Parámetros configurables
   const PARAMETROS: [string, string, string, string][] = [
     ["DIAS_PARADO_ALERTA", "Días parado para alertar", "2", "Se alerta cuando un equipo lleva este número de días o más en un estado que cuenta como parado"],
+    ["ALERTA_VENCIMIENTO_DIAS", "Avisos de vencimiento (días)", "30,15,7", "Tres umbrales separados por coma: aviso, próximo y urgente (documentos, licencias, mantenimientos)"],
+    ["CONSUMO_DESVIO_PORC", "Desvío de consumo para alertar (%)", "15", "Se alerta si un tramo de tanque lleno a tanque lleno consume más de este % sobre el promedio del equipo"],
+    ["MANTENIMIENTO_AVISO_KM", "Aviso de mantenimiento (km antes)", "2000", "Se avisa cuando faltan estos km o menos para el próximo service"],
   ];
   for (const [clave, nombre, valor, descripcion] of PARAMETROS) {
     await prisma.parametro.upsert({ where: { clave }, update: { nombre, descripcion }, create: { clave, nombre, valor, descripcion } });
@@ -111,6 +114,13 @@ async function main() {
     ["Larga distancia", "LARGA_DISTANCIA", 1500, true],
   ] as [string, string, number, boolean][]) {
     await prisma.zona.upsert({ where: { nombre }, update: {}, create: { nombre, tipo, kmMaximo, requiereRetorno } });
+  }
+  // Tipos de documento con vencimiento
+  for (const [nombre, aplicaA] of [
+    ["Seguro", "EQUIPO"], ["VTV / RTO", "EQUIPO"], ["RUTA (Registro Único del Transporte)", "EQUIPO"], ["Habilitación SENASA", "EQUIPO"], ["Patente", "EQUIPO"],
+    ["Curso de cargas generales (LINTI)", "CHOFER"], ["Libreta sanitaria / apto médico", "CHOFER"], ["ART", "EMPRESA"], ["Habilitación municipal", "EMPRESA"],
+  ] as [string, string][]) {
+    await prisma.tipoDocumento.upsert({ where: { nombre }, update: {}, create: { nombre, aplicaA } });
   }
   // Orígenes y destinos: ciudades y puertos cerealeros de Argentina (solo los que falten)
   await prisma.lugar.createMany({ data: LUGARES_ARGENTINA.map(([nombre, localidad, provincia]) => ({ nombre, localidad, provincia })), skipDuplicates: true });

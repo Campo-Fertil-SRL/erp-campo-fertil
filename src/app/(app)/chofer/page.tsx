@@ -7,6 +7,7 @@ import { Insignia } from "@/components/ui";
 import { AccionesEstado } from "../viajes/AccionesEstado";
 import { FormGasto } from "../viajes/FormGasto";
 import { agregarGastoAccion, cambiarEstadoAccion } from "../viajes/acciones";
+import { FormCarga } from "../flota/FormCarga";
 
 export const metadata = { title: "Mis viajes" };
 
@@ -19,7 +20,7 @@ export default async function AppChofer() {
   }
   const viajes = await prisma.viaje.findMany({
     where: { choferId: chofer.id, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "FINALIZADO", fecha: { gte: new Date(Date.now() - 7 * 86400000) } }] },
-    include: { origen: true, destino: true, camion: true, acoplado: true, producto: true, cliente: true, gastos: { where: { anulado: false } } },
+    include: { origen: true, destino: true, camion: true, acoplado: true, producto: true, cliente: true, gastos: { where: { anulado: false } }, cargasCombustible: { where: { activo: true } } },
     orderBy: [{ fecha: "asc" }, { numero: "asc" }],
   });
   const liquidaciones = await prisma.liquidacion.findMany({ where: { choferId: chofer.id, estado: { in: ["APROBADA", "PAGADA"] } }, orderBy: { numero: "desc" }, take: 6 });
@@ -54,7 +55,15 @@ export default async function AppChofer() {
                 <div className="mt-2"><FormGasto compacto accion={agregarGastoAccion.bind(null, v.id)} /></div>
               </details>
             )}
-            <p className="text-xs text-gray-500">¿Un inconveniente? Escribilo en “Observación” al cambiar de estado. Combustible y fotos de comprobantes: próximamente.</p>
+            {puedeEditar && v.camion && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-marca-700">Cargar combustible ({v.cargasCombustible.length} cargas · {num(v.cargasCombustible.reduce((a, c) => a + Number(c.litros), 0))} l)</summary>
+                <div className="mt-2">
+                  <FormCarga compacto fijo={{ equipoId: String(v.camion.id), viajeId: String(v.id) }} opciones={{ equipos: [{ valor: String(v.camion.id), etiqueta: v.camion.interno, categoria: "CAMION", km: v.camion.kilometros, horas: null }], choferes: [], proveedores: [], viajes: [], labores: [] }} />
+                </div>
+              </details>
+            )}
+            <p className="text-xs text-gray-500">¿Un inconveniente? Escribilo en “Observación” al cambiar de estado.</p>
           </div>
         );
       })}

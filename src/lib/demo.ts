@@ -8,6 +8,9 @@ import { crearLabor } from "./agro/labores";
 import { crearGasto } from "./agro/gastos";
 import { calcularComisionAgricola } from "./agro/comisiones";
 import { crearAdelanto, crearLiquidacion, cambiarEstadoLiquidacion, agregarItemManual } from "./liquidaciones";
+import { crearCarga } from "./flota/combustible";
+import { crearMantenimiento } from "./flota/mantenimiento";
+import { altaCubiertas, instalarCubierta, retirarCubierta, cambiarEstadoCubierta } from "./flota/cubiertas";
 
 const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -23,6 +26,16 @@ export async function borrarDemo(): Promise<string> {
   const viajes = (await prisma.viaje.findMany({ where: { esDemo: true }, select: { id: true } })).map((v) => v.id);
   try {
     await prisma.$transaction(async (tx) => {
+      // Flota (Etapa 5)
+      await tx.cargaCombustible.deleteMany({ where: { OR: [{ esDemo: true }, { equipoId: { in: equipos } }] } });
+      await tx.movimientoStock.deleteMany({ where: { mantenimiento: { OR: [{ esDemo: true }, { equipoId: { in: equipos } }] } } });
+      await tx.mantenimiento.deleteMany({ where: { OR: [{ esDemo: true }, { equipoId: { in: equipos } }] } });
+      const cubs = (await tx.cubierta.findMany({ where: { esDemo: true }, select: { id: true } })).map((c) => c.id);
+      await tx.eventoCubierta.deleteMany({ where: { cubiertaId: { in: cubs } } });
+      await tx.instalacionCubierta.deleteMany({ where: { OR: [{ cubiertaId: { in: cubs } }, { equipoId: { in: equipos } }] } });
+      await tx.cubierta.deleteMany({ where: { id: { in: cubs } } });
+      await tx.documento.deleteMany({ where: { esDemo: true } });
+      await tx.gastoFlota.deleteMany({ where: { esDemo: true } });
       // Agricultura
       await tx.comisionAgricola.deleteMany({ where: { siembra: { esDemo: true } } });
       await tx.reglaComisionAgricola.deleteMany({ where: { nombre: { startsWith: "[DEMO]" } } });
@@ -260,7 +273,8 @@ export async function cargarDemo(): Promise<string> {
     } catch { /* sin viajes en el período: queda el adelanto pendiente */ }
   }
   const agro = await cargarDemoAgro(admin.id);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  const flota = await cargarDemoFlota(admin.id, camiones, choferes);
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro} y flota (${flota}). Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */
@@ -372,4 +386,93 @@ async function cargarDemoAgro(adminId: number): Promise<string> {
     nCom++;
   }
   return `agricultura (${siembras.length} siembras, 8 insumos, ${nLabores} labores, ${nCosechas} cosechas, 6 gastos, ${nCom} comisiones)`;
+}
+
+/** Flota (Etapa 5): combustible con un consumo anormal, services con repuestos del stock, cubiertas, documentos y gastos. */
+async function cargarDemoFlota(adminId: number, camiones: { id: number }[], choferes: { id: number }[]): Promise<string> {
+  const esDemo = true;
+  const dep = await prisma.deposito.findUniqueOrThrow({ where: { nombre: "Depósito principal" } });
+  const prov = async (n: string) => (await prisma.proveedor.findFirstOrThrow({ where: { razonSocial: n } })).id;
+  const ypf = await prov("[DEMO] YPF Estación Ruta 8");
+  const taller = await prov("[DEMO] Taller Hidráulica Sur");
+  const gomeria = await prov("[DEMO] Neumáticos del Centro");
+  const seguros = await prov("[DEMO] La Segunda Seguros");
+  // Repuestos con stock
+  const rep: Record<string, number> = {};
+  for (const [nombre, categoria, unidad, cant, costo, min] of [
+    ["[DEMO] Filtro de aceite", "FILTRO", "UNIDAD", 12, 38000, 4], ["[DEMO] Filtro de combustible", "FILTRO", "UNIDAD", 10, 42000, 4],
+    ["[DEMO] Aceite motor 15W40", "LUBRICANTE", "L", 400, 9500, 100], ["[DEMO] Pastillas de freno (juego)", "FRENOS", "UNIDAD", 4, 185000, 2],
+  ] as [string, string, string, number, number, number][]) {
+    const a = await prisma.articulo.create({ data: { nombre, tipo: "REPUESTO", categoria, unidad, stockMinimo: String(min), esDemo } });
+    await ingresarStock({ articuloId: a.id, depositoId: dep.id, cantidad: String(cant), costoUnitario: String(costo), fecha: dias(-120), proveedorId: await prov("[DEMO] Repuestos Scania Norte"), comprobante: "Factura demo", esDemo }, adminId);
+    rep[nombre] = a.id;
+  }
+  // Combustible: cada camión carga tanque lleno cada ~4 días (≈36 l/100 km); C-03 tiene un tramo con consumo anormal
+  let nCargas = 0;
+  for (const [i, cam] of camiones.entries()) {
+    const eq = await prisma.equipo.findUniqueOrThrow({ where: { id: cam.id } });
+    const viajes = await prisma.viaje.findMany({ where: { camionId: cam.id, esDemo: true }, orderBy: { fecha: "asc" } });
+    let km = (eq.kilometros ?? 0) - 12 * 1500;
+    for (let k = 0; k < 12; k++) {
+      const tramo = 1300 + ((k * 37 + i * 91) % 500);
+      km += tramo;
+      const l100 = i === 2 && k === 9 ? 47 : 35 + ((k + i) % 3);
+      const dia = -46 + k * 4 + (i % 2);
+      const viaje = viajes.find((v) => Math.abs((v.fecha.getTime() - Date.now()) / 86400000 - dia) <= 2);
+      const r = await crearCarga({
+        fecha: iso(dias(dia)), equipoId: String(cam.id), choferId: String(choferes[i].id), proveedorId: String(ypf), viajeId: viaje ? String(viaje.id) : undefined,
+        litros: String(k === 0 ? 400 : Math.round((tramo * l100) / 100)), precioLitro: "1250", odometro: String(km), tanqueLleno: true, comprobante: `T-${1000 + nCargas}`, esDemo,
+      }, adminId);
+      if (!r.ok) throw new Error(`Demo combustible: ${JSON.stringify(r.errores)}`);
+      nCargas++;
+    }
+  }
+  // Mantenimientos: service con repuestos del stock; C-05 con el próximo service ya pasado; un correctivo
+  let nMant = 0;
+  for (const [i, cam] of camiones.entries()) {
+    const eq = await prisma.equipo.findUniqueOrThrow({ where: { id: cam.id } });
+    const kmService = (eq.kilometros ?? 0) - (i === 4 ? 21500 : 8000 + i * 1500);
+    const r = await crearMantenimiento({
+      equipoId: String(cam.id), fecha: iso(dias(-30 - i * 5)), tipo: "PREVENTIVO", servicio: "Service 20.000 km", km: String(kmService), tallerId: String(taller), manoObra: "180000",
+      proximoKm: String(kmService + 20000), proximaFecha: iso(dias(150 - i * 10)),
+      repuestos: [{ articuloId: String(rep["[DEMO] Filtro de aceite"]), depositoId: String(dep.id), cantidad: "1" }, { articuloId: String(rep["[DEMO] Filtro de combustible"]), depositoId: String(dep.id), cantidad: "1" }, { articuloId: String(rep["[DEMO] Aceite motor 15W40"]), depositoId: String(dep.id), cantidad: "38" }],
+      esDemo,
+    }, adminId);
+    if (!r.ok) throw new Error(`Demo mantenimiento: ${JSON.stringify(r.errores)}`);
+    nMant++;
+  }
+  const corr = await crearMantenimiento({ equipoId: String(camiones[2].id), fecha: iso(dias(-2)), tipo: "CORRECTIVO", servicio: "Cambio de pastillas de freno", tallerId: String(taller), manoObra: "95000", descripcion: "Ruido al frenar", repuestos: [{ articuloId: String(rep["[DEMO] Pastillas de freno (juego)"]), depositoId: String(dep.id), cantidad: "1" }], esDemo }, adminId);
+  if (corr.ok) nMant++;
+  // Cubiertas: 12 compradas; 6 instaladas en C-01, una ya retirada y recapada
+  const codigos = await altaCubiertas({ cantidad: 12, marca: "Bridgestone", modelo: "R268", medida: "295/80 R22.5", proveedorId: gomeria, fechaCompra: dias(-200), costoUnitario: "520000", esDemo }, adminId);
+  const cubs = await prisma.cubierta.findMany({ where: { codigo: { in: codigos } }, orderBy: { codigo: "asc" } });
+  const c1 = await prisma.equipo.findUniqueOrThrow({ where: { id: camiones[0].id } });
+  const kmC1 = c1.kilometros ?? 0;
+  for (const [k, pos] of ["1DI", "1DD", "2II", "2IE", "2DI", "2DE"].entries()) await instalarCubierta(cubs[k].id, { equipoId: c1.id, posicion: pos, km: kmC1 - 45000, fecha: dias(-190) }, adminId);
+  await retirarCubierta(cubs[0].id, { km: kmC1 - 5000, fecha: dias(-20), motivo: "Desgaste irregular" }, adminId);
+  await cambiarEstadoCubierta(cubs[0].id, "RECAPADO", { fecha: dias(-19), detalle: "Enviada a recapar" }, adminId);
+  await cambiarEstadoCubierta(cubs[0].id, "STOCK", { fecha: dias(-5), detalle: "Recapada", costo: "210000" }, adminId);
+  await instalarCubierta(cubs[6].id, { equipoId: c1.id, posicion: "1DI", km: kmC1 - 5000, fecha: dias(-20) }, adminId);
+  await prisma.cubierta.updateMany({ where: { codigo: { in: codigos } }, data: { esDemo } });
+  // Documentos con vencimientos variados (uno vencido, uno urgente, uno próximo)
+  const tipoDoc = async (n: string) => (await prisma.tipoDocumento.findUniqueOrThrow({ where: { nombre: n } })).id;
+  const [seguro, vtv, ruta, linti] = [await tipoDoc("Seguro"), await tipoDoc("VTV / RTO"), await tipoDoc("RUTA (Registro Único del Transporte)"), await tipoDoc("Curso de cargas generales (LINTI)")];
+  const vencSeguro = [200, 5, 160, 20, 250], vencVtv = [90, 120, -3, 300, 40];
+  let nDocs = 0;
+  for (const [i, cam] of camiones.entries()) {
+    await prisma.documento.create({ data: { tipoDocumentoId: seguro, equipoId: cam.id, numero: `POL-${48210 + i}`, emision: dias(vencSeguro[i] - 365), vencimiento: dias(vencSeguro[i]), esDemo } });
+    await prisma.documento.create({ data: { tipoDocumentoId: vtv, equipoId: cam.id, numero: `VTV-${7710 + i}`, emision: dias(vencVtv[i] - 365), vencimiento: dias(vencVtv[i]), esDemo } });
+    await prisma.documento.create({ data: { tipoDocumentoId: ruta, equipoId: cam.id, numero: `RUTA-${3300 + i}`, vencimiento: dias(400 + i * 30), esDemo } });
+    nDocs += 3;
+  }
+  for (const [i, ch] of choferes.slice(0, 4).entries()) {
+    await prisma.documento.create({ data: { tipoDocumentoId: linti, choferId: ch.id, numero: `LINTI-${900 + i}`, vencimiento: dias([12, 180, 365, 60][i]), esDemo } });
+    nDocs++;
+  }
+  // Gastos de flota: patentes y seguro del mes
+  for (const [i, cam] of camiones.entries()) {
+    await prisma.gastoFlota.create({ data: { fecha: dias(-15), equipoId: cam.id, categoria: "SEGURO", descripcion: "Cuota mensual del seguro", proveedorId: seguros, importe: String(210000 + i * 15000), esDemo } });
+    await prisma.gastoFlota.create({ data: { fecha: dias(-40), equipoId: cam.id, categoria: "PATENTE", descripcion: "Patente cuota 5", importe: "145000", esDemo } });
+  }
+  return `${nCargas} cargas de combustible, ${nMant} mantenimientos, ${codigos.length} cubiertas, ${nDocs} documentos`;
 }

@@ -30,6 +30,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         include: {
           ...includeViaje, tarifa: true,
           gastos: { orderBy: { fecha: "asc" } },
+          cargasCombustible: { where: { activo: true }, orderBy: { fecha: "asc" } },
           historial: { include: { usuario: { select: { nombre: true } } }, orderBy: { fecha: "asc" } },
           viajeIda: { include: { destino: true } },
           cosecha: { include: { siembra: true } },
@@ -46,7 +47,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
   const cerrado = ESTADOS_CERRADOS.includes(v.estado as EstadoViaje);
   const puedeEditar = tienePermiso(u, "viajes.editar");
   const siguientes = ESTADOS_VIAJE.filter((x) => x.codigo !== "CANCELADO" && puedeTransicionar(v.estado, x.codigo)).map((x) => ({ codigo: x.codigo, nombre: x.nombre }));
-  const res = resultadoViaje(v, v.gastos);
+  const combustible = v.cargasCombustible.reduce((a, c) => a + Number(c.importe), 0);
+  const res = resultadoViaje(v, v.gastos, combustible);
 
   const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
   const tnBase = toneladasLiquidables(v.toneladas, v.toneladasDestino);
@@ -114,7 +116,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               <tr><td>− Peajes</td><td className="text-right">{pesos(res.peajes)}</td></tr>
               <tr><td>− Viáticos</td><td className="text-right">{pesos(res.viaticos)}</td></tr>
               <tr><td>− Otros gastos</td><td className="text-right">{pesos(res.otros)}</td></tr>
-              <tr><td className="text-gray-400">− Combustible</td><td className="text-right text-xs text-gray-400">desde Etapa 5</td></tr>
+              <tr><td>− Combustible{v.cargasCombustible.length ? ` (${v.cargasCombustible.length} carga${v.cargasCombustible.length > 1 ? "s" : ""}, ${num(v.cargasCombustible.reduce((a, c) => a + Number(c.litros), 0))} l)` : ""}</td><td className="text-right">{pesos(res.combustible)}</td></tr>
               <tr className="border-t font-semibold"><td className="pt-1">Margen</td><td className={`pt-1 text-right ${res.margen.isNegative() ? "text-red-700" : "text-green-700"}`}>{pesos(res.margen)}{res.margenPorc ? ` (${num(res.margenPorc)} %)` : ""}</td></tr>
             </tbody>
           </table>

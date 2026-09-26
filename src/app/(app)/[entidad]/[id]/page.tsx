@@ -9,6 +9,7 @@ import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { Aviso, Encabezado } from "@/components/ui";
 import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
 import { SeccionEquipo } from "./SeccionEquipo";
+import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
 import { SeccionChofer, SeccionCosecha } from "./Secciones";
 import { SeccionCampo } from "./SeccionCampo";
 import { SeccionSiembra } from "./SeccionSiembra";
@@ -49,6 +50,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
+      {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
       {def.slug === "siembras" && <SeccionSiembra siembraId={id} permisos={u.permisos} ok={ok} />}
       {def.slug === "campos" && <SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} />}
       {def.slug === "campos" && <h2 className="mb-2 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Datos del campo</h2>}

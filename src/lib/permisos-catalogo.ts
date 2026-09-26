@@ -37,12 +37,18 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "rendimientos", nombre: "Rendimientos y resultados", grupo: "Agricultura", acciones: ["ver", "exportar"] },
   { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
   { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
+  { codigo: "repuestos", nombre: "Repuestos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "stock", nombre: "Stock: ingresos, ajustes y movimientos", grupo: "Stock", acciones: ["ver", "crear", "editar", "exportar"] },
   { codigo: "unidades", nombre: "Equipos (tractor + acoplado)", grupo: "Flota", acciones: ABM },
   { codigo: "camiones", nombre: "Camiones", grupo: "Flota", acciones: ABM },
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
   { codigo: "equipos", nombre: "Maquinaria y otros equipos", grupo: "Flota", acciones: ABM },
   { codigo: "choferes", nombre: "Choferes", grupo: "Flota", acciones: ABM },
+  { codigo: "combustible", nombre: "Combustible", grupo: "Flota", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "mantenimiento", nombre: "Mantenimiento", grupo: "Flota", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "cubiertas", nombre: "Cubiertas", grupo: "Flota", acciones: ["ver", "crear", "editar", "anular", "exportar"] },
+  { codigo: "documentacion", nombre: "Documentación y vencimientos", grupo: "Flota", acciones: ABM },
+  { codigo: "gastos_flota", nombre: "Gastos de flota", grupo: "Flota", acciones: ABM },
   { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
   { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
   { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },
@@ -104,7 +110,9 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "LOGISTICA":
       return [
         "dashboard.ver",
-        ...conAcciones(["unidades", "camiones", "acoplados", "equipos", "choferes", "viajes", "lugares"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["unidades", "camiones", "acoplados", "equipos", "choferes", "viajes", "lugares", "documentacion", "gastos_flota"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["combustible"], ["ver", "crear", "exportar"]),
+        ...conAcciones(["mantenimiento", "cubiertas"], ["ver"]),
         "viajes.anular",
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
@@ -113,6 +121,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
       return [
         "dashboard.ver",
         ...conAcciones(["unidades", "camiones", "acoplados", "equipos"], ["ver", "editar"]),
+        ...conAcciones(["mantenimiento", "cubiertas", "repuestos", "combustible", "documentacion", "gastos_flota"], ["ver", "crear", "editar", "anular", "exportar"]),
+        "stock.crear", "stock.editar",
         ...conAcciones(["proveedores", "choferes", "insumos", "stock"], ["ver"]),
       ];
     case "CHOFER":

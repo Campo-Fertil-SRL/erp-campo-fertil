@@ -1,33 +1,25 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
-import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
-import { SOLAPAS_FLOTA } from "@/lib/nav";
+import { obtenerEntidad } from "@/lib/entidades/catalogo";
+import { SOLAPAS_FLOTA_TODAS } from "@/lib/nav";
 import { ListadoEntidad, type FiltrosPagina } from "@/components/ListadoEntidad";
+import { SolapasFlota } from "@/components/SolapasFlota";
 
 export const metadata = { title: "Flota" };
 
-/** Flota en una sola pantalla: equipos completos, tractores, acoplados, maquinaria y choferes. */
+/** Flota en una sola pantalla: maestros (equipos, tractores, acoplados, maquinaria, choferes, documentación, gastos) y módulos de la Etapa 5. */
 export default async function Flota({ searchParams }: { searchParams: Promise<FiltrosPagina & { solapa?: string }> }) {
   const u = await requerirUsuario();
   const sp = await searchParams;
-  const visibles = SOLAPAS_FLOTA.filter((s) => tienePermiso(u, permisoDe(obtenerEntidad(s.slug)!, "ver")));
+  const visibles = SOLAPAS_FLOTA_TODAS.filter((s) => tienePermiso(u, s.permiso));
   if (!visibles.length) redirect("/sin-acceso");
-  const actual = visibles.find((s) => s.slug === sp.solapa) ?? visibles[0];
+  const actual = visibles.find((s) => s.slug && s.slug === sp.solapa) ?? (sp.solapa ? undefined : visibles[0]);
+  if (!actual) redirect(visibles[0].href);
+  if (!actual.slug) redirect(actual.href);
   const def = obtenerEntidad(actual.slug)!;
   return (
     <>
-      <nav className="mb-5 flex flex-wrap gap-1 border-b border-gray-200" aria-label="Solapas de flota">
-        {visibles.map((s) => (
-          <Link
-            key={s.slug}
-            href={`/flota?solapa=${s.slug}`}
-            className={`-mb-px border-b-2 px-4 py-2 font-titulo text-sm font-semibold uppercase tracking-wide ${s.slug === actual.slug ? "border-acento-500 text-marca-900" : "border-transparent text-gray-500 hover:text-marca-700"}`}
-          >
-            {s.etiqueta}
-          </Link>
-        ))}
-      </nav>
+      <SolapasFlota permisos={u.permisos} actual={actual.href} />
       <ListadoEntidad def={def} u={u} sp={sp} fijos={{ solapa: actual.slug }} titulo={`Flota · ${actual.etiqueta}`} />
     </>
   );
