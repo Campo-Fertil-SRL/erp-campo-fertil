@@ -31,7 +31,7 @@
 - El **estado** se elige al dar de alta y luego solo se cambia desde la ficha, con fecha y motivo: se cierra el tramo vigente y se abre uno nuevo. No se puede cambiar al mismo estado ni a una fecha anterior al inicio del estado vigente.
 - **Días parado** = suma de tramos en estados marcados “cuenta como parado” (Parado, Mantenimiento, Fuera de servicio por defecto), recortados a la ventana consultada.
 - **Equipos (FB-008)**: un equipo es un tractor + su acoplado (+ chofer habitual) y se asigna entero al viaje. Un tractor o un acoplado forma parte de un solo equipo activo. Si cambian, se edita el equipo (queda auditado): los viajes ya cargados conservan el tractor y acoplado con que se hicieron.
-- Toda la flota se maneja en una sola pantalla con solapas: Equipos, Tractores, Acoplados, Maquinaria y Choferes.
+- Flota (FB-012): solapas Equipos, Tractores y acoplados (un solo listado) y Maquinaria; debajo Combustible, Mantenimiento, Cubiertas, Vencimientos y Gastos. Choferes es un ítem propio del menú. La documentación se carga en la ficha de cada vehículo o máquina (varios documentos por equipo).
 
 ## Choferes
 - DNI de 7 u 8 dígitos, único. CUIL validado. % de comisión 0–100. Sin sección de contacto (FB-008).

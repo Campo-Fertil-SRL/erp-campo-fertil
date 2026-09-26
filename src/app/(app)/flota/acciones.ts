@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { anularCarga, crearCarga } from "@/lib/flota/combustible";
 import { anularMantenimiento, crearMantenimiento } from "@/lib/flota/mantenimiento";
 import { altaCubiertas, cambiarEstadoCubierta, instalarCubierta, retirarCubierta } from "@/lib/flota/cubiertas";
+import { obtenerEntidad } from "@/lib/entidades/catalogo";
+import { crear, cambiarActivo } from "@/lib/entidades/servicio";
 
 export type EstadoFlota = { ok?: boolean; mensaje?: string; errores?: Record<string, string>; valores?: Record<string, string> } | undefined;
 
@@ -110,4 +112,26 @@ export async function moverCubiertaAccion(id: number, _p: EstadoFlota, f: FormDa
   } catch (e) {
     return { mensaje: (e as Error).message };
   }
+}
+
+// ───────── Documentación desde la ficha del equipo ─────────
+
+export async function agregarDocumentoAccion(equipoId: number, _p: EstadoFlota, f: FormData): Promise<EstadoFlota> {
+  let u;
+  try {
+    u = await requerirPermiso("documentacion.crear");
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+  const def = obtenerEntidad("documentos")!;
+  const r = await crear(def, { tipoDocumentoId: t(f, "tipoDocumentoId"), equipoId: String(equipoId), numero: t(f, "numero"), emision: t(f, "emision"), vencimiento: t(f, "vencimiento"), observaciones: t(f, "observaciones") }, u.id);
+  if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los datos" };
+  revalidatePath("/flota");
+  return { ok: true, mensaje: "Documento agregado." };
+}
+
+export async function quitarDocumentoAccion(documentoId: number, ruta: string) {
+  const u = await requerirPermiso("documentacion.anular");
+  await cambiarActivo(obtenerEntidad("documentos")!, documentoId, false, u.id);
+  revalidatePath(ruta);
 }

@@ -10,6 +10,7 @@ import { Aviso, Encabezado } from "@/components/ui";
 import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
 import { SeccionEquipo } from "./SeccionEquipo";
 import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
+import { SeccionDocumentosEquipo } from "./SeccionDocumentosEquipo";
 import { fichasIncompletas } from "@/lib/flota/ficha";
 import { SeccionChofer, SeccionCosecha } from "./Secciones";
 import { SeccionCampo } from "./SeccionCampo";
@@ -54,6 +55,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
+      {def.modelo === "equipo" && <SeccionDocumentosEquipo equipoId={id} ruta={`/${def.slug}/${id}`} permisos={u.permisos} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
       {def.slug === "siembras" && <SeccionSiembra siembraId={id} permisos={u.permisos} ok={ok} />}
       {def.slug === "campos" && <SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} />}

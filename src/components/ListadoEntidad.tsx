@@ -13,11 +13,15 @@ export type FiltrosPagina = { q?: string; estado?: string; pagina?: string };
  * Listado genérico de un maestro (buscador, filtro de activos, paginado, exportar, importar y alta).
  * `fijos` son parámetros que se conservan en filtros y paginado (ej. la solapa de Flota).
  */
-export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, acciones }: {
+export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, acciones, hrefFila, sinBotonesBase }: {
   def: EntidadDef; u: UsuarioSesion; sp: FiltrosPagina; fijos?: Record<string, string>; titulo?: string;
   /** Avisos por registro (ej. ficha incompleta): se muestran en una columna, no bloquean nada. */
   avisos?: Map<number, string[]>;
   acciones?: React.ReactNode;
+  /** Enlace de cada fila (por defecto /{slug}/{id}). */
+  hrefFila?: (f: Record<string, unknown>) => string;
+  /** Oculta Exportar/Importar/Nuevo genéricos (listados combinados que traen sus propios botones). */
+  sinBotonesBase?: boolean;
 }) {
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
   const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1 });
@@ -37,10 +41,10 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
     <>
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
         {acciones}
-        {tienePermiso(u, permisoDe(def, "exportar")) && (
+        {!sinBotonesBase && tienePermiso(u, permisoDe(def, "exportar")) && (
           <a href={`/api/exportar/${def.slug}?${exportar}`} className="btn-secundario">Exportar CSV</a>
         )}
-        {tienePermiso(u, permisoDe(def, "crear")) && (
+        {!sinBotonesBase && tienePermiso(u, permisoDe(def, "crear")) && (
           <>
             <Link href={`/importar/${def.slug}`} className="btn-secundario">Importar</Link>
             <Link href={`/${def.slug}/nuevo`} className="btn-primario">+ Nuevo {def.singular}</Link>
@@ -79,7 +83,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
                     const cont = cel.color ? <Insignia color={cel.color}>{cel.texto}</Insignia> : cel.texto;
                     return (
                       <td key={c.nombre} className={i === 0 ? "font-medium" : ""}>
-                        {i === 0 ? <Link href={`/${def.slug}/${f.id}`} className="text-marca-700 hover:underline">{cont}</Link> : cont}
+                        {i === 0 ? <Link href={hrefFila ? hrefFila(f) : `/${def.slug}/${f.id}`} className="text-marca-700 hover:underline">{cont}</Link> : cont}
                       </td>
                     );
                   })}

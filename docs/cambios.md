@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.5.3 — Flota reorganizada (FB-012) (2026-09-26)
+- Solapas de Flota: **Equipos**, **Tractores y acoplados** (juntos en un solo listado, con su tipo) y **Maquinaria**; debajo, **Combustible, Mantenimiento, Cubiertas, Vencimientos y Gastos**.
+- **Choferes** pasa a ser un ítem propio del menú (fuera de Flota).
+- La **documentación** está dentro de la ficha de cada tractor, acoplado o máquina: se pueden cargar varios documentos por equipo (el más reciente de cada tipo es el vigente; los anteriores quedan como historial).
+
 ## v0.5.2 — Viajes más ágiles y fichas editables (FB-011) (2026-09-26)
 - **Buscador en todos los campos del viaje**: se escribe y aparecen las opciones (cliente, producto, origen, destino, campo, cosecha, equipo, chofer, fletero).
 - **Alta en el momento** de un cliente, producto u origen/destino que no existe; queda marcado en su maestro como **ficha incompleta** (y en el Dashboard) hasta que el responsable la complete y la guarde.

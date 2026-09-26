@@ -180,8 +180,8 @@ export const ENTIDADES: EntidadDef[] = [
   },
   {
     slug: "camiones",
-    titulo: "Camiones",
-    singular: "camión",
+    titulo: "Tractores (camiones)",
+    singular: "tractor",
     genero: "m",
     modelo: "equipo",
     permiso: "camiones",

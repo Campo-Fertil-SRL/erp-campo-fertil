@@ -97,7 +97,7 @@ export default async function Dashboard() {
     ...([["clientes", "cliente(s)", "/clientes"], ["productos", "producto(s) transportado(s)", "/productos-carga"], ["lugares", "origen(es)/destino(s)", "/lugares"]] as const)
       .map(([, txt, href], i) => ({ n: revisar[i] as number, txt, href })).filter((x) => x.n > 0)
       .map((x) => ({ texto: `${x.n} ${x.txt} creado(s) desde un viaje con la ficha para completar`, color: "amber", href: x.href })),
-    ...(incompletas.size ? [{ texto: `${incompletas.size} tractor(es)/acoplado(s) con la ficha incompleta (chofer, km, equipo o documentos)`, color: "amber", href: "/flota?solapa=camiones" }] : []),
+    ...(incompletas.size ? [{ texto: `${incompletas.size} tractor(es)/acoplado(s) con la ficha incompleta (chofer, km, equipo o documentos)`, color: "amber", href: "/flota?solapa=vehiculos" }] : []),
     ...anormales.map(({ equipo, a }) => ({ texto: `Consumo anormal de ${equipo.interno}: ${num(a.litrosCada100.toString())} l/100 km (${num(a.desvioPorc.toString())} % sobre su promedio) entre ${num(a.desde)} y ${num(a.hasta)} km`, color: "orange", href: `/flota/combustible?equipo=${equipo.id}` })),
     ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
       const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);
@@ -120,11 +120,11 @@ export default async function Dashboard() {
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Transporte y flota</h2>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Tractores" valor={totalCamiones} href="/flota?solapa=camiones"
+        <Kpi titulo="Tractores" valor={totalCamiones} href="/flota?solapa=vehiculos"
           detalle={<div className="mt-1 flex flex-wrap gap-1">{camiones.map((c) => { const e = nombreEstado(c.estadoId); return <Insignia key={c.estadoId} color={e?.color}>{e?.nombre}: {c._count}</Insignia>; })}</div>} />
         <Kpi titulo="Equipos (tractor + acoplado)" valor={unidades} href="/flota?solapa=unidades" detalle={`${porEstado.filter((p) => p.categoria === "ACOPLADO").reduce((a, p) => a + p._count, 0)} acoplados`} />
         <Kpi titulo="Maquinaria" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/flota?solapa=equipos" />
-        <Kpi titulo="Choferes activos" valor={choferes} href="/flota?solapa=choferes" />
+        <Kpi titulo="Choferes activos" valor={choferes} href="/choferes" />
         <Kpi titulo="Viajes en curso" valor={viajesActivos} href="/viajes?estado=activos" />
         <Kpi titulo="Combustible del mes" valor={pesos(combustibleMes._sum.importe ?? 0)} href="/flota/combustible" detalle={`${num(combustibleMes._sum.litros ?? 0)} litros`} />
         <Kpi titulo="Vencimientos" valor={venc.filter((v) => v.nivel === "VENCIDO" || v.nivel === "URGENTE").length} href="/flota/vencimientos" detalle={`${venc.length} en total a ${venc.length ? "revisar" : "—"}`} />

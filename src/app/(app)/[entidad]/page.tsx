@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
-import { SOLAPAS_FLOTA } from "@/lib/nav";
+import { SOLAPA_DE_MAESTRO } from "@/lib/nav";
 import { ListadoEntidad, type FiltrosPagina } from "@/components/ListadoEntidad";
 import { tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -17,7 +17,7 @@ export default async function ListadoEntidadPagina({ params, searchParams }: { p
   if (!def) notFound();
   const sp = await searchParams;
   // Flota se maneja en una sola pantalla con solapas; los lotes, dentro de cada campo.
-  if (SOLAPAS_FLOTA.some((s) => s.slug === slug)) redirect(`/flota?${new URLSearchParams({ solapa: slug, ...(sp.q ? { q: sp.q } : {}), ...(sp.estado ? { estado: sp.estado } : {}) })}`);
+  if (SOLAPA_DE_MAESTRO[slug]) redirect(`/flota?${new URLSearchParams({ solapa: SOLAPA_DE_MAESTRO[slug], ...(sp.q ? { q: sp.q } : {}), ...(sp.estado ? { estado: sp.estado } : {}) })}`);
   if (slug === "lotes") redirect("/campos");
   const u = await requerirPermisoPagina(permisoDe(def, "ver"));
   if (slug === "campanias" && tienePermiso(u, "campanias.crear")) {

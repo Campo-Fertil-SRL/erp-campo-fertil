@@ -38,7 +38,8 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Flota",
     items: [
-      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "choferes.ver", "combustible.ver", "mantenimiento.ver", "cubiertas.ver", "documentacion.ver", "gastos_flota.ver"] },
+      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "combustible.ver", "mantenimiento.ver", "cubiertas.ver", "documentacion.ver", "gastos_flota.ver"] },
+      { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
     ],
   },
   {
@@ -59,23 +60,23 @@ export const NAVEGACION: GrupoNav[] = [
   },
 ];
 
-/** Solapas de la pantalla única de Flota (FB-008 + Etapa 5). Las que tienen `slug` son maestros genéricos. */
-export interface SolapaFlota { etiqueta: string; href: string; permiso: string; slug?: string }
+/**
+ * Solapas de Flota (FB-012): primera fila, los vehículos y máquinas; segunda fila, su control.
+ * `solapa` es el listado que se muestra en /flota?solapa=… (maestros genéricos o el combinado de tractores y acoplados).
+ */
+export interface SolapaFlota { etiqueta: string; href: string; permiso: string | string[]; solapa?: string; fila: 1 | 2 }
 export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
-  { slug: "unidades", etiqueta: "Equipos", href: "/flota?solapa=unidades", permiso: "unidades.ver" },
-  { slug: "camiones", etiqueta: "Tractores", href: "/flota?solapa=camiones", permiso: "camiones.ver" },
-  { slug: "acoplados", etiqueta: "Acoplados", href: "/flota?solapa=acoplados", permiso: "acoplados.ver" },
-  { slug: "equipos", etiqueta: "Maquinaria", href: "/flota?solapa=equipos", permiso: "equipos.ver" },
-  { slug: "choferes", etiqueta: "Choferes", href: "/flota?solapa=choferes", permiso: "choferes.ver" },
-  { etiqueta: "Combustible", href: "/flota/combustible", permiso: "combustible.ver" },
-  { etiqueta: "Mantenimiento", href: "/flota/mantenimiento", permiso: "mantenimiento.ver" },
-  { etiqueta: "Cubiertas", href: "/flota/cubiertas", permiso: "cubiertas.ver" },
-  { slug: "documentos", etiqueta: "Documentación", href: "/flota?solapa=documentos", permiso: "documentacion.ver" },
-  { etiqueta: "Vencimientos", href: "/flota/vencimientos", permiso: "documentacion.ver" },
-  { slug: "gastos-flota", etiqueta: "Gastos", href: "/flota?solapa=gastos-flota", permiso: "gastos_flota.ver" },
+  { solapa: "unidades", etiqueta: "Equipos", href: "/flota?solapa=unidades", permiso: "unidades.ver", fila: 1 },
+  { solapa: "vehiculos", etiqueta: "Tractores y acoplados", href: "/flota?solapa=vehiculos", permiso: ["camiones.ver", "acoplados.ver"], fila: 1 },
+  { solapa: "equipos", etiqueta: "Maquinaria", href: "/flota?solapa=equipos", permiso: "equipos.ver", fila: 1 },
+  { etiqueta: "Combustible", href: "/flota/combustible", permiso: "combustible.ver", fila: 2 },
+  { etiqueta: "Mantenimiento", href: "/flota/mantenimiento", permiso: "mantenimiento.ver", fila: 2 },
+  { etiqueta: "Cubiertas", href: "/flota/cubiertas", permiso: "cubiertas.ver", fila: 2 },
+  { etiqueta: "Vencimientos", href: "/flota/vencimientos", permiso: "documentacion.ver", fila: 2 },
+  { solapa: "gastos-flota", etiqueta: "Gastos", href: "/flota?solapa=gastos-flota", permiso: "gastos_flota.ver", fila: 2 },
 ];
-/** Maestros que se muestran como solapa de Flota (sus listados redirigen ahí). */
-export const SOLAPAS_FLOTA = SOLAPAS_FLOTA_TODAS.filter((s): s is SolapaFlota & { slug: string } => !!s.slug);
+/** Maestros cuyo listado se muestra dentro de Flota (su ruta propia redirige a la solapa). */
+export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos", "gastos-flota": "gastos-flota" };
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
