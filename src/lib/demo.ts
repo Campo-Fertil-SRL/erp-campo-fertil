@@ -13,6 +13,9 @@ import { crearMantenimiento } from "./flota/mantenimiento";
 import { altaCubiertas, instalarCubierta, retirarCubierta, cambiarEstadoCubierta } from "./flota/cubiertas";
 import { crearOrden, cambiarEstadoOrden, recibirOrden, type EntradaOrden } from "./compras/ordenes";
 import { todosLosPermisos } from "./permisos-catalogo";
+import { emitirComprobanteCliente, registrarCobranza } from "./finanzas/ventas";
+import { registrarComprobanteProveedor, registrarPago } from "./finanzas/proveedores";
+import { transferirEntreCuentas, registrarMovimientoDirecto } from "./finanzas/tesoreria";
 
 const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -29,6 +32,16 @@ export async function borrarDemo(): Promise<string> {
   const viajes = (await prisma.viaje.findMany({ where: { esDemo: true }, select: { id: true } })).map((v) => v.id);
   try {
     await prisma.$transaction(async (tx) => {
+      // Finanzas (Etapa 7)
+      await tx.movimientoTesoreria.deleteMany({ where: { OR: [{ esDemo: true }, { cuenta: { esDemo: true } }] } });
+      await tx.cobranza.deleteMany({ where: { OR: [{ esDemo: true }, { cliente: { esDemo: true } }] } });
+      await tx.pago.deleteMany({ where: { OR: [{ esDemo: true }, { proveedor: { esDemo: true } }] } });
+      await tx.viaje.updateMany({ where: { factura: { esDemo: true } }, data: { facturaId: null } });
+      await tx.comprobanteCliente.updateMany({ where: { esDemo: true }, data: { comprobanteAsociadoId: null } });
+      await tx.comprobanteCliente.deleteMany({ where: { esDemo: true } });
+      await tx.comprobanteProveedor.updateMany({ where: { esDemo: true }, data: { comprobanteAsociadoId: null } });
+      await tx.comprobanteProveedor.deleteMany({ where: { esDemo: true } });
+      await tx.cuentaTesoreria.deleteMany({ where: { esDemo: true } });
       // Compras (Etapa 6): las recepciones borran sus ítems en cascada; los movimientos y cubiertas demo se borran abajo
       const ocs = (await tx.ordenCompra.findMany({ where: { esDemo: true }, select: { id: true } })).map((o) => o.id);
       await tx.movimientoStock.deleteMany({ where: { recepcion: { ordenId: { in: ocs } } } });
@@ -283,7 +296,8 @@ export async function cargarDemo(): Promise<string> {
   const agro = await cargarDemoAgro(admin.id);
   const flota = await cargarDemoFlota(admin.id, camiones, choferes);
   const compras = await cargarDemoCompras(admin.id, camiones);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro}, flota (${flota}) y ${compras}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  const finanzas = await cargarDemoFinanzas(admin.id);
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro}, flota (${flota}), ${compras} y ${finanzas}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */
@@ -529,4 +543,60 @@ async function cargarDemoCompras(adminId: number, camiones: { id: number }[]): P
   await crear(base({ fecha: iso(dias(-1)), observaciones: "Pedido del taller", lineas: [{ articuloId: await art("[DEMO] Pastillas de freno (juego)"), cantidad: "4", precioUnitario: "190000", alicuotaIva: "21" }] }), []);
   await crear(base({ fecha: iso(dias(-25)), proveedorId: await prov("[DEMO] Repuestos Scania Norte"), lineas: [{ articuloId: await art("[DEMO] Filtro de combustible"), cantidad: "6", precioUnitario: "47000", alicuotaIva: "21" }] }), ["CANCELADA"]);
   return "5 órdenes de compra (una recibida, una con entrega parcial de cubiertas, una para aprobar)";
+}
+
+/** Finanzas demo: caja y banco, facturas de viajes (una cobrada, una parcial, una vencida), factura de proveedor pagada en parte. */
+async function cargarDemoFinanzas(adminId: number): Promise<string> {
+  const esDemo = true;
+  const caja = await prisma.cuentaTesoreria.create({ data: { nombre: "[DEMO] Caja administración", tipo: "CAJA", saldoInicial: "850000", fechaSaldoInicial: dias(-90), esDemo } });
+  const banco = await prisma.cuentaTesoreria.create({ data: { nombre: "[DEMO] Banco Nación cta. cte.", tipo: "BANCO", banco: "Banco de la Nación Argentina", numero: "1234/5", saldoInicial: "12500000", fechaSaldoInicial: dias(-90), esDemo } });
+  const f = (o: Record<string, unknown>) => ({ tipo: "FACTURA", letra: "A", puntoVenta: "3", numero: "", fecha: iso(dias(-30)), vencimiento: "", clienteId: "", concepto: "", otrosImpuestos: "", comprobanteAsociadoId: "", viajeIds: [] as string[], alicuotaViajes: "21", lineas: [], ...o });
+  // Viajes finalizados de clientes demo, sin facturar: se facturan agrupados por cliente (quedan algunos sin facturar).
+  const viajes = await prisma.viaje.findMany({ where: { esDemo: true, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 } }, orderBy: { fecha: "asc" } });
+  const porCliente = new Map<number, typeof viajes>();
+  for (const v of viajes) porCliente.set(v.clienteId, [...(porCliente.get(v.clienteId) ?? []), v]);
+  const facturas: { id: number; clienteId: number }[] = [];
+  let k = 0;
+  for (const [clienteId, vs] of porCliente) {
+    const aFacturar = vs.slice(0, Math.max(1, vs.length - 1)); // el último de cada cliente queda sin facturar
+    const r = await emitirComprobanteCliente(f({ clienteId: String(clienteId), fecha: iso(dias(-60 + k * 12)), vencimiento: iso(dias(-30 + k * 12)), concepto: "Fletes", viajeIds: aFacturar.map((v) => String(v.id)) }) as never, adminId, esDemo);
+    if (!r.ok) throw new Error(`Demo facturación: ${JSON.stringify(r.errores)}`);
+    facturas.push({ id: r.id, clienteId });
+    k++;
+    if (k >= 4) break;
+  }
+  // Cobranzas: la primera factura cobrada completa (transferencia + retención), la segunda en parte (cheque a 30 días)
+  const total = async (id: number) => Number((await prisma.comprobanteCliente.findUniqueOrThrow({ where: { id } })).total);
+  let nCob = 0;
+  if (facturas[0]) {
+    const t = await total(facturas[0].id);
+    const ret = Math.round(t * 0.02 * 100) / 100;
+    const r = await registrarCobranza({ fecha: iso(dias(-25)), clienteId: String(facturas[0].clienteId), observaciones: "", medios: [{ medio: "TRANSFERENCIA", importe: String(Math.round((t - ret) * 100) / 100), cuentaId: String(banco.id) }, { medio: "RETENCION", importe: String(ret), cuentaId: "", referencia: "Cert. IIBB 000123" }], imputaciones: [{ comprobanteId: String(facturas[0].id), importe: String(t) }] }, adminId, esDemo);
+    if (r.ok) nCob++;
+  }
+  if (facturas[1]) {
+    const t = await total(facturas[1].id);
+    const parte = Math.round(t * 0.5 * 100) / 100;
+    const r = await registrarCobranza({ fecha: iso(dias(-5)), clienteId: String(facturas[1].clienteId), observaciones: "Pago parcial", medios: [{ medio: "CHEQUE", importe: String(parte), cuentaId: String(banco.id), referencia: "Cheque 4567890", fechaDiferida: iso(dias(25)) }], imputaciones: [{ comprobanteId: String(facturas[1].id), importe: String(parte) }] }, adminId, esDemo);
+    if (r.ok) nCob++;
+  }
+  // Proveedor: factura de la orden de compra recibida, pagada en parte; otra de combustible sin orden, por vencer
+  let nProv = 0;
+  const oc = await prisma.ordenCompra.findFirst({ where: { esDemo: true, estado: "RECIBIDA" }, include: { proveedor: true } });
+  if (oc?.proveedorId) {
+    const r = await registrarComprobanteProveedor({ tipo: "FACTURA", letra: "A", puntoVenta: "12", numero: "8841", fecha: iso(dias(-11)), vencimiento: iso(dias(19)), proveedorId: String(oc.proveedorId), ordenCompraId: String(oc.id), concepto: "Repuestos según orden", centroCosto: "FLOTA", neto: oc.subtotal.toString(), iva: oc.iva.toString(), otrosImpuestos: "0", comprobanteAsociadoId: "" }, adminId, esDemo);
+    if (r.ok) {
+      nProv++;
+      await registrarPago({ fecha: iso(dias(-3)), proveedorId: String(oc.proveedorId), observaciones: "", medios: [{ medio: "TRANSFERENCIA", importe: "1000000", cuentaId: String(banco.id) }], imputaciones: [{ comprobanteId: String(r.id), importe: "1000000" }] }, adminId, esDemo);
+    }
+  }
+  const ypf = await prisma.proveedor.findFirst({ where: { razonSocial: "[DEMO] YPF Estación Ruta 8" } });
+  if (ypf) {
+    const r = await registrarComprobanteProveedor({ tipo: "FACTURA", letra: "A", puntoVenta: "7", numero: "30211", fecha: iso(dias(-2)), vencimiento: iso(dias(5)), proveedorId: String(ypf.id), ordenCompraId: "", concepto: "Combustible de la quincena (cuenta corriente)", centroCosto: "TRANSPORTE", neto: "9500000", iva: "1995000", otrosImpuestos: "285000", comprobanteAsociadoId: "" }, adminId, esDemo);
+    if (r.ok) nProv++;
+  }
+  await transferirEntreCuentas({ fecha: iso(dias(-20)), desdeId: String(caja.id), haciaId: String(banco.id), importe: "400000", descripcion: "Depósito de efectivo" }, adminId, esDemo);
+  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "COMISION_BANCARIA", importe: "38500", descripcion: "Mantenimiento de cuenta y comisiones" }, adminId, esDemo);
+  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "IMPUESTO", importe: "126300", descripcion: "Impuesto a los débitos y créditos" }, adminId, esDemo);
+  return `finanzas (${facturas.length} facturas, ${nCob} cobranzas, ${nProv} facturas de proveedores, caja y banco)`;
 }

@@ -52,13 +52,34 @@ export async function SeccionProveedor({ proveedorId, puedeVer }: { proveedorId:
     <section className="tarjeta mb-5 p-4 text-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Órdenes de compra</h2>
-        <span className="text-gray-500">Mercadería recibida (neto): {pesos(totalRecibido)}</span>
+        <span className="text-gray-500">Mercadería recibida (neto): {pesos(totalRecibido)} · <Link className="text-marca-700 hover:underline" href={`/cuentas-corrientes/proveedores/${proveedorId}`}>cuenta corriente</Link></span>
       </div>
       {ordenes.length === 0 ? <p className="text-gray-500">Sin órdenes de compra.</p> : (
         <ul className="space-y-1">
           {ordenes.map((o) => { const e = infoEstadoOC(o.estado); return <li key={o.id}><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link> · {fecha(o.fecha)} · {pesos(o.total)} <Insignia color={e.color}>{e.nombre}</Insignia></li>; })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** Cliente: saldo de su cuenta corriente y accesos a facturar/cobrar (Etapa 7). */
+export async function SeccionCliente({ clienteId, permisos }: { clienteId: number; permisos: string[] }) {
+  if (!permisos.includes("cuentas_corrientes.ver")) return null;
+  const { cuentaCorrienteCliente } = await import("@/lib/finanzas/cuentaCorriente");
+  const [r, sinFacturar] = await Promise.all([cuentaCorrienteCliente(clienteId, null, null), prisma.viaje.aggregate({ where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 } }, _count: true, _sum: { importe: true } })]);
+  return (
+    <section className="tarjeta mb-5 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+      <div>
+        <p className="text-gray-500">Saldo de cuenta corriente</p>
+        <p className={`text-xl font-semibold ${r.actual.lt(0) ? "text-green-700" : ""}`}>{pesos(r.actual.toString())}</p>
+        {sinFacturar._count > 0 && <p className="text-amber-700">{sinFacturar._count} viaje(s) finalizados sin facturar ({pesos(sinFacturar._sum.importe ?? 0)} sin IVA)</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/cuentas-corrientes/clientes/${clienteId}`} className="btn-secundario">Ver cuenta corriente</Link>
+        {permisos.includes("facturacion.crear") && <Link href={`/facturas/nueva?cliente=${clienteId}`} className="btn-secundario">Facturar</Link>}
+        {permisos.includes("cobranzas.crear") && <Link href={`/cobranzas/nueva?cliente=${clienteId}`} className="btn-primario">Registrar cobranza</Link>}
+      </div>
     </section>
   );
 }

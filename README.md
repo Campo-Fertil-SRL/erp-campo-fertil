@@ -18,7 +18,8 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | — | Cambios pedidos FB-008 (viajes con equipo completo y tarifas en el viaje, campos con lotes y cultivos, campañas por producto, flota en una pantalla, importación de maestros) + marca Campo Fértil | ✅ v0.4.2 |
 | 5 | Flota: combustible, mantenimiento, cubiertas, documentación, vencimientos y costos por equipo | ✅ v0.5.0 |
 | 6 | Compras y stock: órdenes de compra con aprobación y PDF, recepción parcial, cubiertas compradas individualizadas, depósitos, transferencias, bajas, qué comprar | ✅ v0.6.0 |
-| 7–10 | Finanzas, integración de costos, reportes, optimización | Pendiente |
+| 7 | Finanzas: facturación (también desde viajes), cobranzas y pagos con imputación parcial, facturas de proveedores, cuentas corrientes, caja y bancos | ✅ v0.7.0 |
+| 8–10 | Integración de costos, reportes, optimización | Pendiente |
 
 ## Uso (Windows)
 

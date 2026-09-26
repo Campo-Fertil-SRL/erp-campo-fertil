@@ -52,6 +52,17 @@ export const NAVEGACION: GrupoNav[] = [
     ],
   },
   {
+    titulo: "Finanzas",
+    items: [
+      { href: "/facturas", etiqueta: "Facturación", permiso: "facturacion.ver" },
+      { href: "/cobranzas", etiqueta: "Cobranzas", permiso: "cobranzas.ver" },
+      { href: "/facturas-proveedores", etiqueta: "Facturas de proveedores", permiso: "comprobantes_proveedores.ver" },
+      { href: "/pagos", etiqueta: "Pagos", permiso: "pagos.ver" },
+      { href: "/cuentas-corrientes", etiqueta: "Cuentas corrientes", permiso: "cuentas_corrientes.ver" },
+      { href: "/tesoreria", etiqueta: "Caja y bancos", permiso: "tesoreria.ver" },
+    ],
+  },
+  {
     titulo: "Comercial",
     items: [
       { href: "/clientes", etiqueta: "Clientes", permiso: "clientes.ver" },
@@ -84,6 +95,5 @@ export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades",
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Facturación, cuentas corrientes, cobranzas, pagos, caja y bancos (Etapa 7)",
   "Integración de costos y rentabilidad (Etapa 8)",
 ];

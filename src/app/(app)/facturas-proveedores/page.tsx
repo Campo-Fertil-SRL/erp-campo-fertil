@@ -1,0 +1,71 @@
+import Link from "next/link";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { fecha, pesos } from "@/lib/formato";
+import { nombreComprobante } from "@/lib/finanzas/calculos";
+import { numeroOrden } from "@/lib/compras/calculos";
+import { pendientesCompra } from "@/lib/finanzas/proveedores";
+import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+
+export const metadata = { title: "Facturas de proveedores" };
+
+export default async function FacturasProveedores({ searchParams }: { searchParams: Promise<{ proveedor?: string; estado?: string }> }) {
+  const u = await requerirPermisoPagina("comprobantes_proveedores.ver");
+  const sp = await searchParams;
+  const where: Record<string, unknown> = {};
+  if (sp.proveedor) where.proveedorId = Number(sp.proveedor);
+  if (sp.estado === "ANULADO") where.estado = "ANULADO";
+  const [comps, proveedores, pend] = await Promise.all([
+    prisma.comprobanteProveedor.findMany({ where, include: { proveedor: true, ordenCompra: { select: { id: true, numero: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
+    prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
+    pendientesCompra({}),
+  ]);
+  const pendienteDe = new Map(pend.map((p) => [p.comprobante.id, p.pendiente]));
+  const hoy = new Date(), en7 = new Date(Date.now() + 7 * 86400000);
+  const total = pend.reduce((t, p) => t + Number(p.pendiente), 0);
+  const vencido = pend.filter((p) => p.comprobante.vencimiento && p.comprobante.vencimiento < hoy).reduce((t, p) => t + Number(p.pendiente), 0);
+  const semana = pend.filter((p) => p.comprobante.vencimiento && p.comprobante.vencimiento >= hoy && p.comprobante.vencimiento <= en7).reduce((t, p) => t + Number(p.pendiente), 0);
+  const lista = sp.estado === "PENDIENTE" ? comps.filter((c) => Number(pendienteDe.get(c.id) ?? 0) > 0) : comps;
+  return (
+    <>
+      <Encabezado titulo="Facturas de proveedores" subtitulo="Lo que se debe a cada proveedor, con sus vencimientos">
+        {tienePermiso(u, "pagos.crear") && <Link href="/pagos/nueva" className="btn-secundario">+ Pago</Link>}
+        {tienePermiso(u, "comprobantes_proveedores.crear") && <Link href="/facturas-proveedores/nueva" className="btn-primario">+ Cargar factura</Link>}
+      </Encabezado>
+      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+        <Kpi titulo="Deuda con proveedores" valor={pesos(total)} href="/cuentas-corrientes?lado=proveedores" />
+        <Kpi titulo="Vencido" valor={pesos(vencido)} />
+        <Kpi titulo="Vence en 7 días" valor={pesos(semana)} />
+      </div>
+      <form className="mb-3 flex flex-wrap gap-2">
+        <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
+        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select>
+        <button className="btn-secundario">Filtrar</button>
+      </form>
+      <section className="tarjeta overflow-x-auto">
+        {lista.length === 0 ? <Vacio>No hay comprobantes de proveedores.</Vacio> : (
+          <table className="tabla">
+            <thead><tr><th>Comprobante</th><th>Fecha</th><th>Proveedor</th><th>Orden</th><th>Vence</th><th className="text-right">Total</th><th className="text-right">Pendiente</th><th></th></tr></thead>
+            <tbody>
+              {lista.map((c) => {
+                const p = pendienteDe.get(c.id);
+                const vencida = p && p.gt(0) && c.vencimiento && c.vencimiento < hoy;
+                return (
+                  <tr key={c.id} className={c.estado === "ANULADO" ? "text-gray-400 line-through" : ""}>
+                    <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link></td>
+                    <td className="whitespace-nowrap">{fecha(c.fecha)}</td><td>{c.proveedor.razonSocial}</td>
+                    <td>{c.ordenCompra ? <Link className="text-marca-700 hover:underline" href={`/compras/${c.ordenCompra.id}`}>{numeroOrden(c.ordenCompra.numero)}</Link> : "—"}</td>
+                    <td className={`whitespace-nowrap ${vencida ? "text-red-700" : ""}`}>{fecha(c.vencimiento)}</td>
+                    <td className="text-right">{c.tipo === "NOTA_CREDITO" ? "−" : ""}{pesos(c.total)}</td>
+                    <td className="text-right">{p ? pesos(p.toString()) : "—"}</td>
+                    <td>{c.estado === "ANULADO" ? <Insignia color="red">Anulado</Insignia> : vencida ? <Insignia color="orange">Vencida</Insignia> : p && p.lte(0) ? <Insignia color="green">Pagada</Insignia> : null}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
+}

@@ -59,6 +59,12 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "liquidaciones", nombre: "Liquidaciones de choferes", grupo: "Transporte", acciones: ["ver", "crear", "editar", "anular", "aprobar", "liquidar", "exportar"] },
   { codigo: "adelantos", nombre: "Adelantos a choferes", grupo: "Transporte", acciones: ["ver", "crear", "anular"] },
   { codigo: "reglas_comision_chofer", nombre: "Reglas de comisión de choferes", grupo: "Transporte", acciones: ABM },
+  { codigo: "facturacion", nombre: "Facturación a clientes", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "cobranzas", nombre: "Cobranzas", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "comprobantes_proveedores", nombre: "Facturas de proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "pagos", nombre: "Pagos a proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "cuentas_corrientes", nombre: "Cuentas corrientes (clientes y proveedores)", grupo: "Finanzas", acciones: ["ver", "exportar"] },
+  { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
   { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
@@ -66,7 +72,7 @@ export const MODULOS: ModuloPermiso[] = [
 ];
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
-export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Comercial", "Administración"];
+export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Comercial", "Administración"];
 
 export function modulosConItems() {
   const grupos = [...new Set(MODULOS.map((m) => m.grupo))].sort((a, b) => {

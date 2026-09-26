@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 1 h 53 m | 0 h 11 m | 0 h 40 m | 0 h 26 m | **3 h 10 m** |
+| **Autónomo** | 2 h 13 m | 0 h 11 m | 0 h 50 m | 0 h 29 m | **3 h 43 m** |
 | **Interactivo** | 0 h 03 m | 0 h 44 m | — | 0 h 15 m | **1 h 02 m** |
-| **Total trabajo** | | | | | **4 h 12 m** |
+| **Total trabajo** | | | | | **4 h 45 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -87,6 +87,10 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 13:22 | 13:36 | 0 h 14 m | Autónomo | Desarrollo | 6 | Retomada con el OK de la usuaria: órdenes de compra (estados, aprobación, PDF), recepción parcial, cubiertas compradas individualizadas, transferencias, bajas, qué comprar, artículos y depósitos, dashboard, datos demo |
 | 2026-09-26 | 13:36 | 13:42 | 0 h 06 m | Autónomo | Pruebas automáticas | 6 | 11 pruebas nuevas (116 en total), circuito completo en navegador y celular, build |
 | 2026-09-26 | 13:42 | 13:45 | 0 h 03 m | Autónomo | Despliegue/config. | 6 | Documentación, versión 0.6.0, publicación |
+| 2026-09-26 | 13:52 | 13:53 | 0 h 01 m | Autónomo | Pruebas automáticas | 6 | Control del CI de v0.5.5 y v0.6.0 (verde) |
+| 2026-09-26 | 14:02 | 14:22 | 0 h 20 m | Autónomo | Desarrollo | 7 | Con el OK de la usuaria: facturación (también desde viajes), cobranzas y pagos con imputación parcial, facturas de proveedores, cuentas corrientes, caja y bancos, ARCA preparado, dashboard, datos demo |
+| 2026-09-26 | 14:22 | 14:31 | 0 h 09 m | Autónomo | Pruebas automáticas | 7 | 8 pruebas nuevas (124 en total), recorrido completo en navegador y celular |
+| 2026-09-26 | 14:31 | 14:34 | 0 h 03 m | Autónomo | Despliegue/config. | 7 | Documentación, versión 0.7.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

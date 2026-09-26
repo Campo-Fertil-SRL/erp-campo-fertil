@@ -21,6 +21,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `fb008.test.ts` | Campañas por producto, varios cultivos por lote sin superar la superficie, tractor/acoplado en un solo equipo, sueldo fijo obligatorio, orígenes/destinos precargados |
 | `importacion.test.ts` | Lectura de CSV y Excel, plantilla, validación por fila (opciones, relaciones, repetidos), confirmación revalidada y auditada |
 | `compras-etapa6.test.ts` | Totales e IVA, circuito de estados con permisos, edición solo en borrador, recepción parcial y total sin pasarse de lo pedido, stock solo al recibir y a precio de la orden, cubiertas individualizadas sin doble conteo, cerrar/cancelar, qué comprar, transferencias y bajas, reglas del catálogo de artículos |
+| `finanzas-etapa7.test.ts` | Totales y numeración, letra por condición fiscal, medios, cuenta corriente (saldo anterior + débitos − créditos), tramos de vencimiento; facturar viajes una sola vez y liberarlos al anular; cobranza con varios medios, imputación parcial, saldo a cuenta e imputación posterior, anulación; NC asociada; facturas de proveedor sin duplicar, vinculadas a la orden de compra; pagos, anticipos; transferencias y gastos de caja/banco |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

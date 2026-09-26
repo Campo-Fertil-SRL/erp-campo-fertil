@@ -1,3 +1,4 @@
+import { nombreComprobante } from "@/lib/finanzas/calculos";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
@@ -28,7 +29,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
     ? await prisma.viaje.findUnique({
         where: { id },
         include: {
-          ...includeViaje, tarifa: true,
+          ...includeViaje, tarifa: true, factura: { select: { id: true, tipo: true, letra: true, puntoVenta: true, numero: true } },
           gastos: { orderBy: { fecha: "asc" } },
           cargasCombustible: { where: { activo: true }, orderBy: { fecha: "asc" } },
           historial: { include: { usuario: { select: { nombre: true } } }, orderBy: { fecha: "asc" } },
@@ -90,6 +91,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
                 <Dato t="Chofer">{v.chofer ? <Link className="text-marca-700 hover:underline" href={`/choferes/${v.chofer.id}`}>{v.chofer.apellido}, {v.chofer.nombre}</Link> : "—"}</Dato>
               </>
             )}
+            <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>
             <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}</> : "De terceros"}</Dato>
             {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>

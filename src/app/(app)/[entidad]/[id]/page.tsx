@@ -12,7 +12,7 @@ import { SeccionEquipo } from "./SeccionEquipo";
 import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
 import { SeccionDocumentosEquipo } from "./SeccionDocumentosEquipo";
 import { fichasIncompletas } from "@/lib/flota/ficha";
-import { SeccionChofer, SeccionCosecha, SeccionProveedor } from "./Secciones";
+import { SeccionChofer, SeccionCliente, SeccionCosecha, SeccionProveedor } from "./Secciones";
 import { SeccionCampo } from "./SeccionCampo";
 import { SeccionSiembra } from "./SeccionSiembra";
 
@@ -65,6 +65,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
+      {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}
       {def.slug === "proveedores" && <SeccionProveedor proveedorId={id} puedeVer={tienePermiso(u, "compras.ver")} />}
       {def.slug === "cosechas" && <SeccionCosecha cosechaId={id} />}
       {def.slug === "lotes" && (

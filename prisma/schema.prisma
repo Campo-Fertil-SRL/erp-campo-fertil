@@ -136,6 +136,8 @@ model Cliente {
   actualizadoEn   DateTime @updatedAt @map("actualizado_en")
 
   viajes               Viaje[]
+  comprobantes         ComprobanteCliente[]
+  cobranzas            Cobranza[]
   tarifas              Tarifa[]
   reglasComisionChofer ReglaComisionChofer[]
 
@@ -163,13 +165,15 @@ model Proveedor {
 
   movimientosStock   MovimientoStock[]
   laboresContratista Labor[]
-  viajesContratados  Viaje[]            @relation("ViajeTransportista")
+  viajesContratados  Viaje[]                @relation("ViajeTransportista")
   cargasCombustible  CargaCombustible[]
   mantenimientos     Mantenimiento[]
   cubiertas          Cubierta[]
   gastosFlota        GastoFlota[]
   gastosAgricolas    GastoAgricola[]
   ordenesCompra      OrdenCompra[]
+  comprobantes       ComprobanteProveedor[]
+  pagos              Pago[]
 
   @@map("proveedores")
 }
@@ -534,6 +538,8 @@ model Viaje {
   comisionImporte    Decimal              @default(0) @map("comision_importe") @db.Decimal(14, 2)
   liquidacionId      Int?                 @map("liquidacion_id")
   liquidacion        Liquidacion?         @relation(fields: [liquidacionId], references: [id])
+  facturaId          Int?                 @map("factura_id") // comprobante de venta que facturó este viaje (un viaje se factura una sola vez)
+  factura            ComprobanteCliente?  @relation(fields: [facturaId], references: [id])
 
   // Retornos: el viaje de vuelta apunta a su ida.
   viajeIdaId      Int?   @unique @map("viaje_ida_id")
@@ -1201,9 +1207,10 @@ model OrdenCompra {
   creadoEn      DateTime   @default(now()) @map("creado_en")
   actualizadoEn DateTime   @updatedAt @map("actualizado_en")
 
-  items       ItemOrdenCompra[]
-  recepciones Recepcion[]
-  historial   HistorialOrdenCompra[]
+  items        ItemOrdenCompra[]
+  recepciones  Recepcion[]
+  historial    HistorialOrdenCompra[]
+  comprobantes ComprobanteProveedor[]
 
   @@index([estado])
   @@map("ordenes_compra")
@@ -1271,4 +1278,239 @@ model HistorialOrdenCompra {
   fecha       DateTime    @default(now())
 
   @@map("historial_ordenes_compra")
+}
+
+// ───────────────────────── Finanzas ─────────────────────────
+
+/// Caja, banco u otra cuenta (cartera de cheques, billetera). El saldo = saldo inicial + movimientos no anulados.
+model CuentaTesoreria {
+  id                Int       @id @default(autoincrement())
+  nombre            String    @unique
+  tipo              String // CAJA | BANCO | OTRA
+  banco             String?
+  numero            String?
+  cbu               String?
+  saldoInicial      Decimal   @default(0) @map("saldo_inicial") @db.Decimal(14, 2)
+  fechaSaldoInicial DateTime? @map("fecha_saldo_inicial") @db.Date
+  observaciones     String?
+  activo            Boolean   @default(true)
+  esDemo            Boolean   @default(false) @map("es_demo")
+  creadoEn          DateTime  @default(now()) @map("creado_en")
+  actualizadoEn     DateTime  @updatedAt @map("actualizado_en")
+
+  movimientos    MovimientoTesoreria[]
+  mediosCobranza CobranzaMedio[]
+  mediosPago     PagoMedio[]
+
+  @@map("cuentas_tesoreria")
+}
+
+/// Movimiento de caja/banco. Los de cobranzas y pagos se generan solos; nunca se borran: se anulan.
+model MovimientoTesoreria {
+  id              Int             @id @default(autoincrement())
+  fecha           DateTime        @db.Date
+  cuentaId        Int             @map("cuenta_id")
+  cuenta          CuentaTesoreria @relation(fields: [cuentaId], references: [id])
+  tipo            String // COBRANZA | PAGO | TRANSFERENCIA | GASTO | INGRESO
+  importe         Decimal         @db.Decimal(14, 2) // con signo: + entra, − sale
+  descripcion     String
+  categoria       String? // gastos/ingresos directos: COMISION_BANCARIA, IMPUESTO, SUELDO, OTRO…
+  referencia      String?
+  cobranzaId      Int?            @map("cobranza_id")
+  cobranza        Cobranza?       @relation(fields: [cobranzaId], references: [id])
+  pagoId          Int?            @map("pago_id")
+  pago            Pago?           @relation(fields: [pagoId], references: [id])
+  transferenciaId String?         @map("transferencia_id")
+  anulado         Boolean         @default(false)
+  motivoAnulacion String?         @map("motivo_anulacion")
+  usuarioId       Int?            @map("usuario_id")
+  esDemo          Boolean         @default(false) @map("es_demo")
+  creadoEn        DateTime        @default(now()) @map("creado_en")
+
+  @@index([cuentaId, fecha])
+  @@map("movimientos_tesoreria")
+}
+
+/// Comprobante de venta: factura, nota de débito o de crédito (letra A/B/C, o X para ajustes internos).
+/// Preparado para ARCA: `origen`, `cae` y `caeVencimiento` se completarán cuando se integre la facturación electrónica.
+model ComprobanteCliente {
+  id                    Int                  @id @default(autoincrement())
+  tipo                  String // FACTURA | NOTA_DEBITO | NOTA_CREDITO
+  letra                 String // A | B | C | X
+  puntoVenta            Int                  @map("punto_venta")
+  numero                Int
+  fecha                 DateTime             @db.Date
+  vencimiento           DateTime?            @db.Date
+  clienteId             Int                  @map("cliente_id")
+  cliente               Cliente              @relation(fields: [clienteId], references: [id])
+  concepto              String?
+  subtotal              Decimal              @db.Decimal(14, 2)
+  iva                   Decimal              @db.Decimal(14, 2)
+  otrosImpuestos        Decimal              @default(0) @map("otros_impuestos") @db.Decimal(14, 2)
+  total                 Decimal              @db.Decimal(14, 2)
+  estado                String               @default("EMITIDO") // EMITIDO | ANULADO
+  motivoAnulacion       String?              @map("motivo_anulacion")
+  comprobanteAsociadoId Int?                 @map("comprobante_asociado_id") // la NC/ND se aplica a esta factura
+  comprobanteAsociado   ComprobanteCliente?  @relation("AsociadoCliente", fields: [comprobanteAsociadoId], references: [id])
+  asociados             ComprobanteCliente[] @relation("AsociadoCliente")
+  origen                String               @default("MANUAL") // MANUAL | ARCA
+  cae                   String?
+  caeVencimiento        DateTime?            @map("cae_vencimiento") @db.Date
+  usuarioId             Int?                 @map("usuario_id")
+  esDemo                Boolean              @default(false) @map("es_demo")
+  creadoEn              DateTime             @default(now()) @map("creado_en")
+
+  items        ComprobanteClienteItem[]
+  viajes       Viaje[]
+  imputaciones ImputacionCobranza[]
+
+  @@unique([tipo, letra, puntoVenta, numero])
+  @@index([clienteId, fecha])
+  @@map("comprobantes_clientes")
+}
+
+model ComprobanteClienteItem {
+  id             Int                @id @default(autoincrement())
+  comprobanteId  Int                @map("comprobante_id")
+  comprobante    ComprobanteCliente @relation(fields: [comprobanteId], references: [id], onDelete: Cascade)
+  descripcion    String
+  cantidad       Decimal            @db.Decimal(14, 4)
+  precioUnitario Decimal            @map("precio_unitario") @db.Decimal(16, 4)
+  alicuotaIva    Decimal            @map("alicuota_iva") @db.Decimal(5, 2)
+  subtotal       Decimal            @db.Decimal(14, 2)
+  viajeId        Int?               @map("viaje_id")
+
+  @@map("comprobantes_clientes_items")
+}
+
+/// Cobranza (recibo): uno o varios medios y la imputación —total o parcial— a facturas. Lo no imputado queda a cuenta.
+model Cobranza {
+  id              Int      @id @default(autoincrement())
+  numero          Int      @unique @default(autoincrement())
+  fecha           DateTime @db.Date
+  clienteId       Int      @map("cliente_id")
+  cliente         Cliente  @relation(fields: [clienteId], references: [id])
+  importe         Decimal  @db.Decimal(14, 2)
+  observaciones   String?
+  anulada         Boolean  @default(false)
+  motivoAnulacion String?  @map("motivo_anulacion")
+  usuarioId       Int?     @map("usuario_id")
+  esDemo          Boolean  @default(false) @map("es_demo")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  medios       CobranzaMedio[]
+  imputaciones ImputacionCobranza[]
+  movimientos  MovimientoTesoreria[]
+
+  @@map("cobranzas")
+}
+
+model CobranzaMedio {
+  id            Int              @id @default(autoincrement())
+  cobranzaId    Int              @map("cobranza_id")
+  cobranza      Cobranza         @relation(fields: [cobranzaId], references: [id], onDelete: Cascade)
+  medio         String // EFECTIVO | TRANSFERENCIA | CHEQUE | ECHEQ | TARJETA | RETENCION | OTRO
+  importe       Decimal          @db.Decimal(14, 2)
+  cuentaId      Int?             @map("cuenta_id") // las retenciones no entran a ninguna cuenta
+  cuenta        CuentaTesoreria? @relation(fields: [cuentaId], references: [id])
+  referencia    String? // n.º de cheque / operación / certificado de retención
+  fechaDiferida DateTime?        @map("fecha_diferida") @db.Date
+
+  @@map("cobranzas_medios")
+}
+
+model ImputacionCobranza {
+  id            Int                @id @default(autoincrement())
+  cobranzaId    Int                @map("cobranza_id")
+  cobranza      Cobranza           @relation(fields: [cobranzaId], references: [id], onDelete: Cascade)
+  comprobanteId Int                @map("comprobante_id")
+  comprobante   ComprobanteCliente @relation(fields: [comprobanteId], references: [id])
+  importe       Decimal            @db.Decimal(14, 2)
+
+  @@index([comprobanteId])
+  @@map("imputaciones_cobranzas")
+}
+
+/// Comprobante de proveedor (factura, ND, NC). Genera deuda en su cuenta corriente; el costo ya lo registran
+/// compras/stock, combustible, mantenimiento o gastos, así que acá no se vuelve a imputar como gasto.
+model ComprobanteProveedor {
+  id                    Int                    @id @default(autoincrement())
+  tipo                  String // FACTURA | NOTA_DEBITO | NOTA_CREDITO
+  letra                 String // A | B | C | M | X
+  puntoVenta            Int                    @map("punto_venta")
+  numero                Int
+  fecha                 DateTime               @db.Date
+  vencimiento           DateTime?              @db.Date
+  proveedorId           Int                    @map("proveedor_id")
+  proveedor             Proveedor              @relation(fields: [proveedorId], references: [id])
+  ordenCompraId         Int?                   @map("orden_compra_id")
+  ordenCompra           OrdenCompra?           @relation(fields: [ordenCompraId], references: [id])
+  concepto              String?
+  centroCosto           String?                @map("centro_costo")
+  neto                  Decimal                @db.Decimal(14, 2)
+  iva                   Decimal                @db.Decimal(14, 2)
+  otrosImpuestos        Decimal                @default(0) @map("otros_impuestos") @db.Decimal(14, 2) // percepciones, impuestos internos
+  total                 Decimal                @db.Decimal(14, 2)
+  estado                String                 @default("REGISTRADO") // REGISTRADO | ANULADO
+  motivoAnulacion       String?                @map("motivo_anulacion")
+  comprobanteAsociadoId Int?                   @map("comprobante_asociado_id")
+  comprobanteAsociado   ComprobanteProveedor?  @relation("AsociadoProveedor", fields: [comprobanteAsociadoId], references: [id])
+  asociados             ComprobanteProveedor[] @relation("AsociadoProveedor")
+  usuarioId             Int?                   @map("usuario_id")
+  esDemo                Boolean                @default(false) @map("es_demo")
+  creadoEn              DateTime               @default(now()) @map("creado_en")
+
+  imputaciones ImputacionPago[]
+
+  @@unique([proveedorId, tipo, letra, puntoVenta, numero])
+  @@index([proveedorId, fecha])
+  @@map("comprobantes_proveedores")
+}
+
+/// Pago a proveedor (orden de pago): uno o varios medios e imputación total o parcial a sus facturas.
+model Pago {
+  id              Int       @id @default(autoincrement())
+  numero          Int       @unique @default(autoincrement())
+  fecha           DateTime  @db.Date
+  proveedorId     Int       @map("proveedor_id")
+  proveedor       Proveedor @relation(fields: [proveedorId], references: [id])
+  importe         Decimal   @db.Decimal(14, 2)
+  observaciones   String?
+  anulado         Boolean   @default(false)
+  motivoAnulacion String?   @map("motivo_anulacion")
+  usuarioId       Int?      @map("usuario_id")
+  esDemo          Boolean   @default(false) @map("es_demo")
+  creadoEn        DateTime  @default(now()) @map("creado_en")
+
+  medios       PagoMedio[]
+  imputaciones ImputacionPago[]
+  movimientos  MovimientoTesoreria[]
+
+  @@map("pagos")
+}
+
+model PagoMedio {
+  id            Int              @id @default(autoincrement())
+  pagoId        Int              @map("pago_id")
+  pago          Pago             @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  medio         String
+  importe       Decimal          @db.Decimal(14, 2)
+  cuentaId      Int?             @map("cuenta_id")
+  cuenta        CuentaTesoreria? @relation(fields: [cuentaId], references: [id])
+  referencia    String?
+  fechaDiferida DateTime?        @map("fecha_diferida") @db.Date
+
+  @@map("pagos_medios")
+}
+
+model ImputacionPago {
+  id            Int                  @id @default(autoincrement())
+  pagoId        Int                  @map("pago_id")
+  pago          Pago                 @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  comprobanteId Int                  @map("comprobante_id")
+  comprobante   ComprobanteProveedor @relation(fields: [comprobanteId], references: [id])
+  importe       Decimal              @db.Decimal(14, 2)
+
+  @@index([comprobanteId])
+  @@map("imputaciones_pagos")
 }

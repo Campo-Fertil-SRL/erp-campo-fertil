@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.7.0 — Etapa 7: finanzas (2026-09-26)
+- **Facturación**: facturas, notas de débito y de crédito a clientes. Se tildan los viajes finalizados sin facturar (cada viaje se factura una sola vez) y se agregan otros conceptos; letra según la condición fiscal, numeración automática o el número de ARCA, IVA y percepciones.
+- **Cobranzas** con varios medios (transferencia, efectivo, cheque, e-cheq, retenciones…), imputación parcial a facturas o automática (de la más vieja a la más nueva), saldo a cuenta que se imputa después y anulación (cheque rechazado).
+- **Facturas de proveedores** vinculables a las órdenes de compra (se propone el neto y el IVA de la orden) y **pagos** con los mismos medios e imputación parcial o anticipos.
+- **Cuentas corrientes** de clientes y proveedores: saldo anterior + débitos − créditos = saldo actual por período, comprobantes pendientes y deuda por antigüedad (a vencer, 1–30, 31–60, 61–90, +90 días).
+- **Caja y bancos**: saldos por cuenta, movimientos automáticos de cobranzas y pagos, transferencias, gastos e ingresos directos, cheques por cobrar.
+- Dashboard: cuentas por cobrar y por pagar reales, caja y bancos, alertas de facturas vencidas y pagos a vencer. La ficha del cliente muestra su saldo y los viajes sin facturar; el viaje muestra su factura; la orden de compra, sus facturas.
+- Facturación electrónica ARCA: preparada, sin conexión todavía.
+- Base de datos: migración aditiva (sin pérdida de datos).
+
 ## v0.6.0 — Etapa 6: compras y stock (2026-09-26)
 - **Órdenes de compra** con numeración automática (OC-00001): borrador → solicitada → aprobada → emitida → parcialmente recibida → recibida (o cancelada), con historial y PDF para el proveedor. Buscador de proveedor y artículos, último precio pagado sugerido, IVA por alícuota, centro de costo y equipo o campo de destino.
 - **Recepción** total o parcial: el stock sube recién al recibir, al precio de la orden. No deja recibir de más. Lote y vencimiento para insumos.

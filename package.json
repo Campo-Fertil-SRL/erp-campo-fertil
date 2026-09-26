@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -50,6 +50,6 @@
     "vitest": "^5.0.2"
   },
   "erp": {
-    "etapa": 6, "etapaNombre": "Compras y stock"
+    "etapa": 7, "etapaNombre": "Finanzas"
   }
 }

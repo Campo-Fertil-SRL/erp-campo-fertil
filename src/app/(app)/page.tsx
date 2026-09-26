@@ -13,6 +13,10 @@ import { consumosPorEquipo } from "@/lib/flota/consultas";
 import { COLOR_NIVEL } from "@/lib/flota/calculos";
 import { fichasIncompletas } from "@/lib/flota/ficha";
 import { reposicion } from "@/lib/compras/ordenes";
+import { pendientesVenta } from "@/lib/finanzas/ventas";
+import { pendientesCompra } from "@/lib/finanzas/proveedores";
+import { saldosCuentas } from "@/lib/finanzas/tesoreria";
+import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
@@ -38,6 +42,13 @@ export default async function Dashboard() {
     prisma.ordenCompra.aggregate({ where: { estado: { in: ["APROBADA", "EMITIDA", "PARCIAL"] } }, _sum: { total: true } }),
     prisma.ordenCompra.findMany({ where: { estado: { in: ["EMITIDA", "PARCIAL"] }, fechaEntrega: { lt: hoyUtc } }, include: { proveedor: true }, orderBy: { fechaEntrega: "asc" }, take: 10 }),
   ]);
+  // Etapa 7: cobrar, pagar y disponible
+  const [porCobrar, porPagar, cajas] = await Promise.all([pendientesVenta({}), pendientesCompra({}), saldosCuentas()]);
+  const suma = (xs: { pendiente: { toString(): string } }[]) => xs.reduce((t, x) => t + Number(x.pendiente.toString()), 0);
+  const vencidasCobrar = porCobrar.filter((p) => p.pendiente.gt(0) && p.comprobante.vencimiento && p.comprobante.vencimiento < hoyUtc);
+  const en7 = new Date(hoyUtc.getTime() + 7 * 86400000);
+  const pagarPronto = porPagar.filter((p) => p.pendiente.gt(0) && p.comprobante.vencimiento && p.comprobante.vencimiento <= en7);
+  const disponible = cajas.reduce((t, c) => t + Number(c.saldo), 0);
   const ocs = (e: string) => ocPorEstado.find((x) => x.estado === e)?._count ?? 0;
   const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
   const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
@@ -97,6 +108,8 @@ export default async function Dashboard() {
     ...sinLiquidar.filter((x) => x._count >= 3).map((x) => { const c = choferesNom.find((y) => y.id === x.choferId); return { texto: `${c?.nombre} ${c?.apellido} tiene ${x._count} viajes pendientes de liquidar`, color: "amber", href: `/liquidaciones/nueva` }; }),
     ...aComprar.map((x) => ({ texto: `Comprar ${x.articulo.nombre}: stock ${num(x.stock.toString())}${x.pedido.gt(0) ? ` + pedido ${num(x.pedido.toString())}` : ""} de un mínimo de ${num(x.minimo.toString())} (sugerido ${num(x.sugerido.toString())} ${x.articulo.unidad.toLowerCase()})`, color: x.stock.lte(0) ? "red" : "orange", href: `/compras` })),
     ...(ocs("SOLICITADA") && tienePermiso(u, "compras.aprobar") ? [{ texto: `${ocs("SOLICITADA")} orden(es) de compra esperando aprobación`, color: "amber", href: "/compras?estado=SOLICITADA" }] : []),
+    ...(vencidasCobrar.length ? [{ texto: `${vencidasCobrar.length} factura(s) de clientes vencidas sin cobrar por ${pesos(suma(vencidasCobrar))} (la más vieja: ${nombreComprobante(vencidasCobrar[0].comprobante)} de ${vencidasCobrar[0].comprobante.cliente.razonSocial})`, color: "orange", href: "/cuentas-corrientes" }] : []),
+    ...pagarPronto.slice(0, 5).map((p) => ({ texto: `Pagar ${nombreComprobante(p.comprobante)} de ${p.comprobante.proveedor.razonSocial}: ${pesos(p.pendiente.toString())} (vence ${fecha(p.comprobante.vencimiento)})`, color: p.comprobante.vencimiento! < hoyUtc ? "red" : "amber", href: `/facturas-proveedores/${p.comprobante.id}` })),
     ...ocAtrasadas.map((o) => ({ texto: `${numeroOrden(o.numero)} de ${o.proveedor?.razonSocial ?? "—"}: entrega atrasada (prevista ${fecha(o.fechaEntrega)})`, color: "orange", href: `/compras/${o.id}` })),
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
@@ -148,12 +161,13 @@ export default async function Dashboard() {
         <Kpi titulo="Artículos para comprar" valor={aComprar.length} href="/compras" detalle="debajo del mínimo, contando lo pedido" />
       </div>
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial y finanzas</h2>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi titulo="Clientes" valor={clientes} href="/clientes" />
         <Kpi titulo="Proveedores" valor={proveedores} href="/proveedores" />
-        <Kpi titulo="Cuentas por cobrar" valor="—" detalle="Disponible desde la Etapa 7" />
-        <Kpi titulo="Cuentas por pagar" valor="—" detalle="Disponible desde la Etapa 7" />
+        <Kpi titulo="Cuentas por cobrar" valor={pesos(suma(porCobrar))} href="/cuentas-corrientes" detalle={vencidasCobrar.length ? `${pesos(suma(vencidasCobrar))} vencido` : "sin vencidos"} />
+        <Kpi titulo="Cuentas por pagar" valor={pesos(suma(porPagar))} href="/cuentas-corrientes?lado=proveedores" detalle={pagarPronto.length ? `${pesos(suma(pagarPronto))} vence en 7 días o antes` : undefined} />
+        <Kpi titulo="Caja y bancos" valor={pesos(disponible)} href="/tesoreria" detalle={`${cajas.length} cuenta(s)`} />
       </div>
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Alertas</h2>

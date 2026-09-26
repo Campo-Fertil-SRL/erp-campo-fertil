@@ -125,3 +125,12 @@ Repuestos: `articulos` con `tipo = REPUESTO` (mismo stock que los insumos).
 - `historial_ordenes_compra`: cada cambio de estado con usuario y observación.
 - Columnas nuevas (nulas): `articulos.medida`; `movimientos_stock.recepcion_id` y `transferencia_id`; `cubiertas.articulo_id` y `recepcion_id`.
 - No borra ni modifica datos existentes.
+
+## Etapa 7 — Finanzas (migración `20260926140500_etapa7_finanzas`, aditiva)
+- `cuentas_tesoreria` (caja, banco, otra; saldo inicial) y `movimientos_tesoreria` (con signo; vínculo a cobranza, pago o transferencia; anulables).
+- `comprobantes_clientes` + `comprobantes_clientes_items` (factura/ND/NC, letra, punto de venta, número único, totales, comprobante asociado, preparado para CAE de ARCA).
+- `cobranzas` + `cobranzas_medios` + `imputaciones_cobranzas`.
+- `comprobantes_proveedores` (único por proveedor + tipo + letra + punto de venta + número; orden de compra opcional).
+- `pagos` + `pagos_medios` + `imputaciones_pagos`.
+- Columna nueva (nula): `viajes.factura_id`.
+- No borra ni modifica datos existentes.

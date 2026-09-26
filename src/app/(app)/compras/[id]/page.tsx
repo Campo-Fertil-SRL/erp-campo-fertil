@@ -7,6 +7,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { ACCION_TRANSICION, ESTADOS_RECIBIBLES, TRANSICIONES_OC, infoEstadoOC, nombreCentroCosto, numeroOrden, numeroRecepcion, permisoTransicion, type EstadoOC } from "@/lib/compras/calculos";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { AccionesOrden } from "./AccionesOrden";
+import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { FormRecepcion } from "./FormRecepcion";
 import { cambiarEstadoOrdenAccion, recibirAccion } from "../acciones";
 
@@ -23,6 +24,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
       items: { include: { articulo: true }, orderBy: { id: "asc" } },
       recepciones: { include: { deposito: true, items: { include: { itemOrden: { include: { articulo: true } } } }, cubiertas: { select: { id: true, codigo: true }, orderBy: { codigo: "asc" } } }, orderBy: { id: "asc" } },
       historial: { orderBy: { id: "asc" } },
+      comprobantes: { orderBy: { fecha: "asc" } },
     },
   }) : null;
   if (!oc) notFound();
@@ -110,6 +112,16 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
           </ul>
         )}
       </section>
+
+      {(oc.comprobantes.length > 0 || (["EMITIDA", "PARCIAL", "RECIBIDA"].includes(oc.estado) && tienePermiso(u, "comprobantes_proveedores.crear"))) && (
+        <section className="tarjeta mb-5 p-4 text-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Facturas del proveedor</h2>
+            {tienePermiso(u, "comprobantes_proveedores.crear") && oc.proveedorId && <Link href={`/facturas-proveedores/nueva?proveedor=${oc.proveedorId}&orden=${oc.id}`} className="btn-secundario">+ Cargar factura</Link>}
+          </div>
+          {oc.comprobantes.length === 0 ? <p className="text-gray-500">Todavía no se cargó la factura.</p> : <ul className="space-y-1">{oc.comprobantes.map((c) => <li key={c.id} className={c.estado === "ANULADO" ? "text-gray-400 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link> · {fecha(c.fecha)} · {pesos(c.total)}</li>)}</ul>}
+        </section>
+      )}
 
       <section className="tarjeta p-4 text-sm">
         <h2 className="mb-2 font-semibold">Historial</h2>
