@@ -186,6 +186,18 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     if (tipo?.aplicaA === "CHOFER") datos.equipoId = null;
     if (tipo?.aplicaA === "EMPRESA") { datos.equipoId = null; datos.choferId = null; }
   }
+  if (def.modelo === "articulo") {
+    const tipo = (datos.tipo ?? def.datosFijos?.tipo ?? actual?.tipo) as string | undefined;
+    if (actual && datos.tipo && datos.tipo !== actual.tipo) {
+      const id = actual.id as number;
+      const [movs, items] = await Promise.all([prisma.movimientoStock.count({ where: { articuloId: id } }), prisma.itemOrdenCompra.count({ where: { articuloId: id } })]);
+      if (movs || items) errores.tipo = "No se puede cambiar el tipo: el artículo ya tiene movimientos o compras";
+    }
+    if (tipo === "CUBIERTA") {
+      if (!String(datos.medida ?? actual?.medida ?? "").trim()) errores.medida = "Indicá la medida de la cubierta";
+      datos.unidad = "UNIDAD";
+    }
+  }
   if (def.slug === "unidades") {
     // Un tractor o un acoplado forma parte de un solo equipo activo a la vez.
     const id = (actual?.id as number | undefined) ?? 0;

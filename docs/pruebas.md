@@ -20,6 +20,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `flota-etapa5.test.ts` | Consumo tanque lleno a tanque lleno y anormales, niveles de vencimiento, próximo service, costo por km de cubiertas; cargas (odómetro, km del equipo, anulación, combustible en el resultado del viaje), mantenimiento con repuestos del stock y anulación, ciclo de cubiertas, documentos y tablero de vencimientos |
 | `fb008.test.ts` | Campañas por producto, varios cultivos por lote sin superar la superficie, tractor/acoplado en un solo equipo, sueldo fijo obligatorio, orígenes/destinos precargados |
 | `importacion.test.ts` | Lectura de CSV y Excel, plantilla, validación por fila (opciones, relaciones, repetidos), confirmación revalidada y auditada |
+| `compras-etapa6.test.ts` | Totales e IVA, circuito de estados con permisos, edición solo en borrador, recepción parcial y total sin pasarse de lo pedido, stock solo al recibir y a precio de la orden, cubiertas individualizadas sin doble conteo, cerrar/cancelar, qué comprar, transferencias y bajas, reglas del catálogo de artículos |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

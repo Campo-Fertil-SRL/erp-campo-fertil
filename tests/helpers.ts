@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 /** Limpia los datos de negocio (conserva roles, permisos, catálogos y el admin). */
 export async function limpiar() {
   await prisma.$executeRawUnsafe(
-    `TRUNCATE auditoria, sesiones, cargas_combustible, mantenimientos, eventos_cubiertas, instalaciones_cubiertas, cubiertas, documentos, gastos_flota, historial_liquidaciones, liquidacion_items, adelantos_chofer, liquidaciones, reglas_comision_chofer, comisiones_agricolas, reglas_comision_agricola, gastos_distribucion, gastos_agricolas, movimientos_stock, stock_articulos, labores, articulos, gastos_viaje, historial_estados_viaje, viajes, cosechas, siembras, tarifas, lugares, historial_estados_equipo, unidades, equipos, choferes, clientes, proveedores, lotes, campos, campanias RESTART IDENTITY CASCADE`,
+    `TRUNCATE auditoria, sesiones, historial_ordenes_compra, recepciones_items, recepciones, items_orden_compra, ordenes_compra, cargas_combustible, mantenimientos, eventos_cubiertas, instalaciones_cubiertas, cubiertas, documentos, gastos_flota, historial_liquidaciones, liquidacion_items, adelantos_chofer, liquidaciones, reglas_comision_chofer, comisiones_agricolas, reglas_comision_agricola, gastos_distribucion, gastos_agricolas, movimientos_stock, stock_articulos, labores, articulos, gastos_viaje, historial_estados_viaje, viajes, cosechas, siembras, tarifas, lugares, historial_estados_equipo, unidades, equipos, choferes, clientes, proveedores, lotes, campos, campanias RESTART IDENTITY CASCADE`,
   );
   await prisma.usuario.deleteMany({ where: { email: { not: "admin@erp.local" } } });
   await prisma.usuario.update({ where: { email: "admin@erp.local" }, data: { intentosFallidos: 0, bloqueadoHasta: null, activo: true } });

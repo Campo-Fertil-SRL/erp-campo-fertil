@@ -11,6 +11,8 @@ import { crearAdelanto, crearLiquidacion, cambiarEstadoLiquidacion, agregarItemM
 import { crearCarga } from "./flota/combustible";
 import { crearMantenimiento } from "./flota/mantenimiento";
 import { altaCubiertas, instalarCubierta, retirarCubierta, cambiarEstadoCubierta } from "./flota/cubiertas";
+import { crearOrden, cambiarEstadoOrden, recibirOrden, type EntradaOrden } from "./compras/ordenes";
+import { todosLosPermisos } from "./permisos-catalogo";
 
 const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -27,6 +29,11 @@ export async function borrarDemo(): Promise<string> {
   const viajes = (await prisma.viaje.findMany({ where: { esDemo: true }, select: { id: true } })).map((v) => v.id);
   try {
     await prisma.$transaction(async (tx) => {
+      // Compras (Etapa 6): las recepciones borran sus ítems en cascada; los movimientos y cubiertas demo se borran abajo
+      const ocs = (await tx.ordenCompra.findMany({ where: { esDemo: true }, select: { id: true } })).map((o) => o.id);
+      await tx.movimientoStock.deleteMany({ where: { recepcion: { ordenId: { in: ocs } } } });
+      await tx.recepcion.deleteMany({ where: { ordenId: { in: ocs } } });
+      await tx.ordenCompra.deleteMany({ where: { id: { in: ocs } } });
       // Flota (Etapa 5)
       await tx.cargaCombustible.deleteMany({ where: { OR: [{ esDemo: true }, { equipoId: { in: equipos } }] } });
       await tx.movimientoStock.deleteMany({ where: { mantenimiento: { OR: [{ esDemo: true }, { equipoId: { in: equipos } }] } } });
@@ -275,7 +282,8 @@ export async function cargarDemo(): Promise<string> {
   }
   const agro = await cargarDemoAgro(admin.id);
   const flota = await cargarDemoFlota(admin.id, camiones, choferes);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro} y flota (${flota}). Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  const compras = await cargarDemoCompras(admin.id, camiones);
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro}, flota (${flota}) y ${compras}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */
@@ -476,4 +484,49 @@ async function cargarDemoFlota(adminId: number, camiones: { id: number }[], chof
     await prisma.gastoFlota.create({ data: { fecha: dias(-40), equipoId: cam.id, categoria: "PATENTE", descripcion: "Patente cuota 5", importe: "145000", esDemo } });
   }
   return `${nCargas} cargas de combustible, ${nMant} mantenimientos, ${codigos.length} cubiertas, ${nDocs} documentos`;
+}
+
+/** Compras demo: órdenes en distintos estados; una recibida, una con entrega parcial de cubiertas (individualizadas). */
+async function cargarDemoCompras(adminId: number, camiones: { id: number }[]): Promise<string> {
+  const esDemo = true;
+  const permisos = todosLosPermisos();
+  const dep = await prisma.deposito.findUniqueOrThrow({ where: { nombre: "Depósito principal" } });
+  const prov = async (n: string) => String((await prisma.proveedor.findFirstOrThrow({ where: { razonSocial: n } })).id);
+  const art = async (n: string) => String((await prisma.articulo.findFirstOrThrow({ where: { nombre: n } })).id);
+  const cubierta = await prisma.articulo.create({ data: { nombre: "[DEMO] Cubierta 295/80 R22.5 Bridgestone R268", tipo: "CUBIERTA", categoria: "Tracción", unidad: "UNIDAD", medida: "295/80 R22.5", stockMinimo: "16", esDemo } });
+  const base = (o: Partial<EntradaOrden>): EntradaOrden => ({ fecha: iso(dias(-20)), proveedorId: "", depositoId: String(dep.id), centroCosto: "FLOTA", equipoId: "", campoId: "", fechaEntrega: "", condicionPago: "30 días", observaciones: "", lineas: [], ...o });
+  const crear = async (o: EntradaOrden, estados: string[]) => {
+    const r = await crearOrden(o, adminId, esDemo);
+    if (!r.ok) throw new Error(`Demo compras: ${JSON.stringify(r.errores)}`);
+    for (const e of estados) {
+      const c = await cambiarEstadoOrden(r.id, e as never, adminId, permisos, e === "CANCELADA" ? "Se consiguió mejor precio" : undefined);
+      if (!c.ok) throw new Error(`Demo compras: ${c.error}`);
+    }
+    return r.id;
+  };
+  const recibir = async (id: number, fecha: number, cant: (i: { cantidad: { toString(): string } }) => string, remito: string) => {
+    const items = await prisma.itemOrdenCompra.findMany({ where: { ordenId: id } });
+    const r = await recibirOrden(id, { fecha: iso(dias(fecha)), depositoId: String(dep.id), remito, observaciones: "", lineas: items.map((i) => ({ itemId: String(i.id), cantidad: cant(i) })) }, adminId, esDemo);
+    if (!r.ok) throw new Error(`Demo recepción: ${JSON.stringify(r.errores)}`);
+  };
+  // 1) Repuestos: recibida completa
+  const oc1 = await crear(base({ fecha: iso(dias(-18)), proveedorId: await prov("[DEMO] Repuestos Scania Norte"), fechaEntrega: iso(dias(-12)), lineas: [
+    { articuloId: await art("[DEMO] Filtro de aceite"), cantidad: "10", precioUnitario: "39500", alicuotaIva: "21" },
+    { articuloId: await art("[DEMO] Aceite motor 15W40"), cantidad: "200", precioUnitario: "9800", alicuotaIva: "21" },
+  ] }), ["SOLICITADA", "APROBADA", "EMITIDA"]);
+  await recibir(oc1, -12, (i) => i.cantidad.toString(), "0003-00045123");
+  // 2) Cubiertas para un tractor: llegaron 4 de 8 (cada una con su código)
+  const oc2 = await crear(base({ fecha: iso(dias(-10)), proveedorId: await prov("[DEMO] Neumáticos del Centro"), equipoId: String(camiones[1].id), fechaEntrega: iso(dias(-2)), lineas: [
+    { articuloId: String(cubierta.id), cantidad: "8", precioUnitario: "585000", alicuotaIva: "21" },
+  ] }), ["SOLICITADA", "APROBADA", "EMITIDA"]);
+  await recibir(oc2, -4, () => "4", "0001-00009876");
+  // 3) Insumos agrícolas esperando aprobación
+  await crear(base({ fecha: iso(dias(-2)), proveedorId: await prov("[DEMO] Agroinsumos Pergamino"), centroCosto: "AGRICULTURA", condicionPago: "Canje / 60 días", lineas: [
+    { articuloId: await art("[DEMO] Glifosato 66,2 %"), cantidad: "2000", precioUnitario: "7950", alicuotaIva: "10.5" },
+    { articuloId: await art("[DEMO] Urea granulada"), cantidad: "30000", precioUnitario: "845", alicuotaIva: "10.5" },
+  ] }), ["SOLICITADA"]);
+  // 4) Borrador (necesidad del taller, sin proveedor todavía) y 5) una cancelada
+  await crear(base({ fecha: iso(dias(-1)), observaciones: "Pedido del taller", lineas: [{ articuloId: await art("[DEMO] Pastillas de freno (juego)"), cantidad: "4", precioUnitario: "190000", alicuotaIva: "21" }] }), []);
+  await crear(base({ fecha: iso(dias(-25)), proveedorId: await prov("[DEMO] Repuestos Scania Norte"), lineas: [{ articuloId: await art("[DEMO] Filtro de combustible"), cantidad: "6", precioUnitario: "47000", alicuotaIva: "21" }] }), ["CANCELADA"]);
+  return "5 órdenes de compra (una recibida, una con entrega parcial de cubiertas, una para aprobar)";
 }

@@ -28,11 +28,15 @@ export const NAVEGACION: GrupoNav[] = [
     ],
   },
   {
-    titulo: "Stock",
+    titulo: "Compras y stock",
     items: [
-      { href: "/stock", etiqueta: "Stock e ingresos", permiso: "stock.ver" },
-      { href: "/insumos", etiqueta: "Insumos", permiso: "insumos.ver" },
+      { href: "/compras", etiqueta: "Órdenes de compra", permiso: "compras.ver" },
+      { href: "/proveedores", etiqueta: "Proveedores", permiso: "proveedores.ver" },
+      { href: "/stock", etiqueta: "Stock y movimientos", permiso: "stock.ver" },
+      { href: "/articulos", etiqueta: "Artículos", permiso: "articulos.ver" },
+      { href: "/insumos", etiqueta: "Insumos agrícolas", permiso: "insumos.ver" },
       { href: "/repuestos", etiqueta: "Repuestos", permiso: "repuestos.ver" },
+      { href: "/depositos", etiqueta: "Depósitos", permiso: "depositos.ver" },
     ],
   },
   {
@@ -51,7 +55,6 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Comercial",
     items: [
       { href: "/clientes", etiqueta: "Clientes", permiso: "clientes.ver" },
-      { href: "/proveedores", etiqueta: "Proveedores", permiso: "proveedores.ver" },
     ],
   },
   {
@@ -81,6 +84,6 @@ export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades",
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Compras y stock (Etapa 6)",
-  "Facturación, cobranzas, pagos, caja y bancos (Etapa 7)",
+  "Facturación, cuentas corrientes, cobranzas, pagos, caja y bancos (Etapa 7)",
+  "Integración de costos y rentabilidad (Etapa 8)",
 ];

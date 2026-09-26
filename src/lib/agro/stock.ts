@@ -2,6 +2,7 @@
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
+import { randomUUID } from "node:crypto";
 import { costoPromedio } from "./calculos";
 
 const d = (v: Decimal.Value | null | undefined) => new Decimal(v ?? 0);
@@ -21,6 +22,7 @@ export interface Ingreso {
   vencimiento?: Date | null;
   comprobante?: string | null;
   observaciones?: string | null;
+  recepcionId?: number | null;
   esDemo?: boolean;
 }
 
@@ -29,6 +31,7 @@ export async function ingresarStockTx(tx: Tx, i: Ingreso, usuarioId: number) {
   if (d(i.costoUnitario).isNegative()) throw new Error("El costo no puede ser negativo");
   const art = await tx.articulo.findFirst({ where: { id: i.articuloId, activo: true } });
   if (!art) throw new Error("Artículo inválido o inactivo");
+  if (art.tipo === "CUBIERTA") throw new Error("Las cubiertas se dan de alta una por una en Cubiertas (o al recibir una orden de compra)");
   if (!(await tx.deposito.findFirst({ where: { id: i.depositoId, activo: true } }))) throw new Error("Depósito inválido");
   const s = await saldo(tx, i.articuloId, i.depositoId);
   const nuevoCosto = costoPromedio(s.cantidad.toString(), s.costoPromedio.toString(), i.cantidad, i.costoUnitario);
@@ -40,7 +43,7 @@ export async function ingresarStockTx(tx: Tx, i: Ingreso, usuarioId: number) {
     data: {
       fecha: i.fecha, tipo: "INGRESO", articuloId: i.articuloId, depositoId: i.depositoId, cantidad: i.cantidad, costoUnitario: i.costoUnitario,
       costoTotal: d(i.cantidad).mul(d(i.costoUnitario)).toDecimalPlaces(2).toString(), proveedorId: i.proveedorId ?? null, loteProveedor: i.loteProveedor ?? null,
-      vencimiento: i.vencimiento ?? null, comprobante: i.comprobante ?? null, observaciones: i.observaciones ?? null, usuarioId, esDemo: i.esDemo ?? false,
+      vencimiento: i.vencimiento ?? null, comprobante: i.comprobante ?? null, observaciones: i.observaciones ?? null, recepcionId: i.recepcionId ?? null, usuarioId, esDemo: i.esDemo ?? false,
     },
   });
   await auditar({ usuarioId, operacion: "INGRESO_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: i.cantidad, costoUnitario: i.costoUnitario } }, tx);
@@ -93,5 +96,54 @@ export async function ajustarStock(a: { articuloId: number; depositoId: number; 
     });
     await auditar({ usuarioId, operacion: "AJUSTE_STOCK", modulo: "stock", registroId: mov.id, antes: { cantidad: s.cantidad.toString() }, despues: { cantidad: a.cantidadContada, motivo: a.motivo } }, tx);
     return { diferencia: dif.toString() };
+  });
+}
+
+/**
+ * Transferencia entre depósitos: sale del origen al costo promedio vigente y entra al destino con ese
+ * mismo costo (recalculando el promedio del destino). Las dos patas comparten `transferenciaId`.
+ */
+export async function transferirStock(t: { articuloId: number; desdeId: number; haciaId: number; cantidad: string; fecha: Date; observaciones?: string | null; esDemo?: boolean }, usuarioId: number) {
+  if (t.desdeId === t.haciaId) throw new Error("El depósito de origen y el de destino tienen que ser distintos");
+  if (d(t.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
+  return prisma.$transaction(async (tx) => {
+    const art = await tx.articulo.findFirst({ where: { id: t.articuloId, activo: true } });
+    if (!art) throw new Error("Artículo inválido o inactivo");
+    if (art.tipo === "CUBIERTA") throw new Error("Las cubiertas se manejan una por una desde Cubiertas");
+    if (!(await tx.deposito.findFirst({ where: { id: t.haciaId, activo: true } }))) throw new Error("Depósito de destino inválido");
+    const origen = await saldo(tx, t.articuloId, t.desdeId);
+    if (d(origen.cantidad).lessThan(d(t.cantidad))) throw new Error(`Stock insuficiente: hay ${d(origen.cantidad).toString()} ${art.unidad.toLowerCase()} en el depósito de origen`);
+    const costo = d(origen.costoPromedio);
+    const destino = await saldo(tx, t.articuloId, t.haciaId);
+    const nuevoCosto = costoPromedio(destino.cantidad.toString(), destino.costoPromedio.toString(), t.cantidad, costo.toString());
+    await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: t.articuloId, depositoId: t.desdeId } }, data: { cantidad: { decrement: t.cantidad } } });
+    await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: t.articuloId, depositoId: t.haciaId } }, data: { cantidad: { increment: t.cantidad }, costoPromedio: nuevoCosto.toString() } });
+    const transferenciaId = randomUUID();
+    const total = d(t.cantidad).mul(costo).toDecimalPlaces(2);
+    const base = { fecha: t.fecha, tipo: "TRANSFERENCIA", articuloId: t.articuloId, costoUnitario: costo.toString(), observaciones: t.observaciones || null, transferenciaId, usuarioId, esDemo: t.esDemo ?? false };
+    await tx.movimientoStock.create({ data: { ...base, depositoId: t.desdeId, cantidad: d(t.cantidad).neg().toString(), costoTotal: total.toString() } });
+    await tx.movimientoStock.create({ data: { ...base, depositoId: t.haciaId, cantidad: t.cantidad, costoTotal: total.toString() } });
+    await auditar({ usuarioId, operacion: "TRANSFERENCIA_STOCK", modulo: "stock", despues: { articulo: art.nombre, cantidad: t.cantidad, desde: t.desdeId, hacia: t.haciaId } }, tx);
+    return { transferenciaId };
+  });
+}
+
+/** Baja (rotura, vencimiento, pérdida): sale al costo promedio vigente; el motivo es obligatorio. */
+export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean }, usuarioId: number) {
+  if (!b.motivo.trim()) throw new Error("El motivo es obligatorio");
+  if (d(b.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
+  return prisma.$transaction(async (tx) => {
+    const art = await tx.articulo.findFirst({ where: { id: b.articuloId } });
+    if (!art) throw new Error("Artículo inválido");
+    if (art.tipo === "CUBIERTA") throw new Error("Las cubiertas se dan de baja una por una desde Cubiertas");
+    const s = await saldo(tx, b.articuloId, b.depositoId);
+    if (d(s.cantidad).lessThan(d(b.cantidad))) throw new Error(`Stock insuficiente: hay ${d(s.cantidad).toString()} ${art.unidad.toLowerCase()} en ese depósito`);
+    const costo = d(s.costoPromedio);
+    await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: b.articuloId, depositoId: b.depositoId } }, data: { cantidad: { decrement: b.cantidad } } });
+    const mov = await tx.movimientoStock.create({
+      data: { fecha: b.fecha, tipo: "BAJA", articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
+    });
+    await auditar({ usuarioId, operacion: "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo } }, tx);
+    return mov;
   });
 }

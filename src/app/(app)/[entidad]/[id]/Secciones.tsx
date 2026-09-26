@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { tn, num } from "@/lib/formato";
+import { tn, num, fecha, pesos } from "@/lib/formato";
+import { infoEstadoOC, numeroOrden } from "@/lib/compras/calculos";
 import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
 import { Insignia } from "@/components/ui";
 
@@ -34,6 +35,29 @@ export async function SeccionCosecha({ cosechaId }: { cosechaId: number }) {
       <h2 className="mb-2 font-semibold">Viajes que transportan esta cosecha ({c.viajes.length}) · {num(tnViajes)} t de {num(c.toneladas)} t</h2>
       {c.viajes.length === 0 ? <p className="text-gray-500">Para vincular un viaje, elegí esta cosecha en el campo “Cosecha” del viaje.</p> : (
         <ul className="space-y-1">{c.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>V-{String(v.numero).padStart(5, "0")}</Link> · {tn(v.toneladas)} t → {v.destino.nombre} · {v.tipoTransporte === "CONTRATADO" ? "contratado" : v.camion?.patente ?? v.camion?.interno ?? "propio"}</li>)}</ul>
+      )}
+    </section>
+  );
+}
+
+/** Proveedor: sus órdenes de compra y lo comprado (Etapa 6). La cuenta corriente llega en la Etapa 7. */
+export async function SeccionProveedor({ proveedorId, puedeVer }: { proveedorId: number; puedeVer: boolean }) {
+  if (!puedeVer) return null;
+  const [ordenes, recibido] = await Promise.all([
+    prisma.ordenCompra.findMany({ where: { proveedorId }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 20 }),
+    prisma.recepcionItem.findMany({ where: { recepcion: { orden: { proveedorId } } }, select: { cantidad: true, costoUnitario: true } }),
+  ]);
+  const totalRecibido = recibido.reduce((t, r) => t + Number(r.cantidad) * Number(r.costoUnitario), 0);
+  return (
+    <section className="tarjeta mb-5 p-4 text-sm">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Órdenes de compra</h2>
+        <span className="text-gray-500">Mercadería recibida (neto): {pesos(totalRecibido)}</span>
+      </div>
+      {ordenes.length === 0 ? <p className="text-gray-500">Sin órdenes de compra.</p> : (
+        <ul className="space-y-1">
+          {ordenes.map((o) => { const e = infoEstadoOC(o.estado); return <li key={o.id}><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link> · {fecha(o.fecha)} · {pesos(o.total)} <Insignia color={e.color}>{e.nombre}</Insignia></li>; })}
+        </ul>
       )}
     </section>
   );

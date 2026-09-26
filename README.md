@@ -17,7 +17,8 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | 4 | Liquidación de choferes: reglas de comisión, liquidaciones, adelantos, PDF | ✅ v0.4.0 |
 | — | Cambios pedidos FB-008 (viajes con equipo completo y tarifas en el viaje, campos con lotes y cultivos, campañas por producto, flota en una pantalla, importación de maestros) + marca Campo Fértil | ✅ v0.4.2 |
 | 5 | Flota: combustible, mantenimiento, cubiertas, documentación, vencimientos y costos por equipo | ✅ v0.5.0 |
-| 4–10 | Agricultura, liquidaciones, flota, compras/stock, finanzas, costos, reportes, optimización | Pendiente |
+| 6 | Compras y stock: órdenes de compra con aprobación y PDF, recepción parcial, cubiertas compradas individualizadas, depósitos, transferencias, bajas, qué comprar | ✅ v0.6.0 |
+| 7–10 | Finanzas, integración de costos, reportes, optimización | Pendiente |
 
 ## Uso (Windows)
 

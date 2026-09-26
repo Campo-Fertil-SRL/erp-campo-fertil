@@ -169,6 +169,7 @@ model Proveedor {
   cubiertas          Cubierta[]
   gastosFlota        GastoFlota[]
   gastosAgricolas    GastoAgricola[]
+  ordenesCompra      OrdenCompra[]
 
   @@map("proveedores")
 }
@@ -194,9 +195,10 @@ model Campo {
   creadoEn             DateTime  @default(now()) @map("creado_en")
   actualizadoEn        DateTime  @updatedAt @map("actualizado_en")
 
-  lotes  Lote[]
-  gastos GastoAgricola[]
-  viajes Viaje[]
+  lotes         Lote[]
+  gastos        GastoAgricola[]
+  viajes        Viaje[]
+  ordenesCompra OrdenCompra[]
 
   @@map("campos")
 }
@@ -302,6 +304,7 @@ model Equipo {
   cubiertasActuales      Cubierta[]
   gastosFlota            GastoFlota[]
   documentos             Documento[]
+  ordenesCompra          OrdenCompra[]
   viajesCamion           Viaje[]                 @relation("ViajeCamion")
   viajesAcoplado         Viaje[]                 @relation("ViajeAcoplado")
   unidadesCamion         Unidad[]                @relation("UnidadCamion")
@@ -656,6 +659,7 @@ model Articulo {
   tipo          String // INSUMO_AGRO | REPUESTO | CUBIERTA | COMBUSTIBLE | OTRO
   categoria     String? // SEMILLA | FERTILIZANTE | HERBICIDA | FUNGICIDA | INSECTICIDA | INOCULANTE | OTRO …
   unidad        String // KG | L | BOLSA | UNIDAD | TN
+  medida        String? // cubiertas: medida (ej. 295/80 R22.5); al recibirlas se individualizan
   stockMinimo   Decimal? @map("stock_minimo") @db.Decimal(14, 3)
   observaciones String?
   activo        Boolean  @default(true)
@@ -665,6 +669,8 @@ model Articulo {
 
   stock       StockArticulo[]
   movimientos MovimientoStock[]
+  itemsCompra ItemOrdenCompra[]
+  cubiertas   Cubierta[]
 
   @@map("articulos")
 }
@@ -676,6 +682,8 @@ model Deposito {
   activo      Boolean           @default(true)
   stock       StockArticulo[]
   movimientos MovimientoStock[]
+  ordenes     OrdenCompra[]
+  recepciones Recepcion[]
 
   @@map("depositos")
 }
@@ -711,6 +719,9 @@ model MovimientoStock {
   labor           Labor?         @relation(fields: [laborId], references: [id])
   mantenimientoId Int?           @map("mantenimiento_id")
   mantenimiento   Mantenimiento? @relation(fields: [mantenimientoId], references: [id])
+  recepcionId     Int?           @map("recepcion_id")
+  recepcion       Recepcion?     @relation(fields: [recepcionId], references: [id])
+  transferenciaId String?        @map("transferencia_id") // mismo valor en la salida y la entrada de una transferencia
   loteProveedor   String?        @map("lote_proveedor")
   vencimiento     DateTime?      @db.Date
   comprobante     String?
@@ -722,6 +733,7 @@ model MovimientoStock {
 
   @@index([articuloId, depositoId])
   @@index([laborId])
+  @@index([recepcionId])
   @@map("movimientos_stock")
 }
 
@@ -1060,6 +1072,10 @@ model Cubierta {
   equipoId       Int?       @map("equipo_id")
   equipo         Equipo?    @relation(fields: [equipoId], references: [id])
   posicion       String?
+  articuloId     Int?       @map("articulo_id") // artículo de compra del que proviene (si se compró con orden)
+  articulo       Articulo?  @relation(fields: [articuloId], references: [id])
+  recepcionId    Int?       @map("recepcion_id")
+  recepcion      Recepcion? @relation(fields: [recepcionId], references: [id])
   observaciones  String?
   esDemo         Boolean    @default(false) @map("es_demo")
   creadoEn       DateTime   @default(now()) @map("creado_en")
@@ -1152,4 +1168,107 @@ model Documento {
 
   @@index([vencimiento])
   @@map("documentos")
+}
+
+// ───────────────────────── Compras ─────────────────────────
+
+/// Orden de compra: Borrador → Solicitada → Aprobada → Emitida → Parcialmente recibida → Recibida (o Cancelada).
+/// Los precios quedan congelados en sus ítems; el stock recién sube al registrar una recepción.
+model OrdenCompra {
+  id            Int        @id @default(autoincrement())
+  numero        Int        @unique @default(autoincrement())
+  fecha         DateTime   @db.Date
+  estado        String     @default("BORRADOR") // BORRADOR | SOLICITADA | APROBADA | EMITIDA | PARCIAL | RECIBIDA | CANCELADA
+  proveedorId   Int?       @map("proveedor_id") // puede faltar mientras es borrador/solicitud
+  proveedor     Proveedor? @relation(fields: [proveedorId], references: [id])
+  depositoId    Int        @map("deposito_id") // destino de la mercadería
+  deposito      Deposito   @relation(fields: [depositoId], references: [id])
+  centroCosto   String?    @map("centro_costo") // TRANSPORTE | FLOTA | AGRICULTURA | ADMINISTRACION
+  equipoId      Int?       @map("equipo_id")
+  equipo        Equipo?    @relation(fields: [equipoId], references: [id])
+  campoId       Int?       @map("campo_id")
+  campo         Campo?     @relation(fields: [campoId], references: [id])
+  fechaEntrega  DateTime?  @map("fecha_entrega") @db.Date
+  condicionPago String?    @map("condicion_pago")
+  observaciones String?
+  subtotal      Decimal    @default(0) @db.Decimal(14, 2)
+  iva           Decimal    @default(0) @db.Decimal(14, 2)
+  total         Decimal    @default(0) @db.Decimal(14, 2)
+  creadoPorId   Int?       @map("creado_por_id")
+  aprobadoPorId Int?       @map("aprobado_por_id")
+  aprobadoEn    DateTime?  @map("aprobado_en")
+  esDemo        Boolean    @default(false) @map("es_demo")
+  creadoEn      DateTime   @default(now()) @map("creado_en")
+  actualizadoEn DateTime   @updatedAt @map("actualizado_en")
+
+  items       ItemOrdenCompra[]
+  recepciones Recepcion[]
+  historial   HistorialOrdenCompra[]
+
+  @@index([estado])
+  @@map("ordenes_compra")
+}
+
+model ItemOrdenCompra {
+  id               Int         @id @default(autoincrement())
+  ordenId          Int         @map("orden_id")
+  orden            OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  articuloId       Int         @map("articulo_id")
+  articulo         Articulo    @relation(fields: [articuloId], references: [id])
+  detalle          String?
+  cantidad         Decimal     @db.Decimal(14, 3)
+  precioUnitario   Decimal     @map("precio_unitario") @db.Decimal(16, 4) // neto, sin IVA
+  alicuotaIva      Decimal     @default(21) @map("alicuota_iva") @db.Decimal(5, 2)
+  subtotal         Decimal     @db.Decimal(14, 2)
+  cantidadRecibida Decimal     @default(0) @map("cantidad_recibida") @db.Decimal(14, 3)
+
+  recepciones RecepcionItem[]
+
+  @@map("items_orden_compra")
+}
+
+model Recepcion {
+  id            Int         @id @default(autoincrement())
+  numero        Int         @unique @default(autoincrement())
+  ordenId       Int         @map("orden_id")
+  orden         OrdenCompra @relation(fields: [ordenId], references: [id])
+  fecha         DateTime    @db.Date
+  depositoId    Int         @map("deposito_id")
+  deposito      Deposito    @relation(fields: [depositoId], references: [id])
+  remito        String?
+  observaciones String?
+  usuarioId     Int?        @map("usuario_id")
+  esDemo        Boolean     @default(false) @map("es_demo")
+  creadoEn      DateTime    @default(now()) @map("creado_en")
+
+  items       RecepcionItem[]
+  movimientos MovimientoStock[]
+  cubiertas   Cubierta[]
+
+  @@map("recepciones")
+}
+
+model RecepcionItem {
+  id            Int             @id @default(autoincrement())
+  recepcionId   Int             @map("recepcion_id")
+  recepcion     Recepcion       @relation(fields: [recepcionId], references: [id], onDelete: Cascade)
+  itemOrdenId   Int             @map("item_orden_id")
+  itemOrden     ItemOrdenCompra @relation(fields: [itemOrdenId], references: [id])
+  cantidad      Decimal         @db.Decimal(14, 3)
+  costoUnitario Decimal         @map("costo_unitario") @db.Decimal(16, 4)
+
+  @@map("recepciones_items")
+}
+
+model HistorialOrdenCompra {
+  id          Int         @id @default(autoincrement())
+  ordenId     Int         @map("orden_id")
+  orden       OrdenCompra @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  desde       String?
+  hacia       String
+  observacion String?
+  usuarioId   Int?        @map("usuario_id")
+  fecha       DateTime    @default(now())
+
+  @@map("historial_ordenes_compra")
 }

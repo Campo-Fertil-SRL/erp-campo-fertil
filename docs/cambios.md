@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.6.0 — Etapa 6: compras y stock (2026-09-26)
+- **Órdenes de compra** con numeración automática (OC-00001): borrador → solicitada → aprobada → emitida → parcialmente recibida → recibida (o cancelada), con historial y PDF para el proveedor. Buscador de proveedor y artículos, último precio pagado sugerido, IVA por alícuota, centro de costo y equipo o campo de destino.
+- **Recepción** total o parcial: el stock sube recién al recibir, al precio de la orden. No deja recibir de más. Lote y vencimiento para insumos.
+- **Cubiertas compradas**: al recibirlas se crea cada cubierta con su código, costo y la orden de la que vino.
+- **Qué comprar**: artículos por debajo del mínimo contando lo ya pedido, con botón para armar la orden.
+- **Stock**: transferencias entre depósitos, bajas con motivo, columna “Pedido”, filtro por tipo de movimiento y enlace de cada ingreso a su orden de compra. El ingreso directo queda para compras sin orden.
+- Catálogo único de **Artículos** (insumos, repuestos, cubiertas, otros) y **Depósitos** en el menú **Compras y stock**, junto con Proveedores (su ficha muestra sus órdenes).
+- Dashboard: compras para aprobar, por recibir, comprometido, entregas atrasadas y artículos para comprar.
+- Base de datos: migración aditiva (sin pérdida de datos).
+
 ## v0.5.5 — Control de flota en el menú (FB-014) (2026-09-26)
 - **Combustible, Mantenimiento, Cubiertas, Vencimientos y Gastos de flota** son ítems propios del menú (como Choferes); Flota queda con Equipos, Tractores y acoplados y Maquinaria.
 - El menú marca solo el ítem en el que se está.

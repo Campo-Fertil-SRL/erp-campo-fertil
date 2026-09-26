@@ -12,6 +12,8 @@ import { vencimientos } from "@/lib/flota/vencimientos";
 import { consumosPorEquipo } from "@/lib/flota/consultas";
 import { COLOR_NIVEL } from "@/lib/flota/calculos";
 import { fichasIncompletas } from "@/lib/flota/ficha";
+import { reposicion } from "@/lib/compras/ordenes";
+import { numeroOrden } from "@/lib/compras/calculos";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
 export const metadata = { title: "Dashboard" };
@@ -27,13 +29,16 @@ export default async function Dashboard() {
   const agroHa = agro.reduce((a, r) => a + Number(r.hectareasBase), 0);
   const agroMargen = agro.reduce((a, r) => a + Number(r.resultado.margen), 0);
   const agroCosto = agro.reduce((a, r) => a + Number(r.resultado.costoTotal), 0);
-  const [stockBajo, insumosVencen] = await Promise.all([
-    prisma.$queryRaw<{ id: number; nombre: string; total: string; minimo: string }[]>`
-      SELECT a.id, a.nombre, COALESCE(SUM(s.cantidad),0)::text AS total, a.stock_minimo::text AS minimo
-      FROM articulos a LEFT JOIN stock_articulos s ON s.articulo_id = a.id
-      WHERE a.activo AND a.stock_minimo IS NOT NULL GROUP BY a.id HAVING COALESCE(SUM(s.cantidad),0) < a.stock_minimo`,
+  // Etapa 6: qué comprar (stock + lo ya pedido por debajo del mínimo) y órdenes de compra pendientes
+  const hoyUtc = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+  const [aComprar, insumosVencen, ocPorEstado, ocComprometido, ocAtrasadas] = await Promise.all([
+    reposicion(),
     prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: new Date(Date.now() + 30 * 86400000) } }, include: { articulo: true }, take: 10 }),
+    prisma.ordenCompra.groupBy({ by: ["estado"], _count: true }),
+    prisma.ordenCompra.aggregate({ where: { estado: { in: ["APROBADA", "EMITIDA", "PARCIAL"] } }, _sum: { total: true } }),
+    prisma.ordenCompra.findMany({ where: { estado: { in: ["EMITIDA", "PARCIAL"] }, fechaEntrega: { lt: hoyUtc } }, include: { proveedor: true }, orderBy: { fechaEntrega: "asc" }, take: 10 }),
   ]);
+  const ocs = (e: string) => ocPorEstado.find((x) => x.estado === e)?._count ?? 0;
   const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
   const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
   const [unidades, descargados] = await Promise.all([
@@ -90,7 +95,9 @@ export default async function Dashboard() {
       return { texto: `Contrato del campo ${c.nombre} ${d! < 0 ? "vencido" : `vence en ${d} días`} (${fecha(c.vencimientoContrato)})`, color: d! < 0 ? "red" : d! <= 30 ? "orange" : "amber", href: `/campos/${c.id}` };
     }),
     ...sinLiquidar.filter((x) => x._count >= 3).map((x) => { const c = choferesNom.find((y) => y.id === x.choferId); return { texto: `${c?.nombre} ${c?.apellido} tiene ${x._count} viajes pendientes de liquidar`, color: "amber", href: `/liquidaciones/nueva` }; }),
-    ...stockBajo.map((x) => ({ texto: `Stock de ${x.nombre} debajo del mínimo (${num(x.total)} de ${num(x.minimo)})`, color: "orange", href: `/stock?articulo=${x.id}` })),
+    ...aComprar.map((x) => ({ texto: `Comprar ${x.articulo.nombre}: stock ${num(x.stock.toString())}${x.pedido.gt(0) ? ` + pedido ${num(x.pedido.toString())}` : ""} de un mínimo de ${num(x.minimo.toString())} (sugerido ${num(x.sugerido.toString())} ${x.articulo.unidad.toLowerCase()})`, color: x.stock.lte(0) ? "red" : "orange", href: `/compras` })),
+    ...(ocs("SOLICITADA") && tienePermiso(u, "compras.aprobar") ? [{ texto: `${ocs("SOLICITADA")} orden(es) de compra esperando aprobación`, color: "amber", href: "/compras?estado=SOLICITADA" }] : []),
+    ...ocAtrasadas.map((o) => ({ texto: `${numeroOrden(o.numero)} de ${o.proveedor?.razonSocial ?? "—"}: entrega atrasada (prevista ${fecha(o.fechaEntrega)})`, color: "orange", href: `/compras/${o.id}` })),
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
     ...venc.filter((v) => (v.origen === "Documentación" || v.origen === "Mantenimiento") && v.nivel !== "AVISO").map((v) => ({ texto: `${v.origen}: ${v.titulo} — ${v.detalle}`, color: COLOR_NIVEL[v.nivel!], href: v.href })),
@@ -131,6 +138,14 @@ export default async function Dashboard() {
         <Kpi titulo="Viajes del mes" valor={viajesMes._count} href="/viajes" detalle={`${num(viajesMes._sum.toneladas ?? 0)} t transportadas`} />
         <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
         <Kpi titulo="Sin retorno cargado" valor={transporte.sinRetorno.length} href="/viajes" detalle={difMes !== null ? `Diferencia del mes destino − origen: ${num(difMes.toFixed(3))} t` : undefined} />
+      </div>
+
+      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Compras y stock</h2>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi titulo="Compras para aprobar" valor={ocs("SOLICITADA")} href="/compras?estado=SOLICITADA" detalle={ocs("APROBADA") ? `${ocs("APROBADA")} aprobada(s) por emitir` : undefined} />
+        <Kpi titulo="Compras por recibir" valor={ocs("EMITIDA") + ocs("PARCIAL")} href="/compras?estado=PENDIENTES" detalle={ocAtrasadas.length ? `${ocAtrasadas.length} con entrega atrasada` : undefined} />
+        <Kpi titulo="Comprometido en compras" valor={pesos(ocComprometido._sum.total ?? 0)} detalle="aprobado y todavía sin recibir" />
+        <Kpi titulo="Artículos para comprar" valor={aComprar.length} href="/compras" detalle="debajo del mínimo, contando lo pedido" />
       </div>
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial</h2>

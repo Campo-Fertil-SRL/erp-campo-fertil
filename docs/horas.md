@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 1 h 39 m | 0 h 11 m | 0 h 34 m | 0 h 23 m | **2 h 47 m** |
-| **Interactivo** | 0 h 03 m | 0 h 47 m | — | 0 h 15 m | **1 h 05 m** |
-| **Total trabajo** | | | | | **3 h 52 m** |
+| **Autónomo** | 1 h 53 m | 0 h 11 m | 0 h 40 m | 0 h 26 m | **3 h 10 m** |
+| **Interactivo** | 0 h 03 m | 0 h 44 m | — | 0 h 15 m | **1 h 02 m** |
+| **Total trabajo** | | | | | **4 h 12 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -82,8 +82,11 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 13:04 | 13:08 | 0 h 04 m | Interactivo | Correcciones | 5 | FB-013: patentes en Equipos y en el buscador/listado/ficha de viajes; pruebas (105) |
 | 2026-09-26 | 13:08 | 13:09 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.4 |
 | 2026-09-26 | 13:15 | 13:16 | 0 h 01 m | Autónomo | Pruebas automáticas | 5 | Control del CI de v0.5.4 (verde) |
-| 2026-09-26 | 13:19 | 13:24 | 0 h 05 m | Interactivo | Correcciones | 5 | FB-014: combustible, mantenimiento, cubiertas, vencimientos y gastos como ítems propios del menú; pruebas (105) y navegador |
-| 2026-09-26 | 13:24 | 13:25 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.5 |
+| 2026-09-26 | 13:19 | 13:21 | 0 h 02 m | Interactivo | Correcciones | 5 | FB-014: combustible, mantenimiento, cubiertas, vencimientos y gastos como ítems propios del menú; pruebas (105) y navegador |
+| 2026-09-26 | 13:21 | 13:22 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.5 |
+| 2026-09-26 | 13:22 | 13:36 | 0 h 14 m | Autónomo | Desarrollo | 6 | Retomada con el OK de la usuaria: órdenes de compra (estados, aprobación, PDF), recepción parcial, cubiertas compradas individualizadas, transferencias, bajas, qué comprar, artículos y depósitos, dashboard, datos demo |
+| 2026-09-26 | 13:36 | 13:42 | 0 h 06 m | Autónomo | Pruebas automáticas | 6 | 11 pruebas nuevas (116 en total), circuito completo en navegador y celular, build |
+| 2026-09-26 | 13:42 | 13:45 | 0 h 03 m | Autónomo | Despliegue/config. | 6 | Documentación, versión 0.6.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

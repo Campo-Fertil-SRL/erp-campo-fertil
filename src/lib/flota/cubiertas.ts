@@ -1,34 +1,39 @@
 // Cubiertas: cada unidad con código único; historial de instalaciones (equipo, posición, km) y eventos.
 import { Decimal } from "decimal.js";
-import { prisma } from "../db";
+import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { TRANSICIONES_CUBIERTA } from "./calculos";
 
 const hoy = () => new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
 
-/** Alta de N cubiertas iguales con códigos correlativos (CUB-0001…). El costo de cada una es el unitario. */
-export async function altaCubiertas(x: { cantidad: number; marca?: string; modelo?: string; medida: string; proveedorId?: number | null; fechaCompra?: Date | null; costoUnitario: string; prefijo?: string; esDemo?: boolean }, usuarioId: number) {
-  if (!Number.isInteger(x.cantidad) || x.cantidad < 1 || x.cantidad > 100) throw new Error("Cantidad inválida (1 a 100)");
+export interface AltaCubiertas { cantidad: number; marca?: string | null; modelo?: string | null; medida: string; proveedorId?: number | null; fechaCompra?: Date | null; costoUnitario: string; prefijo?: string; articuloId?: number | null; recepcionId?: number | null; detalle?: string; esDemo?: boolean }
+
+/** Alta de N cubiertas iguales con códigos correlativos (CUB-0001…) dentro de una transacción. El costo de cada una es el unitario. */
+export async function altaCubiertasTx(tx: Tx, x: AltaCubiertas, usuarioId: number) {
+  if (!Number.isInteger(x.cantidad) || x.cantidad < 1 || x.cantidad > 500) throw new Error("Cantidad de cubiertas inválida (tiene que ser un número entero)");
   if (!x.medida.trim()) throw new Error("La medida es obligatoria");
   if (new Decimal(x.costoUnitario).isNegative()) throw new Error("Costo inválido");
   const prefijo = (x.prefijo ?? "CUB").toUpperCase().replace(/[^A-Z0-9]/g, "") || "CUB";
-  return prisma.$transaction(async (tx) => {
-    const existentes = await tx.cubierta.findMany({ where: { codigo: { startsWith: `${prefijo}-` } }, select: { codigo: true } });
-    let n = existentes.reduce((m, c) => Math.max(m, Number(c.codigo.split("-")[1]) || 0), 0);
-    const codigos: string[] = [];
-    for (let i = 0; i < x.cantidad; i++) {
-      n++;
-      const codigo = `${prefijo}-${String(n).padStart(4, "0")}`;
-      const c = await tx.cubierta.create({
-        data: { codigo, marca: x.marca || null, modelo: x.modelo || null, medida: x.medida.trim(), proveedorId: x.proveedorId ?? null, fechaCompra: x.fechaCompra ?? null, costoCompra: x.costoUnitario, costoAcumulado: x.costoUnitario, esDemo: x.esDemo ?? false },
-      });
-      await tx.eventoCubierta.create({ data: { cubiertaId: c.id, fecha: x.fechaCompra ?? hoy(), tipo: "ALTA", detalle: "Alta en stock", costo: x.costoUnitario, usuarioId } });
-      codigos.push(codigo);
-    }
-    await auditar({ usuarioId, operacion: "ALTA", modulo: "cubiertas", despues: { codigos, medida: x.medida, costoUnitario: x.costoUnitario } }, tx);
-    return codigos;
-  });
+  // Bloqueo para que dos altas simultáneas no tomen el mismo correlativo.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(4711)`;
+  const existentes = await tx.cubierta.findMany({ where: { codigo: { startsWith: `${prefijo}-` } }, select: { codigo: true } });
+  let n = existentes.reduce((m, c) => Math.max(m, Number(c.codigo.split("-")[1]) || 0), 0);
+  const codigos: string[] = [];
+  const costo = new Decimal(x.costoUnitario).toDecimalPlaces(2).toString();
+  for (let i = 0; i < x.cantidad; i++) {
+    n++;
+    const codigo = `${prefijo}-${String(n).padStart(4, "0")}`;
+    const c = await tx.cubierta.create({
+      data: { codigo, marca: x.marca || null, modelo: x.modelo || null, medida: x.medida.trim(), proveedorId: x.proveedorId ?? null, fechaCompra: x.fechaCompra ?? null, costoCompra: costo, costoAcumulado: costo, articuloId: x.articuloId ?? null, recepcionId: x.recepcionId ?? null, esDemo: x.esDemo ?? false },
+    });
+    await tx.eventoCubierta.create({ data: { cubiertaId: c.id, fecha: x.fechaCompra ?? hoy(), tipo: "ALTA", detalle: x.detalle ?? "Alta en stock", costo, usuarioId } });
+    codigos.push(codigo);
+  }
+  await auditar({ usuarioId, operacion: "ALTA", modulo: "cubiertas", despues: { codigos, medida: x.medida, costoUnitario: costo } }, tx);
+  return codigos;
 }
+
+export const altaCubiertas = (x: AltaCubiertas, usuarioId: number) => prisma.$transaction((tx) => altaCubiertasTx(tx, x, usuarioId));
 
 function validarTransicion(desde: string, hacia: string) {
   if (!(TRANSICIONES_CUBIERTA[desde] ?? []).includes(hacia)) throw new Error(`No se puede pasar de ${desde} a ${hacia}`);

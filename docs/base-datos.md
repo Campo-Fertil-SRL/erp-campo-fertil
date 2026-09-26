@@ -117,3 +117,11 @@ Repuestos: `articulos` con `tipo = REPUESTO` (mismo stock que los insumos).
 ## FB-011 (migración `20260926121800_toneladas_4_decimales_y_revisar`, aditiva)
 - `viajes.toneladas` y `toneladas_destino`: DECIMAL(12,4); `liquidaciones.toneladas` y `liquidacion_items.toneladas`: DECIMAL(14,4).
 - `clientes.revisar`, `lugares.revisar`, `productos_carga.revisar`: alta rápida desde un viaje, pendiente de completar.
+
+## Etapa 6 — Compras y stock (migración `20260926133000_etapa6_compras`, aditiva)
+- `ordenes_compra`: número automático, fecha, estado, proveedor (opcional hasta emitir), depósito de destino, centro de costo, equipo/campo opcional, entrega prevista, condición de pago, subtotal/IVA/total, quién la creó y la aprobó.
+- `items_orden_compra`: artículo, cantidad, precio unitario neto (snapshot), alícuota de IVA, subtotal y cantidad recibida.
+- `recepciones` y `recepciones_items`: cada entrega (fecha, depósito, remito) con la cantidad y el costo de cada ítem.
+- `historial_ordenes_compra`: cada cambio de estado con usuario y observación.
+- Columnas nuevas (nulas): `articulos.medida`; `movimientos_stock.recepcion_id` y `transferencia_id`; `cubiertas.articulo_id` y `recepcion_id`.
+- No borra ni modifica datos existentes.

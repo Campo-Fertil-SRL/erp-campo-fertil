@@ -38,7 +38,11 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
   { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "repuestos", nombre: "Repuestos (catálogo)", grupo: "Stock", acciones: ABM },
-  { codigo: "stock", nombre: "Stock: ingresos, ajustes y movimientos", grupo: "Stock", acciones: ["ver", "crear", "editar", "exportar"] },
+  { codigo: "articulos", nombre: "Artículos (todos: insumos, repuestos, cubiertas, otros)", grupo: "Stock", acciones: ABM },
+  { codigo: "depositos", nombre: "Depósitos", grupo: "Stock", acciones: ABM },
+  { codigo: "stock", nombre: "Stock: ingresos directos, transferencias, ajustes, bajas y movimientos", grupo: "Stock", acciones: ["ver", "crear", "editar", "exportar"] },
+  { codigo: "compras", nombre: "Órdenes de compra", grupo: "Compras", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
+  { codigo: "recepciones", nombre: "Recepción de mercadería", grupo: "Compras", acciones: ["ver", "crear"] },
   { codigo: "unidades", nombre: "Equipos (tractor + acoplado)", grupo: "Flota", acciones: ABM },
   { codigo: "camiones", nombre: "Camiones", grupo: "Flota", acciones: ABM },
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
@@ -62,7 +66,7 @@ export const MODULOS: ModuloPermiso[] = [
 ];
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
-export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Comercial", "Administración"];
+export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Comercial", "Administración"];
 
 export function modulosConItems() {
   const grupos = [...new Set(MODULOS.map((m) => m.grupo))].sort((a, b) => {
@@ -105,7 +109,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         "dashboard.ver",
         ...conAcciones(["campos", "lotes", "campanias", "siembras", "labores", "cosechas", "gastos_agricolas", "insumos"], ["ver", "crear", "editar", "exportar"]),
         ...conAcciones(["rendimientos", "stock", "comisiones_agricolas"], ["ver", "crear", "exportar"]),
-        ...conAcciones(["clientes", "proveedores", "equipos"], ["ver"]),
+        ...conAcciones(["compras", "recepciones"], ["ver", "crear"]),
+        ...conAcciones(["clientes", "proveedores", "equipos", "articulos", "depositos"], ["ver"]),
       ];
     case "LOGISTICA":
       return [
@@ -123,7 +128,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["unidades", "camiones", "acoplados", "equipos"], ["ver", "editar"]),
         ...conAcciones(["mantenimiento", "cubiertas", "repuestos", "combustible", "documentacion", "gastos_flota"], ["ver", "crear", "editar", "anular", "exportar"]),
         "stock.crear", "stock.editar",
-        ...conAcciones(["proveedores", "choferes", "insumos", "stock"], ["ver"]),
+        ...conAcciones(["compras", "recepciones"], ["ver", "crear"]),
+        ...conAcciones(["proveedores", "choferes", "insumos", "stock", "articulos", "depositos"], ["ver"]),
       ];
     case "CHOFER":
       return ["chofer_app.ver", "chofer_app.editar"];
