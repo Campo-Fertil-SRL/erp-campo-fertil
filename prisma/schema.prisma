@@ -29,12 +29,13 @@ model Usuario {
   creadoEn         DateTime  @default(now()) @map("creado_en")
   actualizadoEn    DateTime  @updatedAt @map("actualizado_en")
 
-  sesiones        Sesion[]
-  auditorias      Auditoria[]
-  chofer          Chofer?
-  cambiosEstado   HistorialEstadoEquipo[]
-  cambiosViaje    HistorialEstadoViaje[]
-  permisosPropios UsuarioPermiso[]
+  sesiones         Sesion[]
+  auditorias       Auditoria[]
+  chofer           Chofer?
+  cambiosEstado    HistorialEstadoEquipo[]
+  cambiosViaje     HistorialEstadoViaje[]
+  permisosPropios  UsuarioPermiso[]
+  movimientosStock MovimientoStock[]
 
   @@map("usuarios")
 }
@@ -52,9 +53,9 @@ model Rol {
 }
 
 model Permiso {
-  id     Int          @id @default(autoincrement())
-  codigo String       @unique // modulo.accion, ej. "clientes.crear"
-  modulo String
+  id       Int              @id @default(autoincrement())
+  codigo   String           @unique // modulo.accion, ej. "clientes.crear"
+  modulo   String
   accion   String
   roles    RolPermiso[]
   usuarios UsuarioPermiso[]
@@ -158,6 +159,11 @@ model Proveedor {
   creadoEn        DateTime @default(now()) @map("creado_en")
   actualizadoEn   DateTime @updatedAt @map("actualizado_en")
 
+  movimientosStock   MovimientoStock[]
+  laboresContratista Labor[]
+  viajesContratados  Viaje[]           @relation("ViajeTransportista")
+  gastosAgricolas    GastoAgricola[]
+
   @@map("proveedores")
 }
 
@@ -182,7 +188,8 @@ model Campo {
   creadoEn             DateTime  @default(now()) @map("creado_en")
   actualizadoEn        DateTime  @updatedAt @map("actualizado_en")
 
-  lotes Lote[]
+  lotes  Lote[]
+  gastos GastoAgricola[]
 
   @@map("campos")
 }
@@ -200,6 +207,9 @@ model Lote {
   creadoEn             DateTime @default(now()) @map("creado_en")
   actualizadoEn        DateTime @updatedAt @map("actualizado_en")
 
+  siembras Siembra[]
+  labores  Labor[]
+
   @@unique([campoId, nombre])
   @@map("lotes")
 }
@@ -215,6 +225,10 @@ model Campania {
   esDemo        Boolean   @default(false) @map("es_demo")
   creadoEn      DateTime  @default(now()) @map("creado_en")
   actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+
+  siembras Siembra[]
+  labores  Labor[]
+  gastos   GastoAgricola[]
 
   @@map("campanias")
 }
@@ -271,6 +285,7 @@ model Equipo {
   actualizadoEn    DateTime     @updatedAt @map("actualizado_en")
 
   historialEstados HistorialEstadoEquipo[]
+  labores          Labor[]
   viajesCamion     Viaje[]                 @relation("ViajeCamion")
   viajesAcoplado   Viaje[]                 @relation("ViajeAcoplado")
 
@@ -340,30 +355,30 @@ model Parametro {
 // ───────────────────────── Transporte (Etapa 2) ─────────────────────────
 
 model Zona {
-  id               Int      @id @default(autoincrement())
-  nombre           String   @unique
-  tipo             String // LOCAL | REGIONAL | LARGA_DISTANCIA
-  kmMaximo         Int?     @map("km_maximo") // recorridos más largos se alertan
-  requiereRetorno  Boolean  @default(false) @map("requiere_retorno") // "fuera de zona"
-  observaciones    String?
-  activo           Boolean  @default(true)
-  lugares          Lugar[]
-  tarifas          Tarifa[]
+  id              Int      @id @default(autoincrement())
+  nombre          String   @unique
+  tipo            String // LOCAL | REGIONAL | LARGA_DISTANCIA
+  kmMaximo        Int?     @map("km_maximo") // recorridos más largos se alertan
+  requiereRetorno Boolean  @default(false) @map("requiere_retorno") // "fuera de zona"
+  observaciones   String?
+  activo          Boolean  @default(true)
+  lugares         Lugar[]
+  tarifas         Tarifa[]
 
   @@map("zonas")
 }
 
 model Lugar {
-  id            Int      @id @default(autoincrement())
-  nombre        String   @unique
+  id            Int     @id @default(autoincrement())
+  nombre        String  @unique
   localidad     String?
   provincia     String?
-  zonaId        Int      @map("zona_id")
-  zona          Zona     @relation(fields: [zonaId], references: [id])
-  kmDesdeBase   Int?     @map("km_desde_base")
+  zonaId        Int     @map("zona_id")
+  zona          Zona    @relation(fields: [zonaId], references: [id])
+  kmDesdeBase   Int?    @map("km_desde_base")
   observaciones String?
-  activo        Boolean  @default(true)
-  esDemo        Boolean  @default(false) @map("es_demo")
+  activo        Boolean @default(true)
+  esDemo        Boolean @default(false) @map("es_demo")
 
   viajesOrigen   Viaje[]  @relation("ViajeOrigen")
   viajesDestino  Viaje[]  @relation("ViajeDestino")
@@ -374,11 +389,12 @@ model Lugar {
 }
 
 model ProductoCarga {
-  id      Int      @id @default(autoincrement())
-  nombre  String   @unique
-  activo  Boolean  @default(true)
-  viajes  Viaje[]
-  tarifas Tarifa[]
+  id       Int       @id @default(autoincrement())
+  nombre   String    @unique
+  activo   Boolean   @default(true)
+  viajes   Viaje[]
+  tarifas  Tarifa[]
+  cultivos Cultivo[]
 
   @@map("productos_carga")
 }
@@ -411,31 +427,31 @@ model Tarifa {
 }
 
 model Viaje {
-  id         Int      @id @default(autoincrement())
-  numero     Int      @unique @default(autoincrement())
-  fecha      DateTime @db.Date
-  estado     String   @default("PENDIENTE")
-  clienteId  Int      @map("cliente_id")
-  cliente    Cliente  @relation(fields: [clienteId], references: [id])
-  origenId   Int      @map("origen_id")
-  origen     Lugar    @relation("ViajeOrigen", fields: [origenId], references: [id])
-  destinoId  Int      @map("destino_id")
-  destino    Lugar    @relation("ViajeDestino", fields: [destinoId], references: [id])
-  productoId Int?     @map("producto_id")
+  id         Int            @id @default(autoincrement())
+  numero     Int            @unique @default(autoincrement())
+  fecha      DateTime       @db.Date
+  estado     String         @default("PENDIENTE")
+  clienteId  Int            @map("cliente_id")
+  cliente    Cliente        @relation(fields: [clienteId], references: [id])
+  origenId   Int            @map("origen_id")
+  origen     Lugar          @relation("ViajeOrigen", fields: [origenId], references: [id])
+  destinoId  Int            @map("destino_id")
+  destino    Lugar          @relation("ViajeDestino", fields: [destinoId], references: [id])
+  productoId Int?           @map("producto_id")
   producto   ProductoCarga? @relation(fields: [productoId], references: [id])
-  toneladas  Decimal? @db.Decimal(10, 3)
+  toneladas  Decimal?       @db.Decimal(10, 3)
 
-  camionId   Int?     @map("camion_id")
-  camion     Equipo?  @relation("ViajeCamion", fields: [camionId], references: [id])
-  acopladoId Int?     @map("acoplado_id")
-  acoplado   Equipo?  @relation("ViajeAcoplado", fields: [acopladoId], references: [id])
-  choferId   Int?     @map("chofer_id")
-  chofer     Chofer?  @relation(fields: [choferId], references: [id])
+  camionId   Int?    @map("camion_id")
+  camion     Equipo? @relation("ViajeCamion", fields: [camionId], references: [id])
+  acopladoId Int?    @map("acoplado_id")
+  acoplado   Equipo? @relation("ViajeAcoplado", fields: [acopladoId], references: [id])
+  choferId   Int?    @map("chofer_id")
+  chofer     Chofer? @relation(fields: [choferId], references: [id])
 
-  kmEstimados Int?    @map("km_estimados")
-  kmReales    Int?    @map("km_reales")
-  kmCargados  Int?    @map("km_cargados")
-  kmVacios    Int?    @map("km_vacios")
+  kmEstimados Int? @map("km_estimados")
+  kmReales    Int? @map("km_reales")
+  kmCargados  Int? @map("km_cargados")
+  kmVacios    Int? @map("km_vacios")
 
   // Snapshot de la tarifa aplicada: el viaje conserva estos valores aunque la tarifa cambie.
   tarifaId        Int?     @map("tarifa_id")
@@ -450,16 +466,23 @@ model Viaje {
   comisionImporte    Decimal  @default(0) @map("comision_importe") @db.Decimal(14, 2)
 
   // Retornos: el viaje de vuelta apunta a su ida.
-  viajeIdaId     Int?    @unique @map("viaje_ida_id")
-  viajeIda       Viaje?  @relation("Retorno", fields: [viajeIdaId], references: [id])
-  viajeRetorno   Viaje?  @relation("Retorno")
-  retornoEstado  String  @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
+  viajeIdaId      Int?   @unique @map("viaje_ida_id")
+  viajeIda        Viaje? @relation("Retorno", fields: [viajeIdaId], references: [id])
+  viajeRetorno    Viaje? @relation("Retorno")
+  retornoEstado   String @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
   kmVaciosRegreso Int?   @map("km_vacios_regreso") // km del regreso vacío (sin viaje de retorno)
 
-  observaciones  String?
-  esDemo         Boolean @default(false) @map("es_demo")
-  creadoEn       DateTime @default(now()) @map("creado_en")
-  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
+  // Agro: cosecha transportada y modalidad (propio: ingreso por flete; contratado: costo del flete pagado a un tercero)
+  cosechaId       Int?       @map("cosecha_id")
+  cosecha         Cosecha?   @relation(fields: [cosechaId], references: [id])
+  tipoTransporte  String     @default("PROPIO") @map("tipo_transporte") // PROPIO | CONTRATADO
+  transportistaId Int?       @map("transportista_id")
+  transportista   Proveedor? @relation("ViajeTransportista", fields: [transportistaId], references: [id])
+
+  observaciones String?
+  esDemo        Boolean  @default(false) @map("es_demo")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
   gastos    GastoViaje[]
   historial HistorialEstadoViaje[]
@@ -498,4 +521,272 @@ model GastoViaje {
 
   @@index([viajeId])
   @@map("gastos_viaje")
+}
+
+// ───────────────────────── Agricultura (Etapa 3) ─────────────────────────
+
+model Cultivo {
+  id              Int                     @id @default(autoincrement())
+  nombre          String                  @unique
+  productoCargaId Int?                    @map("producto_carga_id") // para vincular cosechas con viajes
+  productoCarga   ProductoCarga?          @relation(fields: [productoCargaId], references: [id])
+  activo          Boolean                 @default(true)
+  siembras        Siembra[]
+  reglasComision  ReglaComisionAgricola[]
+
+  @@map("cultivos")
+}
+
+/// Un lote sembrado con un cultivo en una campaña. Es la unidad de costo y rendimiento.
+model Siembra {
+  id                  Int       @id @default(autoincrement())
+  nombre              String // generado: "2026/2027 · Campo · Lote · Cultivo"
+  campaniaId          Int       @map("campania_id")
+  campania            Campania  @relation(fields: [campaniaId], references: [id])
+  loteId              Int       @map("lote_id")
+  lote                Lote      @relation(fields: [loteId], references: [id])
+  cultivoId           Int       @map("cultivo_id")
+  cultivo             Cultivo   @relation(fields: [cultivoId], references: [id])
+  superficieSembrada  Decimal   @map("superficie_sembrada") @db.Decimal(12, 2)
+  fechaSiembra        DateTime? @map("fecha_siembra") @db.Date
+  hectareasCosechadas Decimal?  @map("hectareas_cosechadas") @db.Decimal(12, 2)
+  estado              String    @default("PLANIFICADA") // PLANIFICADA | SEMBRADA | COSECHADA | CERRADA
+  observaciones       String?
+  activo              Boolean   @default(true)
+  esDemo              Boolean   @default(false) @map("es_demo")
+  creadoEn            DateTime  @default(now()) @map("creado_en")
+  actualizadoEn       DateTime  @updatedAt @map("actualizado_en")
+
+  labores        Labor[]
+  cosechas       Cosecha[]
+  distribuciones GastoDistribucion[]
+  comisiones     ComisionAgricola[]
+
+  @@unique([campaniaId, loteId, cultivoId])
+  @@map("siembras")
+}
+
+model TipoLabor {
+  id      Int     @id @default(autoincrement())
+  nombre  String  @unique
+  activo  Boolean @default(true)
+  labores Labor[]
+
+  @@map("tipos_labor")
+}
+
+// ─── Stock genérico (insumos ahora; repuestos, cubiertas y compras en la Etapa 6) ───
+
+model Articulo {
+  id            Int      @id @default(autoincrement())
+  nombre        String   @unique
+  tipo          String // INSUMO_AGRO | REPUESTO | CUBIERTA | COMBUSTIBLE | OTRO
+  categoria     String? // SEMILLA | FERTILIZANTE | HERBICIDA | FUNGICIDA | INSECTICIDA | INOCULANTE | OTRO …
+  unidad        String // KG | L | BOLSA | UNIDAD | TN
+  stockMinimo   Decimal? @map("stock_minimo") @db.Decimal(14, 3)
+  observaciones String?
+  activo        Boolean  @default(true)
+  esDemo        Boolean  @default(false) @map("es_demo")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  stock       StockArticulo[]
+  movimientos MovimientoStock[]
+
+  @@map("articulos")
+}
+
+model Deposito {
+  id          Int               @id @default(autoincrement())
+  nombre      String            @unique
+  ubicacion   String?
+  activo      Boolean           @default(true)
+  stock       StockArticulo[]
+  movimientos MovimientoStock[]
+
+  @@map("depositos")
+}
+
+/// Saldo por artículo y depósito, con costo promedio ponderado. Solo lo modifican los movimientos.
+model StockArticulo {
+  articuloId    Int      @map("articulo_id")
+  depositoId    Int      @map("deposito_id")
+  articulo      Articulo @relation(fields: [articuloId], references: [id])
+  deposito      Deposito @relation(fields: [depositoId], references: [id])
+  cantidad      Decimal  @default(0) @db.Decimal(14, 3)
+  costoPromedio Decimal  @default(0) @map("costo_promedio") @db.Decimal(16, 4)
+
+  @@id([articuloId, depositoId])
+  @@map("stock_articulos")
+}
+
+/// Movimientos inmutables: una corrección es otro movimiento.
+model MovimientoStock {
+  id            Int        @id @default(autoincrement())
+  fecha         DateTime   @db.Date
+  tipo          String // INGRESO | CONSUMO | DEVOLUCION | AJUSTE | TRANSFERENCIA | BAJA
+  articuloId    Int        @map("articulo_id")
+  articulo      Articulo   @relation(fields: [articuloId], references: [id])
+  depositoId    Int        @map("deposito_id")
+  deposito      Deposito   @relation(fields: [depositoId], references: [id])
+  cantidad      Decimal    @db.Decimal(14, 3) // con signo: + entra, − sale
+  costoUnitario Decimal    @map("costo_unitario") @db.Decimal(16, 4)
+  costoTotal    Decimal    @map("costo_total") @db.Decimal(14, 2)
+  proveedorId   Int?       @map("proveedor_id")
+  proveedor     Proveedor? @relation(fields: [proveedorId], references: [id])
+  laborId       Int?       @map("labor_id")
+  labor         Labor?     @relation(fields: [laborId], references: [id])
+  loteProveedor String?    @map("lote_proveedor")
+  vencimiento   DateTime?  @db.Date
+  comprobante   String?
+  observaciones String?
+  usuarioId     Int?       @map("usuario_id")
+  usuario       Usuario?   @relation(fields: [usuarioId], references: [id])
+  esDemo        Boolean    @default(false) @map("es_demo")
+  creadoEn      DateTime   @default(now()) @map("creado_en")
+
+  @@index([articuloId, depositoId])
+  @@index([laborId])
+  @@map("movimientos_stock")
+}
+
+model Labor {
+  id                Int        @id @default(autoincrement())
+  fecha             DateTime   @db.Date
+  campaniaId        Int        @map("campania_id")
+  campania          Campania   @relation(fields: [campaniaId], references: [id])
+  loteId            Int        @map("lote_id")
+  lote              Lote       @relation(fields: [loteId], references: [id])
+  siembraId         Int?       @map("siembra_id")
+  siembra           Siembra?   @relation(fields: [siembraId], references: [id])
+  tipoLaborId       Int        @map("tipo_labor_id")
+  tipoLabor         TipoLabor  @relation(fields: [tipoLaborId], references: [id])
+  equipoId          Int?       @map("equipo_id")
+  equipo            Equipo?    @relation(fields: [equipoId], references: [id])
+  operador          String?
+  contratistaId     Int?       @map("contratista_id")
+  contratista       Proveedor? @relation(fields: [contratistaId], references: [id])
+  hectareas         Decimal    @db.Decimal(12, 2)
+  horas             Decimal?   @db.Decimal(8, 2)
+  costoServicio     Decimal    @default(0) @map("costo_servicio") @db.Decimal(14, 2) // contratista o costo propio de la labor
+  combustibleLitros Decimal?   @map("combustible_litros") @db.Decimal(10, 2)
+  costoInsumos      Decimal    @default(0) @map("costo_insumos") @db.Decimal(14, 2) // suma de consumos de stock (no se carga a mano)
+  costoTotal        Decimal    @default(0) @map("costo_total") @db.Decimal(14, 2)
+  observaciones     String?
+  anulada           Boolean    @default(false)
+  usuarioId         Int?       @map("usuario_id")
+  esDemo            Boolean    @default(false) @map("es_demo")
+  creadoEn          DateTime   @default(now()) @map("creado_en")
+
+  consumos MovimientoStock[]
+
+  @@index([campaniaId, loteId])
+  @@map("labores")
+}
+
+model Cosecha {
+  id            Int      @id @default(autoincrement())
+  siembraId     Int      @map("siembra_id")
+  siembra       Siembra  @relation(fields: [siembraId], references: [id])
+  fecha         DateTime @db.Date
+  toneladas     Decimal  @db.Decimal(12, 3)
+  humedad       Decimal? @db.Decimal(5, 2)
+  destino       String?
+  precioTn      Decimal? @map("precio_tn") @db.Decimal(14, 2)
+  ingreso       Decimal  @default(0) @db.Decimal(14, 2) // toneladas × precio (calculado)
+  observaciones String?
+  activo        Boolean  @default(true)
+  esDemo        Boolean  @default(false) @map("es_demo")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  viajes Viaje[]
+
+  @@map("cosechas")
+}
+
+model CategoriaGasto {
+  id     Int             @id @default(autoincrement())
+  nombre String          @unique
+  activo Boolean         @default(true)
+  gastos GastoAgricola[]
+
+  @@map("categorias_gasto")
+}
+
+model GastoAgricola {
+  id          Int            @id @default(autoincrement())
+  fecha       DateTime       @db.Date
+  campaniaId  Int            @map("campania_id")
+  campania    Campania       @relation(fields: [campaniaId], references: [id])
+  categoriaId Int            @map("categoria_id")
+  categoria   CategoriaGasto @relation(fields: [categoriaId], references: [id])
+  descripcion String
+  proveedorId Int?           @map("proveedor_id")
+  proveedor   Proveedor?     @relation(fields: [proveedorId], references: [id])
+  importe     Decimal        @db.Decimal(14, 2)
+  clase       String // DIRECTO | INDIRECTO | GENERAL
+  metodo      String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
+  campoId     Int?           @map("campo_id") // limita el prorrateo a un campo
+  campo       Campo?         @relation(fields: [campoId], references: [id])
+  anulado     Boolean        @default(false)
+  usuarioId   Int?           @map("usuario_id")
+  esDemo      Boolean        @default(false) @map("es_demo")
+  creadoEn    DateTime       @default(now()) @map("creado_en")
+
+  distribucion GastoDistribucion[]
+
+  @@map("gastos_agricolas")
+}
+
+/// Cómo quedó repartido cada gasto entre las siembras (snapshot).
+model GastoDistribucion {
+  id         Int           @id @default(autoincrement())
+  gastoId    Int           @map("gasto_id")
+  gasto      GastoAgricola @relation(fields: [gastoId], references: [id])
+  siembraId  Int           @map("siembra_id")
+  siembra    Siembra       @relation(fields: [siembraId], references: [id])
+  porcentaje Decimal       @db.Decimal(9, 4)
+  importe    Decimal       @db.Decimal(14, 2)
+
+  @@index([siembraId])
+  @@map("gastos_distribucion")
+}
+
+model ReglaComisionAgricola {
+  id            Int                @id @default(autoincrement())
+  nombre        String
+  beneficiario  String
+  cultivoId     Int?               @map("cultivo_id")
+  cultivo       Cultivo?           @relation(fields: [cultivoId], references: [id])
+  base          String // INGRESO | MARGEN
+  escalas       String // "desde-hasta: %" por línea, sobre rendimiento kg/ha
+  vigenciaDesde DateTime           @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime?          @map("vigencia_hasta") @db.Date
+  observaciones String?
+  activo        Boolean            @default(true)
+  comisiones    ComisionAgricola[]
+
+  @@map("reglas_comision_agricola")
+}
+
+/// Comisión calculada: guarda rendimiento, regla, base, % e importe (no cambia si la regla cambia).
+model ComisionAgricola {
+  id              Int                   @id @default(autoincrement())
+  siembraId       Int                   @map("siembra_id")
+  siembra         Siembra               @relation(fields: [siembraId], references: [id])
+  reglaId         Int                   @map("regla_id")
+  regla           ReglaComisionAgricola @relation(fields: [reglaId], references: [id])
+  reglaSnapshot   Json                  @map("regla_snapshot")
+  beneficiario    String
+  rendimientoKgHa Decimal               @map("rendimiento_kg_ha") @db.Decimal(12, 2)
+  baseTipo        String                @map("base_tipo")
+  baseImporte     Decimal               @map("base_importe") @db.Decimal(14, 2)
+  porcentaje      Decimal               @db.Decimal(6, 3)
+  importe         Decimal               @db.Decimal(14, 2)
+  estado          String                @default("CALCULADA") // CALCULADA | APROBADA | ANULADA
+  fecha           DateTime              @default(now())
+  usuarioId       Int?                  @map("usuario_id")
+
+  @@map("comisiones_agricolas")
 }

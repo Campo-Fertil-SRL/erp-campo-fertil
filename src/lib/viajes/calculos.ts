@@ -145,14 +145,16 @@ export interface ResultadoViaje {
 }
 
 /** Resultado económico del viaje con su composición (trazabilidad). */
-export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[]): ResultadoViaje {
+export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Decimal.Value; estado: string; tipoTransporte?: string }, gastos: { tipo: string; importe: Decimal.Value; anulado: boolean }[]): ResultadoViaje {
   const suma = (tipo: string) => gastos.filter((g) => !g.anulado && g.tipo === tipo).reduce((a, g) => a.add(d(g.importe)), new Decimal(0));
   const cancelado = v.estado === "CANCELADO";
-  const ingreso = cancelado ? new Decimal(0) : d(v.importe);
+  // Flete contratado: el importe es lo que se paga al transportista (costo, no ingreso).
+  const contratado = v.tipoTransporte === "CONTRATADO";
+  const ingreso = cancelado || contratado ? new Decimal(0) : d(v.importe);
   const comision = cancelado ? new Decimal(0) : d(v.comisionImporte);
   const peajes = suma("PEAJE");
   const viaticos = suma("VIATICO");
-  const otros = suma("OTRO");
+  const otros = suma("OTRO").add(contratado && !cancelado ? d(v.importe) : 0);
   const costoTotal = peajes.add(viaticos).add(otros).add(comision);
   const margen = ingreso.sub(costoTotal);
   return { ingreso, peajes, viaticos, otros, comision, costoTotal, margen, margenPorc: ingreso.isZero() ? null : r2(margen.div(ingreso).mul(100)) };

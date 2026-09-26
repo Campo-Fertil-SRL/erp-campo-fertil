@@ -1,0 +1,37 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { crearLabor, anularLabor, type LineaInsumo } from "@/lib/agro/labores";
+
+export type EstadoLabor = { errores?: Record<string, string>; mensaje?: string } | undefined;
+
+export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<EstadoLabor> {
+  let u;
+  try {
+    u = await requerirPermiso("labores.crear");
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+  const g = (k: string) => String(f.get(k) ?? "");
+  const insumos: LineaInsumo[] = [];
+  for (let i = 0; i < 12; i++) {
+    if (!f.has(`ins_art_${i}`)) continue;
+    insumos.push({ articuloId: g(`ins_art_${i}`), depositoId: g(`ins_dep_${i}`), cantidad: g(`ins_cant_${i}`), dosisHa: g(`ins_dosis_${i}`) });
+  }
+  const r = await crearLabor({
+    fecha: g("fecha"), campaniaId: g("campaniaId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
+    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"),
+    combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos,
+  }, u.id);
+  if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
+  revalidatePath("/labores");
+  redirect(`/labores/${r.id}?ok=1`);
+}
+
+export async function anularLaborAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("labores.anular");
+  await anularLabor(id, u.id, String(f.get("motivo") ?? "").trim() || "sin motivo");
+  revalidatePath(`/labores/${id}`);
+  redirect(`/labores/${id}?ok=anulada`);
+}

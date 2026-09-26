@@ -19,14 +19,16 @@ export const delegate = (db: Tx | typeof prisma, modelo: string) => (db as unkno
 const tieneActivo = (_def: EntidadDef) => true;
 
 export function includeRelaciones(def: EntidadDef) {
-  const inc: Record<string, true> = {};
-  for (const c of def.campos) if (c.relacion) inc[c.relacion.include] = true;
+  const inc: Record<string, true | { include: Record<string, true> }> = {};
+  for (const c of def.campos) if (c.relacion) inc[c.relacion.include] = c.relacion.incluir ? { include: c.relacion.incluir } : true;
   return Object.keys(inc).length ? inc : undefined;
 }
 
+/** Etiqueta visible de un registro. Admite rutas anidadas: "campo.nombre". */
 export function etiquetaDe(campos: string[], reg: Record<string, unknown> | null | undefined): string {
   if (!reg) return "—";
-  return campos.map((c) => reg[c]).filter((v) => v !== null && v !== undefined && v !== "").join(" · ") || `#${reg.id}`;
+  const valor = (ruta: string) => ruta.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), reg);
+  return campos.map(valor).filter((v) => v !== null && v !== undefined && v !== "").join(" · ") || `#${reg.id}`;
 }
 
 export interface FiltrosListado {
@@ -74,7 +76,7 @@ export async function opcionesRelaciones(def: EntidadDef, actual?: Record<string
     const idActual = actual?.[c.nombre];
     // Incluye el valor actual aunque esté inactivo, para no perderlo al editar.
     const where = idActual ? { OR: [r.where ?? {}, { id: idActual }] } : (r.where ?? {});
-    const filas = await delegate(prisma, r.modelo).findMany({ where, orderBy: r.orderBy ?? { [r.etiqueta[0]]: "asc" }, take: 1000 });
+    const filas = await delegate(prisma, r.modelo).findMany({ where, include: r.incluir, orderBy: r.orderBy ?? { [r.etiqueta[0].split(".")[0]]: "asc" }, take: 1000 });
     res[c.nombre] = filas.map((f) => ({ valor: String(f.id), etiqueta: etiquetaDe(r.etiqueta, f) }));
   }
   return res;
@@ -112,9 +114,31 @@ export function errorUnico(e: unknown, def: EntidadDef): Errores | null {
 }
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 
+/** Reglas que necesitan la base y valores calculados antes de guardar. */
+async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<string, unknown> | null, errores: Errores) {
+  if (def.slug === "siembras" && !errores.loteId && !errores.campaniaId && !errores.cultivoId) {
+    const loteId = (datos.loteId ?? actual?.loteId) as number;
+    const [lote, campania, cultivo] = await Promise.all([
+      prisma.lote.findUnique({ where: { id: loteId }, include: { campo: true } }),
+      prisma.campania.findUnique({ where: { id: (datos.campaniaId ?? actual?.campaniaId) as number } }),
+      prisma.cultivo.findUnique({ where: { id: (datos.cultivoId ?? actual?.cultivoId) as number } }),
+    ]);
+    if (lote && datos.superficieSembrada !== null && Number(datos.superficieSembrada) > Number(lote.superficie))
+      errores.superficieSembrada = `No puede superar la superficie del lote (${lote.superficie} ha)`;
+    if (datos.hectareasCosechadas !== null && datos.hectareasCosechadas !== undefined && Number(datos.hectareasCosechadas) > Number(datos.superficieSembrada))
+      errores.hectareasCosechadas = "No puede superar la superficie sembrada";
+    if (lote && campania && cultivo) datos.nombre = `${campania.nombre} · ${lote.campo.nombre} · ${lote.nombre} · ${cultivo.nombre}`;
+  }
+  if (def.slug === "cosechas") {
+    const tn = datos.toneladas !== null ? Number(datos.toneladas) : 0;
+    datos.ingreso = datos.precioTn !== null && datos.precioTn !== undefined ? (Math.round(tn * Number(datos.precioTn) * 100) / 100).toFixed(2) : "0";
+  }
+}
+
 export async function crear(def: EntidadDef, valores: Valores, usuarioId: number): Promise<ResultadoGuardar> {
   const { datos, errores } = validarEntidad(def, valores, "alta");
   await validarRelaciones(def, datos, null, errores);
+  await antesDeGuardar(def, datos, null, errores);
   if (Object.keys(errores).length) return { ok: false, errores };
   try {
     const creado = await prisma.$transaction(async (tx) => {
@@ -136,6 +160,7 @@ export async function actualizar(def: EntidadDef, id: number, valores: Valores, 
   if (!actual) return { ok: false, errores: { _: "Registro inexistente" } };
   const { datos, errores } = validarEntidad(def, valores, "edicion");
   await validarRelaciones(def, datos, actual, errores);
+  await antesDeGuardar(def, datos, actual, errores);
   if (Object.keys(errores).length) return { ok: false, errores };
   try {
     await prisma.$transaction(async (tx) => {

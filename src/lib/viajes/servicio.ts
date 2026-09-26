@@ -29,6 +29,9 @@ export interface EntradaViaje {
   importeManual?: string; // si viene, reemplaza al importe calculado por tarifa
   observaciones?: string;
   viajeIdaId?: string;
+  cosechaId?: string;
+  tipoTransporte?: string; // PROPIO | CONTRATADO
+  transportistaId?: string;
 }
 
 type Datos = {
@@ -48,6 +51,9 @@ type Datos = {
   importeManual: string | null;
   observaciones: string | null;
   viajeIdaId: number | null;
+  cosechaId: number | null;
+  tipoTransporte: string;
+  transportistaId: number | null;
 };
 
 function entero(v: string | undefined, campo: string, e: Errores, req = false): number | null {
@@ -97,7 +103,16 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     importeManual: decimal(x.importeManual, "importeManual", e),
     observaciones: (x.observaciones ?? "").trim().slice(0, 2000) || null,
     viajeIdaId: entero(x.viajeIdaId, "viajeIdaId", e),
+    cosechaId: entero(x.cosechaId, "cosechaId", e),
+    tipoTransporte: x.tipoTransporte === "CONTRATADO" ? "CONTRATADO" : "PROPIO",
+    transportistaId: entero(x.transportistaId, "transportistaId", e),
   };
+  if (datos.tipoTransporte === "CONTRATADO") {
+    if (!datos.transportistaId) e.transportistaId = "Elegí el transportista contratado";
+    datos.camionId = null;
+    datos.acopladoId = null;
+    datos.choferId = null;
+  } else datos.transportistaId = null;
   if (datos.origenId && datos.origenId === datos.destinoId) e.destinoId = "El destino debe ser distinto del origen";
   if (datos.toneladas && Number(datos.toneladas) > 80) e.toneladas = "Revisá las toneladas (máximo 80 t)";
   const { kmReales: r, kmCargados: c, kmVacios: v } = datos;
@@ -130,6 +145,8 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
   };
   await Promise.all([ocupado("camionId", d.camionId), ocupado("acopladoId", d.acopladoId), ocupado("choferId", d.choferId)]);
 
+  if (d.cosechaId && !(await tx.cosecha.findFirst({ where: { id: d.cosechaId, activo: true } }))) e.cosechaId = "Cosecha inválida";
+  if (d.transportistaId && !(await tx.proveedor.findFirst({ where: { id: d.transportistaId, activo: true } }))) e.transportistaId = "Transportista inválido";
   if (d.viajeIdaId) {
     const ida = await tx.viaje.findUnique({ where: { id: d.viajeIdaId }, include: { viajeRetorno: true } });
     if (!ida) e.viajeIdaId = "Viaje de ida inexistente";
@@ -156,7 +173,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     if (id && !actual) return { ok: false as const, errores: { _: "Viaje inexistente" } };
     if (actual && ESTADOS_CERRADOS.includes(actual.estado as EstadoViaje))
       return { ok: false as const, errores: { _: "El viaje está cerrado (finalizado o cancelado): no se puede modificar" } };
-    if (actual && actual.estado !== "PENDIENTE" && (!datos.camionId || !datos.choferId))
+    if (actual && actual.estado !== "PENDIENTE" && datos.tipoTransporte === "PROPIO" && (!datos.camionId || !datos.choferId))
       return { ok: false as const, errores: { _: "Un viaje asignado debe tener camión y chofer" } };
 
     const e: Errores = {};
@@ -185,7 +202,8 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const comisionPorcentaje = actual && actual.choferId === datos.choferId ? actual.comisionPorcentaje?.toString() ?? null : chofer?.porcentajeComision?.toString() ?? null;
     const comisionImporte = calcularComision(importe, comisionPorcentaje);
 
-    const estado = actual?.estado ?? (datos.camionId && datos.choferId ? "ASIGNADO" : "PENDIENTE");
+    const asignado = datos.tipoTransporte === "CONTRATADO" ? !!datos.transportistaId : !!(datos.camionId && datos.choferId);
+    const estado = actual?.estado ?? (asignado ? "ASIGNADO" : "PENDIENTE");
     const retornoEstado = datos.viajeIdaId ? "NO_APLICA" : actual?.retornoEstado ?? (destino?.zona.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
 
     const data = {
@@ -195,6 +213,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       tarifaId, tarifaModalidad, tarifaValor, importeManual: datos.importeManual !== null, importe: importe.toString(),
       comisionPorcentaje, comisionImporte: comisionImporte.toString(),
       observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
+      cosechaId: datos.cosechaId, tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
@@ -230,7 +249,8 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
     const v = await tx.viaje.findUnique({ where: { id } });
     if (!v) throw new Error("Viaje inexistente");
     if (!puedeTransicionar(v.estado, nuevo)) throw new Error(`No se puede pasar de "${infoEstado(v.estado).nombre}" a "${infoEstado(nuevo).nombre}"`);
-    if (nuevo !== "CANCELADO" && (!v.camionId || !v.choferId)) throw new Error("Asigná camión y chofer antes de avanzar el viaje");
+    if (nuevo !== "CANCELADO" && v.tipoTransporte === "PROPIO" && (!v.camionId || !v.choferId)) throw new Error("Asigná camión y chofer antes de avanzar el viaje");
+    if (nuevo !== "CANCELADO" && v.tipoTransporte === "CONTRATADO" && !v.transportistaId) throw new Error("Asigná el transportista antes de avanzar el viaje");
 
     const data: Record<string, unknown> = { estado: nuevo };
     if (extra.kmReales !== undefined && extra.kmReales !== null) data.kmReales = extra.kmReales;

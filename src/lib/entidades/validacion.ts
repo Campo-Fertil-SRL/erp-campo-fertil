@@ -2,6 +2,7 @@
 // valida según la definición de campos. Se usa igual en el navegador (para
 // feedback inmediato) y en el servidor (única validación que cuenta).
 import type { CampoDef, EntidadDef } from "./tipos";
+import { parsearEscalas } from "../agro/calculos";
 import { campaniaValida, cuitValido, normalizarCuit, normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
 
 export type Errores = Record<string, string>;
@@ -43,6 +44,10 @@ function convertir(campo: CampoDef, crudo: string | undefined): { valor: Datos[s
       const r = rango(campo, Number(n));
       return r.error ? r : { valor: n }; // se guarda como string decimal exacto
     }
+    case "escalas": {
+      const r = parsearEscalas(txt);
+      return r.error ? { valor: txt, error: r.error } : { valor: r.escalas.map((e) => `${e.desde}-${e.hasta ?? ""}: ${e.porcentaje}`).join("\n") };
+    }
     case "fecha": {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(txt)) return { valor: txt, error: "Fecha inválida" };
       const d = new Date(`${txt}T00:00:00.000Z`);
@@ -81,6 +86,8 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     if (d.vigenciaDesde instanceof Date && d.vigenciaHasta instanceof Date && d.vigenciaHasta < d.vigenciaDesde) e.vigenciaHasta = "Debe ser posterior al inicio de vigencia";
     if (d.origenId && d.origenId === d.destinoId) e.destinoId = "El destino debe ser distinto del origen";
   }
+  if (slug === "reglas-comision-agricola" && d.vigenciaDesde instanceof Date && d.vigenciaHasta instanceof Date && d.vigenciaHasta < d.vigenciaDesde)
+    e.vigenciaHasta = "Debe ser posterior al inicio de vigencia";
   if (slug === "parametros" && typeof d.clave === "string" && !/^[A-Z0-9_]+$/.test(d.clave)) e.clave = "Solo mayúsculas, números y guion bajo";
   if (slug === "choferes") {
     if (typeof d.dni === "string" && !/^\d{7,8}$/.test(d.dni.replace(/\./g, ""))) e.dni = "DNI inválido (7 u 8 dígitos)";

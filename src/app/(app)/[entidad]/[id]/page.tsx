@@ -9,7 +9,8 @@ import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { Aviso, Encabezado } from "@/components/ui";
 import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
 import { SeccionEquipo } from "./SeccionEquipo";
-import { SeccionCampo, SeccionChofer } from "./Secciones";
+import { SeccionCampo, SeccionChofer, SeccionCosecha } from "./Secciones";
+import { SeccionSiembra } from "./SeccionSiembra";
 
 const MENSAJES: Record<string, string> = {
   creado: "Registro creado correctamente.",
@@ -46,12 +47,14 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
+      {def.slug === "siembras" && <SeccionSiembra siembraId={id} permisos={u.permisos} ok={ok} />}
 
       <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
 
       {def.slug === "campos" && <SeccionCampo campoId={id} />}
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
+      {def.slug === "cosechas" && <SeccionCosecha cosechaId={id} />}
       {def.slug === "lotes" && (
         <p className="mt-4 text-sm"><Link className="text-marca-700 hover:underline" href={`/campos/${reg.campoId}`}>Ver campo →</Link></p>
       )}

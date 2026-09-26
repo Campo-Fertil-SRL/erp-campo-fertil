@@ -55,3 +55,17 @@ export async function SeccionChofer({ choferId }: { choferId: number }) {
     </section>
   );
 }
+
+export async function SeccionCosecha({ cosechaId }: { cosechaId: number }) {
+  const c = await prisma.cosecha.findUniqueOrThrow({ where: { id: cosechaId }, include: { siembra: true, viajes: { where: { estado: { not: "CANCELADO" } }, include: { camion: true, destino: true }, orderBy: { fecha: "asc" } } } });
+  const tnViajes = c.viajes.reduce((a, v) => a + Number(v.toneladas ?? 0), 0);
+  return (
+    <section className="tarjeta mt-5 p-4 text-sm">
+      <p className="mb-2">Siembra: <Link className="text-marca-700 hover:underline" href={`/siembras/${c.siembraId}`}>{c.siembra.nombre}</Link></p>
+      <h2 className="mb-2 font-semibold">Viajes que transportan esta cosecha ({c.viajes.length}) · {num(tnViajes)} t de {num(c.toneladas)} t</h2>
+      {c.viajes.length === 0 ? <p className="text-gray-500">Para vincular un viaje, elegí esta cosecha en el campo “Cosecha” del viaje.</p> : (
+        <ul className="space-y-1">{c.viajes.map((v) => <li key={v.id}><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>V-{String(v.numero).padStart(5, "0")}</Link> · {num(v.toneladas)} t → {v.destino.nombre} · {v.tipoTransporte === "CONTRATADO" ? "contratado" : v.camion?.interno ?? "propio"}</li>)}</ul>
+      )}
+    </section>
+  );
+}

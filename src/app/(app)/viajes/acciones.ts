@@ -9,7 +9,7 @@ import { parsearNumero } from "@/lib/validaciones";
 
 export type EstadoAccion = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
-const CAMPOS: (keyof EntradaViaje)[] = ["fecha", "clienteId", "origenId", "destinoId", "productoId", "toneladas", "camionId", "acopladoId", "choferId", "kmEstimados", "kmReales", "kmCargados", "kmVacios", "importeManual", "observaciones", "viajeIdaId"];
+const CAMPOS: (keyof EntradaViaje)[] = ["fecha", "clienteId", "origenId", "destinoId", "productoId", "toneladas", "camionId", "acopladoId", "choferId", "kmEstimados", "kmReales", "kmCargados", "kmVacios", "importeManual", "observaciones", "viajeIdaId", "cosechaId", "tipoTransporte", "transportistaId"];
 
 export async function guardarViajeAccion(id: number | null, _p: EstadoAccion, f: FormData): Promise<EstadoAccion> {
   const valores = Object.fromEntries(CAMPOS.map((c) => [c, String(f.get(c) ?? "")])) as Record<string, string>;

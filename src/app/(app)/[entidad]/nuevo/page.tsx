@@ -14,6 +14,10 @@ const DEFAULTS: Record<string, Record<string, string>> = {
   "estados-equipo": { color: "gray", orden: "100" },
   tarifas: { modalidad: "POR_TONELADA", vigenciaDesde: new Date().toISOString().slice(0, 10) },
   zonas: { tipo: "REGIONAL" },
+  siembras: { estado: "SEMBRADA" },
+  cosechas: { fecha: new Date().toISOString().slice(0, 10) },
+  insumos: { categoria: "HERBICIDA", unidad: "L" },
+  "reglas-comision-agricola": { base: "INGRESO", vigenciaDesde: new Date().toISOString().slice(0, 10) },
 };
 
 export default async function NuevoRegistro({ params }: { params: Promise<{ entidad: string }> }) {

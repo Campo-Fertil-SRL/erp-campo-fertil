@@ -2,13 +2,15 @@ import { prisma } from "../db";
 import { ESTADOS_ACTIVOS, recorridoExcesivo, numeroViaje } from "./calculos";
 
 export async function opcionesViaje() {
-  const [clientes, lugares, productos, camiones, acoplados, choferes] = await Promise.all([
+  const [clientes, lugares, productos, camiones, acoplados, choferes, cosechas, proveedores] = await Promise.all([
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { zona: true } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.equipo.findMany({ where: { activo: true, categoria: "CAMION" }, orderBy: { interno: "asc" }, include: { estado: true } }),
     prisma.equipo.findMany({ where: { activo: true, categoria: "ACOPLADO" }, orderBy: { interno: "asc" }, include: { estado: true } }),
     prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: { apellido: "asc" } }),
+    prisma.cosecha.findMany({ where: { activo: true, fecha: { gte: new Date(Date.now() - 365 * 86400000) } }, include: { siembra: true }, orderBy: { fecha: "desc" } }),
+    prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
   ]);
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   return {
@@ -18,6 +20,8 @@ export async function opcionesViaje() {
     camiones: camiones.map((c) => ({ ...o(c.id, `${c.interno} · ${c.patente ?? ""} — ${c.estado.nombre}`), chofer: c.choferHabitualId ? String(c.choferHabitualId) : "" })),
     acoplados: acoplados.map((c) => o(c.id, `${c.interno} · ${c.patente ?? ""} — ${c.estado.nombre}`)),
     choferes: choferes.map((c) => o(c.id, `${c.apellido}, ${c.nombre}`)),
+    cosechas: cosechas.map((c) => o(c.id, `${c.fecha.toISOString().slice(0, 10)} · ${c.siembra.nombre} · ${c.toneladas.toString()} t`)),
+    transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),
   };
 }
 export type OpcionesViaje = Awaited<ReturnType<typeof opcionesViaje>>;

@@ -16,7 +16,8 @@ export type TipoCampo =
   | "fecha"
   | "opcion"
   | "relacion"
-  | "booleano";
+  | "booleano"
+  | "escalas";
 
 export interface Opcion {
   valor: string;
@@ -32,6 +33,8 @@ export interface Relacion {
   etiqueta: string[];
   where?: Record<string, unknown>;
   orderBy?: Record<string, "asc" | "desc">;
+  /** Relaciones anidadas para la etiqueta (ej. { campo: true } para mostrar "campo.nombre") */
+  incluir?: Record<string, true>;
 }
 
 export interface CampoDef {

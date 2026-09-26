@@ -30,6 +30,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           gastos: { orderBy: { fecha: "asc" } },
           historial: { include: { usuario: { select: { nombre: true } } }, orderBy: { fecha: "asc" } },
           viajeIda: { include: { destino: true } },
+          cosecha: { include: { siembra: true } },
+          transportista: true,
           viajeRetorno: { include: { gastos: true, destino: true } },
         },
       })
@@ -80,6 +82,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Chofer">{v.chofer ? <Link className="text-marca-700 hover:underline" href={`/choferes/${v.chofer.id}`}>{v.chofer.apellido}, {v.chofer.nombre}</Link> : "—"}</Dato>
             <Dato t="Km estimados / reales">{num(v.kmEstimados)} / {num(v.kmReales)}</Dato>
             <Dato t="Km cargados / vacíos">{num(v.kmCargados)} / {num(v.kmVacios)}</Dato>
+            {v.tipoTransporte === "CONTRATADO" && <Dato t="Flete contratado a">{v.transportista?.razonSocial ?? "—"}</Dato>}
+            {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>
           {v.observaciones && <p className="mt-3 text-sm text-gray-600">{v.observaciones}</p>}
         </section>
@@ -88,14 +92,14 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           <h2 className="mb-3 text-sm font-semibold">Resultado económico</h2>
           <table className="w-full text-sm">
             <tbody>
-              <tr><td>Facturación</td><td className="text-right font-medium">{pesos(res.ingreso)}</td></tr>
+              <tr><td>{v.tipoTransporte === "CONTRATADO" ? "Facturación (flete contratado: no es ingreso)" : "Facturación"}</td><td className="text-right font-medium">{pesos(res.ingreso)}</td></tr>
               <tr><td colSpan={2} className="pb-2 text-xs text-gray-500">
                 {v.importeManual ? "Importe manual" : v.tarifaModalidad ? `Tarifa ${v.tarifa?.nombre ?? ""}: ${pesos(v.tarifaValor)} ${MOD[v.tarifaModalidad]} (copia guardada en el viaje)` : "Sin tarifa aplicada"}
               </td></tr>
               <tr><td>− Comisión chofer {v.comisionPorcentaje ? `(${num(v.comisionPorcentaje)} %)` : ""}</td><td className="text-right">{pesos(res.comision)}</td></tr>
               <tr><td>− Peajes</td><td className="text-right">{pesos(res.peajes)}</td></tr>
               <tr><td>− Viáticos</td><td className="text-right">{pesos(res.viaticos)}</td></tr>
-              <tr><td>− Otros gastos</td><td className="text-right">{pesos(res.otros)}</td></tr>
+              <tr><td>− Otros gastos{v.tipoTransporte === "CONTRATADO" ? " (incluye el flete pagado)" : ""}</td><td className="text-right">{pesos(res.otros)}</td></tr>
               <tr><td className="text-gray-400">− Combustible</td><td className="text-right text-xs text-gray-400">desde Etapa 5</td></tr>
               <tr className="border-t font-semibold"><td className="pt-1">Margen</td><td className={`pt-1 text-right ${res.margen.isNegative() ? "text-red-700" : "text-green-700"}`}>{pesos(res.margen)}{res.margenPorc ? ` (${num(res.margenPorc)} %)` : ""}</td></tr>
             </tbody>

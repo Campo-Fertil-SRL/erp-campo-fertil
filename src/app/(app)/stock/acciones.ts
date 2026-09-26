@@ -1,0 +1,44 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { ingresarStock, ajustarStock } from "@/lib/agro/stock";
+import { parsearNumero } from "@/lib/validaciones";
+
+export type EstadoStock = { mensaje?: string; ok?: boolean } | undefined;
+const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+const n = (s: string) => { const p = parsearNumero(s); return p && p !== "NaN" ? p : null; };
+
+export async function ingresoAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
+  try {
+    const u = await requerirPermiso("stock.crear");
+    const g = (k: string) => String(f.get(k) ?? "").trim();
+    const cantidad = n(g("cantidad")), costo = n(g("costoUnitario")), fecha = fechaDe(g("fecha"));
+    if (!g("articuloId") || !g("depositoId")) return { mensaje: "Elegí insumo y depósito" };
+    if (!cantidad) return { mensaje: "Cantidad inválida" };
+    if (costo === null) return { mensaje: "Costo unitario inválido" };
+    if (!fecha) return { mensaje: "Fecha inválida" };
+    await ingresarStock({
+      articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, costoUnitario: costo, fecha,
+      proveedorId: g("proveedorId") ? Number(g("proveedorId")) : null, loteProveedor: g("loteProveedor") || null,
+      vencimiento: fechaDe(g("vencimiento")), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null,
+    }, u.id);
+    revalidatePath("/stock");
+    return { ok: true, mensaje: "Ingreso registrado." };
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+}
+
+export async function ajusteAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
+  try {
+    const u = await requerirPermiso("stock.editar");
+    const g = (k: string) => String(f.get(k) ?? "").trim();
+    const contada = n(g("cantidadContada"));
+    if (contada === null) return { mensaje: "Cantidad contada inválida" };
+    const r = await ajustarStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidadContada: contada, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date() }, u.id);
+    revalidatePath("/stock");
+    return { ok: true, mensaje: `Ajuste registrado (diferencia ${r.diferencia}).` };
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+}

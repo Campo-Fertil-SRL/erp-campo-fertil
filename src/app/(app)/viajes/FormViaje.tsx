@@ -84,12 +84,28 @@ export function FormViaje({ accion, opciones, valores, tarifaSnapshot, cancelarH
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Asignación</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {Sel({ k: "camionId", label: "Camión", lista: opciones.camiones })}
-          {Sel({ k: "acopladoId", label: "Acoplado", lista: opciones.acoplados })}
-          {Sel({ k: "choferId", label: "Chofer", lista: opciones.choferes })}
+        <div className="mb-3 flex gap-4 text-sm">
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="PROPIO" checked={(v.tipoTransporte ?? "PROPIO") === "PROPIO"} onChange={() => set("tipoTransporte", "PROPIO")} /> Transporte propio</label>
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={v.tipoTransporte === "CONTRATADO"} onChange={() => set("tipoTransporte", "CONTRATADO")} /> Flete contratado a un tercero</label>
         </div>
-        <p className="mt-2 text-xs text-gray-500">Con camión y chofer el viaje queda “Asignado” y el camión pasa a estado Asignado automáticamente.</p>
+        {v.tipoTransporte === "CONTRATADO" ? (
+          <div className="grid gap-4 sm:grid-cols-3">
+            {Sel({ k: "transportistaId", label: "Transportista", lista: opciones.transportistas, req: true })}
+            <p className="text-xs text-gray-500 sm:col-span-2 self-end">El importe del viaje es lo que se le paga al transportista: cuenta como costo (por ejemplo, costo logístico de la cosecha).</p>
+          </div>
+        ) : (
+          <>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {Sel({ k: "camionId", label: "Camión", lista: opciones.camiones })}
+              {Sel({ k: "acopladoId", label: "Acoplado", lista: opciones.acoplados })}
+              {Sel({ k: "choferId", label: "Chofer", lista: opciones.choferes })}
+            </div>
+            <p className="mt-2 text-xs text-gray-500">Con camión y chofer el viaje queda “Asignado” y el camión pasa a estado Asignado automáticamente.</p>
+          </>
+        )}
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {Sel({ k: "cosechaId", label: "Cosecha que transporta (opcional)", lista: opciones.cosechas })}
+        </div>
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Kilómetros</legend>

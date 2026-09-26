@@ -24,6 +24,7 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
     toneladas: v.toneladas?.toString() ?? "", camionId: s(v.camionId), acopladoId: s(v.acopladoId), choferId: s(v.choferId),
     kmEstimados: s(v.kmEstimados), kmReales: s(v.kmReales), kmCargados: s(v.kmCargados), kmVacios: s(v.kmVacios),
     importeManual: v.importeManual ? v.importe.toString() : "", observaciones: v.observaciones ?? "", viajeIdaId: s(v.viajeIdaId),
+    cosechaId: s(v.cosechaId), tipoTransporte: v.tipoTransporte, transportistaId: s(v.transportistaId),
   };
   const snap = v.tarifaModalidad ? `${v.tarifa?.nombre ?? "tarifa"} — ${pesos(v.tarifaValor)} ${MOD[v.tarifaModalidad]}` : null;
   return (

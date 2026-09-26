@@ -40,6 +40,22 @@ PostgreSQL + Prisma 7. Esquema: `prisma/schema.prisma`. Migraciones: `prisma/mig
 | `gastos_viaje` | Peajes, viáticos, otros; anulables, nunca se borran. |
 | `parametros` | Umbrales configurables (tolerancia de km, días parado para alertar). |
 
+## Etapa 3 — tablas
+
+| Tabla | Descripción |
+|---|---|
+| `usuarios_permisos` | Excepciones por usuario (CONCEDER / DENEGAR) sobre los permisos del rol. |
+| `cultivos`, `tipos_labor`, `categorias_gasto`, `depositos` | Catálogos configurables. |
+| `siembras` | Lote + campaña + cultivo, superficie, fechas, estado. |
+| `articulos` | Artículos de stock (insumos ahora; repuestos, cubiertas y combustible en próximas etapas). |
+| `stock_articulos` | Saldo y costo promedio por artículo y depósito. |
+| `movimientos_stock` | Ingresos, consumos, devoluciones y ajustes (inmutables), con costo, lote y vencimiento. |
+| `labores` | Labor por lote/siembra con equipo, contratista, ha, horas, costo de servicio e insumos (desde stock). |
+| `cosechas` | Toneladas, humedad, destino, precio e ingreso; `viajes.cosecha_id` vincula el transporte. |
+| `gastos_agricolas`, `gastos_distribucion` | Gasto y su reparto guardado entre siembras. |
+| `reglas_comision_agricola`, `comisiones_agricolas` | Escalas por rendimiento y comisiones con snapshot. |
+| `viajes` (+) | `tipo_transporte` (propio/contratado), `transportista_id`, `cosecha_id`. |
+
 ## Modelo completo planificado (próximas etapas)
 
 ```

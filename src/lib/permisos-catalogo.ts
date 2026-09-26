@@ -30,6 +30,14 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "campos", nombre: "Campos", grupo: "Agricultura", acciones: ABM },
   { codigo: "lotes", nombre: "Lotes", grupo: "Agricultura", acciones: ABM },
   { codigo: "campanias", nombre: "Campañas", grupo: "Agricultura", acciones: ABM },
+  { codigo: "siembras", nombre: "Siembras (lote · campaña · cultivo)", grupo: "Agricultura", acciones: ABM },
+  { codigo: "labores", nombre: "Labores", grupo: "Agricultura", acciones: ABM },
+  { codigo: "cosechas", nombre: "Cosechas", grupo: "Agricultura", acciones: ABM },
+  { codigo: "gastos_agricolas", nombre: "Gastos agrícolas", grupo: "Agricultura", acciones: ABM },
+  { codigo: "rendimientos", nombre: "Rendimientos y resultados", grupo: "Agricultura", acciones: ["ver", "exportar"] },
+  { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
+  { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
+  { codigo: "stock", nombre: "Stock: ingresos, ajustes y movimientos", grupo: "Stock", acciones: ["ver", "crear", "editar", "exportar"] },
   { codigo: "camiones", nombre: "Camiones", grupo: "Flota", acciones: ABM },
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
   { codigo: "equipos", nombre: "Otros equipos", grupo: "Flota", acciones: ABM },
@@ -86,7 +94,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "CAMPO":
       return [
         "dashboard.ver",
-        ...conAcciones(["campos", "lotes", "campanias"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["campos", "lotes", "campanias", "siembras", "labores", "cosechas", "gastos_agricolas", "insumos"], ["ver", "crear", "editar", "exportar"]),
+        ...conAcciones(["rendimientos", "stock", "comisiones_agricolas"], ["ver", "crear", "exportar"]),
         ...conAcciones(["clientes", "proveedores", "equipos"], ["ver"]),
       ];
     case "LOGISTICA":
@@ -100,7 +109,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
       return [
         "dashboard.ver",
         ...conAcciones(["camiones", "acoplados", "equipos"], ["ver", "editar"]),
-        ...conAcciones(["proveedores", "choferes"], ["ver"]),
+        ...conAcciones(["proveedores", "choferes", "insumos", "stock"], ["ver"]),
       ];
     case "CHOFER":
       return ["chofer_app.ver", "chofer_app.editar"];

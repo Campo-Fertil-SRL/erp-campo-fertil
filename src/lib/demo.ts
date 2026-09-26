@@ -3,6 +3,10 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import { guardarViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto } from "./viajes/servicio";
+import { ingresarStock } from "./agro/stock";
+import { crearLabor } from "./agro/labores";
+import { crearGasto } from "./agro/gastos";
+import { calcularComisionAgricola } from "./agro/comisiones";
 
 const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -18,6 +22,19 @@ export async function borrarDemo(): Promise<string> {
   const viajes = (await prisma.viaje.findMany({ where: { esDemo: true }, select: { id: true } })).map((v) => v.id);
   try {
     await prisma.$transaction(async (tx) => {
+      // Agricultura
+      await tx.comisionAgricola.deleteMany({ where: { siembra: { esDemo: true } } });
+      await tx.reglaComisionAgricola.deleteMany({ where: { nombre: { startsWith: "[DEMO]" } } });
+      await tx.gastoDistribucion.deleteMany({ where: { OR: [{ gasto: { esDemo: true } }, { siembra: { esDemo: true } }] } });
+      await tx.gastoAgricola.deleteMany({ where: { esDemo: true } });
+      await tx.movimientoStock.deleteMany({ where: { OR: [{ esDemo: true }, { articulo: { esDemo: true } }, { labor: { esDemo: true } }] } });
+      await tx.stockArticulo.deleteMany({ where: { articulo: { esDemo: true } } });
+      await tx.labor.deleteMany({ where: { esDemo: true } });
+      await tx.viaje.updateMany({ where: { cosecha: { esDemo: true } }, data: { cosechaId: null } });
+      await tx.cosecha.deleteMany({ where: { esDemo: true } });
+      await tx.siembra.deleteMany({ where: { esDemo: true } });
+      await tx.articulo.deleteMany({ where: { esDemo: true } });
+      // Transporte y maestros
       await tx.gastoViaje.deleteMany({ where: { viajeId: { in: viajes } } });
       await tx.historialEstadoViaje.deleteMany({ where: { viajeId: { in: viajes } } });
       await tx.viaje.updateMany({ where: { id: { in: viajes } }, data: { viajeIdaId: null } });
@@ -199,5 +216,114 @@ export async function cargarDemo(): Promise<string> {
   await prisma.$transaction(async (tx) => {
     await sincronizarEstadoEquipo(tx, camiones[2].id, "Mantenimiento", "Service 750.000 km (demo)", admin.id);
   });
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 camiones, 5 acoplados, 6 equipos, 8 lugares, 8 tarifas y ${creados} viajes. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  const agro = await cargarDemoAgro(admin.id);
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 camiones, 5 acoplados, 6 equipos, 8 lugares, 8 tarifas, ${creados} viajes y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+}
+
+/** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */
+async function cargarDemoAgro(adminId: number): Promise<string> {
+  const esDemo = true;
+  const camp = async (n: string) => prisma.campania.findUniqueOrThrow({ where: { nombre: n } });
+  const [c25, c26] = [await camp("2025/2026"), await camp("2026/2027")];
+  const cultivo = async (n: string) => (await prisma.cultivo.findUniqueOrThrow({ where: { nombre: n } })).id;
+  const [soja, maiz, trigo] = [await cultivo("Soja"), await cultivo("Maíz"), await cultivo("Trigo")];
+  const lotes = await prisma.lote.findMany({ where: { esDemo: true }, include: { campo: true }, orderBy: { id: "asc" } });
+  const dep = await prisma.deposito.findUniqueOrThrow({ where: { nombre: "Depósito principal" } });
+  const tipo = async (n: string) => (await prisma.tipoLabor.findUniqueOrThrow({ where: { nombre: n } })).id;
+  const proveedor = async (n: string) => (await prisma.proveedor.findFirstOrThrow({ where: { razonSocial: n } })).id;
+  const categoria = async (n: string) => (await prisma.categoriaGasto.findUniqueOrThrow({ where: { nombre: n } })).id;
+
+  // Insumos con stock inicial
+  const insumos: Record<string, number> = {};
+  for (const [nombre, categoriaIns, unidad, cant, costo, min] of [
+    ["[DEMO] Semilla soja DM 46R18", "SEMILLA", "KG", 200000, 950, 10000],
+    ["[DEMO] Semilla maíz DK 72-10 (bolsa)", "SEMILLA", "BOLSA", 3000, 210000, 150],
+    ["[DEMO] Glifosato 66,2 %", "HERBICIDA", "L", 20000, 7800, 1500],
+    ["[DEMO] Atrazina 90 %", "HERBICIDA", "KG", 3000, 9500, 300],
+    ["[DEMO] Fosfato monoamónico (MAP)", "FERTILIZANTE", "KG", 250000, 1150, 20000],
+    ["[DEMO] Urea granulada", "FERTILIZANTE", "KG", 120000, 820, 10000],
+    ["[DEMO] Fungicida estrobilurina + triazol", "FUNGICIDA", "L", 1500, 42000, 100],
+    ["[DEMO] Inoculante soja", "INOCULANTE", "L", 500, 18000, 30],
+  ] as [string, string, string, number, number, number][]) {
+    const a = await prisma.articulo.create({ data: { nombre, tipo: "INSUMO_AGRO", categoria: categoriaIns, unidad, stockMinimo: String(min), esDemo } });
+    insumos[nombre] = a.id;
+    await ingresarStock({ articuloId: a.id, depositoId: dep.id, cantidad: String(cant), costoUnitario: String(costo), fecha: dias(-400), proveedorId: await proveedor("[DEMO] Agroinsumos Pergamino"), comprobante: "Remito demo", esDemo }, adminId);
+  }
+  const ins = (n: string) => String(insumos[`[DEMO] ${n}`]);
+
+  // Siembras: plan por lote (cultivo 25/26 y 26/27)
+  const siembras: { id: number; campaniaId: number; loteId: number; ha: number; cultivoId: number; rinde: number }[] = [];
+  const plan: [number, number, number][] = [[soja, maiz, 3400], [maiz, soja, 9200], [soja, soja, 3100], [trigo, maiz, 4200], [soja, maiz, 2900], [maiz, soja, 8700], [soja, trigo, 3600], [maiz, soja, 7900], [soja, maiz, 3300]];
+  for (const [i, l] of lotes.entries()) {
+    const [cul25, cul26, rinde] = plan[i % plan.length];
+    const ha = Number(l.superficie) - 5;
+    for (const [campania, cul, estado] of [[c25, cul25, "CERRADA"], [c26, cul26, "SEMBRADA"]] as const) {
+      const nombreCultivo = (await prisma.cultivo.findUniqueOrThrow({ where: { id: cul } })).nombre;
+      const s = await prisma.siembra.create({
+        data: { nombre: `${campania.nombre} · ${l.campo.nombre} · ${l.nombre} · ${nombreCultivo}`, campaniaId: campania.id, loteId: l.id, cultivoId: cul, superficieSembrada: String(ha), fechaSiembra: campania === c25 ? fecha("2025-11-10") : dias(-20), estado, esDemo },
+      });
+      siembras.push({ id: s.id, campaniaId: campania.id, loteId: l.id, ha, cultivoId: cul, rinde: campania === c25 ? rinde : 0 });
+    }
+  }
+
+  // Labores con consumo de insumos (dosis por ha)
+  const contratista = await proveedor("[DEMO] Siembras Martínez (contratista)");
+  let nLabores = 0;
+  for (const s of siembras) {
+    const base = s.campaniaId === c25.id ? "2025-" : "";
+    const f = (mmdd: string) => (base ? `${base}${mmdd}` : iso(dias(-25)));
+    const esSoja = s.cultivoId === soja, esMaiz = s.cultivoId === maiz;
+    const lab = async (fechaLab: string, t: string, costoHa: number, insumosLab: [string, string][]) => {
+      const r = await crearLabor({ fecha: fechaLab, campaniaId: String(s.campaniaId), loteId: String(s.loteId), siembraId: String(s.id), tipoLaborId: String(await tipo(t)), hectareas: String(s.ha), contratistaId: String(contratista), costoServicio: String(costoHa * s.ha), combustibleLitros: String(Math.round(s.ha * 6)), insumos: insumosLab.map(([n, dosis]) => ({ articuloId: ins(n), depositoId: String(dep.id), dosisHa: dosis })), esDemo }, adminId);
+      if (!r.ok) throw new Error(`Demo labor: ${JSON.stringify(r.errores)}`);
+      nLabores++;
+    };
+    await lab(f("10-20"), "Pulverización", 9000, [["Glifosato 66,2 %", "2,5"], ...(esMaiz ? [["Atrazina 90 %", "1"] as [string, string]] : [])]);
+    if (s.campaniaId === c25.id || s.cultivoId !== trigo) {
+      await lab(f("11-10"), "Siembra", 45000, esSoja ? [["Semilla soja DM 46R18", "70"], ["Inoculante soja", "0,1"]] : esMaiz ? [["Semilla maíz DK 72-10 (bolsa)", "1"], ["Fosfato monoamónico (MAP)", "100"]] : [["Fosfato monoamónico (MAP)", "80"]]);
+    }
+    if (s.campaniaId === c25.id && esMaiz) await lab("2025-12-15", "Fertilización", 12000, [["Urea granulada", "120"]]);
+    if (s.campaniaId === c25.id && esSoja) await lab("2026-01-20", "Pulverización", 9000, [["Fungicida estrobilurina + triazol", "0,4"]]);
+  }
+
+  // Cosechas 2025/2026 (maíz tardío cosechado en agosto: vinculado a viajes demo)
+  const precios: Record<number, number> = { [soja]: 310000, [maiz]: 165000, [trigo]: 195000 };
+  let nCosechas = 0;
+  for (const s of siembras.filter((x) => x.campaniaId === c25.id)) {
+    const tn = Math.round((s.rinde * s.ha) / 1000);
+    const f1 = s.cultivoId === maiz ? dias(-40) : s.cultivoId === trigo ? fecha("2025-12-10") : fecha("2026-04-15");
+    const partes = [Math.round(tn * 0.6), tn - Math.round(tn * 0.6)];
+    for (const [k, t] of partes.entries()) {
+      const precio = precios[s.cultivoId];
+      await prisma.cosecha.create({ data: { siembraId: s.id, fecha: new Date(f1.getTime() + k * 3 * 86400000), toneladas: String(t), humedad: s.cultivoId === maiz ? "15.5" : "13.0", precioTn: String(precio), ingreso: String(t * precio), destino: k === 0 ? "Acopio Pampeano" : "Silo bolsa en campo", esDemo } });
+      nCosechas++;
+    }
+    await prisma.siembra.update({ where: { id: s.id }, data: { hectareasCosechadas: String(s.ha) } });
+  }
+  // Viajes demo de maíz desde La Esperanza → vinculados a la primera cosecha de maíz de ese campo
+  const cosechaMaiz = await prisma.cosecha.findFirst({ where: { esDemo: true, siembra: { cultivoId: maiz, campaniaId: c25.id, lote: { campo: { nombre: "[DEMO] La Esperanza" } } } }, orderBy: { id: "asc" } });
+  if (cosechaMaiz) await prisma.viaje.updateMany({ where: { esDemo: true, producto: { nombre: "Maíz" }, origen: { nombre: "[DEMO] Campo La Esperanza" } }, data: { cosechaId: cosechaMaiz.id } });
+
+  // Gastos agrícolas prorrateados
+  for (const [campania, desc, cat, importe, metodo, campoNombre] of [
+    [c25, "[DEMO] Alquiler El Ombú 2025/2026", "Alquiler", "52000000", "HECTAREAS", "[DEMO] El Ombú"],
+    [c25, "[DEMO] Alquiler San Jorge 2025/2026", "Alquiler", "98000000", "HECTAREAS", "[DEMO] San Jorge"],
+    [c25, "[DEMO] Seguro agrícola granizo", "Seguros", "18500000", "HECTAREAS", null],
+    [c25, "[DEMO] Asesoramiento agronómico", "Asesoramiento técnico", "9600000", "PRODUCCION", null],
+    [c26, "[DEMO] Alquiler El Ombú 2026/2027", "Alquiler", "58000000", "HECTAREAS", "[DEMO] El Ombú"],
+    [c26, "[DEMO] Seguro agrícola 2026/2027", "Seguros", "21000000", "HECTAREAS", null],
+  ] as [typeof c25, string, string, string, string, string | null][]) {
+    const campoId = campoNombre ? (await prisma.campo.findFirstOrThrow({ where: { nombre: campoNombre } })).id : null;
+    const r = await crearGasto({ fecha: iso(campania === c25 ? fecha("2025-09-01") : dias(-15)), campaniaId: String(campania.id), categoriaId: String(await categoria(cat)), descripcion: desc, importe, clase: "INDIRECTO", metodo, campoId: campoId ? String(campoId) : "", esDemo }, adminId);
+    if (!r.ok) throw new Error(`Demo gasto: ${r.error}`);
+  }
+
+  // Regla de comisión y comisiones calculadas para la soja 2025/2026
+  const regla = await prisma.reglaComisionAgricola.create({ data: { nombre: "[DEMO] Premio encargado soja", beneficiario: "Encargado de campo (demo)", cultivoId: soja, base: "MARGEN", escalas: "0-2800: 1\n2800-3400: 2\n3400-: 3", vigenciaDesde: fecha("2025-06-01") } });
+  let nCom = 0;
+  for (const s of siembras.filter((x) => x.campaniaId === c25.id && x.cultivoId === soja)) {
+    await calcularComisionAgricola(s.id, regla.id, adminId);
+    nCom++;
+  }
+  return `agricultura (${siembras.length} siembras, 8 insumos, ${nLabores} labores, ${nCosechas} cosechas, 6 gastos, ${nCom} comisiones)`;
 }

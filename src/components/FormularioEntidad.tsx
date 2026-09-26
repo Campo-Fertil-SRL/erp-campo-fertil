@@ -67,7 +67,7 @@ function Campo({ c, valor, opciones, error, deshabilitado }: { c: CampoDef; valo
   const id = `f-${c.nombre}`;
   const clase = `input ${error ? "!border-red-400" : ""}`;
   let control: React.ReactNode;
-  if (c.tipo === "textoLargo") control = <textarea id={id} name={c.nombre} defaultValue={valor} rows={3} className={clase} disabled={deshabilitado} />;
+  if (c.tipo === "textoLargo" || c.tipo === "escalas") control = <textarea id={id} name={c.nombre} defaultValue={valor} rows={c.tipo === "escalas" ? 5 : 3} placeholder={c.placeholder} className={`${clase} ${c.tipo === "escalas" ? "font-mono" : ""}`} disabled={deshabilitado} />;
   else if (c.tipo === "opcion" || c.tipo === "relacion")
     control = (
       <select id={id} name={c.nombre} defaultValue={valor} className={clase} disabled={deshabilitado}>

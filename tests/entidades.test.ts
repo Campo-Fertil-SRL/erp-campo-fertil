@@ -13,10 +13,12 @@ describe("definición de entidades", () => {
       expect(todos.has(permisoDe(e, a)), `${e.slug}.${a}`).toBe(true);
     }
   });
-  it("columnas y búsqueda refieren a campos definidos", () => {
+  it("columnas refieren a campos definidos y la búsqueda a campos o columnas generadas", () => {
+    const generadas: Record<string, string[]> = { siembras: ["nombre"] };
     for (const e of ENTIDADES) {
       const nombres = new Set(e.campos.map((c) => c.nombre));
-      for (const c of [...e.columnas, ...e.busqueda]) expect(nombres.has(c), `${e.slug}.${c}`).toBe(true);
+      for (const c of e.columnas) expect(nombres.has(c), `${e.slug}.${c}`).toBe(true);
+      for (const c of e.busqueda) expect(nombres.has(c) || (generadas[e.slug] ?? []).includes(c), `${e.slug}.${c}`).toBe(true);
     }
   });
 });

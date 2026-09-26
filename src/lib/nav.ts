@@ -19,6 +19,19 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/campos", etiqueta: "Campos", permiso: "campos.ver" },
       { href: "/lotes", etiqueta: "Lotes", permiso: "lotes.ver" },
       { href: "/campanias", etiqueta: "Campañas", permiso: "campanias.ver" },
+      { href: "/siembras", etiqueta: "Siembras", permiso: "siembras.ver" },
+      { href: "/labores", etiqueta: "Labores", permiso: "labores.ver" },
+      { href: "/cosechas", etiqueta: "Cosechas", permiso: "cosechas.ver" },
+      { href: "/gastos-agricolas", etiqueta: "Gastos agrícolas", permiso: "gastos_agricolas.ver" },
+      { href: "/rendimientos", etiqueta: "Rendimientos", permiso: "rendimientos.ver" },
+      { href: "/comisiones-agricolas", etiqueta: "Comisiones agrícolas", permiso: "comisiones_agricolas.ver" },
+    ],
+  },
+  {
+    titulo: "Stock",
+    items: [
+      { href: "/stock", etiqueta: "Stock e ingresos", permiso: "stock.ver" },
+      { href: "/insumos", etiqueta: "Insumos", permiso: "insumos.ver" },
     ],
   },
   {
@@ -50,7 +63,6 @@ export const NAVEGACION: GrupoNav[] = [
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Cultivos, labores, insumos y cosechas (Etapa 3)",
   "Liquidación de choferes (Etapa 4)",
   "Combustible, mantenimiento, cubiertas y vencimientos (Etapa 5)",
   "Compras y stock (Etapa 6)",

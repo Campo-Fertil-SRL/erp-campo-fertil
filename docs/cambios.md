@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## v0.3.0 — Etapa 3: agricultura + permisos por usuario (2026-09-26)
+- **Permisos por usuario** (FB-007): a cada usuario se le pueden agregar o quitar permisos sobre los de su rol. Matriz organizada por **módulo → ítem → acción**, con casillas para marcar un módulo o un ítem completo; se ven las diferencias con el rol.
+- **Siembras** (lote · campaña · cultivo) con superficie validada contra el lote.
+- **Insumos y stock** por depósito con costo promedio ponderado: ingresos, ajustes por conteo, movimientos inmutables, alertas de mínimo y vencimientos.
+- **Labores** que consumen insumos del stock por dosis/ha o cantidad (el costo sale del stock, no se vuelve a cargar); anular devuelve los insumos.
+- **Cosechas** múltiples por siembra (toneladas, humedad, destino, precio, ingreso) vinculables a **viajes**; viajes con **flete propio o contratado**.
+- **Gastos agrícolas** directos, indirectos o generales, distribuidos por hectáreas, producción, porcentaje o importes manuales, con vista previa y reparto guardado.
+- **Rendimientos y resultados**: kg/ha, t/ha, costo/ha, costo/t, ingreso/ha, margen por lote, cultivo y campo; costo productivo + logístico = costo real; cada número se puede abrir.
+- **Comisiones agrícolas** por escalas de rendimiento, con copia de la regla (cambiarla no altera lo calculado), aprobación y anulación.
+- Dashboard con producción, rendimiento y margen agrícola; alertas de stock bajo mínimo e insumos por vencer. Datos demo de agricultura.
+
 ## v0.2.2 — Docker Desktop instalado en otra ubicación (2026-09-26)
 - Búsqueda de Docker Desktop junto al comando docker, en el registro de Windows y en el menú Inicio; arranque alternativo con `docker desktop start`.
 - Si la instalación de Docker quedó incompleta, PREPARAR ERP la reinstala sola.

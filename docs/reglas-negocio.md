@@ -51,3 +51,18 @@
 - **Circuito**: km totales, cargados, vacíos, % productivo, ingreso ida/vuelta, costos y margen.
 - **Recorrido excepcional**: km mayores al máximo de la zona del destino, o km reales que superan los estimados en más del % del parámetro `KM_TOLERANCIA_PORC`.
 - **App del chofer**: ve solo sus viajes (en curso y finalizados de la última semana), puede avanzar estados y cargar peajes/viáticos de SUS viajes; no ve importes de facturación ni el listado general.
+
+## Permisos por usuario (FB-007)
+- Permisos efectivos = los del rol + los **agregados** al usuario − los **quitados** al usuario. Solo se guardan las diferencias con el rol.
+- Se organizan por **módulo** (Agricultura, Transporte, Flota, Stock, Comercial, Administración) → **ítem** (pantalla) → **acción**.
+- Un Administrador no admite excepciones (siempre todo). Nadie puede modificar sus propios permisos. Cada cambio queda auditado.
+
+## Agricultura (Etapa 3)
+- **Siembra** = lote + campaña + cultivo (única por combinación). Superficie sembrada ≤ superficie del lote; hectáreas cosechadas ≤ sembradas. Es la unidad de costo y rendimiento.
+- **Stock**: saldo por artículo y depósito; solo cambia por movimientos (ingreso, consumo, devolución, ajuste) que nunca se editan. Costo **promedio ponderado** al ingresar. No se permite consumir más de lo que hay.
+- **Labores**: los insumos se descuentan del stock al costo promedio vigente (queda congelado en el movimiento) — **no se vuelve a cargar el costo**. Costo de la labor = insumos + servicio. Anular devuelve los insumos al mismo costo con que salieron.
+- **Cosechas**: varias por siembra; ingreso = toneladas × precio. Rendimiento sobre hectáreas cosechadas (o sembradas si no se informaron).
+- **Gastos agrícolas**: se cargan una vez y se distribuyen entre siembras de la campaña (opcionalmente de un campo) por hectáreas, producción, porcentaje (debe sumar 100 %) o importes manuales (deben sumar el total). El reparto se guarda; la suma siempre es exacta.
+- **Transporte de la cosecha**: viajes vinculados a la cosecha. Propio: costo real (comisión del chofer + gastos del viaje; combustible desde la Etapa 5). Contratado: el flete pagado.
+- **Costo real** = insumos + labores + gastos asignados (costo productivo) + transporte (costo logístico). Margen = ingreso − costo real.
+- **Comisiones agrícolas**: regla con escalas por rendimiento (kg/ha, desde inclusive, hasta exclusive), base ingreso o margen (margen negativo ⇒ base 0). Se guarda rendimiento, regla (copia), base, % e importe. Recalcular anula la anterior no aprobada; una aprobada no se recalcula.

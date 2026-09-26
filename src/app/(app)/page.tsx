@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
 import { alertasTransporte, parametroNumero } from "@/lib/viajes/consultas";
 import { ESTADOS_ACTIVOS } from "@/lib/viajes/calculos";
+import { resultadosCampania } from "@/lib/agro/resultados";
 import { prisma } from "@/lib/db";
 import { num, fecha, diasHasta, pesos } from "@/lib/formato";
 import { alertaVencimiento } from "@/lib/entidades/presentacion";
@@ -16,6 +17,19 @@ export default async function Dashboard() {
   if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : "/sin-acceso");
   const diasAlerta = await parametroNumero("DIAS_PARADO_ALERTA", 2);
   const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+  const campaniaCerrada = await prisma.campania.findFirst({ where: { activo: true, siembras: { some: { cosechas: { some: { activo: true } } } } }, orderBy: { nombre: "desc" } });
+  const agro = campaniaCerrada ? await resultadosCampania(campaniaCerrada.id) : [];
+  const agroTn = agro.reduce((a, r) => a + Number(r.toneladas), 0);
+  const agroHa = agro.reduce((a, r) => a + Number(r.hectareasBase), 0);
+  const agroMargen = agro.reduce((a, r) => a + Number(r.resultado.margen), 0);
+  const agroCosto = agro.reduce((a, r) => a + Number(r.resultado.costoTotal), 0);
+  const [stockBajo, insumosVencen] = await Promise.all([
+    prisma.$queryRaw<{ id: number; nombre: string; total: string; minimo: string }[]>`
+      SELECT a.id, a.nombre, COALESCE(SUM(s.cantidad),0)::text AS total, a.stock_minimo::text AS minimo
+      FROM articulos a LEFT JOIN stock_articulos s ON s.articulo_id = a.id
+      WHERE a.activo AND a.stock_minimo IS NOT NULL GROUP BY a.id HAVING COALESCE(SUM(s.cantidad),0) < a.stock_minimo`,
+    prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: new Date(Date.now() + 30 * 86400000) } }, include: { articulo: true }, take: 10 }),
+  ]);
   const [transporte, viajesActivos, viajesMes] = await Promise.all([
     alertasTransporte(),
     prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
@@ -52,6 +66,8 @@ export default async function Dashboard() {
       const d = diasHasta(c.vencimientoContrato);
       return { texto: `Contrato del campo ${c.nombre} ${d! < 0 ? "vencido" : `vence en ${d} días`} (${fecha(c.vencimientoContrato)})`, color: d! < 0 ? "red" : d! <= 30 ? "orange" : "amber", href: `/campos/${c.id}` };
     }),
+    ...stockBajo.map((x) => ({ texto: `Stock de ${x.nombre} debajo del mínimo (${num(x.total)} de ${num(x.minimo)})`, color: "orange", href: `/stock?articulo=${x.id}` })),
+    ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
     ...transporte.excesivos.map((a) => ({ texto: a.texto, color: "amber", href: `/viajes/${a.id}` })),
     ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
@@ -69,7 +85,8 @@ export default async function Dashboard() {
         <Kpi titulo="Campos" valor={campos._count} href="/campos" detalle={`${lotes} lotes activos`} />
         <Kpi titulo="Hectáreas totales" valor={num(campos._sum.superficieTotal ?? 0)} detalle={`${num(campos._sum.superficieProductiva ?? 0)} ha productivas`} />
         <Kpi titulo="Campaña en curso" valor={campaniaActual?.nombre ?? "—"} href="/campanias" />
-        <Kpi titulo="Producción / margen" valor="—" detalle="Disponible desde la Etapa 3 (cosechas)" />
+        <Kpi titulo={`Producción ${campaniaCerrada?.nombre ?? ""}`} valor={`${num(agroTn)} t`} href="/rendimientos" detalle={agroHa ? `${num(Math.round((agroTn / agroHa) * 1000))} kg/ha promedio · costo ${pesos(agroTn ? agroCosto / agroTn : 0)}/t` : "Sin cosechas registradas"} />
+        <Kpi titulo="Margen agrícola" valor={pesos(agroMargen)} href="/rendimientos" detalle={agroHa ? `${pesos(agroMargen / agroHa)} por ha cosechada` : undefined} />
       </div>
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Transporte y flota</h2>

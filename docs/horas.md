@@ -13,10 +13,10 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 0 h 42 m | 0 h 05 m | 0 h 14 m | 0 h 15 m | **1 h 16 m** |
+| **Autónomo** | 0 h 58 m | 0 h 06 m | 0 h 19 m | 0 h 17 m | **1 h 40 m** |
 | **Interactivo** | — | 0 h 10 m | — | 0 h 09 m | **0 h 19 m** |
-| **Total trabajo** | | | | | **1 h 35 m** |
-| Espera (no contabilizada) | | | | | 0 h 04 m + tiempo de pruebas de la usuaria |
+| **Total trabajo** | | | | | **1 h 59 m** |
+| Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
 
@@ -46,6 +46,14 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 00:03 | 00:06 | 0 h 03 m | Interactivo | Correcciones | — | FB-004 (Docker no encontrado) y FB-005 (horas); scripts corregidos y probados |
 | 2026-09-26 | 00:06 | 00:08 | 0 h 02 m | Interactivo | Despliegue/config. | 1 | Publicación v0.2.1 y guía para ingresar |
 | 2026-09-26 | 00:08 | 00:15 | 0 h 07 m | Interactivo | Correcciones | 1 | Resultado de PREPARAR en la PC: Docker Desktop no encontrado → búsqueda ampliada y reinstalación automática (v0.2.2) |
+| 2026-09-26 | 00:15 | 00:28 | (0 h 13 m) | Espera | — | — | Usuaria prueba la instalación |
+| 2026-09-26 | 00:28 | 00:33 | 0 h 05 m | Autónomo | Desarrollo | 3 | Permisos por usuario por módulo e ítem (FB-007) |
+| 2026-09-26 | 00:33 | 00:42 | 0 h 09 m | Autónomo | Desarrollo | 3 | Modelo y servicios de agricultura, stock, labores, cosechas, gastos, rendimientos, comisiones; pantallas |
+| 2026-09-26 | 00:42 | 00:44 | 0 h 02 m | Autónomo | Pruebas automáticas | 3 | 15 pruebas nuevas (73 en total) |
+| 2026-09-26 | 00:44 | 00:45 | 0 h 02 m | Autónomo | Desarrollo | 3 | Datos demo de agricultura |
+| 2026-09-26 | 00:45 | 00:46 | 0 h 01 m | Autónomo | Correcciones | 3 | Stock inicial demo insuficiente |
+| 2026-09-26 | 00:46 | 00:49 | 0 h 03 m | Autónomo | Pruebas automáticas | 3 | 14 controles en navegador + regresión Etapas 1 y 2 |
+| 2026-09-26 | 00:49 | 00:51 | 0 h 02 m | Autónomo | Despliegue/config. | 3 | Documentación, versión 0.3.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
-> Etapa 3 quedó **en pausa** a pedido de la usuaria (00:08) hasta que pueda ingresar y probar la Etapa 1.
+> Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

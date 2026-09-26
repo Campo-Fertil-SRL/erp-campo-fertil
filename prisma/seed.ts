@@ -51,6 +51,10 @@ async function main() {
       await prisma.permiso.upsert({ where: { codigo }, update: { modulo: m.codigo, accion: a }, create: { codigo, modulo: m.codigo, accion: a } });
     }
   }
+  // Permisos que ya no existen en el catálogo se eliminan (con sus asignaciones)
+  const vigentes = MODULOS.flatMap((m) => m.acciones.map((a) => `${m.codigo}.${a}`));
+  const obsoletos = await prisma.permiso.deleteMany({ where: { codigo: { notIn: vigentes } } });
+  if (obsoletos.count) console.log(`Permisos obsoletos eliminados: ${obsoletos.count}`);
   const permisos = await prisma.permiso.findMany();
   const idDe = new Map(permisos.map((p) => [p.codigo, p.id]));
 
@@ -111,6 +115,18 @@ async function main() {
   for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo", "Fertilizante", "Semilla", "Otros"]) {
     await prisma.productoCarga.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
+  // Catálogos de agricultura
+  const productoDe = async (n: string) => (await prisma.productoCarga.findUnique({ where: { nombre: n } }))?.id ?? null;
+  for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo"]) {
+    await prisma.cultivo.upsert({ where: { nombre }, update: {}, create: { nombre, productoCargaId: await productoDe(nombre) } });
+  }
+  for (const nombre of ["Siembra", "Pulverización", "Fertilización", "Cosecha", "Labranza", "Monitoreo", "Otra"]) {
+    await prisma.tipoLabor.upsert({ where: { nombre }, update: {}, create: { nombre } });
+  }
+  for (const nombre of ["Alquiler", "Seguros", "Asesoramiento técnico", "Impuestos y tasas", "Mano de obra", "Mantenimiento de caminos", "Otros"]) {
+    await prisma.categoriaGasto.upsert({ where: { nombre }, update: {}, create: { nombre } });
+  }
+  await prisma.deposito.upsert({ where: { nombre: "Depósito principal" }, update: {}, create: { nombre: "Depósito principal" } });
   console.log("Seed base OK");
 }
 
