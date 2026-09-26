@@ -957,10 +957,11 @@ model Liquidacion {
   creadoEn       DateTime  @default(now()) @map("creado_en")
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
 
-  items          LiquidacionItem[]
-  viajes         Viaje[]
-  adelantosItems AdelantoChofer[]
-  historial      HistorialLiquidacion[]
+  items                LiquidacionItem[]
+  viajes               Viaje[]
+  adelantosItems       AdelantoChofer[]
+  historial            HistorialLiquidacion[]
+  movimientosTesoreria MovimientoTesoreria[]
 
   @@map("liquidaciones")
 }
@@ -1315,6 +1316,9 @@ model MovimientoTesoreria {
   importe         Decimal         @db.Decimal(14, 2) // con signo: + entra, − sale
   descripcion     String
   categoria       String? // gastos/ingresos directos: COMISION_BANCARIA, IMPUESTO, SUELDO, OTRO…
+  centroCosto     String?         @map("centro_costo")
+  liquidacionId   Int?            @map("liquidacion_id") // pago de una liquidación de chofer (no es un gasto nuevo: el costo ya está en el camión)
+  liquidacion     Liquidacion?    @relation(fields: [liquidacionId], references: [id])
   referencia      String?
   cobranzaId      Int?            @map("cobranza_id")
   cobranza        Cobranza?       @relation(fields: [cobranzaId], references: [id])
@@ -1451,6 +1455,7 @@ model ComprobanteProveedor {
   iva                   Decimal                @db.Decimal(14, 2)
   otrosImpuestos        Decimal                @default(0) @map("otros_impuestos") @db.Decimal(14, 2) // percepciones, impuestos internos
   total                 Decimal                @db.Decimal(14, 2)
+  esGasto               Boolean                @default(false) @map("es_gasto") // gasto de estructura que no carga ningún otro módulo (honorarios, alquileres, servicios)
   estado                String                 @default("REGISTRADO") // REGISTRADO | ANULADO
   motivoAnulacion       String?                @map("motivo_anulacion")
   comprobanteAsociadoId Int?                   @map("comprobante_asociado_id")
@@ -1513,4 +1518,15 @@ model ImputacionPago {
 
   @@index([comprobanteId])
   @@map("imputaciones_pagos")
+}
+
+/// Centros de costo configurables (el código se guarda en órdenes, facturas de proveedores y gastos de caja).
+model CentroCosto {
+  id     Int     @id @default(autoincrement())
+  codigo String  @unique
+  nombre String
+  area   String // TRANSPORTE | FLOTA | AGRICULTURA | ADMINISTRACION | OTRO (para agrupar en el estado de resultados)
+  activo Boolean @default(true)
+
+  @@map("centros_costo")
 }

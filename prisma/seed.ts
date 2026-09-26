@@ -126,6 +126,9 @@ async function main() {
     await prisma.tipoDocumento.upsert({ where: { nombre }, update: {}, create: { nombre, aplicaA } });
   }
   // Orígenes y destinos: ciudades y puertos cerealeros de Argentina (solo los que falten)
+  // Centros de costo base (configurables desde Configuración)
+  for (const [codigo, nombre, area] of [["TRANSPORTE", "Transporte", "TRANSPORTE"], ["FLOTA", "Flota / mantenimiento", "FLOTA"], ["AGRICULTURA", "Agricultura", "AGRICULTURA"], ["ADMINISTRACION", "Administración", "ADMINISTRACION"]] as const)
+    await prisma.centroCosto.upsert({ where: { codigo }, update: {}, create: { codigo, nombre, area } });
   await prisma.lugar.createMany({ data: LUGARES_ARGENTINA.map(([nombre, localidad, provincia]) => ({ nombre, localidad, provincia })), skipDuplicates: true });
   for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo", "Fertilizante", "Semilla", "Otros"]) {
     await prisma.productoCarga.upsert({ where: { nombre }, update: {}, create: { nombre } });

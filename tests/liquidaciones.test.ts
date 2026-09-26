@@ -109,7 +109,12 @@ describe("liquidaciones", () => {
     const nueva = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
     await cambiarEstadoLiquidacion(nueva, "REVISADA", actor);
     await cambiarEstadoLiquidacion(nueva, "APROBADA", actor);
-    await cambiarEstadoLiquidacion(nueva, "PAGADA", actor, { fechaPago: d("2026-10-02"), medioPago: "Transferencia" });
+    const banco = await prisma.cuentaTesoreria.create({ data: { nombre: "Banco liquidaciones", tipo: "BANCO" } });
+    await cambiarEstadoLiquidacion(nueva, "PAGADA", actor, { fechaPago: d("2026-10-02"), medioPago: "Transferencia", cuentaId: banco.id });
+    // El pago sale del banco (movimiento automático) sin volver a contarse como gasto
+    const liq = await prisma.liquidacion.findUniqueOrThrow({ where: { id: nueva } });
+    const mov = await prisma.movimientoTesoreria.findFirstOrThrow({ where: { liquidacionId: nueva } });
+    expect([mov.tipo, mov.importe.toString(), mov.cuentaId]).toEqual(["LIQUIDACION", liq.total.neg().toString(), banco.id]);
     await expect(cambiarEstadoLiquidacion(nueva, "ANULADA", actor, { observacion: "x" })).rejects.toThrow();
     const hist = await prisma.historialLiquidacion.findMany({ where: { liquidacionId: nueva } });
     expect(hist.map((h) => h.estado)).toEqual(["BORRADOR", "REVISADA", "APROBADA", "PAGADA"]);

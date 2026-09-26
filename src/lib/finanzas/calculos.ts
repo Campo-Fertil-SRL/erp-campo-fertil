@@ -26,11 +26,11 @@ export type Medio = keyof typeof MEDIOS;
 export const medioMueveFondos = (m: string) => m !== "RETENCION";
 
 export const TIPOS_CUENTA: Record<string, string> = { CAJA: "Caja", BANCO: "Banco", OTRA: "Otra" };
-export const TIPOS_MOVIMIENTO_TESORERIA: Record<string, string> = { COBRANZA: "Cobranza", PAGO: "Pago", TRANSFERENCIA: "Transferencia", GASTO: "Gasto", INGRESO: "Ingreso" };
+export const TIPOS_MOVIMIENTO_TESORERIA: Record<string, string> = { COBRANZA: "Cobranza", PAGO: "Pago", LIQUIDACION: "Liquidación de chofer", TRANSFERENCIA: "Transferencia", GASTO: "Gasto", INGRESO: "Ingreso" };
 export const CATEGORIAS_GASTO_TESORERIA = [
   { valor: "COMISION_BANCARIA", etiqueta: "Comisiones y gastos bancarios" },
   { valor: "IMPUESTO", etiqueta: "Impuestos (débitos y créditos, IIBB…)" },
-  { valor: "SUELDO", etiqueta: "Sueldos y cargas" },
+  { valor: "SUELDO", etiqueta: "Sueldos y cargas (administración; los choferes se pagan con su liquidación)" },
   { valor: "SERVICIO", etiqueta: "Servicios (luz, teléfono, internet)" },
   { valor: "RETIRO", etiqueta: "Retiro de socios" },
   { valor: "OTRO", etiqueta: "Otro" },

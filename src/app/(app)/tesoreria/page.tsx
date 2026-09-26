@@ -5,6 +5,7 @@ import { fecha, pesos } from "@/lib/formato";
 import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA, TIPOS_CUENTA, TIPOS_MOVIMIENTO_TESORERIA } from "@/lib/finanzas/calculos";
 import { saldosCuentas } from "@/lib/finanzas/tesoreria";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
+import { centrosCosto } from "@/lib/costos/centros";
 import { Encabezado, Vacio } from "@/components/ui";
 import { FormMovimientoDirecto, FormTransferencia } from "@/components/finanzas/FormsTesoreria";
 import { movimientoDirectoAccion, transferenciaTesoreriaAccion } from "../finanzas-acciones";
@@ -41,7 +42,7 @@ export default async function Tesoreria() {
       {puede && saldos.length > 0 && (
         <section className="tarjeta mb-5 p-4">
           <h2 className="mb-2 text-sm font-semibold">Gasto o ingreso directo</h2>
-          <FormMovimientoDirecto accion={movimientoDirectoAccion} cuentas={cuentas} gastos={CATEGORIAS_GASTO_TESORERIA} ingresos={CATEGORIAS_INGRESO_TESORERIA} />
+          <FormMovimientoDirecto accion={movimientoDirectoAccion} cuentas={cuentas} gastos={CATEGORIAS_GASTO_TESORERIA} ingresos={CATEGORIAS_INGRESO_TESORERIA} centros={await centrosCosto()} />
           <p className="mt-2 text-xs text-gray-500">Para gastos que no tienen factura de proveedor ni otro módulo (comisiones bancarias, impuestos, sueldos, retiros). Lo que viene de cobranzas y pagos se registra solo: no se carga acá.</p>
         </section>
       )}

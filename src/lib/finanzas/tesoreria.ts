@@ -5,6 +5,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA } from "./calculos";
+import { existeCentroCosto } from "../costos/centros";
 import { LOCK_TESORERIA, bloquear, d, fechaDe, numero, type Errores, type Resultado } from "./comun";
 
 /** Saldo de cada cuenta = saldo inicial + movimientos no anulados. */
@@ -61,7 +62,7 @@ export async function transferirEntreCuentas(e: { fecha: string; desdeId: string
 }
 
 /** Gasto o ingreso directo de caja/banco (comisiones bancarias, impuestos, aportes…), con categoría. */
-export async function registrarMovimientoDirecto(e: { fecha: string; cuentaId: string; tipo: string; categoria: string; importe: string; descripcion: string; referencia?: string }, usuarioId: number, esDemo = false): Promise<Resultado> {
+export async function registrarMovimientoDirecto(e: { fecha: string; cuentaId: string; tipo: string; categoria: string; importe: string; descripcion: string; referencia?: string; centroCosto?: string }, usuarioId: number, esDemo = false): Promise<Resultado> {
   const errores: Errores = {};
   const fecha = fechaDe(e.fecha);
   if (!fecha) errores.fecha = "Fecha inválida";
@@ -73,9 +74,11 @@ export async function registrarMovimientoDirecto(e: { fecha: string; cuentaId: s
   if (!e.descripcion.trim()) errores.descripcion = "Indicá el detalle";
   const cuenta = Number(e.cuentaId) ? await prisma.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } }) : null;
   if (!cuenta) errores.cuentaId = "Elegí la caja o banco";
+  const centroCosto = e.centroCosto?.trim() || null;
+  if (centroCosto && !(await existeCentroCosto(centroCosto))) errores.centroCosto = "Centro de costo inválido";
   if (Object.keys(errores).length) return { ok: false, errores };
   const m = await prisma.$transaction(async (tx) => {
-    const m = await tx.movimientoTesoreria.create({ data: { fecha: fecha!, cuentaId: cuenta!.id, tipo: e.tipo, categoria: e.categoria, importe: e.tipo === "GASTO" ? d(imp).neg().toString() : imp!, descripcion: e.descripcion.trim(), referencia: e.referencia?.trim() || null, usuarioId, esDemo } });
+    const m = await tx.movimientoTesoreria.create({ data: { fecha: fecha!, cuentaId: cuenta!.id, tipo: e.tipo, categoria: e.categoria, centroCosto, importe: e.tipo === "GASTO" ? d(imp).neg().toString() : imp!, descripcion: e.descripcion.trim(), referencia: e.referencia?.trim() || null, usuarioId, esDemo } });
     await auditar({ usuarioId, operacion: e.tipo, modulo: "tesoreria", registroId: m.id, despues: { cuenta: cuenta!.nombre, categoria: e.categoria, importe: imp, descripcion: e.descripcion.trim() } }, tx);
     return m;
   });
@@ -88,7 +91,7 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
   const m = await prisma.movimientoTesoreria.findUnique({ where: { id } });
   if (!m) return { ok: false, error: "No existe" };
   if (m.anulado) return { ok: false, error: "Ya está anulado" };
-  if (m.cobranzaId || m.pagoId) return { ok: false, error: "Este movimiento se anula anulando su cobranza o pago" };
+  if (m.cobranzaId || m.pagoId || m.liquidacionId) return { ok: false, error: "Este movimiento se anula desde su cobranza, pago o liquidación" };
   await prisma.$transaction(async (tx) => {
     await tx.movimientoTesoreria.updateMany({ where: m.transferenciaId ? { transferenciaId: m.transferenciaId } : { id }, data: { anulado: true, motivoAnulacion: motivo.trim() } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "tesoreria", registroId: id, despues: { motivo: motivo.trim(), transferencia: m.transferenciaId } }, tx);

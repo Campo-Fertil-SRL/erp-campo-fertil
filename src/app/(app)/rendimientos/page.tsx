@@ -14,11 +14,11 @@ function agrupar(filas: Res[], clave: (r: Res) => string) {
   const m = new Map<string, Res[]>();
   for (const f of filas) m.set(clave(f), [...(m.get(clave(f)) ?? []), f]);
   return [...m.entries()].map(([nombre, fs]) => {
-    const s = (k: "insumos" | "labores" | "gastos" | "transporte" | "ingreso") => fs.reduce((a, f) => a.add(f.resultado[k].toString()), new Decimal(0)).toString();
+    const s = (k: "insumos" | "labores" | "gastos" | "maquinaria" | "transporte" | "ingreso") => fs.reduce((a, f) => a.add(f.resultado[k].toString()), new Decimal(0)).toString();
     const ha = fs.reduce((a, f) => a.add(f.siembra.superficieSembrada.toString()), new Decimal(0));
     const haBase = fs.reduce((a, f) => a.add(f.hectareasBase), new Decimal(0));
     const tn = fs.reduce((a, f) => a.add(f.toneladas), new Decimal(0));
-    return { nombre, ha, tn, rend: rendimiento(tn.toString(), haBase.toString()), r: resultadoSiembra(ha.toString(), tn.toString(), s("ingreso"), { insumos: s("insumos"), labores: s("labores"), gastos: s("gastos"), transporte: s("transporte") }) };
+    return { nombre, ha, tn, rend: rendimiento(tn.toString(), haBase.toString()), r: resultadoSiembra(ha.toString(), tn.toString(), s("ingreso"), { insumos: s("insumos"), labores: s("labores"), gastos: s("gastos"), maquinaria: s("maquinaria"), transporte: s("transporte") }) };
   });
 }
 
@@ -46,7 +46,7 @@ export default async function Rendimientos({ searchParams }: { searchParams: Pro
   );
   return (
     <>
-      <Encabezado titulo="Rendimientos y resultados" subtitulo="Costo real = insumos + labores + gastos prorrateados + transporte de la cosecha">
+      <Encabezado titulo="Rendimientos y resultados" subtitulo="Costo real = insumos + labores + maquinaria propia + gastos prorrateados + transporte de la cosecha">
         {tienePermiso(u, "rendimientos.exportar") && <a href={`/api/exportar-rendimientos?${qs}`} className="btn-secundario">Exportar CSV</a>}
       </Encabezado>
       <form className="mb-4 flex flex-wrap gap-2">
@@ -60,13 +60,13 @@ export default async function Rendimientos({ searchParams }: { searchParams: Pro
           <section className="tarjeta overflow-x-auto p-4">
             <h2 className="mb-2 text-sm font-semibold">Por lote (hacé clic para ver la composición)</h2>
             <table className="tabla">
-              <thead><tr><th>Campo · lote</th><th>Cultivo</th><th className="text-right">Ha</th><th className="text-right">t</th><th className="text-right">kg/ha</th><th className="text-right">Insumos</th><th className="text-right">Labores</th><th className="text-right">Gastos</th><th className="text-right">Transporte</th><th className="text-right">Costo/ha</th><th className="text-right">Costo/t</th><th className="text-right">Margen/ha</th><th className="text-right">Margen</th></tr></thead>
+              <thead><tr><th>Campo · lote</th><th>Cultivo</th><th className="text-right">Ha</th><th className="text-right">t</th><th className="text-right">kg/ha</th><th className="text-right">Insumos</th><th className="text-right">Labores</th><th className="text-right">Maquinaria</th><th className="text-right">Gastos</th><th className="text-right">Transporte</th><th className="text-right">Costo/ha</th><th className="text-right">Costo/t</th><th className="text-right">Margen/ha</th><th className="text-right">Margen</th></tr></thead>
               <tbody>
                 {filas.sort((a, b) => Number(b.rendimiento.kgHa ?? 0) - Number(a.rendimiento.kgHa ?? 0)).map((f) => (
                   <tr key={f.siembra.id}>
                     <td><Link className="text-marca-700 hover:underline" href={`/siembras/${f.siembra.id}`}>{f.siembra.lote.campo.nombre} · {f.siembra.lote.nombre}</Link></td>
                     <td>{f.siembra.cultivo.nombre}</td><td className="text-right">{num(f.siembra.superficieSembrada)}</td><td className="text-right">{num(f.toneladas)}</td><td className="text-right font-medium">{num(f.rendimiento.kgHa)}</td>
-                    <td className="text-right">{pesos(f.resultado.insumos)}</td><td className="text-right">{pesos(f.resultado.labores)}</td><td className="text-right">{pesos(f.resultado.gastos)}</td><td className="text-right">{pesos(f.resultado.transporte)}</td>
+                    <td className="text-right">{pesos(f.resultado.insumos)}</td><td className="text-right">{pesos(f.resultado.labores)}</td><td className="text-right">{pesos(f.resultado.maquinaria)}</td><td className="text-right">{pesos(f.resultado.gastos)}</td><td className="text-right">{pesos(f.resultado.transporte)}</td>
                     <td className="text-right">{pesos(f.resultado.costoHa)}</td><td className="text-right">{pesos(f.resultado.costoTn)}</td><td className="text-right">{pesos(f.resultado.margenHa)}</td>
                     <td className={`text-right font-medium ${Number(f.resultado.margen) < 0 ? "text-red-700" : "text-green-700"}`}>{pesos(f.resultado.margen)}</td>
                   </tr>

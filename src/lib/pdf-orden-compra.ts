@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "./db";
 import { fecha, num, pesos } from "./formato";
-import { infoEstadoOC, nombreCentroCosto, numeroOrden } from "./compras/calculos";
+import { infoEstadoOC, numeroOrden } from "./compras/calculos";
+import { nombreCentro } from "./costos/centros";
 
 /** PDF de la orden de compra para enviar al proveedor (valores guardados en la orden, nunca recalculados). */
 export async function pdfOrdenCompra(id: number): Promise<Buffer> {
@@ -29,7 +30,7 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   doc.font("Helvetica-Bold").text("Entregar en", 330, y0);
   doc.font("Helvetica").text(t(oc.deposito.nombre + (oc.deposito.ubicacion ? ` (${oc.deposito.ubicacion})` : "")), 330);
   doc.text(`Entrega prevista: ${fecha(oc.fechaEntrega)}`, 330).text(t(`Condición de pago: ${oc.condicionPago ?? "a convenir"}`), 330);
-  doc.text(t(`Imputación: ${nombreCentroCosto(oc.centroCosto)}${oc.equipo ? ` · ${oc.equipo.patente ?? oc.equipo.interno}` : ""}${oc.campo ? ` · ${oc.campo.nombre}` : ""}`), 330);
+  doc.text(t(`Imputación: ${await nombreCentro(oc.centroCosto)}${oc.equipo ? ` · ${oc.equipo.patente ?? oc.equipo.interno}` : ""}${oc.campo ? ` · ${oc.campo.nombre}` : ""}`), 330);
   doc.moveDown(1.5);
 
   const col = [40, 270, 340, 420, 460, 555];

@@ -49,13 +49,6 @@ export const ACCION_TRANSICION: Partial<Record<EstadoOC, string>> = {
   CANCELADA: "Cancelar orden",
 };
 
-export const CENTROS_COSTO = [
-  { valor: "TRANSPORTE", etiqueta: "Transporte" },
-  { valor: "FLOTA", etiqueta: "Flota / mantenimiento" },
-  { valor: "AGRICULTURA", etiqueta: "Agricultura" },
-  { valor: "ADMINISTRACION", etiqueta: "Administración" },
-];
-export const nombreCentroCosto = (v: string | null | undefined) => CENTROS_COSTO.find((c) => c.valor === v)?.etiqueta ?? "—";
 
 export const ALICUOTAS_IVA = ["0", "10.5", "21", "27"];
 

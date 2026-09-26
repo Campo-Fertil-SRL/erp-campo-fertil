@@ -6,6 +6,7 @@ import { fecha, fechaHora, num, pesos } from "@/lib/formato";
 import { infoLiquidacion, numeroLiquidacion, puedePasar } from "@/lib/liquidaciones";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
+import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } from "../acciones";
 
 const BASE: Record<string, string> = { FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
@@ -28,6 +29,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
   const borrador = l.estado === "BORRADOR" && tienePermiso(u, "liquidaciones.editar");
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
+  const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "PAGADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
   return (
     <>
@@ -107,6 +109,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
                 {e === "PAGADA" && (<>
                   <input type="date" name="fechaPago" defaultValue={new Date().toISOString().slice(0, 10)} className="input w-auto" />
                   <select name="medioPago" className="input w-auto"><option>Transferencia</option><option>Efectivo</option><option>Cheque</option></select>
+                  {cuentas.length > 0 && <select name="cuentaId" className="input w-auto" aria-label="Pagado desde"><option value="">Sin registrar en caja/banco</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>Desde: {c.etiqueta}</option>)}</select>}
                 </>)}
                 {e === "ANULADA" && <input name="observacion" placeholder="Motivo de anulación" className="input w-56" required />}
                 <button className={BOTON[e].clase}>{BOTON[e].texto}</button>

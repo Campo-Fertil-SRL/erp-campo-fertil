@@ -63,6 +63,13 @@ export const NAVEGACION: GrupoNav[] = [
     ],
   },
   {
+    titulo: "Costos",
+    items: [
+      { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
+      { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
+    ],
+  },
+  {
     titulo: "Comercial",
     items: [
       { href: "/clientes", etiqueta: "Clientes", permiso: "clientes.ver" },
@@ -95,5 +102,6 @@ export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades",
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Integración de costos y rentabilidad (Etapa 8)",
+  "Dashboard y reportes (Etapa 9)",
+  "Optimización, seguridad y backups (Etapa 10)",
 ];

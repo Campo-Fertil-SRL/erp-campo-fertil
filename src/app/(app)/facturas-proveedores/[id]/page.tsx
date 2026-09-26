@@ -4,7 +4,8 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { TIPOS_COMPROBANTE, nombreComprobante, numeroOrdenPago, type TipoComprobante } from "@/lib/finanzas/calculos";
-import { nombreCentroCosto, numeroOrden } from "@/lib/compras/calculos";
+import { numeroOrden } from "@/lib/compras/calculos";
+import { nombreCentro } from "@/lib/costos/centros";
 import { pendientesCompra } from "@/lib/finanzas/proveedores";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { AnularConMotivo } from "@/components/finanzas/Acciones";
@@ -32,7 +33,7 @@ export default async function DetalleFacturaProveedor({ params, searchParams }: 
         <div><span className="text-gray-500">Proveedor</span><br /><Link className="text-marca-700 hover:underline" href={`/cuentas-corrientes/proveedores/${c.proveedorId}`}>{c.proveedor.razonSocial}</Link></div>
         <div><span className="text-gray-500">Fecha · vencimiento</span><br />{fecha(c.fecha)} · {fecha(c.vencimiento)}</div>
         <div><span className="text-gray-500">Orden de compra</span><br />{c.ordenCompra ? <Link className="text-marca-700 hover:underline" href={`/compras/${c.ordenCompra.id}`}>{numeroOrden(c.ordenCompra.numero)}</Link> : "—"}</div>
-        <div><span className="text-gray-500">Centro de costo</span><br />{nombreCentroCosto(c.centroCosto)}</div>
+        <div><span className="text-gray-500">Centro de costo</span><br />{await nombreCentro(c.centroCosto)}{c.esGasto && <div className="text-xs text-amber-700">Gasto de estructura (entra al estado de resultados)</div>}</div>
         <div className="sm:col-span-2"><span className="text-gray-500">Concepto</span><br />{c.concepto ?? "—"}</div>
         {c.comprobanteAsociado && <div><span className="text-gray-500">Se aplica a</span><br /><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.comprobanteAsociado.id}`}>{nombreComprobante(c.comprobanteAsociado)}</Link></div>}
         <div className="sm:col-span-2 lg:col-span-4">

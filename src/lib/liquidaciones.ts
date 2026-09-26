@@ -147,13 +147,20 @@ export async function quitarItem(id: number, itemId: number, usuarioId: number) 
   });
 }
 
-export async function cambiarEstadoLiquidacion(id: number, nuevo: string, usuarioId: number, extra: { observacion?: string | null; fechaPago?: Date | null; medioPago?: string | null } = {}) {
+export async function cambiarEstadoLiquidacion(id: number, nuevo: string, usuarioId: number, extra: { observacion?: string | null; fechaPago?: Date | null; medioPago?: string | null; cuentaId?: number | null } = {}) {
   await prisma.$transaction(async (tx) => {
     const l = await tx.liquidacion.findUniqueOrThrow({ where: { id } });
     if (!puedePasar(l.estado, nuevo)) throw new Error(`No se puede pasar de ${infoLiquidacion(l.estado).nombre} a ${infoLiquidacion(nuevo).nombre}`);
     if (nuevo === "PAGADA" && !extra.fechaPago) throw new Error("Indicá la fecha de pago");
     if (nuevo === "ANULADA" && !extra.observacion?.trim()) throw new Error("Indicá el motivo de la anulación");
     await tx.liquidacion.update({ where: { id }, data: { estado: nuevo, ...(nuevo === "PAGADA" ? { fechaPago: extra.fechaPago, medioPago: extra.medioPago ?? null } : {}) } });
+    // Pago desde una caja o banco: genera el movimiento de tesorería (no es un gasto nuevo: el costo del chofer ya está en sus viajes).
+    if (nuevo === "PAGADA" && extra.cuentaId) {
+      const cuenta = await tx.cuentaTesoreria.findFirst({ where: { id: extra.cuentaId, activo: true } });
+      if (!cuenta) throw new Error("Caja o banco inválido");
+      const chofer = await tx.chofer.findUniqueOrThrow({ where: { id: l.choferId } });
+      if (d(l.total).gt(0)) await tx.movimientoTesoreria.create({ data: { fecha: extra.fechaPago!, cuentaId: cuenta.id, tipo: "LIQUIDACION", importe: d(l.total).neg().toString(), descripcion: `Liquidación ${numeroLiquidacion(l.numero)} · ${chofer.apellido}, ${chofer.nombre}`, referencia: extra.medioPago ?? null, liquidacionId: id, usuarioId, esDemo: l.esDemo } });
+    }
     if (nuevo === "ANULADA") {
       // Los viajes y adelantos vuelven a quedar pendientes; los renglones quedan como registro histórico.
       await tx.viaje.updateMany({ where: { liquidacionId: id }, data: { liquidacionId: null } });

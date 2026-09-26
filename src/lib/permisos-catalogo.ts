@@ -65,6 +65,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "pagos", nombre: "Pagos a proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "cuentas_corrientes", nombre: "Cuentas corrientes (clientes y proveedores)", grupo: "Finanzas", acciones: ["ver", "exportar"] },
   { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
+  { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
   { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
@@ -72,7 +73,7 @@ export const MODULOS: ModuloPermiso[] = [
 ];
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
-export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Comercial", "Administración"];
+export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Costos", "Comercial", "Administración"];
 
 export function modulosConItems() {
   const grupos = [...new Set(MODULOS.map((m) => m.grupo))].sort((a, b) => {
@@ -126,6 +127,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["mantenimiento", "cubiertas"], ["ver"]),
         "viajes.anular",
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
+        "rentabilidad.ver",
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
       ];
     case "MANTENIMIENTO":

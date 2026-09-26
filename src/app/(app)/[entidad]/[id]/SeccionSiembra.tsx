@@ -38,6 +38,7 @@ export async function SeccionSiembra({ siembraId, permisos, ok }: { siembraId: n
             <Fila t="Ingreso (cosechas × precio)" v={r.ingreso} ha={x(r.ingreso)} tn={y(r.ingreso)} />
             <Fila t="− Insumos (consumos de stock en labores)" v={r.insumos} ha={x(r.insumos)} tn={y(r.insumos)} />
             <Fila t="− Labores (servicios y contratistas)" v={r.labores} ha={x(r.labores)} tn={y(r.labores)} />
+            <Fila t="− Maquinaria propia (por ha trabajada)" v={r.maquinaria} ha={x(r.maquinaria)} tn={y(r.maquinaria)} />
             <Fila t="− Gastos asignados / prorrateados" v={r.gastos} ha={x(r.gastos)} tn={y(r.gastos)} />
             <Fila t="= Costo productivo" v={r.costoProductivo} ha={x(r.costoProductivo)} tn={y(r.costoProductivo)} fuerte />
             <Fila t="− Transporte de la cosecha" v={r.transporte} ha={x(r.transporte)} tn={y(r.transporte)} />
@@ -45,7 +46,7 @@ export async function SeccionSiembra({ siembraId, permisos, ok }: { siembraId: n
             <Fila t="Margen" v={r.margen} ha={x(r.margen)} tn={y(r.margen)} fuerte />
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-gray-500">Combustible de labores y viajes, maquinaria propia y mano de obra se integran en las Etapas 5 y 8.</p>
+        <p className="mt-2 text-xs text-gray-500">Labores incluye el combustible cargado a cada labor y el costo propio (mano de obra/operador). Maquinaria propia: mantenimiento, cubiertas, seguros y combustible no cargado a labores de cada máquina en la campaña, repartido por hectárea trabajada. Transporte: propio al costo real (chofer, gastos y combustible del viaje); contratado, lo pagado al fletero.</p>
       </section>
 
       <div className="grid gap-5 lg:grid-cols-2">

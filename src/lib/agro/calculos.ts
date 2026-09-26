@@ -111,11 +111,12 @@ export interface ComponentesCosto {
   labores: Num; // servicio de labores (contratistas o costo propio)
   gastos: Num; // gastos agrícolas asignados/prorrateados
   transporte: Num; // costo logístico de la cosecha
+  maquinaria?: Num; // maquinaria propia usada en las labores (Etapa 8)
 }
 
 /** Resultado de una siembra: costos por concepto, por ha y por tonelada, ingreso y margen. */
 export function resultadoSiembra(ha: Num, toneladas: Num, ingreso: Num, c: ComponentesCosto) {
-  const costoProductivo = d(c.insumos).add(d(c.labores)).add(d(c.gastos));
+  const costoProductivo = d(c.insumos).add(d(c.labores)).add(d(c.gastos)).add(d(c.maquinaria ?? 0));
   const costoTotal = costoProductivo.add(d(c.transporte));
   const hectareas = d(ha);
   const tn = d(toneladas);
@@ -124,7 +125,7 @@ export function resultadoSiembra(ha: Num, toneladas: Num, ingreso: Num, c: Compo
   const porTn = (v: Decimal) => (tn.isZero() ? null : r2(v.div(tn)));
   const margen = ing.sub(costoTotal);
   return {
-    insumos: r2(d(c.insumos)), labores: r2(d(c.labores)), gastos: r2(d(c.gastos)), transporte: r2(d(c.transporte)),
+    insumos: r2(d(c.insumos)), labores: r2(d(c.labores)), gastos: r2(d(c.gastos)), maquinaria: r2(d(c.maquinaria ?? 0)), transporte: r2(d(c.transporte)),
     costoProductivo: r2(costoProductivo), costoTotal: r2(costoTotal), ingreso: r2(ing), margen: r2(margen),
     costoHa: porHa(costoTotal), costoTn: porTn(costoTotal), costoProductivoTn: porTn(costoProductivo),
     ingresoHa: porHa(ing), margenHa: porHa(margen),

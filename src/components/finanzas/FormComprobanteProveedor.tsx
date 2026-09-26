@@ -73,7 +73,11 @@ export function FormComprobanteProveedor({ accion, proveedores, cargar, centros,
           <button type="button" className="mt-1 text-xs text-marca-700 hover:underline" onClick={() => setIva(String(Math.round(n(neto) * 21) / 100).replace(".", ","))}>Calcular 21 %</button></div>
         <div><label className="etiqueta" htmlFor="otrosImpuestos">Percepciones / otros</label><input id="otrosImpuestos" name="otrosImpuestos" inputMode="decimal" value={otros} onChange={(e) => setOtros(e.target.value)} className="input" /><E k="otrosImpuestos" /></div>
         <div><span className="etiqueta">Total</span><p className="py-2 text-xl font-semibold">{pesos(n(neto) + n(iva) + n(otros))}</p></div>
-        <p className="text-xs text-gray-500 sm:col-span-4">La factura genera la deuda con el proveedor. El costo ya queda registrado por la compra, el combustible, el mantenimiento o el gasto que corresponda: no se vuelve a cargar como gasto.</p>
+        <label className="flex items-start gap-2 text-sm sm:col-span-4">
+          <input type="checkbox" name="esGasto" value="1" disabled={!!orden} className="mt-1" />
+          <span><b>Es un gasto de estructura</b> (honorarios, alquiler, servicios, seguros de oficina…) que no se carga en ningún otro módulo. Entra al estado de resultados con su centro de costo.{err.esGasto && <span className="block text-xs text-red-600">{err.esGasto}</span>}</span>
+        </label>
+        <p className="text-xs text-gray-500 sm:col-span-4">Si no se marca, la factura solo genera la deuda con el proveedor: el costo ya queda registrado por la compra, el combustible, el mantenimiento o el gasto de flota/agrícola correspondiente (no se cuenta dos veces).</p>
       </section>
       <button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : "Registrar comprobante"}</button>
     </form>

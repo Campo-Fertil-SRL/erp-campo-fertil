@@ -17,6 +17,7 @@ import { pendientesVenta } from "@/lib/finanzas/ventas";
 import { pendientesCompra } from "@/lib/finanzas/proveedores";
 import { saldosCuentas } from "@/lib/finanzas/tesoreria";
 import { nombreComprobante } from "@/lib/finanzas/calculos";
+import { estadoResultados } from "@/lib/costos/rentabilidad";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
 
@@ -49,6 +50,9 @@ export default async function Dashboard() {
   const en7 = new Date(hoyUtc.getTime() + 7 * 86400000);
   const pagarPronto = porPagar.filter((p) => p.pendiente.gt(0) && p.comprobante.vencimiento && p.comprobante.vencimiento <= en7);
   const disponible = cajas.reduce((t, c) => t + Number(c.saldo), 0);
+  // Etapa 8: resultado del mes (solo para quien puede ver rentabilidad)
+  const er = tienePermiso(u, "rentabilidad.ver") ? await estadoResultados(inicioMes, hoyUtc) : null;
+  const camionesOrden = er ? er.transporte.camiones.filter((c) => c.viajes > 0) : [];
   const ocs = (e: string) => ocPorEstado.find((x) => x.estado === e)?._count ?? 0;
   const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
   const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
@@ -152,6 +156,17 @@ export default async function Dashboard() {
         <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
         <Kpi titulo="Sin retorno cargado" valor={transporte.sinRetorno.length} href="/viajes" detalle={difMes !== null ? `Diferencia del mes destino − origen: ${num(difMes.toFixed(3))} t` : undefined} />
       </div>
+
+      {er && (
+        <>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Rentabilidad del mes</h2>
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Kpi titulo="Resultado (todas las áreas)" valor={<span className={er.resultado.isNegative() ? "text-red-700" : ""}>{pesos(er.resultado.toString())}</span>} href="/rentabilidad" detalle={`ingresos ${pesos(er.ingresos.toString())}`} />
+            {er.secciones.slice(0, 2).map((s) => <Kpi key={s.titulo} titulo={`Resultado ${s.titulo.toLowerCase()}`} valor={<span className={s.resultado.isNegative() ? "text-red-700" : ""}>{pesos(s.resultado.toString())}</span>} href="/rentabilidad" />)}
+            <Kpi titulo="Camión más rentable" valor={camionesOrden[0] ? (camionesOrden[0].equipo.patente ?? camionesOrden[0].equipo.interno) : "—"} href="/rentabilidad?vista=camiones" detalle={camionesOrden[0] ? `margen ${pesos(camionesOrden[0].ind.margen.toString())}${camionesOrden.length > 1 ? ` · menos rentable: ${camionesOrden.at(-1)!.equipo.patente ?? camionesOrden.at(-1)!.equipo.interno}` : ""}` : "sin viajes en el mes"} />
+          </div>
+        </>
+      )}
 
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Compras y stock</h2>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

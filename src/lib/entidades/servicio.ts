@@ -186,6 +186,10 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     if (tipo?.aplicaA === "CHOFER") datos.equipoId = null;
     if (tipo?.aplicaA === "EMPRESA") { datos.equipoId = null; datos.choferId = null; }
   }
+  if (def.slug === "centros-costo" && typeof datos.codigo === "string") {
+    datos.codigo = datos.codigo.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+    if (!datos.codigo) errores.codigo = "Código inválido";
+  }
   if (def.modelo === "articulo") {
     const tipo = (datos.tipo ?? def.datosFijos?.tipo ?? actual?.tipo) as string | undefined;
     if (actual && datos.tipo && datos.tipo !== actual.tipo) {

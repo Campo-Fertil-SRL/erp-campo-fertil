@@ -30,9 +30,9 @@ export function Insignia({ color = "gray", children }: { color?: string; childre
 
 export function Kpi({ titulo, valor, detalle, href }: { titulo: string; valor: React.ReactNode; detalle?: React.ReactNode; href?: string }) {
   const cuerpo = (
-    <div className="tarjeta h-full p-4 transition hover:border-marca-500">
+    <div className="tarjeta h-full min-w-0 p-4 transition hover:border-marca-500">
       <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
-      <p className="mt-1 text-2xl font-semibold text-gray-900">{valor}</p>
+      <p className="mt-1 break-words text-lg font-semibold text-gray-900 sm:text-2xl">{valor}</p>
       {detalle && <div className="mt-1 text-xs text-gray-500">{detalle}</div>}
     </div>
   );

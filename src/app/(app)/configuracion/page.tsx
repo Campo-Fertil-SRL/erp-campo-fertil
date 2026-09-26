@@ -19,6 +19,8 @@ export default async function Configuracion() {
     { href: "/tipos-labor", titulo: "Tipos de labor", desc: "Siembra, pulverización, fertilización…" },
     { href: "/categorias-gasto", titulo: "Categorías de gasto agrícola", desc: "Alquiler, seguros, asesoramiento…" },
     { href: "/depositos", titulo: "Depósitos", desc: "Lugares donde se guarda el stock." },
+    { href: "/centros-costo", titulo: "Centros de costo", desc: "Para imputar compras, facturas de proveedores y gastos de caja." },
+    { href: "/cuentas-tesoreria", titulo: "Cajas y bancos", desc: "Cuentas donde entran las cobranzas y salen los pagos." },
     { href: "/reglas-comision-agricola", titulo: "Reglas de comisión agrícola", desc: "Escalas por rendimiento." },
     { href: "/roles", titulo: "Roles y permisos", desc: "Qué puede ver y hacer cada rol." },
   ];

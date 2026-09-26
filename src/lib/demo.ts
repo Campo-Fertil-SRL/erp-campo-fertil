@@ -435,9 +435,9 @@ async function cargarDemoFlota(adminId: number, camiones: { id: number }[], chof
   for (const [i, cam] of camiones.entries()) {
     const eq = await prisma.equipo.findUniqueOrThrow({ where: { id: cam.id } });
     const viajes = await prisma.viaje.findMany({ where: { camionId: cam.id, esDemo: true }, orderBy: { fecha: "asc" } });
-    let km = (eq.kilometros ?? 0) - 12 * 1500;
+    let km = (eq.kilometros ?? 0) - 12 * 500;
     for (let k = 0; k < 12; k++) {
-      const tramo = 1300 + ((k * 37 + i * 91) % 500);
+      const tramo = 420 + ((k * 37 + i * 91) % 160);
       km += tramo;
       const l100 = i === 2 && k === 9 ? 47 : 35 + ((k + i) % 3);
       const dia = -46 + k * 4 + (i % 2);
@@ -596,7 +596,11 @@ async function cargarDemoFinanzas(adminId: number): Promise<string> {
     if (r.ok) nProv++;
   }
   await transferirEntreCuentas({ fecha: iso(dias(-20)), desdeId: String(caja.id), haciaId: String(banco.id), importe: "400000", descripcion: "Depósito de efectivo" }, adminId, esDemo);
-  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "COMISION_BANCARIA", importe: "38500", descripcion: "Mantenimiento de cuenta y comisiones" }, adminId, esDemo);
-  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "IMPUESTO", importe: "126300", descripcion: "Impuesto a los débitos y créditos" }, adminId, esDemo);
+  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "COMISION_BANCARIA", importe: "38500", descripcion: "Mantenimiento de cuenta y comisiones", centroCosto: "ADMINISTRACION" }, adminId, esDemo);
+  await registrarMovimientoDirecto({ fecha: iso(dias(-15)), cuentaId: String(banco.id), tipo: "GASTO", categoria: "IMPUESTO", importe: "126300", descripcion: "Impuesto a los débitos y créditos", centroCosto: "ADMINISTRACION" }, adminId, esDemo);
+  // Gasto de estructura: honorarios del estudio contable (no lo registra ningún otro módulo)
+  const estudio = await prisma.proveedor.create({ data: { razonSocial: "[DEMO] Estudio Contable Villaguay", rubro: "SERVICIOS", condicionesPago: "10 días", esDemo } });
+  const hon = await registrarComprobanteProveedor({ tipo: "FACTURA", letra: "A", puntoVenta: "2", numero: "455", fecha: iso(dias(-8)), vencimiento: iso(dias(2)), proveedorId: String(estudio.id), ordenCompraId: "", concepto: "Honorarios contables del mes", centroCosto: "ADMINISTRACION", neto: "420000", iva: "88200", otrosImpuestos: "0", comprobanteAsociadoId: "", esGasto: "1" }, adminId, esDemo);
+  if (hon.ok) nProv++;
   return `finanzas (${facturas.length} facturas, ${nCob} cobranzas, ${nProv} facturas de proveedores, caja y banco)`;
 }

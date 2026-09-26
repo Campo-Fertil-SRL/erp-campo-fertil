@@ -4,7 +4,8 @@
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
-import { CENTROS_COSTO, numeroOrden } from "../compras/calculos";
+import { numeroOrden } from "../compras/calculos";
+import { existeCentroCosto } from "../costos/centros";
 import { LETRAS_COMPRA, esTipoComprobante, medioMueveFondos, nombreComprobante, numeroOrdenPago, totalMedios } from "./calculos";
 import { ErrorFinanzas, LOCK_COMPRAS_FIN, bloquear, cuentasActivas, d, fechaDe, leerImputaciones, leerMedios, numero, type Errores, type ImputacionEntrada, type MedioEntrada, type Resultado } from "./comun";
 
@@ -23,6 +24,8 @@ export interface EntradaComprobanteProveedor {
   iva: string;
   otrosImpuestos: string;
   comprobanteAsociadoId: string;
+  /** "1": es un gasto de estructura que no carga ningún otro módulo (honorarios, alquiler, servicios) → entra al estado de resultados. */
+  esGasto?: string;
 }
 
 /** Facturas y ND registradas con su saldo pendiente (total − pagos imputados − NC asociadas). */
@@ -60,7 +63,7 @@ export async function registrarComprobanteProveedor(e: EntradaComprobanteProveed
   if (otros === null || d(otros).isNegative()) errores.otrosImpuestos = "Importe inválido";
   for (const [k, v] of [["neto", neto], ["iva", iva], ["otrosImpuestos", otros]] as const) if (v && d(v).decimalPlaces() > 2) errores[k] = "Hasta 2 decimales";
   const centroCosto = e.centroCosto || null;
-  if (centroCosto && !CENTROS_COSTO.some((c) => c.valor === centroCosto)) errores.centroCosto = "Centro de costo inválido";
+  if (centroCosto && !(await existeCentroCosto(centroCosto))) errores.centroCosto = "Centro de costo inválido";
   let advertencia: string | undefined;
   const ocId = e.ordenCompraId ? Number(e.ordenCompraId) : null;
   if (ocId && proveedor) {
@@ -72,6 +75,9 @@ export async function registrarComprobanteProveedor(e: EntradaComprobanteProveed
       if (facturado.gt(d(oc.subtotal).add(1))) advertencia = `Lo facturado (neto ${facturado.toFixed(2)}) supera el neto de ${numeroOrden(oc.numero)} (${d(oc.subtotal).toFixed(2)})`;
     }
   }
+  const esGasto = e.esGasto === "1" || e.esGasto === "on";
+  if (esGasto && ocId) errores.esGasto = "Una factura de una orden de compra no es gasto: lo comprado ya está en stock y se imputa al consumirse";
+  if (esGasto && !centroCosto) errores.centroCosto = "Indicá el centro de costo del gasto";
   const total = d(neto ?? 0).add(d(iva ?? 0)).add(d(otros ?? 0));
   if (!Object.keys(errores).length && total.lte(0)) errores.neto = "El total tiene que ser mayor a cero";
   const asociadoId = e.comprobanteAsociadoId ? Number(e.comprobanteAsociadoId) : null;
@@ -90,7 +96,7 @@ export async function registrarComprobanteProveedor(e: EntradaComprobanteProveed
       const c = await tx.comprobanteProveedor.create({
         data: {
           tipo: e.tipo, letra: e.letra, puntoVenta: pv, numero: nro, fecha: fecha!, vencimiento: venc, proveedorId, ordenCompraId: ocId, concepto: e.concepto.trim() || null, centroCosto,
-          neto: neto!, iva: iva!, otrosImpuestos: otros!, total: total.toString(), comprobanteAsociadoId: asociadoId, usuarioId, esDemo,
+          neto: neto!, iva: iva!, otrosImpuestos: otros!, total: total.toString(), comprobanteAsociadoId: asociadoId, esGasto, usuarioId, esDemo,
         },
       });
       await auditar({ usuarioId, operacion: "REGISTRAR", modulo: "comprobantes_proveedores", registroId: c.id, despues: { comprobante: nombreComprobante(c), proveedor: proveedor!.razonSocial, total: total.toString(), advertencia } }, tx);

@@ -48,7 +48,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
                   <td className={m.anulado ? "line-through" : ""}>{m.cobranza ? <Link className="text-marca-700 hover:underline" href={`/cobranzas/${m.cobranza.id}`}>{numeroRecibo(m.cobranza.numero)}</Link> : m.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos/${m.pago.id}`}>{numeroOrdenPago(m.pago.numero)}</Link> : null} {m.descripcion}{m.referencia && <span className="text-gray-500"> · {m.referencia}</span>}{m.anulado && <div className="text-xs no-underline">Anulado: {m.motivoAnulacion}</div>}</td>
                   <td className={`text-right ${m.anulado ? "line-through" : Number(m.importe) < 0 ? "text-red-700" : "text-green-700"}`}>{pesos(m.importe)}</td>
                   <td className="text-right">{m.anulado ? "" : pesos(saldo.toString())}</td>
-                  <td>{puedeAnular && !m.anulado && !m.cobranzaId && !m.pagoId && <AnularConMotivo accion={anularMovimientoAccion.bind(null, m.id)} etiqueta="Anular" />}</td>
+                  <td>{puedeAnular && !m.anulado && !m.cobranzaId && !m.pagoId && !m.liquidacionId && <AnularConMotivo accion={anularMovimientoAccion.bind(null, m.id)} etiqueta="Anular" />}</td>
                 </tr>
               ))}
             </tbody>

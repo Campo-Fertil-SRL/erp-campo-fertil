@@ -4,9 +4,10 @@ import { Decimal } from "decimal.js";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
-import { ACCION_TRANSICION, ESTADOS_RECIBIBLES, TRANSICIONES_OC, infoEstadoOC, nombreCentroCosto, numeroOrden, numeroRecepcion, permisoTransicion, type EstadoOC } from "@/lib/compras/calculos";
+import { ACCION_TRANSICION, ESTADOS_RECIBIBLES, TRANSICIONES_OC, infoEstadoOC, numeroOrden, numeroRecepcion, permisoTransicion, type EstadoOC } from "@/lib/compras/calculos";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { AccionesOrden } from "./AccionesOrden";
+import { nombreCentro } from "@/lib/costos/centros";
 import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { FormRecepcion } from "./FormRecepcion";
 import { cambiarEstadoOrdenAccion, recibirAccion } from "../acciones";
@@ -59,7 +60,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
       <section className="tarjeta mb-5 grid gap-3 p-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div><span className="text-gray-500">Proveedor</span><br />{oc.proveedor ? <Link className="text-marca-700 hover:underline" href={`/proveedores/${oc.proveedor.id}`}>{oc.proveedor.razonSocial}</Link> : "— (definir antes de emitir)"}</div>
         <div><span className="text-gray-500">Depósito de destino</span><br />{oc.deposito.nombre}</div>
-        <div><span className="text-gray-500">Centro de costo</span><br />{nombreCentroCosto(oc.centroCosto)}{oc.equipo && <> · {oc.equipo.patente ?? oc.equipo.interno}</>}{oc.campo && <> · {oc.campo.nombre}</>}</div>
+        <div><span className="text-gray-500">Centro de costo</span><br />{await nombreCentro(oc.centroCosto)}{oc.equipo && <> · {oc.equipo.patente ?? oc.equipo.interno}</>}{oc.campo && <> · {oc.campo.nombre}</>}</div>
         <div><span className="text-gray-500">Entrega prevista · pago</span><br />{fecha(oc.fechaEntrega)} · {oc.condicionPago ?? "—"}</div>
         <div><span className="text-gray-500">Creada por</span><br />{quien(oc.creadoPorId)}</div>
         <div><span className="text-gray-500">Aprobada por</span><br />{oc.aprobadoPorId ? `${quien(oc.aprobadoPorId)} (${fecha(oc.aprobadoEn)})` : "—"}</div>

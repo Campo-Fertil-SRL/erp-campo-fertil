@@ -1,5 +1,17 @@
 # Registro de cambios
 
+## v0.8.0 — Etapa 8: costos y rentabilidad (2026-09-26)
+- Nueva sección **Costos → Rentabilidad** para cualquier período (este mes, mes anterior, 90 días, año o fechas a elección):
+  - **Estado de resultados** por área (Transporte, Agricultura, Estructura) sin duplicaciones, con la explicación de cómo se calcula.
+  - **Camiones**: ingresos − chofer, combustible, peajes y gastos de viaje, mantenimiento, cubiertas, seguros e impuestos, otros; margen, costo/km, ingreso/km, días trabajando y parado, % productivo. Cada camión se abre con el detalle (viajes, cargas, mantenimientos, gastos, cubiertas).
+  - **Choferes, clientes, circuitos, fleteros y viajes** con costo directo, costo completo (sueldo y costos del camión repartidos) y margen.
+  - Exportación a CSV.
+- **Resultados agrícolas** suman la **maquinaria propia** (por ha trabajada).
+- **Centros de costo configurables**; facturas de proveedores marcables como **gasto de estructura**; centro de costo en los gastos de caja.
+- **Liquidaciones**: al pagarlas se elige la caja o banco y el pago queda registrado en tesorería.
+- Dashboard: resultado del mes, resultado de transporte y agricultura, camión más y menos rentable.
+- Base de datos: migración aditiva (sin pérdida de datos).
+
 ## v0.7.0 — Etapa 7: finanzas (2026-09-26)
 - **Facturación**: facturas, notas de débito y de crédito a clientes. Se tildan los viajes finalizados sin facturar (cada viaje se factura una sola vez) y se agregan otros conceptos; letra según la condición fiscal, numeración automática o el número de ARCA, IVA y percepciones.
 - **Cobranzas** con varios medios (transferencia, efectivo, cheque, e-cheq, retenciones…), imputación parcial a facturas o automática (de la más vieja a la más nueva), saldo a cuenta que se imputa después y anulación (cheque rechazado).

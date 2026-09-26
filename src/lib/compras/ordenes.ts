@@ -6,8 +6,9 @@ import { auditar } from "../auditoria";
 import { ingresarStockTx } from "../agro/stock";
 import { altaCubiertasTx } from "../flota/cubiertas";
 import { parsearNumero } from "../validaciones";
+import { existeCentroCosto } from "../costos/centros";
 import {
-  CENTROS_COSTO, ESTADOS_PENDIENTES, ESTADOS_RECIBIBLES, TRANSICIONES_OC, estadoPorRecepcion, infoEstadoOC, numeroOrden, numeroRecepcion,
+  ESTADOS_PENDIENTES, ESTADOS_RECIBIBLES, TRANSICIONES_OC, estadoPorRecepcion, infoEstadoOC, numeroOrden, numeroRecepcion,
   permisoTransicion, sugerenciaReposicion, totalesOrden, type EstadoOC,
 } from "./calculos";
 
@@ -44,7 +45,7 @@ async function validarOrden(e: EntradaOrden) {
   const depositoId = Number(e.depositoId) || 0;
   if (!depositoId || !(await prisma.deposito.findFirst({ where: { id: depositoId, activo: true } }))) errores.depositoId = "Elegí el depósito de destino";
   const centroCosto = e.centroCosto || null;
-  if (centroCosto && !CENTROS_COSTO.some((c) => c.valor === centroCosto)) errores.centroCosto = "Centro de costo inválido";
+  if (centroCosto && !(await existeCentroCosto(centroCosto))) errores.centroCosto = "Centro de costo inválido";
   const equipoId = e.equipoId ? Number(e.equipoId) : null;
   if (equipoId && !(await prisma.equipo.findUnique({ where: { id: equipoId } }))) errores.equipoId = "Equipo inválido";
   const campoId = e.campoId ? Number(e.campoId) : null;

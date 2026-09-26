@@ -108,7 +108,7 @@ export async function datosProveedorAccion(proveedorId: number) {
 }
 
 export async function registrarComprobanteProveedorAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const campos = ["tipo", "letra", "puntoVenta", "numero", "fecha", "vencimiento", "proveedorId", "ordenCompraId", "concepto", "centroCosto", "neto", "iva", "otrosImpuestos", "comprobanteAsociadoId"] as const;
+  const campos = ["tipo", "letra", "puntoVenta", "numero", "fecha", "vencimiento", "proveedorId", "ordenCompraId", "concepto", "centroCosto", "neto", "iva", "otrosImpuestos", "comprobanteAsociadoId", "esGasto"] as const;
   const r = await intentar("comprobantes_proveedores.crear", (uid) => registrarComprobanteProveedor(Object.fromEntries(campos.map((c) => [c, g(f, c)])) as never, uid));
   if (!r || !("ok" in r) || !r.ok) return r && "errores" in r && r.errores ? { errores: r.errores, mensaje: Object.values(r.errores)[0] } : (r as EstadoFin);
   revalidatePath("/facturas-proveedores");
@@ -150,7 +150,7 @@ export async function transferenciaTesoreriaAccion(_p: EstadoFin, f: FormData): 
 }
 
 export async function movimientoDirectoAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("tesoreria.crear", (uid) => registrarMovimientoDirecto({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), tipo: g(f, "tipo"), categoria: g(f, "categoria"), importe: g(f, "importe"), descripcion: g(f, "descripcion"), referencia: g(f, "referencia") }, uid));
+  const r = await intentar("tesoreria.crear", (uid) => registrarMovimientoDirecto({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), tipo: g(f, "tipo"), categoria: g(f, "categoria"), importe: g(f, "importe"), descripcion: g(f, "descripcion"), referencia: g(f, "referencia"), centroCosto: g(f, "centroCosto") }, uid));
   revalidatePath("/tesoreria");
   return simple(r, g(f, "tipo") === "GASTO" ? "Gasto registrado." : "Ingreso registrado.");
 }

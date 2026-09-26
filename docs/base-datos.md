@@ -134,3 +134,9 @@ Repuestos: `articulos` con `tipo = REPUESTO` (mismo stock que los insumos).
 - `pagos` + `pagos_medios` + `imputaciones_pagos`.
 - Columna nueva (nula): `viajes.factura_id`.
 - No borra ni modifica datos existentes.
+
+## Etapa 8 — Costos (migración `20260926150000_etapa8_costos`, aditiva)
+- Tabla nueva `centros_costo` (código único, nombre, área); el seed crea Transporte, Flota, Agricultura y Administración.
+- `comprobantes_proveedores.es_gasto` (por defecto falso).
+- `movimientos_tesoreria.centro_costo` y `movimientos_tesoreria.liquidacion_id` (pago de liquidaciones).
+- No borra ni modifica datos existentes.

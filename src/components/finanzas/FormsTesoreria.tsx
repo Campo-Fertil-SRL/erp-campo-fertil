@@ -28,16 +28,17 @@ export function FormTransferencia({ accion, cuentas }: { accion: (p: EstadoFin, 
   );
 }
 
-export function FormMovimientoDirecto({ accion, cuentas, gastos, ingresos }: { accion: (p: EstadoFin, f: FormData) => Promise<EstadoFin>; cuentas: OpcionCombo[]; gastos: OpcionCombo[]; ingresos: OpcionCombo[] }) {
+export function FormMovimientoDirecto({ accion, cuentas, gastos, ingresos, centros }: { accion: (p: EstadoFin, f: FormData) => Promise<EstadoFin>; cuentas: OpcionCombo[]; gastos: OpcionCombo[]; ingresos: OpcionCombo[]; centros: OpcionCombo[] }) {
   const { estado, pendiente, ref, onSubmit } = useFormulario(accion);
   const [tipo, setTipo] = useState("GASTO");
   const cats = tipo === "GASTO" ? gastos : ingresos;
   return (
-    <form ref={ref} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+    <form ref={ref} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-8">
       <label className="block"><span className="etiqueta">Tipo</span><select name="tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} className="input"><option value="GASTO">Gasto (sale)</option><option value="INGRESO">Ingreso (entra)</option></select></label>
       <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy()} className="input" /></label>
       <label className="block"><span className="etiqueta">Caja / banco</span><select name="cuentaId" className="input">{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
       <label className="block"><span className="etiqueta">Categoría</span><select name="categoria" key={tipo} className="input">{cats.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
+      <label className="block"><span className="etiqueta">Centro de costo</span><select name="centroCosto" className="input" defaultValue="ADMINISTRACION"><option value="">—</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
       <label className="block"><span className="etiqueta">Importe</span><input name="importe" inputMode="decimal" className="input" required /></label>
       <label className="block"><span className="etiqueta">Detalle</span><input name="descripcion" className="input" required /></label>
       <button className={`${tipo === "GASTO" ? "btn-peligro" : "btn-primario"} self-end`} disabled={pendiente}>{pendiente ? "Guardando…" : "Registrar"}</button>
