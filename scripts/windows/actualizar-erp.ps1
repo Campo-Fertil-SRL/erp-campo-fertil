@@ -8,8 +8,8 @@ function Fin([int]$codigo) { [void](Mostrar-Resumen); Info "Registro detallado: 
 Paso 'Verificando estado'
 if (-not (Existe-Comando 'git')) { ERR 'Git no está instalado. Ejecutá "PREPARAR ERP".'; Fin 1 }
 if (-not (Test-Path (Join-Path $script:Raiz '.git'))) { ERR 'Esta carpeta no está conectada al repositorio. Ejecutá "PREPARAR ERP".'; Fin 1 }
-if (-not (Asegurar-Docker)) { Fin 1 }
-if (-not (Asegurar-Env)) { Fin 1 }
+$dockerOk = (Docker-Instalado) -and (Docker-Funcionando)
+if (-not $dockerOk) { $dockerOk = Asegurar-Docker }
 $cambios = (Ejecutar 'git' @('status', '--porcelain', '--untracked-files=no')).Salida.Trim()
 if ($cambios) {
     ERR 'Hay archivos del programa modificados en esta PC. Para no perderlos, la actualización se canceló.'
@@ -21,14 +21,26 @@ $anterior = (Ejecutar 'git' @('rev-parse', 'HEAD')).Salida.Trim()
 $f = Ejecutar 'git' @('fetch', 'origin', $rama)
 if ($f.Codigo -ne 0) { ERR "No se pudo consultar GitHub (¿hay Internet?): $($f.Salida)"; Fin 1 }
 $remoto = (Ejecutar 'git' @('rev-parse', "origin/$rama")).Salida.Trim()
-$imagen = (Ejecutar 'docker' @('image', 'inspect', 'erp-app:latest')).Codigo -eq 0
-if ($anterior -eq $remoto -and $imagen) {
+$imagen = $dockerOk -and ((Ejecutar 'docker' @('image', 'inspect', 'erp-app:latest')).Codigo -eq 0)
+if ($anterior -eq $remoto -and ($imagen -or -not $dockerOk)) {
     OK 'El ERP ya está en la última versión.'
-    if ((Estado-Contenedor 'app').Estado -ne 'running') { [void](Compose @('up', '-d')); if (Esperar-App) { OK 'ERP iniciado' } }
+    if ($dockerOk -and (Estado-Contenedor 'app').Estado -ne 'running') { [void](Compose @('up', '-d')); if (Esperar-App) { OK 'ERP iniciado' } }
     Fin 0
 }
 $nuevos = (Ejecutar 'git' @('log', '--oneline', "$anterior..$remoto")).Salida
 if ($nuevos) { Info 'Cambios que se van a instalar:'; $nuevos -split "`n" | ForEach-Object { Info "  - $_" } }
+
+if (-not $dockerOk) {
+    # Sin Docker no hay base en marcha: se actualizan solo los archivos del programa. La construcción,
+    # con backup previo, se hace en el próximo INICIAR ERP.
+    Paso 'Actualizando archivos del programa (Docker no está disponible)'
+    $p = Ejecutar 'git' @('merge', '--ff-only', "origin/$rama")
+    if ($p.Codigo -ne 0) { ERR "No se pudo aplicar la actualización: $($p.Salida)"; Fin 1 }
+    [System.IO.File]::WriteAllText((Join-Path $script:Raiz '.actualizacion-pendiente'), $anterior)
+    OK 'Archivos actualizados. Al iniciar el ERP se hará el backup y se construirá la nueva versión.'
+    Fin 0
+}
+[void](Asegurar-Env)
 
 Paso 'Backup previo'
 if (-not (Crear-Backup 'erp_pre_actualizacion')) { ERR 'Sin backup no se actualiza. No se modificó nada.'; Fin 1 }

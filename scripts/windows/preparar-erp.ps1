@@ -54,7 +54,7 @@ if ($os) {
 }
 OK "PowerShell $($PSVersionTable.PSVersion)"
 $mem = [Math]::Round((Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).TotalPhysicalMemory / 1GB)
-if ($mem -and $mem -lt 8) { ADV "La PC tiene $mem GB de RAM; Docker funciona mejor con 8 GB o más." }
+if ($mem -and $mem -lt 6) { ADV "La PC tiene $mem GB de RAM; Docker funciona mejor con 8 GB o más." }
 
 Paso 'Git'
 if (Existe-Comando 'git') { OK ('Git instalado: ' + (Ejecutar 'git' @('--version')).Salida.Trim()) }
@@ -64,7 +64,14 @@ else {
 }
 
 Paso 'Docker Desktop'
-if ((Docker-Instalado) -or (Ruta-DockerDesktop)) {
+$marcaReinstalar = Join-Path $script:Raiz '.docker-reinstalar'
+if ((Docker-Instalado) -and -not (Ruta-DockerDesktop) -and -not (Docker-Funcionando)) {
+    ADV "Se encontró el comando docker ($(Ruta-DockerCli)) pero no el programa Docker Desktop: se reinstala."
+    [void](Instalar-Winget 'Docker.DockerDesktop' 'Docker Desktop')
+    if (-not (Ruta-DockerDesktop)) { [void](Instalar-DockerDirecto) }
+    if (Ruta-DockerDesktop) { OK "Docker Desktop instalado en $(Split-Path (Ruta-DockerDesktop) -Parent)"; $reiniciar = $true; Remove-Item $marcaReinstalar -ErrorAction SilentlyContinue }
+    else { ERR 'Docker Desktop no quedó instalado. Mandá el archivo más reciente de la carpeta "logs".' }
+} elseif ((Docker-Instalado) -or (Ruta-DockerDesktop)) {
     OK ('Docker Desktop instalado' + $(if (Ruta-DockerDesktop) { " en $(Split-Path (Ruta-DockerDesktop) -Parent)" } else { '' }))
 } else {
     $wsl = Ejecutar 'wsl' @('--status')
@@ -75,7 +82,14 @@ if ((Docker-Instalado) -or (Ruta-DockerDesktop)) {
     }
     [void](Instalar-Winget 'Docker.DockerDesktop' 'Docker Desktop')
     if (-not (Docker-Instalado) -and -not (Ruta-DockerDesktop)) { [void](Instalar-DockerDirecto) }
-    if ((Docker-Instalado) -or (Ruta-DockerDesktop)) { OK 'Docker Desktop instalado'; $reiniciar = $true }
+    $marcaReinstalar = Join-Path $script:Raiz '.docker-reinstalar'
+if ((Docker-Instalado) -and -not (Ruta-DockerDesktop) -and -not (Docker-Funcionando)) {
+    ADV "Se encontró el comando docker ($(Ruta-DockerCli)) pero no el programa Docker Desktop: se reinstala."
+    [void](Instalar-Winget 'Docker.DockerDesktop' 'Docker Desktop')
+    if (-not (Ruta-DockerDesktop)) { [void](Instalar-DockerDirecto) }
+    if (Ruta-DockerDesktop) { OK "Docker Desktop instalado en $(Split-Path (Ruta-DockerDesktop) -Parent)"; $reiniciar = $true; Remove-Item $marcaReinstalar -ErrorAction SilentlyContinue }
+    else { ERR 'Docker Desktop no quedó instalado. Mandá el archivo más reciente de la carpeta "logs".' }
+} elseif ((Docker-Instalado) -or (Ruta-DockerDesktop)) { OK 'Docker Desktop instalado'; $reiniciar = $true }
     else { ERR 'Docker Desktop no quedó instalado. Mandá el archivo más reciente de la carpeta "logs".' }
 }
 if (-not $reiniciar -and (Docker-Instalado)) {

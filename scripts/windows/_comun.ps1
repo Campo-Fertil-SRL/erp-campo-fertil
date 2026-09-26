@@ -121,14 +121,40 @@ function Puerto-Ocupado([int]$p) {
 
 # Rutas habituales de Docker Desktop (por si el PATH de esta ventana todavía no las incluye).
 function Carpetas-Docker {
-    return @(
-        (Join-Path $env:ProgramFiles 'Docker\Docker'),
-        (Join-Path ${env:ProgramW6432} 'Docker\Docker'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\Docker\Docker')
-    ) | Where-Object { $_ -and (Test-Path $_) }
+    $r = @()
+    foreach ($par in @(@($env:ProgramFiles, 'Docker\Docker'), @(${env:ProgramW6432}, 'Docker\Docker'), @($env:LOCALAPPDATA, 'Programs\Docker\Docker'))) {
+        if ($par[0]) { $c = Join-Path $par[0] $par[1]; if (Test-Path $c) { $r += $c } }
+    }
+    return $r
 }
+function Ruta-DockerCli {
+    $c = Get-Command docker -ErrorAction SilentlyContinue
+    if ($c) { return $c.Source } else { return $null }
+}
+# Busca "Docker Desktop.exe": carpetas habituales, junto al comando docker, registro de Windows y menú Inicio.
 function Ruta-DockerDesktop {
     foreach ($c in Carpetas-Docker) { $exe = Join-Path $c 'Docker Desktop.exe'; if (Test-Path $exe) { return $exe } }
+    $cli = Ruta-DockerCli
+    if ($cli) {
+        $d = Split-Path $cli -Parent
+        for ($i = 0; $i -lt 4 -and $d; $i++) {
+            $exe = Join-Path $d 'Docker Desktop.exe'
+            if (Test-Path $exe) { return $exe }
+            $d = Split-Path $d -Parent
+        }
+    }
+    foreach ($k in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Docker Desktop')) {
+        try {
+            $loc = (Get-ItemProperty -Path $k -ErrorAction Stop).InstallLocation
+            if ($loc -and (Test-Path (Join-Path $loc 'Docker Desktop.exe'))) { return (Join-Path $loc 'Docker Desktop.exe') }
+        } catch { }
+    }
+    foreach ($m in @(@($env:ProgramData, $env:APPDATA) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Microsoft\Windows\Start Menu\Programs' })) {
+        $lnk = Get-ChildItem -Path $m -Filter 'Docker Desktop*.lnk' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($lnk) {
+            try { $t = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk.FullName).TargetPath; if ($t -and (Test-Path $t)) { return $t } } catch { }
+        }
+    }
     return $null
 }
 # Busca el comando docker: en el PATH, en las carpetas de instalación y en el PATH recién actualizado por un instalador.
@@ -148,9 +174,20 @@ function Asegurar-Docker {
     if (-not (Docker-Instalado)) { ERR 'Docker no está instalado. Ejecutá "PREPARAR ERP" para instalarlo.'; return $false }
     if (Docker-Funcionando) { OK 'Docker funcionando'; return $true }
     $exe = Ruta-DockerDesktop
-    if (-not $exe) { ERR 'Se encontró el comando docker pero no Docker Desktop para iniciarlo. Ejecutá "PREPARAR ERP".'; return $false }
     Info 'Iniciando Docker Desktop (puede tardar hasta 2 minutos)...'
-    Start-Process $exe | Out-Null
+    if ($exe) {
+        Info "Docker Desktop: $exe"
+        Start-Process $exe | Out-Null
+    } else {
+        # Versiones recientes permiten iniciarlo desde el propio comando docker.
+        Info "Comando docker encontrado en: $(Ruta-DockerCli). Probando 'docker desktop start'..."
+        $r = Ejecutar 'docker' @('desktop', 'start')
+        if ($r.Codigo -ne 0) {
+            ERR "No se encontró Docker Desktop para iniciarlo (el comando docker está en $(Ruta-DockerCli)). Probablemente la instalación quedó incompleta: ejecutá ""PREPARAR ERP"" para reinstalarlo."
+            [System.IO.File]::WriteAllText((Join-Path $script:Raiz '.docker-reinstalar'), 'pendiente')
+            return $false
+        }
+    }
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 2
         if (Docker-Funcionando) { OK 'Docker iniciado'; return $true }

@@ -4,6 +4,7 @@ Referencia permanente para cualquier sesión que trabaje en este repositorio.
 Ante una contradicción entre este archivo y el código, **el código manda** (y se señala).
 
 ## Acuerdos con la usuaria
+- **Hablar SIEMPRE en español** (respuestas, avisos intermedios, documentación, mensajes de los scripts) — FB-006.
 - **Autonomía total**: se trabaja por etapas superpuestas (ver README). Se commitea, pushea
   y se empieza la etapa siguiente sin esperar aprobación. Solo se frena ante una
   acción humana inevitable (crear cuentas, credenciales, definiciones de negocio no inferibles):

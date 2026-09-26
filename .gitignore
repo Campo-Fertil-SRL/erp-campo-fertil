@@ -12,3 +12,5 @@ logs/
 CREDENCIALES-INICIALES.txt
 docker-data/
 storage/
+.docker-reinstalar
+.actualizacion-pendiente

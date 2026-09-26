@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.2.2 — Docker Desktop instalado en otra ubicación (2026-09-26)
+- Búsqueda de Docker Desktop junto al comando docker, en el registro de Windows y en el menú Inicio; arranque alternativo con `docker desktop start`.
+- Si la instalación de Docker quedó incompleta, PREPARAR ERP la reinstala sola.
+- ACTUALIZAR ERP descarga la nueva versión aunque Docker no esté funcionando; la instalación se completa (con backup previo) en el próximo INICIAR ERP.
+
 ## v0.2.1 — Detección e instalación de Docker (2026-09-26)
 - INICIAR/PREPARAR encuentran Docker Desktop aunque la ventana no tenga el PATH actualizado.
 - Si la PC no tiene `winget`, Docker Desktop y Git se descargan e instalan directamente.

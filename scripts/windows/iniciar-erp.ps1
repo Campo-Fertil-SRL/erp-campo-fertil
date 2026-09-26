@@ -29,11 +29,20 @@ if ($app.Estado -ne 'running') {
 
 Paso 'Preparando la aplicación'
 $img = Ejecutar 'docker' @('image', 'inspect', 'erp-app:latest')
-if ($img.Codigo -ne 0) {
+$pendiente = Join-Path $script:Raiz '.actualizacion-pendiente'
+if ((Test-Path $pendiente) -and $img.Codigo -eq 0) {
+    Info 'Hay una actualización descargada pendiente de instalar.'
+    if ((Ejecutar 'docker' @('volume', 'inspect', 'erp_pgdata')).Codigo -eq 0) {
+        if (-not (Crear-Backup 'erp_pre_actualizacion')) { ERR 'Sin backup no se instala la actualización.'; [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
+    }
+    $b = Compose @('build') -Mostrar
+    if ($b.Codigo -ne 0) { ERR 'No se pudo construir la nueva versión; se sigue usando la anterior.' } else { OK 'Nueva versión construida'; Remove-Item $pendiente -Force }
+} elseif ($img.Codigo -ne 0) {
     Info 'Primera vez: construyendo la aplicación (puede tardar 5 a 10 minutos)...'
     $b = Compose @('build') -Mostrar
     if ($b.Codigo -ne 0) { ERR 'No se pudo construir la aplicación. Revisá tu conexión a Internet y volvé a intentar.'; [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
     OK 'Aplicación construida'
+    Remove-Item $pendiente -Force -ErrorAction SilentlyContinue
 }
 
 Paso 'Levantando servicios'
