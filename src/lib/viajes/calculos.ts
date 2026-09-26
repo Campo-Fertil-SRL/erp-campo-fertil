@@ -210,3 +210,67 @@ export function recorridoExcesivo(v: { kmEstimados: number | null; kmReales: num
 }
 
 export const numeroViaje = (n: number) => `V-${String(n).padStart(5, "0")}`;
+
+// ───────── Comisión del chofer (Etapa 4) ─────────
+
+export const BASES_COMISION = [
+  { valor: "FACTURACION", etiqueta: "% sobre la facturación del viaje" },
+  { valor: "TONELADA", etiqueta: "$ por tonelada" },
+  { valor: "KM", etiqueta: "$ por km" },
+  { valor: "VIAJE", etiqueta: "$ fijo por viaje" },
+];
+
+export interface ReglaCandidata {
+  id: number;
+  base: string;
+  valor: Decimal.Value | { toString(): string };
+  choferId: number | null;
+  clienteId: number | null;
+  productoId: number | null;
+  zonaId: number | null;
+  kmDesde: number | null;
+  kmHasta: number | null;
+  vigenciaDesde: Date;
+  vigenciaHasta: Date | null;
+  activo: boolean;
+}
+
+/** Regla vigente más específica (chofer, cliente, producto, zona y rango de km cuentan como criterios). */
+export function resolverReglaComision<T extends ReglaCandidata>(reglas: T[], c: { choferId: number; clienteId: number; productoId: number | null; zonaId: number | null; km: number | null; fecha: Date }): T | null {
+  let mejor: T | null = null;
+  let puntos = -1;
+  for (const r of reglas) {
+    if (!r.activo || r.vigenciaDesde > c.fecha || (r.vigenciaHasta && r.vigenciaHasta < c.fecha)) continue;
+    let p = 0;
+    const coincide = (a: number | null, b: number | null) => a === null || (p++, a === b);
+    if (!coincide(r.choferId, c.choferId) || !coincide(r.clienteId, c.clienteId) || !coincide(r.productoId, c.productoId) || !coincide(r.zonaId, c.zonaId)) continue;
+    if (r.kmDesde !== null || r.kmHasta !== null) {
+      if (c.km === null) continue;
+      if ((r.kmDesde !== null && c.km < r.kmDesde) || (r.kmHasta !== null && c.km >= r.kmHasta)) continue;
+      p++;
+    }
+    if (p > puntos || (p === puntos && mejor && r.vigenciaDesde > mejor.vigenciaDesde)) {
+      mejor = r;
+      puntos = p;
+    }
+  }
+  return mejor;
+}
+
+/** Comisión según la base: % de la facturación, $/t, $/km (cargados, reales o estimados) o $ por viaje. */
+export function comisionViaje(base: string | null, valor: Decimal.Value | null, v: { importe: Decimal.Value; toneladas?: Decimal.Value | null; kmCargados?: number | null; kmReales?: number | null; kmEstimados?: number | null }): Decimal {
+  if (!base || valor === null || valor === undefined) return new Decimal(0);
+  const val = new Decimal(valor);
+  switch (base) {
+    case "FACTURACION":
+      return new Decimal(v.importe).mul(val).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    case "TONELADA":
+      return new Decimal(v.toneladas ?? 0).mul(val).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    case "KM":
+      return new Decimal(v.kmCargados ?? v.kmReales ?? v.kmEstimados ?? 0).mul(val).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    case "VIAJE":
+      return val.toDecimalPlaces(2);
+    default:
+      return new Decimal(0);
+  }
+}

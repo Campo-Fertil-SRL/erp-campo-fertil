@@ -22,6 +22,7 @@ export default async function AppChofer() {
     include: { origen: true, destino: true, camion: true, acoplado: true, producto: true, cliente: true, gastos: { where: { anulado: false } } },
     orderBy: [{ fecha: "asc" }, { numero: "asc" }],
   });
+  const liquidaciones = await prisma.liquidacion.findMany({ where: { choferId: chofer.id, estado: { in: ["APROBADA", "PAGADA"] } }, orderBy: { numero: "desc" }, take: 6 });
   const activos = viajes.filter((v) => v.estado !== "FINALIZADO");
   const finalizados = viajes.filter((v) => v.estado === "FINALIZADO");
   const puedeEditar = u.permisos.includes("chofer_app.editar");
@@ -61,6 +62,17 @@ export default async function AppChofer() {
         <div className="tarjeta p-4 text-sm">
           <p className="mb-2 font-semibold">Finalizados (últimos 7 días)</p>
           <ul className="space-y-1">{finalizados.map((v) => <li key={v.id}>{numeroViaje(v.numero)} · {v.origen.nombre} → {v.destino.nombre} · {num(v.toneladas)} t</li>)}</ul>
+        </div>
+      )}
+      {liquidaciones.length > 0 && (
+        <div className="tarjeta p-4 text-sm">
+          <p className="mb-2 font-semibold">Mis liquidaciones</p>
+          <ul className="space-y-2">{liquidaciones.map((l) => (
+            <li key={l.id} className="flex items-center justify-between gap-2">
+              <span>L-{String(l.numero).padStart(5, "0")} · {fecha(l.desde)} al {fecha(l.hasta)}<br /><span className="font-medium">{pesos(l.total)}</span> {l.estado === "PAGADA" ? <span className="text-green-700">· pagada</span> : <span className="text-purple-700">· aprobada</span>}</span>
+              <a className="btn-secundario !px-2 !py-1 text-xs" href={`/api/liquidaciones/${l.id}/pdf`} target="_blank">PDF</a>
+            </li>
+          ))}</ul>
         </div>
       )}
       <p className="text-center text-xs"><Link href="/" className="text-gray-400">Inicio</Link></p>

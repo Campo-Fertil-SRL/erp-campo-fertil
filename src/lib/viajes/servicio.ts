@@ -6,7 +6,7 @@ import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { sincronizarEstadoEquipo } from "../flota";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularComision, calcularImporte, infoEstado, numeroViaje, puedeTransicionar, resolverTarifa, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, resolverReglaComision, resolverTarifa, type EstadoViaje,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -122,11 +122,10 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
 }
 
 async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: Errores) {
-  const [cliente, origen, destino] = await Promise.all([
-    tx.cliente.findFirst({ where: { id: d.clienteId, activo: true } }),
-    tx.lugar.findFirst({ where: { id: d.origenId, activo: true } }),
-    tx.lugar.findFirst({ where: { id: d.destinoId, activo: true }, include: { zona: true } }),
-  ]);
+  // Dentro de una transacción las consultas van en secuencia (una conexión no admite consultas en paralelo).
+  const cliente = await tx.cliente.findFirst({ where: { id: d.clienteId, activo: true } });
+  const origen = await tx.lugar.findFirst({ where: { id: d.origenId, activo: true } });
+  const destino = await tx.lugar.findFirst({ where: { id: d.destinoId, activo: true }, include: { zona: true } });
   if (d.clienteId && !cliente) e.clienteId = "Cliente inválido o inactivo";
   if (d.origenId && !origen) e.origenId = "Origen inválido o inactivo";
   if (d.destinoId && !destino) e.destinoId = "Destino inválido o inactivo";
@@ -143,7 +142,9 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
     const otro = await tx.viaje.findFirst({ where: { [campo]: id, estado: { in: ESTADOS_ACTIVOS }, ...(viajeId ? { id: { not: viajeId } } : {}) } });
     if (otro) e[campo] = `Ya está asignado al viaje ${numeroViaje(otro.numero)} en curso`;
   };
-  await Promise.all([ocupado("camionId", d.camionId), ocupado("acopladoId", d.acopladoId), ocupado("choferId", d.choferId)]);
+  await ocupado("camionId", d.camionId);
+  await ocupado("acopladoId", d.acopladoId);
+  await ocupado("choferId", d.choferId);
 
   if (d.cosechaId && !(await tx.cosecha.findFirst({ where: { id: d.cosechaId, activo: true } }))) e.cosechaId = "Cosecha inválida";
   if (d.transportistaId && !(await tx.proveedor.findFirst({ where: { id: d.transportistaId, activo: true } }))) e.transportistaId = "Transportista inválido";
@@ -198,9 +199,24 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       ? new Decimal(datos.importeManual)
       : calcularImporte(tarifaModalidad, tarifaValor, { toneladas: datos.toneladas, kmCargados: datos.kmCargados, kmEstimados: datos.kmEstimados });
 
-    // Comisión: el % del chofer se toma (snapshot) al asignarlo; si el chofer no cambia, se conserva.
-    const comisionPorcentaje = actual && actual.choferId === datos.choferId ? actual.comisionPorcentaje?.toString() ?? null : chofer?.porcentajeComision?.toString() ?? null;
-    const comisionImporte = calcularComision(importe, comisionPorcentaje);
+    // Comisión del chofer: al asignarlo se toma la regla vigente más específica (o el % de su ficha) y se
+    // guarda en el viaje (snapshot). Si el chofer no cambia, se conserva aunque la regla cambie después.
+    let comisionReglaId = actual?.comisionReglaId ?? null;
+    let comisionBase = actual?.comisionBase ?? (actual?.comisionPorcentaje ? "FACTURACION" : null);
+    let comisionValor: string | null = actual?.comisionValor?.toString() ?? actual?.comisionPorcentaje?.toString() ?? null;
+    if (datos.tipoTransporte === "CONTRATADO" || !datos.choferId) {
+      comisionReglaId = null;
+      comisionBase = null;
+      comisionValor = null;
+    } else if (!actual || actual.choferId !== datos.choferId || !comisionBase) {
+      const reglas = await tx.reglaComisionChofer.findMany({ where: { activo: true, vigenciaDesde: { lte: datos.fecha } } });
+      const r = resolverReglaComision(reglas, { choferId: datos.choferId, clienteId: datos.clienteId, productoId: datos.productoId, zonaId: destino?.zonaId ?? null, km: datos.kmEstimados, fecha: datos.fecha });
+      comisionReglaId = r?.id ?? null;
+      comisionBase = r?.base ?? (chofer?.porcentajeComision ? "FACTURACION" : null);
+      comisionValor = r ? r.valor.toString() : chofer?.porcentajeComision?.toString() ?? null;
+    }
+    const comisionImporte = comisionViaje(comisionBase, comisionValor, { importe, toneladas: datos.toneladas, kmCargados: datos.kmCargados, kmReales: datos.kmReales, kmEstimados: datos.kmEstimados });
+    const comisionPorcentaje = comisionBase === "FACTURACION" ? comisionValor : null;
 
     const asignado = datos.tipoTransporte === "CONTRATADO" ? !!datos.transportistaId : !!(datos.camionId && datos.choferId);
     const estado = actual?.estado ?? (asignado ? "ASIGNADO" : "PENDIENTE");
@@ -211,7 +227,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       toneladas: datos.toneladas, camionId: datos.camionId, acopladoId: datos.acopladoId, choferId: datos.choferId,
       kmEstimados: datos.kmEstimados, kmReales: datos.kmReales, kmCargados: datos.kmCargados, kmVacios: datos.kmVacios,
       tarifaId, tarifaModalidad, tarifaValor, importeManual: datos.importeManual !== null, importe: importe.toString(),
-      comisionPorcentaje, comisionImporte: comisionImporte.toString(),
+      comisionPorcentaje, comisionImporte: comisionImporte.toString(), comisionReglaId, comisionBase, comisionValor,
       observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       cosechaId: datos.cosechaId, tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
@@ -261,11 +277,15 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
       if (!toneladas || Number(toneladas) <= 0) throw new Error("Para finalizar el viaje informá las toneladas");
       if (!kmReales) throw new Error("Para finalizar el viaje informá los km reales");
     }
-    // Si cambiaron toneladas, se recalcula el importe con el snapshot de tarifa (nunca con la tarifa actual).
-    if (data.toneladas && !v.importeManual) {
-      const imp = calcularImporte(v.tarifaModalidad, v.tarifaValor?.toString() ?? null, { toneladas, kmCargados: v.kmCargados, kmEstimados: v.kmEstimados });
-      data.importe = imp.toString();
-      data.comisionImporte = calcularComision(imp, v.comisionPorcentaje?.toString() ?? null).toString();
+    // Si cambiaron toneladas o km, se recalculan importe y comisión con los snapshots (nunca con la tarifa o regla actual).
+    if (data.toneladas || data.kmReales) {
+      const imp = data.toneladas && !v.importeManual
+        ? calcularImporte(v.tarifaModalidad, v.tarifaValor?.toString() ?? null, { toneladas, kmCargados: v.kmCargados, kmEstimados: v.kmEstimados })
+        : new Decimal(v.importe.toString());
+      if (data.toneladas && !v.importeManual) data.importe = imp.toString();
+      const base = v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null);
+      const valor = v.comisionValor?.toString() ?? v.comisionPorcentaje?.toString() ?? null;
+      data.comisionImporte = comisionViaje(base, valor, { importe: imp, toneladas, kmCargados: v.kmCargados, kmReales, kmEstimados: v.kmEstimados }).toString();
     }
     await tx.viaje.update({ where: { id }, data });
     await tx.historialEstadoViaje.create({ data: { viajeId: id, estado: nuevo, usuarioId, observacion: extra.observacion?.slice(0, 500) || null } });

@@ -14,7 +14,8 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | 1 | Base operativa: auth, usuarios, roles/permisos, clientes, proveedores, campos, lotes, campañas, camiones, acoplados, otros equipos, choferes, auditoría, dashboard | ✅ v0.1.1 (entorno local Docker) |
 | 2 | Viajes, estados, tarifas, km, zonas, retornos, app del chofer | ✅ v0.2.0 |
 | 3 | Agricultura: siembras, insumos y stock, labores, cosechas, gastos prorrateados, rendimientos, comisiones + permisos por usuario | ✅ v0.3.0 |
-| 4 | Liquidación de choferes | En desarrollo |
+| 4 | Liquidación de choferes: reglas de comisión, liquidaciones, adelantos, PDF | ✅ v0.4.0 |
+| 5 | Flota: combustible, mantenimiento, cubiertas, documentación y vencimientos | En desarrollo |
 | 4–10 | Agricultura, liquidaciones, flota, compras/stock, finanzas, costos, reportes, optimización | Pendiente |
 
 ## Uso (Windows)

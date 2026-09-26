@@ -3,7 +3,7 @@ import pkg from "./package.json";
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version, NEXT_PUBLIC_APP_ETAPA: String(pkg.erp.etapa) },
-  serverExternalPackages: ["pg", "@prisma/adapter-pg"],
+  serverExternalPackages: ["pg", "@prisma/adapter-pg", "pdfkit"],
   poweredByHeader: false,
   async headers() {
     return [

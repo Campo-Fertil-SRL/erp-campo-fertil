@@ -11,6 +11,9 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/viajes/retornos", etiqueta: "Retornos", permiso: "viajes.ver" },
       { href: "/tarifas", etiqueta: "Tarifas", permiso: "tarifas.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
+      { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },
+      { href: "/adelantos", etiqueta: "Adelantos a choferes", permiso: "adelantos.ver" },
+      { href: "/reglas-comision-chofer", etiqueta: "Reglas de comisión", permiso: "reglas_comision_chofer.ver" },
     ],
   },
   {
@@ -63,7 +66,6 @@ export const NAVEGACION: GrupoNav[] = [
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [
-  "Liquidación de choferes (Etapa 4)",
   "Combustible, mantenimiento, cubiertas y vencimientos (Etapa 5)",
   "Compras y stock (Etapa 6)",
   "Facturación, cobranzas, pagos, caja y bancos (Etapa 7)",

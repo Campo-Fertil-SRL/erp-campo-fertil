@@ -31,6 +31,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           historial: { include: { usuario: { select: { nombre: true } } }, orderBy: { fecha: "asc" } },
           viajeIda: { include: { destino: true } },
           cosecha: { include: { siembra: true } },
+          comisionRegla: true,
+          liquidacion: true,
           transportista: true,
           viajeRetorno: { include: { gastos: true, destino: true } },
         },
@@ -96,7 +98,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               <tr><td colSpan={2} className="pb-2 text-xs text-gray-500">
                 {v.importeManual ? "Importe manual" : v.tarifaModalidad ? `Tarifa ${v.tarifa?.nombre ?? ""}: ${pesos(v.tarifaValor)} ${MOD[v.tarifaModalidad]} (copia guardada en el viaje)` : "Sin tarifa aplicada"}
               </td></tr>
-              <tr><td>− Comisión chofer {v.comisionPorcentaje ? `(${num(v.comisionPorcentaje)} %)` : ""}</td><td className="text-right">{pesos(res.comision)}</td></tr>
+              <tr><td>− Comisión chofer {v.comisionBase ? `(${num(v.comisionValor ?? v.comisionPorcentaje)} ${{ FACTURACION: "%", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" }[v.comisionBase] ?? ""})` : v.comisionPorcentaje ? `(${num(v.comisionPorcentaje)} %)` : ""}</td><td className="text-right">{pesos(res.comision)}</td></tr>
+              <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">{v.comisionRegla ? `Regla: ${v.comisionRegla.nombre}` : v.comisionBase ? "Según % de la ficha del chofer" : ""}{v.liquidacion ? <> · <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${v.liquidacion.id}`}>liquidado en L-{String(v.liquidacion.numero).padStart(5, "0")}</Link></> : ""}</td></tr>
               <tr><td>− Peajes</td><td className="text-right">{pesos(res.peajes)}</td></tr>
               <tr><td>− Viáticos</td><td className="text-right">{pesos(res.viaticos)}</td></tr>
               <tr><td>− Otros gastos{v.tipoTransporte === "CONTRATADO" ? " (incluye el flete pagado)" : ""}</td><td className="text-right">{pesos(res.otros)}</td></tr>
@@ -104,7 +107,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               <tr className="border-t font-semibold"><td className="pt-1">Margen</td><td className={`pt-1 text-right ${res.margen.isNegative() ? "text-red-700" : "text-green-700"}`}>{pesos(res.margen)}{res.margenPorc ? ` (${num(res.margenPorc)} %)` : ""}</td></tr>
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-gray-500">La comisión es preliminar; la liquidación formal llega en la Etapa 4.</p>
+          <p className="mt-2 text-xs text-gray-500">La comisión quedó fijada al asignar el chofer (regla vigente más específica); se paga en la liquidación del período.</p>
         </section>
       </div>
 

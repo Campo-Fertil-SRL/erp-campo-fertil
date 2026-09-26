@@ -26,6 +26,9 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - Versión visible: `package.json` → `version` y `erp.etapa`; entorno por `APP_ENV`.
 - Horas en `docs/horas.md` separadas en: desarrollo, correcciones, pruebas automáticas, despliegue/configuración, espera.
 
+## Pendientes técnicos conocidos
+- Prisma 7 + `pg` 8 emiten un aviso de "consultas en paralelo en el mismo cliente" dentro de algunos guardados anidados (interno de Prisma). No afecta hoy; NO actualizar `pg` a la versión 9 hasta que Prisma lo resuelva.
+
 ## Reglas técnicas
 - Stack: Next.js 16 + TypeScript + Prisma 7 (`prisma-client`, adapter pg) + PostgreSQL. Monolito modular.
 - Autorización SIEMPRE en servidor con `requerirPermiso("modulo.accion")`; nunca por nombre de rol.

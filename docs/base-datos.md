@@ -56,6 +56,17 @@ PostgreSQL + Prisma 7. Esquema: `prisma/schema.prisma`. Migraciones: `prisma/mig
 | `reglas_comision_agricola`, `comisiones_agricolas` | Escalas por rendimiento y comisiones con snapshot. |
 | `viajes` (+) | `tipo_transporte` (propio/contratado), `transportista_id`, `cosecha_id`. |
 
+## Etapa 4 — tablas
+
+| Tabla | Descripción |
+|---|---|
+| `reglas_comision_chofer` | Base (facturación/t/km/viaje), valor, criterios opcionales y vigencia. |
+| `viajes` (+) | `comision_regla_id`, `comision_base`, `comision_valor` (snapshot) y `liquidacion_id`. |
+| `liquidaciones` | Chofer, período, estado y totales guardados. |
+| `liquidacion_items` | Renglones (viajes, viáticos, adicionales, descuentos, adelantos) con valores congelados. |
+| `historial_liquidaciones` | Cambios de estado con usuario y observación. |
+| `adelantos_chofer` | Adelantos; `liquidacion_id` indica en qué liquidación se descontó. |
+
 ## Modelo completo planificado (próximas etapas)
 
 ```

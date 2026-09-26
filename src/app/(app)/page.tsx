@@ -30,6 +30,8 @@ export default async function Dashboard() {
       WHERE a.activo AND a.stock_minimo IS NOT NULL GROUP BY a.id HAVING COALESCE(SUM(s.cantidad),0) < a.stock_minimo`,
     prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: new Date(Date.now() + 30 * 86400000) } }, include: { articulo: true }, take: 10 }),
   ]);
+  const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
+  const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
   const [transporte, viajesActivos, viajesMes] = await Promise.all([
     alertasTransporte(),
     prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
@@ -66,6 +68,7 @@ export default async function Dashboard() {
       const d = diasHasta(c.vencimientoContrato);
       return { texto: `Contrato del campo ${c.nombre} ${d! < 0 ? "vencido" : `vence en ${d} días`} (${fecha(c.vencimientoContrato)})`, color: d! < 0 ? "red" : d! <= 30 ? "orange" : "amber", href: `/campos/${c.id}` };
     }),
+    ...sinLiquidar.filter((x) => x._count >= 3).map((x) => { const c = choferesNom.find((y) => y.id === x.choferId); return { texto: `${c?.nombre} ${c?.apellido} tiene ${x._count} viajes pendientes de liquidar`, color: "amber", href: `/liquidaciones/nueva` }; }),
     ...stockBajo.map((x) => ({ texto: `Stock de ${x.nombre} debajo del mínimo (${num(x.total)} de ${num(x.minimo)})`, color: "orange", href: `/stock?articulo=${x.id}` })),
     ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
     ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),

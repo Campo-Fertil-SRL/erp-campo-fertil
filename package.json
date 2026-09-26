@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -25,6 +25,7 @@
     "decimal.js": "^10.6.0",
     "dotenv": "^18.0.4",
     "next": "^16.3.6",
+    "pdfkit": "^0.20.2",
     "pg": "^8.23.0",
     "prisma": "^7.10.0",
     "react": "^19.3.0",
@@ -36,6 +37,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.20.4",
+    "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -44,7 +46,7 @@
     "vitest": "^5.0.2"
   },
   "erp": {
-    "etapa": 3,
-    "etapaNombre": "Agricultura"
+    "etapa": 4,
+    "etapaNombre": "Liquidación de choferes"
   }
 }

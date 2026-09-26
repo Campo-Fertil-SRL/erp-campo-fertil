@@ -1,0 +1,126 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { fecha, fechaHora, num, pesos } from "@/lib/formato";
+import { infoLiquidacion, numeroLiquidacion, puedePasar } from "@/lib/liquidaciones";
+import { Aviso, Encabezado, Insignia } from "@/components/ui";
+import { HistorialAuditoria } from "@/components/HistorialAuditoria";
+import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } from "../acciones";
+
+const BASE: Record<string, string> = { FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
+const TIPO: Record<string, string> = { VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
+const BOTON: Record<string, { texto: string; permiso: string; clase: string }> = {
+  REVISADA: { texto: "Marcar como revisada", permiso: "liquidaciones.editar", clase: "btn-primario" },
+  BORRADOR: { texto: "Volver a borrador", permiso: "liquidaciones.editar", clase: "btn-secundario" },
+  APROBADA: { texto: "Aprobar", permiso: "liquidaciones.aprobar", clase: "btn-primario" },
+  PAGADA: { texto: "Registrar pago", permiso: "liquidaciones.liquidar", clase: "btn-primario" },
+  ANULADA: { texto: "Anular", permiso: "liquidaciones.anular", clase: "btn-peligro" },
+};
+
+export default async function DetalleLiquidacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
+  const u = await requerirPermisoPagina("liquidaciones.ver");
+  const id = Number((await params).id);
+  const l = Number.isInteger(id) ? await prisma.liquidacion.findUnique({ where: { id }, include: { chofer: true, items: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, historial: { include: {}, orderBy: { fecha: "asc" } } } }) : null;
+  if (!l) notFound();
+  const ok = (await searchParams).ok;
+  const usuarios = await prisma.usuario.findMany({ where: { id: { in: l.historial.map((h) => h.usuarioId ?? 0) } }, select: { id: true, nombre: true } });
+  const borrador = l.estado === "BORRADOR" && tienePermiso(u, "liquidaciones.editar");
+  const viajes = l.items.filter((i) => i.tipo === "VIAJE");
+  const otros = l.items.filter((i) => i.tipo !== "VIAJE");
+  const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "PAGADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
+  return (
+    <>
+      <Encabezado titulo={`Liquidación ${numeroLiquidacion(l.numero)}`} subtitulo={`${l.chofer.apellido}, ${l.chofer.nombre} · ${fecha(l.desde)} al ${fecha(l.hasta)}`} volver="/liquidaciones">
+        <Insignia color={infoLiquidacion(l.estado).color}>{infoLiquidacion(l.estado).nombre}</Insignia>
+        <a href={`/api/liquidaciones/${id}/pdf`} className="btn-secundario" target="_blank">Descargar PDF</a>
+      </Encabezado>
+      {ok && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
+      {["APROBADA", "PAGADA"].includes(l.estado) && <Aviso tipo="info">Liquidación {infoLiquidacion(l.estado).nombre.toLowerCase()}: sus valores quedan congelados.</Aviso>}
+
+      <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[["Viajes", `${l.cantidadViajes} · ${num(l.toneladas)} t`], ["Facturación de los viajes", pesos(l.facturacion)], ["Comisión", pesos(l.comision)], ["TOTAL A PAGAR", pesos(l.total)]].map(([t, v]) => (
+          <div key={t} className="tarjeta p-4"><p className="text-xs uppercase text-gray-500">{t}</p><p className="text-xl font-semibold">{v}</p></div>
+        ))}
+      </section>
+
+      <section className="tarjeta mb-5 overflow-x-auto p-4">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-sm font-semibold">Viajes liquidados</h2>
+          {borrador && <form action={actualizarAccion.bind(null, id)}><button className="text-sm text-marca-700 hover:underline">Agregar pendientes del período</button></form>}
+        </div>
+        <table className="tabla">
+          <thead><tr><th>Fecha</th><th>Viaje</th><th className="text-right">t</th><th className="text-right">Facturación</th><th className="text-right">Base</th><th className="text-right">Comisión</th><th></th></tr></thead>
+          <tbody>
+            {viajes.map((i) => (
+              <tr key={i.id}>
+                <td>{fecha(i.fecha)}</td><td>{i.viajeId ? <Link className="text-marca-700 hover:underline" href={`/viajes/${i.viajeId}`}>{i.descripcion}</Link> : i.descripcion}</td>
+                <td className="text-right">{num(i.toneladas)}</td><td className="text-right">{pesos(i.facturacion)}</td>
+                <td className="text-right">{i.base ? `${num(i.valor)} ${BASE[i.base]}` : "—"}</td><td className="text-right font-medium">{pesos(i.importe)}</td>
+                <td className="text-right">{borrador && <form action={quitarItemAccion.bind(null, id, i.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <section className="tarjeta p-4 text-sm lg:col-span-2">
+          <h2 className="mb-2 font-semibold">Viáticos, adicionales, descuentos y adelantos</h2>
+          {otros.length === 0 ? <p className="text-gray-500">Sin renglones.</p> : (
+            <table className="tabla mb-3"><tbody>{otros.map((i) => (
+              <tr key={i.id}><td>{fecha(i.fecha)}</td><td>{TIPO[i.tipo]}: {i.descripcion}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td>
+                <td className="text-right">{borrador && <form action={quitarItemAccion.bind(null, id, i.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form>}</td></tr>
+            ))}</tbody></table>
+          )}
+          {borrador && (
+            <form action={itemManualAccion.bind(null, id)} className="grid gap-2 sm:grid-cols-[1fr_2fr_1fr_auto]">
+              <select name="tipo" className="input"><option value="ADICIONAL">Adicional (+)</option><option value="DESCUENTO">Descuento (−)</option></select>
+              <input name="descripcion" placeholder="Detalle" className="input" required />
+              <input name="importe" inputMode="decimal" placeholder="Importe $" className="input" required />
+              <button className="btn-secundario">Agregar</button>
+            </form>
+          )}
+        </section>
+        <section className="tarjeta p-4 text-sm">
+          <h2 className="mb-2 font-semibold">Total</h2>
+          <table className="w-full"><tbody>
+            <tr><td>Comisión por viajes</td><td className="text-right">{pesos(l.comision)}</td></tr>
+            <tr><td>+ Viáticos</td><td className="text-right">{pesos(l.viaticos)}</td></tr>
+            <tr><td>+ Adicionales</td><td className="text-right">{pesos(l.adicionales)}</td></tr>
+            <tr><td>− Descuentos</td><td className="text-right">{pesos(l.descuentos)}</td></tr>
+            <tr><td>− Adelantos</td><td className="text-right">{pesos(l.adelantos)}</td></tr>
+            <tr className="border-t text-base font-semibold"><td className="pt-1">Total a pagar</td><td className="pt-1 text-right">{pesos(l.total)}</td></tr>
+          </tbody></table>
+          {l.fechaPago && <p className="mt-2 text-green-700">Pagada el {fecha(l.fechaPago)}{l.medioPago ? ` (${l.medioPago})` : ""}</p>}
+        </section>
+      </div>
+
+      {siguientes.length > 0 && (
+        <section className="tarjeta mt-5 space-y-3 p-4">
+          <h2 className="text-sm font-semibold">Estado</h2>
+          <div className="flex flex-wrap gap-3">
+            {siguientes.map((e) => (
+              <form key={e} action={estadoAccion.bind(null, id)} className="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="estado" value={e} />
+                {e === "PAGADA" && (<>
+                  <input type="date" name="fechaPago" defaultValue={new Date().toISOString().slice(0, 10)} className="input w-auto" />
+                  <select name="medioPago" className="input w-auto"><option>Transferencia</option><option>Efectivo</option><option>Cheque</option></select>
+                </>)}
+                {e === "ANULADA" && <input name="observacion" placeholder="Motivo de anulación" className="input w-56" required />}
+                <button className={BOTON[e].clase}>{BOTON[e].texto}</button>
+              </form>
+            ))}
+          </div>
+          {l.estado !== "ANULADA" && <p className="text-xs text-gray-500">Anular libera los viajes y adelantos para que puedan liquidarse de nuevo.</p>}
+        </section>
+      )}
+
+      <section className="tarjeta mt-5 p-4 text-sm">
+        <h2 className="mb-2 font-semibold">Historial</h2>
+        <ul className="space-y-1">{l.historial.map((h) => <li key={h.id}><span className="text-gray-500">{fechaHora(h.fecha)}</span> <Insignia color={infoLiquidacion(h.estado).color}>{infoLiquidacion(h.estado).nombre}</Insignia> {usuarios.find((x) => x.id === h.usuarioId)?.nombre ?? ""}{h.observacion ? ` — ${h.observacion}` : ""}</li>)}</ul>
+      </section>
+      {tienePermiso(u, "auditoria.ver") && <HistorialAuditoria modulos={["liquidaciones"]} registroId={id} />}
+    </>
+  );
+}

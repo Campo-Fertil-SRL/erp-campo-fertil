@@ -134,8 +134,9 @@ model Cliente {
   creadoEn        DateTime @default(now()) @map("creado_en")
   actualizadoEn   DateTime @updatedAt @map("actualizado_en")
 
-  viajes  Viaje[]
-  tarifas Tarifa[]
+  viajes               Viaje[]
+  tarifas              Tarifa[]
+  reglasComisionChofer ReglaComisionChofer[]
 
   @@map("clientes")
 }
@@ -335,6 +336,9 @@ model Chofer {
 
   equiposHabituales Equipo[]
   viajes            Viaje[]
+  reglasComision    ReglaComisionChofer[]
+  liquidaciones     Liquidacion[]
+  adelantos         AdelantoChofer[]
 
   @@map("choferes")
 }
@@ -355,15 +359,16 @@ model Parametro {
 // ───────────────────────── Transporte (Etapa 2) ─────────────────────────
 
 model Zona {
-  id              Int      @id @default(autoincrement())
-  nombre          String   @unique
-  tipo            String // LOCAL | REGIONAL | LARGA_DISTANCIA
-  kmMaximo        Int?     @map("km_maximo") // recorridos más largos se alertan
-  requiereRetorno Boolean  @default(false) @map("requiere_retorno") // "fuera de zona"
-  observaciones   String?
-  activo          Boolean  @default(true)
-  lugares         Lugar[]
-  tarifas         Tarifa[]
+  id                   Int                   @id @default(autoincrement())
+  nombre               String                @unique
+  tipo                 String // LOCAL | REGIONAL | LARGA_DISTANCIA
+  kmMaximo             Int?                  @map("km_maximo") // recorridos más largos se alertan
+  requiereRetorno      Boolean               @default(false) @map("requiere_retorno") // "fuera de zona"
+  observaciones        String?
+  activo               Boolean               @default(true)
+  lugares              Lugar[]
+  tarifas              Tarifa[]
+  reglaComisionChofers ReglaComisionChofer[]
 
   @@map("zonas")
 }
@@ -389,12 +394,13 @@ model Lugar {
 }
 
 model ProductoCarga {
-  id       Int       @id @default(autoincrement())
-  nombre   String    @unique
-  activo   Boolean   @default(true)
-  viajes   Viaje[]
-  tarifas  Tarifa[]
-  cultivos Cultivo[]
+  id                   Int                   @id @default(autoincrement())
+  nombre               String                @unique
+  activo               Boolean               @default(true)
+  viajes               Viaje[]
+  tarifas              Tarifa[]
+  cultivos             Cultivo[]
+  reglasComisionChofer ReglaComisionChofer[]
 
   @@map("productos_carga")
 }
@@ -461,9 +467,15 @@ model Viaje {
   importeManual   Boolean  @default(false) @map("importe_manual")
   importe         Decimal  @default(0) @db.Decimal(14, 2) // facturación del viaje
 
-  // Snapshot de comisión del chofer (preliminar; la liquidación formal es de la Etapa 4)
-  comisionPorcentaje Decimal? @map("comision_porcentaje") @db.Decimal(5, 2)
-  comisionImporte    Decimal  @default(0) @map("comision_importe") @db.Decimal(14, 2)
+  // Snapshot de comisión del chofer: regla aplicada al asignarlo (no cambia si la regla cambia)
+  comisionPorcentaje Decimal?             @map("comision_porcentaje") @db.Decimal(5, 2) // legado / base FACTURACION
+  comisionReglaId    Int?                 @map("comision_regla_id")
+  comisionRegla      ReglaComisionChofer? @relation(fields: [comisionReglaId], references: [id])
+  comisionBase       String?              @map("comision_base") // FACTURACION | TONELADA | KM | VIAJE
+  comisionValor      Decimal?             @map("comision_valor") @db.Decimal(14, 4)
+  comisionImporte    Decimal              @default(0) @map("comision_importe") @db.Decimal(14, 2)
+  liquidacionId      Int?                 @map("liquidacion_id")
+  liquidacion        Liquidacion?         @relation(fields: [liquidacionId], references: [id])
 
   // Retornos: el viaje de vuelta apunta a su ida.
   viajeIdaId      Int?   @unique @map("viaje_ida_id")
@@ -789,4 +801,116 @@ model ComisionAgricola {
   usuarioId       Int?                  @map("usuario_id")
 
   @@map("comisiones_agricolas")
+}
+
+// ───────────────────────── Liquidación de choferes (Etapa 4) ─────────────────────────
+
+/// Regla de comisión: se aplica la vigente más específica al asignar el chofer al viaje (snapshot en el viaje).
+model ReglaComisionChofer {
+  id            Int            @id @default(autoincrement())
+  nombre        String
+  base          String // FACTURACION (% del importe) | TONELADA ($/t) | KM ($/km) | VIAJE ($ fijo)
+  valor         Decimal        @db.Decimal(14, 4)
+  choferId      Int?           @map("chofer_id")
+  chofer        Chofer?        @relation(fields: [choferId], references: [id])
+  clienteId     Int?           @map("cliente_id")
+  cliente       Cliente?       @relation(fields: [clienteId], references: [id])
+  productoId    Int?           @map("producto_id")
+  producto      ProductoCarga? @relation(fields: [productoId], references: [id])
+  zonaId        Int?           @map("zona_id")
+  zona          Zona?          @relation(fields: [zonaId], references: [id])
+  kmDesde       Int?           @map("km_desde")
+  kmHasta       Int?           @map("km_hasta")
+  vigenciaDesde DateTime       @map("vigencia_desde") @db.Date
+  vigenciaHasta DateTime?      @map("vigencia_hasta") @db.Date
+  observaciones String?
+  activo        Boolean        @default(true)
+  esDemo        Boolean        @default(false) @map("es_demo")
+  viajes        Viaje[]
+
+  @@map("reglas_comision_chofer")
+}
+
+model AdelantoChofer {
+  id            Int          @id @default(autoincrement())
+  choferId      Int          @map("chofer_id")
+  chofer        Chofer       @relation(fields: [choferId], references: [id])
+  fecha         DateTime     @db.Date
+  importe       Decimal      @db.Decimal(14, 2)
+  concepto      String
+  medio         String? // EFECTIVO | TRANSFERENCIA | OTRO
+  liquidacionId Int?         @map("liquidacion_id") // se descuenta en esta liquidación
+  liquidacion   Liquidacion? @relation(fields: [liquidacionId], references: [id])
+  anulado       Boolean      @default(false)
+  usuarioId     Int?         @map("usuario_id")
+  esDemo        Boolean      @default(false) @map("es_demo")
+  creadoEn      DateTime     @default(now()) @map("creado_en")
+
+  @@map("adelantos_chofer")
+}
+
+model Liquidacion {
+  id             Int       @id @default(autoincrement())
+  numero         Int       @unique @default(autoincrement())
+  choferId       Int       @map("chofer_id")
+  chofer         Chofer    @relation(fields: [choferId], references: [id])
+  desde          DateTime  @db.Date
+  hasta          DateTime  @db.Date
+  estado         String    @default("BORRADOR") // BORRADOR | REVISADA | APROBADA | PAGADA | ANULADA
+  cantidadViajes Int       @default(0) @map("cantidad_viajes")
+  toneladas      Decimal   @default(0) @db.Decimal(12, 3)
+  facturacion    Decimal   @default(0) @db.Decimal(14, 2)
+  comision       Decimal   @default(0) @db.Decimal(14, 2)
+  viaticos       Decimal   @default(0) @db.Decimal(14, 2)
+  adicionales    Decimal   @default(0) @db.Decimal(14, 2)
+  descuentos     Decimal   @default(0) @db.Decimal(14, 2)
+  adelantos      Decimal   @default(0) @db.Decimal(14, 2)
+  total          Decimal   @default(0) @db.Decimal(14, 2)
+  observaciones  String?
+  fechaPago      DateTime? @map("fecha_pago") @db.Date
+  medioPago      String?   @map("medio_pago")
+  usuarioId      Int?      @map("usuario_id")
+  esDemo         Boolean   @default(false) @map("es_demo")
+  creadoEn       DateTime  @default(now()) @map("creado_en")
+  actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
+
+  items          LiquidacionItem[]
+  viajes         Viaje[]
+  adelantosItems AdelantoChofer[]
+  historial      HistorialLiquidacion[]
+
+  @@map("liquidaciones")
+}
+
+/// Renglones de la liquidación (snapshot): cada viaje con su base, valor y comisión; viáticos, adicionales, descuentos y adelantos.
+model LiquidacionItem {
+  id            Int         @id @default(autoincrement())
+  liquidacionId Int         @map("liquidacion_id")
+  liquidacion   Liquidacion @relation(fields: [liquidacionId], references: [id], onDelete: Cascade)
+  tipo          String // VIAJE | VIATICO | ADICIONAL | DESCUENTO | ADELANTO
+  viajeId       Int?        @map("viaje_id")
+  adelantoId    Int?        @map("adelanto_id")
+  descripcion   String
+  fecha         DateTime?   @db.Date
+  toneladas     Decimal?    @db.Decimal(12, 3)
+  facturacion   Decimal?    @db.Decimal(14, 2)
+  base          String?
+  valor         Decimal?    @db.Decimal(14, 4)
+  importe       Decimal     @db.Decimal(14, 2) // positivo suma, negativo resta
+  manual        Boolean     @default(false)
+
+  @@index([liquidacionId])
+  @@map("liquidacion_items")
+}
+
+model HistorialLiquidacion {
+  id            Int         @id @default(autoincrement())
+  liquidacionId Int         @map("liquidacion_id")
+  liquidacion   Liquidacion @relation(fields: [liquidacionId], references: [id], onDelete: Cascade)
+  estado        String
+  fecha         DateTime    @default(now())
+  usuarioId     Int?        @map("usuario_id")
+  observacion   String?
+
+  @@map("historial_liquidaciones")
 }

@@ -1,0 +1,101 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { crearLiquidacion, pendientes, agregarItemManual, quitarItem, cambiarEstadoLiquidacion, actualizarPendientes, crearAdelanto, anularAdelanto } from "@/lib/liquidaciones";
+import { numeroViaje } from "@/lib/viajes/calculos";
+import { parsearNumero } from "@/lib/validaciones";
+
+const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+const volver = (id: number, msg: string) => redirect(`/liquidaciones/${id}?ok=${encodeURIComponent(msg)}`);
+
+export async function vistaPreviaLiquidacion(choferId: string, desde: string, hasta: string) {
+  await requerirPermiso("liquidaciones.crear");
+  const d1 = fechaDe(desde), d2 = fechaDe(hasta);
+  if (!choferId || !d1 || !d2) return null;
+  const p = await pendientes(prisma, Number(choferId), d1, d2);
+  return {
+    viajes: p.viajes.map((v) => ({ id: v.id, numero: numeroViaje(v.numero), fecha: v.fecha.toISOString().slice(0, 10), recorrido: `${v.origen.nombre} → ${v.destino.nombre}`, toneladas: v.toneladas?.toString() ?? "0", importe: v.importe.toString(), comision: v.comisionImporte.toString(), viaticos: v.gastos.reduce((a, g) => a + Number(g.importe), 0) })),
+    adelantos: p.adelantos.map((a) => ({ id: a.id, fecha: a.fecha.toISOString().slice(0, 10), concepto: a.concepto, importe: a.importe.toString() })),
+  };
+}
+
+export async function crearLiquidacionAccion(_p: { error?: string } | undefined, f: FormData) {
+  const u = await requerirPermiso("liquidaciones.crear");
+  const d1 = fechaDe(String(f.get("desde"))), d2 = fechaDe(String(f.get("hasta")));
+  if (!f.get("choferId") || !d1 || !d2) return { error: "Elegí chofer y período" };
+  let id: number;
+  try {
+    id = await crearLiquidacion({ choferId: Number(f.get("choferId")), desde: d1, hasta: d2, observaciones: String(f.get("observaciones") ?? "").trim() || null }, u.id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/liquidaciones");
+  redirect(`/liquidaciones/${id}?ok=${encodeURIComponent("Liquidación creada en Borrador.")}`);
+}
+
+export async function itemManualAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("liquidaciones.editar");
+  const imp = parsearNumero(String(f.get("importe") ?? ""));
+  let msg = "Renglón agregado.";
+  try {
+    if (!imp || imp === "NaN") throw new Error("Importe inválido");
+    await agregarItemManual(id, { tipo: String(f.get("tipo")) as "ADICIONAL" | "DESCUENTO", descripcion: String(f.get("descripcion") ?? ""), importe: imp }, u.id);
+  } catch (e) {
+    msg = `Error: ${(e as Error).message}`;
+  }
+  volver(id, msg);
+}
+
+export async function quitarItemAccion(id: number, itemId: number) {
+  const u = await requerirPermiso("liquidaciones.editar");
+  let msg = "Renglón quitado.";
+  try { await quitarItem(id, itemId, u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  volver(id, msg);
+}
+
+export async function actualizarAccion(id: number) {
+  const u = await requerirPermiso("liquidaciones.editar");
+  let msg = "";
+  try { const n = await actualizarPendientes(id, u.id); msg = n ? `Se agregaron ${n} renglón(es) pendientes.` : "No hay nada pendiente para agregar."; } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  volver(id, msg);
+}
+
+const PERMISO_ESTADO: Record<string, string> = { REVISADA: "liquidaciones.editar", BORRADOR: "liquidaciones.editar", APROBADA: "liquidaciones.aprobar", PAGADA: "liquidaciones.liquidar", ANULADA: "liquidaciones.anular" };
+
+export async function estadoAccion(id: number, f: FormData) {
+  const nuevo = String(f.get("estado"));
+  const u = await requerirPermiso(PERMISO_ESTADO[nuevo] ?? "liquidaciones.editar");
+  let msg = "Estado actualizado.";
+  try {
+    await cambiarEstadoLiquidacion(id, nuevo, u.id, { observacion: String(f.get("observacion") ?? "") || null, fechaPago: fechaDe(String(f.get("fechaPago") ?? "")), medioPago: String(f.get("medioPago") ?? "") || null });
+  } catch (e) {
+    msg = `Error: ${(e as Error).message}`;
+  }
+  revalidatePath("/liquidaciones");
+  volver(id, msg);
+}
+
+export async function crearAdelantoAccion(_p: { mensaje?: string; ok?: boolean } | undefined, f: FormData) {
+  const u = await requerirPermiso("adelantos.crear");
+  const imp = parsearNumero(String(f.get("importe") ?? ""));
+  const fecha = fechaDe(String(f.get("fecha")));
+  try {
+    if (!f.get("choferId")) throw new Error("Elegí el chofer");
+    if (!imp || imp === "NaN") throw new Error("Importe inválido");
+    if (!fecha) throw new Error("Fecha inválida");
+    await crearAdelanto({ choferId: Number(f.get("choferId")), fecha, importe: imp, concepto: String(f.get("concepto") ?? ""), medio: String(f.get("medio") ?? "") || null }, u.id);
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+  revalidatePath("/adelantos");
+  return { ok: true, mensaje: "Adelanto registrado: se descontará en la próxima liquidación del chofer." };
+}
+
+export async function anularAdelantoAccion(id: number) {
+  const u = await requerirPermiso("adelantos.anular");
+  await anularAdelanto(id, u.id);
+  revalidatePath("/adelantos");
+  redirect("/adelantos");
+}

@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 0 h 58 m | 0 h 06 m | 0 h 19 m | 0 h 17 m | **1 h 40 m** |
+| **Autónomo** | 1 h 12 m | 0 h 09 m | 0 h 23 m | 0 h 18 m | **2 h 02 m** |
 | **Interactivo** | — | 0 h 10 m | — | 0 h 09 m | **0 h 19 m** |
-| **Total trabajo** | | | | | **1 h 59 m** |
+| **Total trabajo** | | | | | **2 h 21 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -54,6 +54,12 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 00:45 | 00:46 | 0 h 01 m | Autónomo | Correcciones | 3 | Stock inicial demo insuficiente |
 | 2026-09-26 | 00:46 | 00:49 | 0 h 03 m | Autónomo | Pruebas automáticas | 3 | 14 controles en navegador + regresión Etapas 1 y 2 |
 | 2026-09-26 | 00:49 | 00:51 | 0 h 02 m | Autónomo | Despliegue/config. | 3 | Documentación, versión 0.3.0, publicación |
+| 2026-09-26 | 00:55 | 01:05 | 0 h 10 m | Autónomo | Desarrollo | 4 | Reglas de comisión, liquidaciones, adelantos, PDF, pantallas, app del chofer |
+| 2026-09-26 | 01:05 | 01:07 | 0 h 02 m | Autónomo | Pruebas automáticas | 4 | 5 pruebas nuevas (78) + 13 controles en navegador |
+| 2026-09-26 | 01:07 | 01:09 | 0 h 02 m | Autónomo | Desarrollo | 4 | Datos demo de liquidaciones |
+| 2026-09-26 | 01:09 | 01:12 | 0 h 03 m | Autónomo | Correcciones | 4 | Consultas en paralelo dentro de transacciones; diseño y caracteres del PDF |
+| 2026-09-26 | 01:12 | 01:14 | 0 h 02 m | Autónomo | Pruebas automáticas | 4 | Regresión Etapas 1, 2 y 3 |
+| 2026-09-26 | 01:14 | 01:15 | 0 h 01 m | Autónomo | Despliegue/config. | 4 | Documentación, versión 0.4.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

@@ -66,3 +66,12 @@
 - **Transporte de la cosecha**: viajes vinculados a la cosecha. Propio: costo real (comisión del chofer + gastos del viaje; combustible desde la Etapa 5). Contratado: el flete pagado.
 - **Costo real** = insumos + labores + gastos asignados (costo productivo) + transporte (costo logístico). Margen = ingreso − costo real.
 - **Comisiones agrícolas**: regla con escalas por rendimiento (kg/ha, desde inclusive, hasta exclusive), base ingreso o margen (margen negativo ⇒ base 0). Se guarda rendimiento, regla (copia), base, % e importe. Recalcular anula la anterior no aprobada; una aprobada no se recalcula.
+
+## Liquidación de choferes (Etapa 4)
+- **Regla de comisión aplicable**: vigente a la fecha del viaje, todos sus criterios informados coinciden (chofer, cliente, producto, zona de destino, rango de km estimados: desde inclusive, hasta exclusive); gana la más específica. Sin regla: % de la ficha del chofer sobre la facturación. Flete contratado: sin comisión.
+- La regla, su base y su valor se **guardan en el viaje** al asignar el chofer (snapshot). Si cambian toneladas o km, la comisión se recalcula con esa copia, nunca con la regla actual.
+- **Liquidación**: incluye los viajes FINALIZADOS de transporte propio del chofer en el período que no estén en otra liquidación, sus viáticos (los peajes y otros gastos no se liquidan al chofer) y los adelantos pendientes hasta el fin del período.
+- **Total** = comisión + viáticos + adicionales − descuentos − adelantos.
+- Estados: Borrador ⇄ Revisada → Aprobada → Pagada. Anulada desde Borrador, Revisada o Aprobada (con motivo): libera viajes y adelantos. Solo en Borrador se agregan/quitan renglones. Pagada exige fecha de pago y no se anula.
+- Un viaje o adelanto no puede estar en dos liquidaciones; un adelanto ya incluido no se anula.
+- El chofer ve y descarga solo SUS liquidaciones aprobadas o pagadas.

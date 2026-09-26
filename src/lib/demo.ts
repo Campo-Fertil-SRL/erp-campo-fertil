@@ -7,6 +7,7 @@ import { ingresarStock } from "./agro/stock";
 import { crearLabor } from "./agro/labores";
 import { crearGasto } from "./agro/gastos";
 import { calcularComisionAgricola } from "./agro/comisiones";
+import { crearAdelanto, crearLiquidacion, cambiarEstadoLiquidacion, agregarItemManual } from "./liquidaciones";
 
 const dias = (n: number) => new Date(Date.now() + n * 86400000);
 const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -35,6 +36,12 @@ export async function borrarDemo(): Promise<string> {
       await tx.siembra.deleteMany({ where: { esDemo: true } });
       await tx.articulo.deleteMany({ where: { esDemo: true } });
       // Transporte y maestros
+      // Liquidaciones
+      await tx.viaje.updateMany({ where: { liquidacion: { esDemo: true } }, data: { liquidacionId: null } });
+      await tx.adelantoChofer.deleteMany({ where: { esDemo: true } });
+      await tx.liquidacion.deleteMany({ where: { esDemo: true } });
+      await tx.viaje.updateMany({ where: { comisionRegla: { esDemo: true } }, data: { comisionReglaId: null } });
+      await tx.reglaComisionChofer.deleteMany({ where: { esDemo: true } });
       await tx.gastoViaje.deleteMany({ where: { viajeId: { in: viajes } } });
       await tx.historialEstadoViaje.deleteMany({ where: { viajeId: { in: viajes } } });
       await tx.viaje.updateMany({ where: { id: { in: viajes } }, data: { viajeIdaId: null } });
@@ -159,6 +166,14 @@ export async function cargarDemo(): Promise<string> {
   };
   const [soja, maiz, trigo, fert] = [await producto("Soja"), await producto("Maíz"), await producto("Trigo"), await producto("Fertilizante")];
   const desde = dias(-120);
+  // Reglas de comisión de choferes (se congelan en cada viaje al asignar el chofer)
+  await prisma.reglaComisionChofer.createMany({
+    data: [
+      { nombre: "[DEMO] General 8 %", base: "FACTURACION", valor: "8", vigenciaDesde: desde, esDemo },
+      { nombre: "[DEMO] Larga distancia 10 %", base: "FACTURACION", valor: "10", zonaId: await zona("Larga distancia"), vigenciaDesde: desde, esDemo },
+      { nombre: "[DEMO] Local $ fijo por viaje", base: "VIAJE", valor: "25000", zonaId: await zona("Local"), vigenciaDesde: desde, esDemo },
+    ],
+  });
   await prisma.tarifa.createMany({
     data: [
       { nombre: "[DEMO] Soja a Rosario", modalidad: "POR_TONELADA", valor: "16500", destinoId: L.rosario.id, productoId: soja, vigenciaDesde: desde, esDemo },
@@ -216,8 +231,25 @@ export async function cargarDemo(): Promise<string> {
   await prisma.$transaction(async (tx) => {
     await sincronizarEstadoEquipo(tx, camiones[2].id, "Mantenimiento", "Service 750.000 km (demo)", admin.id);
   });
+  // Adelantos y liquidaciones: el mes anterior liquidado y pagado para dos choferes; otro en borrador
+  const mesPasadoDesde = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 1));
+  const mesPasadoHasta = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0));
+  let nLiq = 0;
+  for (const [i, ch] of choferes.slice(0, 3).entries()) {
+    await crearAdelanto({ choferId: ch.id, fecha: new Date(mesPasadoDesde.getTime() + 10 * 86400000), importe: "80000", concepto: "Anticipo quincena (demo)", medio: "Transferencia", esDemo }, admin.id);
+    try {
+      const id = await crearLiquidacion({ choferId: ch.id, desde: mesPasadoDesde, hasta: mesPasadoHasta, esDemo }, admin.id);
+      nLiq++;
+      if (i === 0) await agregarItemManual(id, { tipo: "ADICIONAL", descripcion: "Premio por cero incidentes", importe: "30000" }, admin.id);
+      if (i < 2) {
+        await cambiarEstadoLiquidacion(id, "REVISADA", admin.id);
+        await cambiarEstadoLiquidacion(id, "APROBADA", admin.id);
+        if (i === 0) await cambiarEstadoLiquidacion(id, "PAGADA", admin.id, { fechaPago: new Date(mesPasadoHasta.getTime() + 5 * 86400000), medioPago: "Transferencia" });
+      }
+    } catch { /* sin viajes en el período: queda el adelanto pendiente */ }
+  }
   const agro = await cargarDemoAgro(admin.id);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 camiones, 5 acoplados, 6 equipos, 8 lugares, 8 tarifas, ${creados} viajes y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 camiones, 5 acoplados, 6 equipos, 8 lugares, 8 tarifas, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones y ${agro}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */

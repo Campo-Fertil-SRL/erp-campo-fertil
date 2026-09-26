@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v0.4.0 — Etapa 4: liquidación de choferes (2026-09-26)
+- **Reglas de comisión** por chofer, cliente, producto, zona y rango de distancia, con vigencia: % sobre la facturación, $/t, $/km o $ fijo por viaje. Al asignar el chofer, el viaje guarda la regla aplicada (si no hay regla, el % de la ficha del chofer). Cambiar una regla no altera viajes ni liquidaciones anteriores.
+- **Liquidaciones por período**: vista previa y creación con los viajes finalizados no liquidados, toneladas, facturación, comisión, viáticos y adelantos pendientes; adicionales y descuentos manuales; cada viaje y adelanto se liquida una sola vez.
+- Estados **Borrador → Revisada → Aprobada → Pagada** (y Anulada, que libera viajes y adelantos) con historial; aprobadas y pagadas quedan congeladas.
+- **PDF** de la liquidación con firmas; el chofer descarga las suyas desde su celular.
+- **Adelantos** a choferes que se descuentan solos en la próxima liquidación.
+- Alerta de choferes con viajes pendientes de liquidar. Datos demo con reglas, adelantos y liquidaciones.
+- Corrección: consultas en secuencia dentro de las transacciones de viajes.
+
 ## v0.3.0 — Etapa 3: agricultura + permisos por usuario (2026-09-26)
 - **Permisos por usuario** (FB-007): a cada usuario se le pueden agregar o quitar permisos sobre los de su rol. Matriz organizada por **módulo → ítem → acción**, con casillas para marcar un módulo o un ítem completo; se ven las diferencias con el rol.
 - **Siembras** (lote · campaña · cultivo) con superficie validada contra el lote.

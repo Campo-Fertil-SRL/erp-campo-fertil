@@ -550,6 +550,33 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],
   },
+  {
+    slug: "reglas-comision-chofer",
+    titulo: "Reglas de comisión de choferes",
+    singular: "regla",
+    genero: "f",
+    modelo: "reglaComisionChofer",
+    permiso: "reglas_comision_chofer",
+    etiqueta: ["nombre"],
+    orden: { vigenciaDesde: "desc" },
+    busqueda: ["nombre"],
+    columnas: ["nombre", "base", "valor", "choferId", "clienteId", "productoId", "zonaId", "kmDesde", "kmHasta", "vigenciaDesde"],
+    descripcion: "Al asignar un chofer a un viaje se aplica la regla vigente más específica y el viaje guarda una copia; si no hay regla, se usa el % de la ficha del chofer. Cambiar una regla no altera viajes ni liquidaciones anteriores.",
+    campos: [
+      { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, placeholder: "Ej. Larga distancia 9 %" },
+      { nombre: "base", etiqueta: "Base", tipo: "opcion", requerido: true, opciones: op(["FACTURACION", "% sobre la facturación"], ["TONELADA", "$ por tonelada"], ["KM", "$ por km"], ["VIAJE", "$ fijo por viaje"]) },
+      { nombre: "valor", etiqueta: "Valor (% o $)", tipo: "decimal", requerido: true, min: 0 },
+      { nombre: "vigenciaDesde", etiqueta: "Vigente desde", tipo: "fecha", requerido: true },
+      { nombre: "vigenciaHasta", etiqueta: "Vigente hasta", tipo: "fecha" },
+      { nombre: "choferId", etiqueta: "Chofer", tipo: "relacion", seccion: "Aplica a (vacío = cualquiera)", relacion: { modelo: "chofer", include: "chofer", etiqueta: ["apellido", "nombre"], where: { activo: true }, orderBy: { apellido: "asc" } } },
+      { nombre: "clienteId", etiqueta: "Cliente", tipo: "relacion", seccion: "Aplica a (vacío = cualquiera)", relacion: { modelo: "cliente", include: "cliente", etiqueta: ["razonSocial"], where: { activo: true }, orderBy: { razonSocial: "asc" } } },
+      { nombre: "productoId", etiqueta: "Producto", tipo: "relacion", seccion: "Aplica a (vacío = cualquiera)", relacion: { modelo: "productoCarga", include: "producto", etiqueta: ["nombre"], where: { activo: true } } },
+      { nombre: "zonaId", etiqueta: "Zona de destino", tipo: "relacion", seccion: "Aplica a (vacío = cualquiera)", relacion: { modelo: "zona", include: "zona", etiqueta: ["nombre"], where: { activo: true } } },
+      { nombre: "kmDesde", etiqueta: "Distancia desde (km)", tipo: "entero", min: 0, seccion: "Aplica a (vacío = cualquiera)" },
+      { nombre: "kmHasta", etiqueta: "Distancia hasta (km, sin incluir)", tipo: "entero", min: 0, seccion: "Aplica a (vacío = cualquiera)" },
+      { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
+    ],
+  },
 ];
 
 export function obtenerEntidad(slug: string): EntidadDef | undefined {
