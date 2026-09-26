@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.5.5 — Control de flota en el menú (FB-014) (2026-09-26)
+- **Combustible, Mantenimiento, Cubiertas, Vencimientos y Gastos de flota** son ítems propios del menú (como Choferes); Flota queda con Equipos, Tractores y acoplados y Maquinaria.
+- El menú marca solo el ítem en el que se está.
+
 ## v0.5.4 — Patentes en equipos y viajes (FB-013) (2026-09-26)
 - En el maestro de **Equipos** el tractor y el acoplado se muestran solo con su **patente** (sin el interno).
 - En **Viajes** el equipo se elige como “UNIDAD 5 - AF500KD + AF631BN”; el listado, la ficha del viaje, la exportación y la app del chofer también muestran patentes.

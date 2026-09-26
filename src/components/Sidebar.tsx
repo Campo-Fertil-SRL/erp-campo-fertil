@@ -7,7 +7,10 @@ import type { GrupoNav } from "@/lib/nav";
 export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[]; version: string; proximamente: string[] }) {
   const path = usePathname();
   const [abierto, setAbierto] = useState(false);
-  const activo = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+  const coincide = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+  // Se marca solo el ítem más específico (ej. /flota/combustible y no también /flota).
+  const masLargo = grupos.flatMap((g) => g.items.map((i) => i.href)).filter(coincide).sort((a, b) => b.length - a.length)[0];
+  const activo = (href: string) => href === masLargo;
 
   const contenido = (
     <nav className="flex h-full flex-col">

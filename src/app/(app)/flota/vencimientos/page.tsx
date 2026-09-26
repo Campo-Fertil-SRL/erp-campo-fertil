@@ -3,7 +3,6 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { umbralesAviso, vencimientos } from "@/lib/flota/vencimientos";
 import { COLOR_NIVEL } from "@/lib/flota/calculos";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { SolapasFlota } from "@/components/SolapasFlota";
 
 export const metadata = { title: "Vencimientos" };
 const NIVEL: Record<string, string> = { VENCIDO: "Vencido", URGENTE: "Urgente", PROXIMO: "Próximo", AVISO: "Aviso" };
@@ -17,8 +16,7 @@ export default async function Vencimientos({ searchParams }: { searchParams: Pro
   const cuenta = (n: string) => todos.filter((v) => v.nivel === n).length;
   return (
     <>
-      <SolapasFlota permisos={u.permisos} actual="/flota/vencimientos" />
-      <Encabezado titulo="Flota · Vencimientos" subtitulo={`Avisos a ${umbrales.join(", ")} días (parámetro ALERTA_VENCIMIENTO_DIAS). Documentos, licencias, contratos de campos, services e insumos.`}>
+      <Encabezado titulo="Vencimientos" subtitulo={`Avisos a ${umbrales.join(", ")} días (parámetro ALERTA_VENCIMIENTO_DIAS). Documentos, licencias, contratos de campos, services e insumos.`}>
         {tienePermiso(u, "documentacion.crear") && <Link href="/documentos/nuevo" className="btn-primario">+ Cargar documento</Link>}
       </Encabezado>
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">

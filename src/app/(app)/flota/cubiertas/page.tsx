@@ -3,7 +3,6 @@ import { prisma } from "@/lib/db";
 import { costoKmCubierta } from "@/lib/flota/calculos";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { SolapasFlota } from "@/components/SolapasFlota";
 import { AccionCubierta, AltaCubiertas } from "../AccionesCubierta";
 
 export const metadata = { title: "Cubiertas" };
@@ -26,8 +25,7 @@ export default async function Cubiertas({ searchParams }: { searchParams: Promis
   const eqOpc = equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.kilometros ? ` (${e.kilometros.toLocaleString("es-AR")} km)` : ""}` }));
   return (
     <>
-      <SolapasFlota permisos={u.permisos} actual="/flota/cubiertas" />
-      <Encabezado titulo="Flota · Cubiertas" subtitulo={porEstado.map((p) => `${ESTADOS[p.estado]?.[0] ?? p.estado}: ${p._count}`).join(" · ") || "Sin cubiertas"} />
+      <Encabezado titulo="Cubiertas" subtitulo={porEstado.map((p) => `${ESTADOS[p.estado]?.[0] ?? p.estado}: ${p._count}`).join(" · ") || "Sin cubiertas"} />
       {tienePermiso(u, "cubiertas.crear") && <AltaCubiertas proveedores={[...proveedores.filter((p) => p.rubro === "CUBIERTAS"), ...proveedores.filter((p) => p.rubro !== "CUBIERTAS")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial }))} />}
       <form className="mb-3 flex flex-wrap gap-2">
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todas menos bajas</option>{Object.entries(ESTADOS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>

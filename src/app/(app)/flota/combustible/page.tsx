@@ -4,7 +4,6 @@ import { consumosPorEquipo, opcionesCarga } from "@/lib/flota/consultas";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { SolapasFlota } from "@/components/SolapasFlota";
 import { FormCarga } from "../FormCarga";
 import { anularCargaAccion } from "../acciones";
 
@@ -25,8 +24,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
     <>
-      <SolapasFlota permisos={u.permisos} actual="/flota/combustible" />
-      <Encabezado titulo="Flota · Combustible" subtitulo={`${cargas.length} cargas · ${num(total.litros)} l · ${pesos(total.importe)}`} />
+      <Encabezado titulo="Combustible" subtitulo={`${cargas.length} cargas · ${num(total.litros)} l · ${pesos(total.importe)}`} />
       {tienePermiso(u, "combustible.crear") && <div className="mb-5"><FormCarga opciones={opciones} /></div>}
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">

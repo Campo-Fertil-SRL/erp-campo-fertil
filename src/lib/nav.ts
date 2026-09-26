@@ -38,8 +38,13 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Flota",
     items: [
-      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver", "combustible.ver", "mantenimiento.ver", "cubiertas.ver", "documentacion.ver", "gastos_flota.ver"] },
+      { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver"] },
       { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
+      { href: "/flota/combustible", etiqueta: "Combustible", permiso: "combustible.ver" },
+      { href: "/flota/mantenimiento", etiqueta: "Mantenimiento", permiso: "mantenimiento.ver" },
+      { href: "/flota/cubiertas", etiqueta: "Cubiertas", permiso: "cubiertas.ver" },
+      { href: "/flota/vencimientos", etiqueta: "Vencimientos", permiso: "documentacion.ver" },
+      { href: "/gastos-flota", etiqueta: "Gastos de flota", permiso: "gastos_flota.ver" },
     ],
   },
   {
@@ -61,22 +66,18 @@ export const NAVEGACION: GrupoNav[] = [
 ];
 
 /**
- * Solapas de Flota (FB-012): primera fila, los vehículos y máquinas; segunda fila, su control.
+ * Solapas de Flota (FB-012/FB-014): equipos, tractores y acoplados, maquinaria. Combustible, mantenimiento,
+ * cubiertas, vencimientos y gastos son ítems propios del menú.
  * `solapa` es el listado que se muestra en /flota?solapa=… (maestros genéricos o el combinado de tractores y acoplados).
  */
-export interface SolapaFlota { etiqueta: string; href: string; permiso: string | string[]; solapa?: string; fila: 1 | 2 }
+export interface SolapaFlota { etiqueta: string; href: string; permiso: string | string[]; solapa?: string; fila: 1 }
 export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
   { solapa: "unidades", etiqueta: "Equipos", href: "/flota?solapa=unidades", permiso: "unidades.ver", fila: 1 },
   { solapa: "vehiculos", etiqueta: "Tractores y acoplados", href: "/flota?solapa=vehiculos", permiso: ["camiones.ver", "acoplados.ver"], fila: 1 },
   { solapa: "equipos", etiqueta: "Maquinaria", href: "/flota?solapa=equipos", permiso: "equipos.ver", fila: 1 },
-  { etiqueta: "Combustible", href: "/flota/combustible", permiso: "combustible.ver", fila: 2 },
-  { etiqueta: "Mantenimiento", href: "/flota/mantenimiento", permiso: "mantenimiento.ver", fila: 2 },
-  { etiqueta: "Cubiertas", href: "/flota/cubiertas", permiso: "cubiertas.ver", fila: 2 },
-  { etiqueta: "Vencimientos", href: "/flota/vencimientos", permiso: "documentacion.ver", fila: 2 },
-  { solapa: "gastos-flota", etiqueta: "Gastos", href: "/flota?solapa=gastos-flota", permiso: "gastos_flota.ver", fila: 2 },
 ];
 /** Maestros cuyo listado se muestra dentro de Flota (su ruta propia redirige a la solapa). */
-export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos", "gastos-flota": "gastos-flota" };
+export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos" };
 
 /** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
 export const PROXIMAMENTE = [

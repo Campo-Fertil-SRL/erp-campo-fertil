@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 1 h 39 m | 0 h 11 m | 0 h 33 m | 0 h 23 m | **2 h 46 m** |
-| **Interactivo** | 0 h 03 m | 0 h 42 m | — | 0 h 14 m | **0 h 59 m** |
-| **Total trabajo** | | | | | **3 h 45 m** |
+| **Autónomo** | 1 h 39 m | 0 h 11 m | 0 h 34 m | 0 h 23 m | **2 h 47 m** |
+| **Interactivo** | 0 h 03 m | 0 h 47 m | — | 0 h 15 m | **1 h 05 m** |
+| **Total trabajo** | | | | | **3 h 52 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -81,6 +81,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 12:37 | 12:38 | 0 h 01 m | Autónomo | Pruebas automáticas | 5 | Control del CI de v0.5.1–v0.5.3 (todo verde) |
 | 2026-09-26 | 13:04 | 13:08 | 0 h 04 m | Interactivo | Correcciones | 5 | FB-013: patentes en Equipos y en el buscador/listado/ficha de viajes; pruebas (105) |
 | 2026-09-26 | 13:08 | 13:09 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.4 |
+| 2026-09-26 | 13:15 | 13:16 | 0 h 01 m | Autónomo | Pruebas automáticas | 5 | Control del CI de v0.5.4 (verde) |
+| 2026-09-26 | 13:19 | 13:24 | 0 h 05 m | Interactivo | Correcciones | 5 | FB-014: combustible, mantenimiento, cubiertas, vencimientos y gastos como ítems propios del menú; pruebas (105) y navegador |
+| 2026-09-26 | 13:24 | 13:25 | 0 h 01 m | Interactivo | Despliegue/config. | 5 | Publicación v0.5.5 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

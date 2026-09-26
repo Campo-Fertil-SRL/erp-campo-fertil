@@ -6,7 +6,6 @@ import { parametroNumero } from "@/lib/viajes/consultas";
 import { umbralesAviso } from "@/lib/flota/vencimientos";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { SolapasFlota } from "@/components/SolapasFlota";
 import { FormMantenimiento } from "../FormMantenimiento";
 import { anularMantenimientoAccion } from "../acciones";
 
@@ -30,8 +29,7 @@ export default async function Mantenimiento({ searchParams }: { searchParams: Pr
   const talleresOrden = [...talleres.filter((t) => t.rubro === "TALLER"), ...talleres.filter((t) => t.rubro !== "TALLER")];
   return (
     <>
-      <SolapasFlota permisos={u.permisos} actual="/flota/mantenimiento" />
-      <Encabezado titulo="Flota · Mantenimiento" subtitulo="Preventivo y correctivo. Los repuestos salen del stock (su costo no se vuelve a cargar)." />
+      <Encabezado titulo="Mantenimiento" subtitulo="Preventivo y correctivo. Los repuestos salen del stock (su costo no se vuelve a cargar)." />
       {tienePermiso(u, "mantenimiento.crear") && (
         <div className="mb-5">
           <FormMantenimiento
