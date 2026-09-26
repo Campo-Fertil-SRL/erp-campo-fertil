@@ -5,12 +5,13 @@ $log = Iniciar-Log 'iniciar'
 Titulo 'INICIAR ERP'
 
 Paso 'Verificando requisitos'
-if (-not (Docker-Instalado)) {
+if (-not (Docker-Instalado) -and -not (Ruta-DockerDesktop)) {
     Info 'Primera vez en esta PC: se prepara el entorno automáticamente.'
     $env:ERP_SIN_PAUSA = '1'
     & (Join-Path $PSScriptRoot 'preparar-erp.ps1')
     $env:ERP_SIN_PAUSA = ''
-    if (-not (Docker-Instalado)) { Terminar-Log; Pausa; exit 1 }
+    if (-not (Docker-Instalado) -and -not (Ruta-DockerDesktop)) { Terminar-Log; Pausa; exit 1 }
+    if (-not (Docker-Funcionando)) { Write-Host ''; Write-Host '  Docker quedó instalado. Reiniciá la PC y volvé a abrir "ERP - Iniciar" (acceso directo en el Escritorio).' -ForegroundColor Yellow; Terminar-Log; Pausa; exit 0 }
 }
 if (-not (Asegurar-Docker)) { [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
 if (-not (Asegurar-Env)) { [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }

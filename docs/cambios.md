@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.2.1 — Detección e instalación de Docker (2026-09-26)
+- INICIAR/PREPARAR encuentran Docker Desktop aunque la ventana no tenga el PATH actualizado.
+- Si la PC no tiene `winget`, Docker Desktop y Git se descargan e instalan directamente.
+- Aviso claro cuando hace falta reiniciar la PC después de instalar Docker.
+
 ## v0.2.0 — Etapa 2: viajes (2026-09-25)
 - Viajes con numeración automática, asignación de camión, acoplado y chofer (sin superposición de viajes en curso).
 - 9 estados con historial (fecha, hora, usuario, observación); el estado del camión y del acoplado se actualiza solo.

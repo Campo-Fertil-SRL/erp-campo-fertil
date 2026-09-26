@@ -119,22 +119,43 @@ function Puerto-Ocupado([int]$p) {
     catch { return $false }
 }
 
-function Docker-Instalado { return (Existe-Comando 'docker') }
+# Rutas habituales de Docker Desktop (por si el PATH de esta ventana todavía no las incluye).
+function Carpetas-Docker {
+    return @(
+        (Join-Path $env:ProgramFiles 'Docker\Docker'),
+        (Join-Path ${env:ProgramW6432} 'Docker\Docker'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\Docker\Docker')
+    ) | Where-Object { $_ -and (Test-Path $_) }
+}
+function Ruta-DockerDesktop {
+    foreach ($c in Carpetas-Docker) { $exe = Join-Path $c 'Docker Desktop.exe'; if (Test-Path $exe) { return $exe } }
+    return $null
+}
+# Busca el comando docker: en el PATH, en las carpetas de instalación y en el PATH recién actualizado por un instalador.
+function Docker-Instalado {
+    if (Existe-Comando 'docker') { return $true }
+    foreach ($c in Carpetas-Docker) {
+        $bin = Join-Path $c 'resources\bin'
+        if (Test-Path (Join-Path $bin 'docker.exe')) { $env:Path = "$bin;$env:Path"; return $true }
+    }
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    return (Existe-Comando 'docker')
+}
 function Docker-Funcionando { $r = Ejecutar 'docker' @('info', '--format', '{{.ServerVersion}}'); return ($r.Codigo -eq 0) }
 
 # Inicia Docker Desktop si está instalado pero apagado, y espera hasta 3 minutos.
 function Asegurar-Docker {
     if (-not (Docker-Instalado)) { ERR 'Docker no está instalado. Ejecutá "PREPARAR ERP" para instalarlo.'; return $false }
     if (Docker-Funcionando) { OK 'Docker funcionando'; return $true }
-    $exe = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (-not (Test-Path $exe)) { ERR 'Docker está instalado pero no se encontró Docker Desktop para iniciarlo.'; return $false }
+    $exe = Ruta-DockerDesktop
+    if (-not $exe) { ERR 'Se encontró el comando docker pero no Docker Desktop para iniciarlo. Ejecutá "PREPARAR ERP".'; return $false }
     Info 'Iniciando Docker Desktop (puede tardar hasta 2 minutos)...'
     Start-Process $exe | Out-Null
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 2
         if (Docker-Funcionando) { OK 'Docker iniciado'; return $true }
     }
-    ERR 'Docker Desktop no terminó de iniciar. Abrilo una vez desde el menú Inicio (puede pedir aceptar sus términos) y volvé a intentar.'
+    ERR 'Docker Desktop no terminó de iniciar. Si lo acabás de instalar, reiniciá la PC. Si no, abrilo una vez desde el menú Inicio (puede pedir aceptar sus términos) y volvé a intentar.'
     return $false
 }
 
