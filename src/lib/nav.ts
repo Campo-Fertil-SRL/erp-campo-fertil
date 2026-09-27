@@ -11,7 +11,6 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
       { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },
       { href: "/adelantos", etiqueta: "Adelantos a choferes", permiso: "adelantos.ver" },
-      { href: "/reglas-comision-chofer", etiqueta: "Reglas de comisión", permiso: "reglas_comision_chofer.ver" },
     ],
   },
   {

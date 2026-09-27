@@ -1,9 +1,10 @@
 "use server";
+import { pesos } from "@/lib/formato";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { crearLiquidacion, pendientes, sueldoDelPeriodo, agregarItemManual, quitarItem, cambiarEstadoLiquidacion, actualizarPendientes, crearAdelanto, anularAdelanto } from "@/lib/liquidaciones";
+import { crearLiquidacion, pendientes, sueldoDelPeriodo, agregarItemManual, quitarItem, cambiarEstadoLiquidacion, actualizarMontos, crearAdelanto, anularAdelanto } from "@/lib/liquidaciones";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { parsearNumero } from "@/lib/validaciones";
 
@@ -60,7 +61,11 @@ export async function quitarItemAccion(id: number, itemId: number) {
 export async function actualizarAccion(id: number) {
   const u = await requerirPermiso("liquidaciones.editar");
   let msg = "";
-  try { const n = await actualizarPendientes(id, u.id); msg = n ? `Se agregaron ${n} renglón(es) pendientes.` : "No hay nada pendiente para agregar."; } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  try {
+    const r = await actualizarMontos(id, u.id);
+    const partes = [r.agregados ? `se agregaron ${r.agregados} renglón(es) pendientes` : "", r.viajesCambiados ? `se recalcularon ${r.viajesCambiados} viaje(s) con el % de comisión actual del chofer` : ""].filter(Boolean);
+    msg = partes.length || !r.antes.eq(r.despues) ? `Montos actualizados: ${partes.join(" y ") || "se actualizó el sueldo fijo"}. Total: ${pesos(r.antes)} → ${pesos(r.despues)}.` : "Ya estaba actualizada: no hay cambios.";
+  } catch (e) { msg = `Error: ${(e as Error).message}`; }
   volver(id, msg);
 }
 

@@ -35,7 +35,7 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   };
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
   doc.font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Viajes", 40).fillColor("#000").moveDown(0.3);
-  fila(["Fecha", "Viaje", "Toneladas", "Facturación", "Base", "Comisión"], true);
+  fila(["Fecha", "Viaje", "Toneladas", "Fact. neta s/IVA", "Base", "Comisión"], true);
   for (const i of viajes) fila([fecha(i.fecha), i.descripcion, num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}` : "—", pesos(i.importe)]);
   fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");

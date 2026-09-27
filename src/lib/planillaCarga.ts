@@ -24,7 +24,6 @@ export const HOJAS_CARGA: { hoja: string; slug: string }[] = [
   { hoja: "Artículos", slug: "articulos" },
   { hoja: "Depósitos", slug: "depositos" },
   { hoja: "Cajas y bancos", slug: "cuentas-tesoreria" },
-  { hoja: "Reglas comisión choferes", slug: "reglas-comision-chofer" },
   { hoja: "Documentación", slug: "documentos" },
 ];
 

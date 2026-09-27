@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.17.0 — Actualizar montos de la liquidación, neto / con IVA y comisión solo por % del chofer (FB-028, FB-029) (2026-09-27)
+- **Actualizar montos** (liquidación en Borrador): si después de crearla cargaste o cambiaste el **% de comisión** o el **sueldo fijo** del chofer, o hay viajes o adelantos nuevos del período, un clic recalcula todo. Cada viaje que cambia queda en la auditoría. Revisada: volver a Borrador; aprobada o pagada no cambia. Las facturas ya emitidas no se recalculan.
+- **Neto y con IVA**: la facturación y las tarifas del viaje son **netas (sin IVA)** y así se indica en el viaje, el listado, el formulario, la liquidación y la exportación; la **comisión del chofer se calcula sobre el neto**. El viaje muestra además el **total al cliente con IVA** y el **total a pagar al fletero con IVA** (sin IVA si el fletero es monotributista o exento). La alícuota es la de fletes de Parámetros (21 %). La exportación suma columnas «con IVA».
+- **Sin reglas de comisión de choferes**: la comisión es el **% de la ficha del chofer** (si no tiene, se propone la de su último viaje). Se quitó el menú «Reglas de comisión» y su hoja de la planilla de carga; las reglas que había quedan guardadas sin usarse.
+
 ## v0.16.0 — Revisión visual, menú plegable, CTG / remito y viajes de ejemplo (FB-025, FB-026, FB-027) (2026-09-27)
 - **Letras un poco más grandes** en todo el sistema (todo escala en proporción; se revisaron las 49 pantallas en escritorio y celular sin desbordes).
 - **Logo del menú corregido**: la hoja verde se veía blanca y cortada; ahora se ve en color, como el original, con las letras en blanco.

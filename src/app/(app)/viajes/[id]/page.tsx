@@ -1,5 +1,7 @@
 import { nombreComprobante } from "@/lib/finanzas/calculos";
 import Link from "next/link";
+import { parametroNumero } from "@/lib/viajes/consultas";
+import { conIva, alicuotaFletero } from "@/lib/viajes/iva";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -44,6 +46,9 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
     : null;
   if (!v) notFound();
   const ok = (await searchParams).ok;
+  const ivaFletes = await parametroNumero("IVA_FLETES", 21);
+  const ivaCliente = conIva(v.importe, ivaFletes);
+  const ivaFletero = conIva(v.fleteroImporte, alicuotaFletero(v.transportista?.condicionFiscal, ivaFletes));
   const e = infoEstado(v.estado);
   const cerrado = ESTADOS_CERRADOS.includes(v.estado as EstadoViaje);
   const puedeEditar = tienePermiso(u, "viajes.editar");
@@ -62,7 +67,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
-      {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos, tarifa y comisión quedan congelados (solo se pueden agregar gastos si no está cancelado).</Aviso>}
+      {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos y tarifas ya no se editan (solo se pueden agregar gastos si no está cancelado). Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
       {puedeEditar && !cerrado && (
         <section className="tarjeta mb-5 p-4">
@@ -103,17 +108,17 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           <h2 className="mb-3 text-sm font-semibold">Resultado económico</h2>
           <table className="w-full text-sm">
             <tbody>
-              <tr><td>Facturación al cliente</td><td className="text-right font-medium">{pesos(res.ingreso)}</td></tr>
-              <tr><td colSpan={2} className="pb-2 text-xs text-gray-500">Tarifa cliente: {v.importeManual ? "importe manual" : tarifa(v.tarifaModalidad, v.tarifaValor)}</td></tr>
+              <tr><td>Facturación al cliente <span className="text-xs text-gray-500">(neta, sin IVA)</span></td><td className="text-right font-medium">{pesos(res.ingreso)}</td></tr>
+              <tr><td colSpan={2} className="pb-2 text-xs text-gray-500">Tarifa cliente: {v.importeManual ? "importe manual" : tarifa(v.tarifaModalidad, v.tarifaValor)} · <b>Total al cliente con IVA {num(ivaCliente.alicuota)} %: {pesos(ivaCliente.total)}</b> (IVA {pesos(ivaCliente.iva)})</td></tr>
               {v.tipoTransporte === "CONTRATADO" ? (
                 <>
-                  <tr><td>− Fletero</td><td className="text-right">{pesos(res.fletero)}</td></tr>
-                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Tarifa fletero: {tarifa(v.fleteroModalidad, v.fleteroValor)}</td></tr>
+                  <tr><td>− Fletero <span className="text-xs text-gray-500">(neto, sin IVA)</span></td><td className="text-right">{pesos(res.fletero)}</td></tr>
+                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Tarifa fletero: {tarifa(v.fleteroModalidad, v.fleteroValor)} · <b>{ivaFletero.alicuota ? `Total a pagar al fletero con IVA ${num(ivaFletero.alicuota)} %: ${pesos(ivaFletero.total)}` : `Total a pagar al fletero: ${pesos(ivaFletero.total)} (no factura IVA)`}</b></td></tr>
                 </>
               ) : (
                 <>
                   <tr><td>− Chofer</td><td className="text-right">{pesos(res.comision)}</td></tr>
-                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Tarifa chofer: {tarifa(v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null), v.comisionValor ?? v.comisionPorcentaje)}{v.liquidacion ? <> · <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${v.liquidacion.id}`}>liquidado en L-{String(v.liquidacion.numero).padStart(5, "0")}</Link></> : ""}</td></tr>
+                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Calculada sobre la facturación neta (sin IVA). Tarifa chofer: {tarifa(v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null), v.comisionValor ?? v.comisionPorcentaje)}{v.liquidacion ? <> · <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${v.liquidacion.id}`}>liquidado en L-{String(v.liquidacion.numero).padStart(5, "0")}</Link></> : ""}</td></tr>
                 </>
               )}
               <tr><td>− Peajes</td><td className="text-right">{pesos(res.peajes)}</td></tr>

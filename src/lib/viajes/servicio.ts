@@ -6,7 +6,7 @@ import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, resolverReglaComision, toneladasLiquidables, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -221,16 +221,25 @@ export async function sugerirTarifas(c: { clienteId: number | null; origenId: nu
     const chofer = await prisma.chofer.findUnique({ where: { id: c.choferId } });
     if (chofer?.modalidadLiquidacion === "SUELDO_FIJO") return r;
     const vch = await prisma.viaje.findFirst({ where: { choferId: c.choferId, comisionValor: { not: null }, estado: { not: "CANCELADO" }, ...(c.origenId && c.destinoId ? { origenId: c.origenId, destinoId: c.destinoId } : {}) }, orderBy: [{ fecha: "desc" }, { id: "desc" }] });
-    if (vch?.comisionBase && vch.comisionValor && vch.comisionBase !== "KM") r.chofer = { modalidad: vch.comisionBase, valor: vch.comisionValor.toString() };
-    else {
-      const reglas = await prisma.reglaComisionChofer.findMany({ where: { activo: true, vigenciaDesde: { lte: c.fecha }, base: { not: "KM" } } });
-      const destino = c.destinoId ? await prisma.lugar.findUnique({ where: { id: c.destinoId } }) : null;
-      const regla = resolverReglaComision(reglas, { choferId: c.choferId, clienteId: c.clienteId ?? 0, productoId: c.productoId, zonaId: destino?.zonaId ?? null, km: null, fecha: c.fecha });
-      if (regla) r.chofer = { modalidad: regla.base, valor: regla.valor.toString() };
-      else if (chofer?.porcentajeComision) r.chofer = { modalidad: "FACTURACION", valor: chofer.porcentajeComision.toString() };
-    }
+    // La comisión es el % de la ficha del chofer (FB-029); sin % cargado, la de su último viaje
+    const vigente = await comisionVigente(prisma, { choferId: c.choferId });
+    if (vigente?.modalidad) r.chofer = { modalidad: vigente.modalidad, valor: vigente.valor };
+    else if (vch?.comisionBase && vch.comisionValor && vch.comisionBase !== "KM") r.chofer = { modalidad: vch.comisionBase, valor: vch.comisionValor.toString() };
   }
   return r;
+}
+
+/**
+ * Comisión que corresponde HOY al chofer: el % de comisión de su ficha, sobre la facturación neta (sin IVA).
+ * Sueldo fijo = sin comisión ({ modalidad: null }). null si no tiene % cargado (se conserva lo del viaje).
+ * Las reglas de comisión de choferes ya no se usan (FB-029): quedan guardadas pero no se aplican.
+ */
+export async function comisionVigente(db: Tx | typeof prisma, c: { choferId: number }): Promise<{ modalidad: string; valor: string } | { modalidad: null; valor: null } | null> {
+  const chofer = await db.chofer.findUnique({ where: { id: c.choferId } });
+  if (!chofer) return null;
+  if (chofer.modalidadLiquidacion === "SUELDO_FIJO") return { modalidad: null, valor: null };
+  if (chofer.porcentajeComision && Number(chofer.porcentajeComision) > 0) return { modalidad: "FACTURACION", valor: chofer.porcentajeComision.toString() };
+  return null;
 }
 
 export async function guardarViaje(entrada: EntradaViaje, id: number | null, usuarioId: number): Promise<Resultado> {

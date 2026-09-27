@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { cargarViajesEjemplo, borrarViajesEjemplo, hayViajesEjemplo } from "@/lib/viajes/ejemplos";
-import { crearLiquidacion, cambiarEstadoLiquidacion } from "@/lib/liquidaciones";
+import { crearLiquidacion, cambiarEstadoLiquidacion, actualizarMontos } from "@/lib/liquidaciones";
+import { Decimal } from "decimal.js";
 import { limpiar, adminId } from "./helpers";
 
 describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
@@ -25,7 +26,7 @@ describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
     await prisma.lugar.create({ data: { nombre: "Rosario (puerto)" } });
   });
 
-  it("carga 4 viajes finalizados por chofer con la comisión de su regla o ficha, sin tocar los camiones", async () => {
+  it("carga 4 viajes finalizados por chofer con el % de su ficha (o un valor de ejemplo), sin tocar los camiones", async () => {
     const r = await cargarViajesEjemplo(actor);
     expect(r.ok).toBe(true);
     const viajes = await prisma.viaje.findMany({ where: { esDemo: true } });
@@ -34,8 +35,8 @@ describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
     const de = (ch: number) => viajes.filter((v) => v.choferId === ch);
     // % de la ficha: 8 % del importe
     for (const v of de(ctx.porc)) expect(v.comisionImporte.toString()).toBe(v.importe.mul(0.08).toDecimalPlaces(2).toString());
-    // Regla por tonelada: 2800 $/t sobre las toneladas de destino
-    for (const v of de(ctx.tn)) { expect(v.comisionBase).toBe("TONELADA"); expect(v.comisionImporte.toString()).toBe(v.toneladasDestino!.mul(2800).toDecimalPlaces(2).toString()); }
+    // Las reglas de comisión ya no se usan (FB-029): sin % en la ficha, valor de ejemplo según su modalidad (por tonelada)
+    for (const v of de(ctx.tn)) { expect(v.comisionBase).toBe("TONELADA"); expect(v.comisionImporte.toString()).toBe(v.toneladasDestino!.mul(3000).toDecimalPlaces(2).toString()); }
     // Sueldo fijo: sin comisión por viaje
     for (const v of de(ctx.fijo)) expect(v.comisionImporte.toString()).toBe("0");
     expect((await prisma.equipo.findUniqueOrThrow({ where: { id: ctx.cam } })).estadoId).toBe(ctx.disp);
@@ -70,5 +71,31 @@ describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
     expect(await hayViajesEjemplo()).toBe(false);
     expect(await prisma.viaje.findUnique({ where: { id: real.id } })).not.toBeNull();
     expect(await prisma.liquidacionItem.count({ where: { viajeId: { not: null }, tipo: "VIAJE" } })).toBe(0);
+  });
+
+  it("actualizar montos: el % cargado en la ficha DESPUÉS de liquidar recalcula viajes y liquidación en Borrador (FB-028)", async () => {
+    await prisma.chofer.update({ where: { id: ctx.tn }, data: { modalidadLiquidacion: "PORCENTAJE_FACTURACION" } });
+    await cargarViajesEjemplo(actor); // Sosa sin % en la ficha: valor de ejemplo 12 % de la facturación
+    const hoy = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const liq = await crearLiquidacion({ choferId: ctx.tn, desde: new Date(hoy.getTime() - 60 * 86400000), hasta: hoy }, actor);
+    const antes = await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq } });
+    const facturacion = new Decimal(antes.facturacion.toString());
+    expect(antes.comision.toString()).toBe(facturacion.mul(0.12).toDecimalPlaces(2).toString());
+    // Se carga el % y el sueldo fijo en la ficha después de crear la liquidación
+    await prisma.chofer.update({ where: { id: ctx.tn }, data: { porcentajeComision: "7", modalidadLiquidacion: "SUELDO_FIJO_COMISION", sueldoFijo: "500000" } });
+    const r = await actualizarMontos(liq, actor);
+    expect(r.viajesCambiados).toBe(4);
+    const despues = await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq }, include: { items: true } });
+    const viajes = await prisma.viaje.findMany({ where: { liquidacionId: liq } });
+    for (const v of viajes) expect([v.comisionBase, v.comisionValor?.toString(), v.comisionImporte.toString()]).toEqual(["FACTURACION", "7", new Decimal(v.importe.toString()).mul(0.07).toDecimalPlaces(2).toString()]);
+    const comision = viajes.reduce((a, v) => a.add(v.comisionImporte.toString()), new Decimal(0));
+    expect(despues.comision.toString()).toBe(comision.toString());
+    expect(despues.sueldo.toString()).toBe("500000");
+    expect(despues.total.toString()).toBe(comision.add(500000).toString());
+    expect(await prisma.auditoria.count({ where: { modulo: "viajes", operacion: "EDITAR" } })).toBe(4);
+    // Sin cambios nuevos no cambia nada; revisada o aprobada ya no se actualiza
+    expect((await actualizarMontos(liq, actor)).viajesCambiados).toBe(0);
+    await cambiarEstadoLiquidacion(liq, "REVISADA", actor);
+    await expect(actualizarMontos(liq, actor)).rejects.toThrow("Borrador");
   });
 });

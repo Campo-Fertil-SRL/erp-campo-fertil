@@ -36,7 +36,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
 
   return (
     <>
-      <Encabezado titulo="Viajes" subtitulo={`${total} viajes · ${num(totales._sum.toneladas ?? 0)} t · ${pesos(totales._sum.importe ?? 0)} facturación (sin cancelados)`}>
+      <Encabezado titulo="Viajes" subtitulo={`${total} viajes · ${num(totales._sum.toneladas ?? 0)} t · ${pesos(totales._sum.importe ?? 0)} facturación neta sin IVA (sin cancelados)`}>
         {tienePermiso(u, "viajes.exportar") && <a className="btn-secundario" href={`/api/exportar-viajes${qs(1)}`}>Exportar CSV</a>}
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
@@ -66,7 +66,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
       <div className="tarjeta overflow-x-auto">
         {viajes.length === 0 ? <Vacio>No hay viajes con estos filtros.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th>Equipo</th><th>Chofer / fletero</th><th className="text-right">t origen</th><th className="text-right">t destino</th><th className="text-right">Dif.</th><th className="text-right">Facturación</th><th>Estado</th><th>Retorno</th></tr></thead>
+            <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th>Equipo</th><th>Chofer / fletero</th><th className="text-right">t origen</th><th className="text-right">t destino</th><th className="text-right">Dif.</th><th className="text-right">Facturación neta</th><th>Estado</th><th>Retorno</th></tr></thead>
             <tbody>
               {viajes.map((v) => {
                 const e = infoEstado(v.estado);

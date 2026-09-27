@@ -120,12 +120,16 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect(r2.ok).toBe(false);
   });
 
-  it("sugiere las tarifas del último viaje igual y la del chofer", async () => {
+  it("sugiere las tarifas del último viaje igual y el % de comisión de la ficha del chofer", async () => {
     const r = await guardarViaje(ida(), null, actor);
     if (!r.ok) throw new Error();
     const s = await sugerirTarifas({ clienteId: ctx.cli, origenId: ctx.base, destinoId: ctx.puerto, productoId: null, choferId: ctx.chofer, fecha: new Date() });
     expect(s.cliente).toEqual({ modalidad: "POR_TONELADA", valor: "18000" });
-    expect(s.chofer).toEqual({ modalidad: "TONELADA", valor: "1500" });
+    // La comisión es el % de la ficha del chofer (FB-029), aunque su último viaje tuviera otra tarifa
+    expect(s.chofer).toEqual({ modalidad: "FACTURACION", valor: "8" });
+    // sin % en la ficha: la de su último viaje
+    await prisma.chofer.update({ where: { id: ctx.chofer }, data: { porcentajeComision: null } });
+    expect((await sugerirTarifas({ clienteId: ctx.cli, origenId: ctx.base, destinoId: ctx.puerto, productoId: null, choferId: ctx.chofer, fecha: new Date() })).chofer).toEqual({ modalidad: "TONELADA", valor: "1500" });
     // chofer sin viajes: su % de la ficha
     await prisma.chofer.update({ where: { id: ctx.chofer2 }, data: { porcentajeComision: "9" } });
     expect((await sugerirTarifas({ clienteId: null, origenId: null, destinoId: null, productoId: null, choferId: ctx.chofer2, fecha: new Date() })).chofer).toEqual({ modalidad: "FACTURACION", valor: "9" });

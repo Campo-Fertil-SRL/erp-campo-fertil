@@ -1,9 +1,11 @@
 // Liquidación de choferes por período. Cada viaje y adelanto se liquida UNA sola vez; los renglones
-// guardan la base, el valor y la comisión con que se liquidaron (no cambian si cambian las reglas).
+// guardan la base, el valor y la comisión con que se liquidaron; mientras está en Borrador se pueden actualizar
+// con los datos cargados después (actualizarMontos); aprobada o pagada ya no cambia.
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "./db";
 import { auditar } from "./auditoria";
-import { numeroViaje } from "./viajes/calculos";
+import { comisionViaje, numeroViaje, toneladasLiquidables } from "./viajes/calculos";
+import { comisionVigente, importesViaje } from "./viajes/servicio";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 
@@ -114,6 +116,55 @@ export async function actualizarPendientes(id: number, usuarioId: number) {
     await recalcular(tx, id);
     await auditar({ usuarioId, operacion: "ACTUALIZAR", modulo: "liquidaciones", registroId: id, despues: { viajesAgregados: pen.viajes.length, adelantosAgregados: pen.adelantos.length } }, tx);
     return pen.viajes.length + pen.adelantos.length;
+  });
+}
+
+/**
+ * Actualiza una liquidación en Borrador con los datos cargados DESPUÉS de crearla (FB-028): suma los viajes y
+ * adelantos pendientes del período, recalcula la comisión de cada viaje con el % que tiene hoy la ficha del chofer
+ * (si no tiene ninguno cargado, se conserva la del viaje), actualiza facturación y toneladas del viaje y el sueldo
+ * fijo de la ficha. Cada viaje que cambia queda auditado. Aprobadas y pagadas no se tocan.
+ */
+export async function actualizarMontos(id: number, usuarioId: number) {
+  const agregados = await actualizarPendientes(id, usuarioId);
+  return prisma.$transaction(async (tx) => {
+    const l = await soloBorrador(tx, id);
+    const antes = d(l.total);
+    const chofer = await tx.chofer.findUniqueOrThrow({ where: { id: l.choferId } });
+    const items = await tx.liquidacionItem.findMany({ where: { liquidacionId: id, tipo: "VIAJE", viajeId: { not: null } } });
+    let viajesCambiados = 0;
+    for (const it of items) {
+      const v = await tx.viaje.findUnique({ where: { id: it.viajeId! } });
+      if (!v) continue;
+      const legado = v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM"; // viajes viejos por km: se conservan
+      const vigente = legado ? null : await comisionVigente(tx, { choferId: l.choferId });
+      const base = vigente ? vigente.modalidad : v.comisionBase;
+      const valor = vigente ? vigente.valor : v.comisionValor?.toString() ?? null;
+      const imp = legado ? null : importesViaje({
+        toneladas: v.toneladas?.toString() ?? null, toneladasDestino: v.toneladasDestino?.toString() ?? null,
+        clienteModalidad: v.tarifaModalidad, clienteValor: v.tarifaValor?.toString() ?? null,
+        fleteroModalidad: v.fleteroModalidad, fleteroValor: v.fleteroValor?.toString() ?? null,
+        choferModalidad: base, choferValor: valor,
+      });
+      // La facturación de un viaje ya facturado o cargada a mano no se cambia
+      const importe = imp && !v.importeManual && !v.facturaId ? imp.importe : d(v.importe);
+      const comision = imp ? comisionViaje(base, valor, { importe, toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino) }) : d(v.comisionImporte);
+      const cambios = !importe.eq(d(v.importe)) || !comision.eq(d(v.comisionImporte)) || (base ?? null) !== (v.comisionBase ?? null) || (valor === null ? v.comisionValor !== null : !d(valor).eq(d(v.comisionValor ?? "NaN")));
+      if (cambios) {
+        await tx.viaje.update({ where: { id: v.id }, data: { importe: importe.toString(), comisionBase: base, comisionValor: valor, comisionImporte: comision.toString(), comisionPorcentaje: base === "FACTURACION" ? valor : null } });
+        await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: v.id, antes: { facturacion: v.importe.toString(), comisionBase: v.comisionBase, comisionValor: v.comisionValor?.toString() ?? null, comision: v.comisionImporte.toString() }, despues: { facturacion: importe.toString(), comisionBase: base, comisionValor: valor, comision: comision.toString(), motivo: `Actualizar montos de la liquidación ${numeroLiquidacion(l.numero)}` } }, tx);
+        viajesCambiados++;
+      }
+      await tx.liquidacionItem.update({ where: { id: it.id }, data: { toneladas: v.toneladas?.toString() ?? "0", facturacion: importe.toString(), base, valor, importe: comision.toString() } });
+    }
+    // Sueldo fijo: el de la ficha actual
+    await tx.liquidacionItem.deleteMany({ where: { liquidacionId: id, tipo: "SUELDO" } });
+    const sueldo = sueldoDelPeriodo(chofer, l.desde, l.hasta);
+    if (sueldo) await tx.liquidacionItem.create({ data: { ...sueldo, liquidacionId: id } });
+    await recalcular(tx, id);
+    const despues = d((await tx.liquidacion.findUniqueOrThrow({ where: { id } })).total);
+    await auditar({ usuarioId, operacion: "ACTUALIZAR", modulo: "liquidaciones", registroId: id, antes: { total: antes.toString() }, despues: { total: despues.toString(), viajesRecalculados: viajesCambiados, renglonesAgregados: agregados } }, tx);
+    return { agregados, viajesCambiados, antes, despues };
   });
 }
 

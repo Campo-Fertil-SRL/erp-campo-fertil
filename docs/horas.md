@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 21 m | 0 h 37 m | **5 h 01 m** |
-| **Interactivo** | 1 h 16 m | 0 h 58 m | — | 0 h 27 m | **2 h 41 m** |
-| **Total trabajo** | | | | | **7 h 42 m** |
+| **Interactivo** | 1 h 16 m | 1 h 08 m | — | 0 h 28 m | **2 h 52 m** |
+| **Total trabajo** | | | | | **7 h 53 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -138,6 +138,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 22:16 | 22:24 | 0 h 08 m | Interactivo | Desarrollo | 10 | FB-025 revisión visual, letra más grande, logo del menú rehecho, menú plegable; FB-026 campo CTG / remito (migración aditiva); FB-027 viajes de ejemplo sin equipos armados y con CTG; pruebas (174), 49 pantallas en escritorio y celular |
 | 2026-09-27 | 22:24 | 22:25 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.16.0 |
 | 2026-09-27 | 22:32 | 22:33 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.16.0 (verde) |
+| 2026-09-27 | 22:40 | 22:50 | 0 h 10 m | Interactivo | Correcciones | 10 | FB-028 actualizar montos de la liquidación y neto / con IVA; FB-029 comisión solo por % del chofer (sin reglas); pruebas (175) y navegador |
+| 2026-09-27 | 22:50 | 22:51 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.17.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
