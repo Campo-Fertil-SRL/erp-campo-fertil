@@ -49,10 +49,14 @@ Los módulos transaccionales (viajes, liquidaciones, compras, finanzas…) tiene
 - Contraseñas con **bcrypt** (11 rondas). Política mínima: 8 caracteres, letras y números.
 - Sesiones en base de datos: token aleatorio de 256 bits en cookie `HttpOnly`, `Secure` (producción), `SameSite=Lax`, 12 h. En la base se guarda solo el **hash SHA-256** del token.
 - Bloqueo de 15 min tras 5 intentos fallidos (persistido en base: funciona con varias instancias serverless). Mensaje de error genérico (no revela si el email existe) y tiempo de respuesta igualado.
-- **RBAC por permiso**, nunca por nombre de rol: cada página y cada acción de servidor llama a `requerirPermiso("modulo.accion")`. Ocultar botones es solo comodidad.
+- Límite por conexión (IP): 20 intentos fallidos en 15 min bloquean esa conexión aunque pruebe emails distintos (en memoria; alcanza para una instancia). Los ingresos fallidos quedan en la auditoría (sin la contraseña).
+- **Mi cuenta**: cada usuario cambia su contraseña (exige la actual) y ve/cierra sus sesiones abiertas; cambiarla cierra las demás sesiones.
+- **RBAC por permiso**, nunca por nombre de rol: cada página y cada acción de servidor llama a `requerirPermiso("modulo.accion")`. Ocultar botones es solo comodidad. Una prueba automática (`seguridad-etapa10.test.ts`) revisa el código y falla si alguna acción de servidor o endpoint de `/api` no verifica sesión y permiso.
 - El rol Administrador siempre tiene todos los permisos y no se puede editar; siempre debe quedar al menos un administrador activo.
 - Desactivar un usuario o cambiarle la contraseña cierra sus sesiones.
-- Encabezados de seguridad (`X-Frame-Options`, `nosniff`, `Referrer-Policy`), exportación CSV protegida contra inyección de fórmulas.
+- Encabezados de seguridad: `Content-Security-Policy` (todo desde el propio ERP, sin scripts de terceros, sin iframes), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (sin cámara, micrófono ni ubicación), `Cross-Origin-Opener-Policy`; HSTS en producción (Caddy). Exportación CSV protegida contra inyección de fórmulas.
+- Descarga de backups: solo nombres generados por el ERP (sin rutas), permiso `configuracion.configurar`, auditada.
+- Errores: el usuario ve un mensaje claro sin detalles técnicos y un código; el detalle queda en el registro del servidor.
 - Secretos solo en variables de entorno; `.env` fuera del repositorio.
 
 ## Entornos

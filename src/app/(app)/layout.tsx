@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
 import { NAVEGACION, PROXIMAMENTE } from "@/lib/nav";
 import { etiquetaVersion, esProduccion } from "@/lib/version";
@@ -17,10 +18,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {!esProduccion() && (
             <span className="mr-auto ml-12 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 md:ml-0">{etiquetaVersion()}</span>
           )}
-          <div className="text-right text-sm leading-tight">
+          <Link href="/mi-cuenta" className="rounded-md px-1.5 py-1 text-right text-sm leading-tight hover:bg-gray-100" title="Mi cuenta: contraseña y sesiones">
             <div className="font-medium">{u.nombre}</div>
             <div className="text-xs text-gray-500">{u.rolNombre}</div>
-          </div>
+          </Link>
           <form action={logout}>
             <button className="btn-secundario !px-2.5 !py-1.5 text-xs">Salir</button>
           </form>

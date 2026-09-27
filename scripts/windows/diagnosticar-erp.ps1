@@ -59,6 +59,13 @@ $ult = Get-ChildItem $script:DirBackups -Filter '*.sql' -ErrorAction SilentlyCon
 if (-not $ult) { ADV 'Todavía no hay ningún backup (usá BACKUP ERP).' }
 elseif ($ult.LastWriteTime -lt (Get-Date).AddDays(-7)) { ADV ("Último backup hace {0} días: {1}" -f [int]((Get-Date) - $ult.LastWriteTime).TotalDays, $ult.Name) }
 else { OK ("Último backup: {0} ({1:dd/MM/yyyy HH:mm})" -f $ult.Name, $ult.LastWriteTime) }
+$cb = Estado-Contenedor 'backup'
+if ($cb.Estado -eq 'running') { OK 'Backup automático: activo' } else { ADV "Backup automático: no está funcionando ($($cb.Estado)). Se activa con INICIAR ERP." }
+$est = Join-Path $script:DirBackups 'estado-backup-automatico.txt'
+if (Test-Path $est) {
+    $kv = @{}; foreach ($l in (Get-Content $est)) { $i = $l.IndexOf('='); if ($i -gt 0) { $kv[$l.Substring(0, $i)] = $l.Substring($i + 1) } }
+    if ($kv['resultado'] -eq 'ok') { OK ("Último backup automático correcto: {0}" -f $kv['archivo']) } else { ERR ("El último backup automático falló: {0}" -f $kv['mensaje']) }
+}
 
 $e = Mostrar-Resumen
 Info "Informe guardado en: $log"

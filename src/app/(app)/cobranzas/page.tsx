@@ -19,7 +19,7 @@ export default async function Cobranzas({ searchParams }: { searchParams: Promis
       <Encabezado titulo="Cobranzas" subtitulo="Recibos de clientes: medios de pago e imputación a facturas">
         {tienePermiso(u, "cobranzas.crear") && <Link href="/cobranzas/nueva" className="btn-primario">+ Nueva cobranza</Link>}
       </Encabezado>
-      <form className="mb-3 flex gap-2">
+      <form className="mb-3 flex flex-wrap gap-2">
         <select name="cliente" defaultValue={sp.cliente ?? ""} className="input w-auto"><option value="">Todos los clientes</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
       </form>

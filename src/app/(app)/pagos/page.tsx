@@ -19,7 +19,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
       <Encabezado titulo="Pagos a proveedores" subtitulo="Órdenes de pago: medios e imputación a facturas">
         {tienePermiso(u, "pagos.crear") && <Link href="/pagos/nueva" className="btn-primario">+ Nuevo pago</Link>}
       </Encabezado>
-      <form className="mb-3 flex gap-2">
+      <form className="mb-3 flex flex-wrap gap-2">
         <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
       </form>

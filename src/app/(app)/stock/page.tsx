@@ -101,7 +101,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
       <section className="tarjeta overflow-x-auto">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
           <h2 className="text-sm font-semibold">Movimientos {sp.articulo ? `de ${articulos.find((a) => a.id === Number(sp.articulo))?.nombre ?? ""}` : "recientes"} {(sp.articulo || sp.tipo) && <Link href="/stock" className="ml-2 text-xs text-marca-700">ver todos</Link>}</h2>
-          <form className="flex gap-2">
+          <form className="flex flex-wrap gap-2">
             {sp.articulo && <input type="hidden" name="articulo" value={sp.articulo} />}
             <select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto !py-1 text-sm" aria-label="Tipo de movimiento"><option value="">Todos los tipos</option>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             <button className="btn-secundario !py-1 text-sm">Filtrar</button>

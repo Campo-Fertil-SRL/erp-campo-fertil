@@ -22,6 +22,8 @@ export default async function Configuracion() {
     { href: "/centros-costo", titulo: "Centros de costo", desc: "Para imputar compras, facturas de proveedores y gastos de caja." },
     { href: "/cuentas-tesoreria", titulo: "Cajas y bancos", desc: "Cuentas donde entran las cobranzas y salen los pagos." },
     { href: "/reglas-comision-agricola", titulo: "Reglas de comisión agrícola", desc: "Escalas por rendimiento." },
+    { href: "/configuracion/backups", titulo: "Backups", desc: "Estado de las copias de seguridad automáticas y manuales." },
+    { href: "/auditoria", titulo: "Auditoría", desc: "Quién hizo qué y cuándo (altas, cambios, anulaciones, ingresos)." },
     { href: "/roles", titulo: "Roles y permisos", desc: "Qué puede ver y hacer cada rol." },
   ];
   return (

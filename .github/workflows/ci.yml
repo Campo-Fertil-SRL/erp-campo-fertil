@@ -64,6 +64,16 @@ jobs:
           for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3000/api/salud >/dev/null && break; sleep 3; done
           docker compose exec -T db psql -U erp -d erp -tAc "select count(*) from usuarios" | grep -q 1
           mkdir -p backups && docker compose exec -T db pg_dump -U erp -d erp -f /backups/ci.sql && grep -q "dump complete" backups/ci.sql
+      - name: Backup automático y restauración de prueba
+        run: |
+          for i in $(seq 1 30); do grep -qs "resultado=ok" backups/estado-backup-automatico.txt && break; sleep 3; done
+          cat backups/estado-backup-automatico.txt
+          grep -q "resultado=ok" backups/estado-backup-automatico.txt
+          f=$(ls backups/erp_auto_*.sql | head -n 1) && grep -q "dump complete" "$f"
+          docker compose exec -T db psql -U erp -d erp -qc "CREATE DATABASE restauracion_ci"
+          docker compose exec -T db psql -U erp -d restauracion_ci -v ON_ERROR_STOP=1 -q -f "/backups/$(basename "$f")" > /dev/null
+          test "$(docker compose exec -T db psql -U erp -d erp -tAc 'select count(*) from permisos')" = "$(docker compose exec -T db psql -U erp -d restauracion_ci -tAc 'select count(*) from permisos')"
+          curl -fsSI http://127.0.0.1:3000/login | grep -qi "content-security-policy"
       - name: Logs si falla
         if: failure()
         run: docker compose logs --tail 100

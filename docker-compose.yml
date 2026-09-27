@@ -35,11 +35,34 @@ services:
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@erp.local}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Falta SEED_ADMIN_PASSWORD en .env}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      BACKUPS_DIR: /backups
       TZ: America/Argentina/Buenos_Aires
     ports:
       - "${ERP_BIND:-127.0.0.1}:${ERP_PUERTO:-3000}:3000"
     volumes:
       - erp_archivos:/app/storage
+      - ./backups:/backups:ro # solo lectura: para mostrar el estado de los backups en Configuración
+
+  # Backup automático diario de la base (ver docker/backup-automatico.sh). Solo lee la base y escribe en ./backups.
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_CADA_HORAS: ${BACKUP_CADA_HORAS:-24}
+      BACKUP_AUTO_CONSERVAR: ${BACKUP_AUTO_CONSERVAR:-14}
+      # Copia extra opcional en otra carpeta (ej. OneDrive/Google Drive) definida en BACKUP_COPIA_DIR del .env
+      BACKUP_COPIA_ACTIVA: ${BACKUP_COPIA_DIR:+si}
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - ./backups:/backups
+      - ./docker/backup-automatico.sh:/scripts/backup-automatico.sh:ro
+      - ${BACKUP_COPIA_DIR:-./backups/copia-externa}:/copia
+    # Se quitan los fines de línea de Windows por si el archivo se editó en la PC.
+    entrypoint: ["sh", "-c", "tr -d '\\r' < /scripts/backup-automatico.sh > /tmp/backup.sh && exec sh /tmp/backup.sh"]
 
 volumes:
   erp_pgdata:

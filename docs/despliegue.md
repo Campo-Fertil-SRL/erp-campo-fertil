@@ -46,10 +46,14 @@ retención de backups `BACKUP_RETENCION_DIAS`, almacenamiento `STORAGE_DRIVER`).
 
 ## 2. Backup
 
-- Manual: `BACKUP ERP`. Automáticos: antes de cada actualización (`erp_pre_actualizacion_…`) y de cada restauración (`erp_pre_restauracion_…`).
+- **Automático diario** (desde v0.10.0): el servicio `backup` de `docker-compose.yml` (script `docker/backup-automatico.sh`) hace un backup `erp_auto_AAAA-MM-DD_HHMM.sql` cada `BACKUP_CADA_HORAS` (24 por defecto). Si la PC estuvo apagada, lo hace apenas vuelve a estar prendida (revisa cada hora). Conserva los últimos `BACKUP_AUTO_CONSERVAR` (14) automáticos y nunca toca los manuales. Solo lee la base.
+- **Copia fuera de la PC** (recomendado): en el `.env`, `BACKUP_COPIA_DIR=C:/Users/<usuario>/OneDrive/Backups ERP` (o una carpeta de Google Drive para escritorio). Cada backup automático se copia también ahí, y OneDrive/Drive lo sube a la nube. Tras cambiar el `.env`, ejecutar `INICIAR ERP`.
+- **Estado visible**: *Configuración → Backups* muestra el último backup, si el automático funcionó, si hay copia externa, y permite descargar un backup (solo con `configuracion.configurar`, queda auditado). Si no hay backup en 48 h o el automático falla, aparece una alerta en el centro de alertas y en `DIAGNOSTICAR ERP`.
+- Manual: `BACKUP ERP`. Además, antes de cada actualización (`erp_pre_actualizacion_…`) y de cada restauración (`erp_pre_restauracion_…`).
 - Formato SQL plano de PostgreSQL (`pg_dump --no-owner --no-privileges`), se verifica que termine con “dump complete”.
 - Retención: se borran los de más de `BACKUP_RETENCION_DIAS` (30 por defecto) pero **siempre** quedan los 5 más recientes.
-- Recomendación: copiar periódicamente la carpeta `backups/` a un disco externo o a la nube (Drive/OneDrive).
+- Recomendación: además de la copia externa automática, guardar una vez por semana un backup en un pendrive.
+- **Restauración verificada**: en la Etapa 10 se restauró un backup automático en una base vacía y se comprobaron las cantidades de registros (viajes, usuarios, comprobantes) contra el original.
 
 ## 3. Restore
 
@@ -84,7 +88,7 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --bu
 `docker-compose.production.yml` agrega **Caddy** como proxy: obtiene y renueva el certificado HTTPS
 (Let's Encrypt) solo, redirige http→https y no publica el puerto 3000 ni la base.
 Actualizaciones en el VPS: `git pull && docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build`
-(previo `pg_dump`). Backups programados: `cron` diario con el mismo `pg_dump` que usa `BACKUP ERP`.
+(previo `pg_dump`). Los backups automáticos funcionan igual en el VPS (servicio `backup`); para la copia externa conviene montar un disco o sincronizar `backups/` con un almacenamiento de objetos.
 
 ## 6. Dominio
 

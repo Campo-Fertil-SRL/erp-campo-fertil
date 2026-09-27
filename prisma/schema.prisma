@@ -571,6 +571,10 @@ model Viaje {
   @@index([fecha])
   @@index([estado])
   @@index([camionId])
+  @@index([clienteId, fecha])
+  @@index([choferId, fecha])
+  @@index([liquidacionId])
+  @@index([facturaId])
   @@map("viajes")
 }
 
@@ -775,6 +779,8 @@ model Labor {
   cargasCombustible CargaCombustible[]
 
   @@index([campaniaId, loteId])
+  @@index([fecha])
+  @@index([siembraId])
   @@map("labores")
 }
 
@@ -796,6 +802,8 @@ model Cosecha {
 
   viajes Viaje[]
 
+  @@index([siembraId])
+  @@index([fecha])
   @@map("cosechas")
 }
 
@@ -830,6 +838,8 @@ model GastoAgricola {
 
   distribucion GastoDistribucion[]
 
+  @@index([campaniaId])
+  @@index([fecha])
   @@map("gastos_agricolas")
 }
 
@@ -963,6 +973,7 @@ model Liquidacion {
   historial            HistorialLiquidacion[]
   movimientosTesoreria MovimientoTesoreria[]
 
+  @@index([choferId])
   @@map("liquidaciones")
 }
 
@@ -1029,6 +1040,9 @@ model CargaCombustible {
   creadoEn      DateTime   @default(now()) @map("creado_en")
 
   @@index([equipoId, fecha])
+  @@index([fecha])
+  @@index([viajeId])
+  @@index([laborId])
   @@map("cargas_combustible")
 }
 
@@ -1058,6 +1072,7 @@ model Mantenimiento {
   repuestos MovimientoStock[]
 
   @@index([equipoId, fecha])
+  @@index([fecha])
   @@map("mantenimientos")
 }
 
@@ -1143,6 +1158,8 @@ model GastoFlota {
   creadoEn      DateTime   @default(now()) @map("creado_en")
   actualizadoEn DateTime   @updatedAt @map("actualizado_en")
 
+  @@index([equipoId, fecha])
+  @@index([viajeId])
   @@map("gastos_flota")
 }
 
@@ -1214,6 +1231,7 @@ model OrdenCompra {
   comprobantes ComprobanteProveedor[]
 
   @@index([estado])
+  @@index([fecha])
   @@map("ordenes_compra")
 }
 
@@ -1332,6 +1350,7 @@ model MovimientoTesoreria {
   creadoEn        DateTime        @default(now()) @map("creado_en")
 
   @@index([cuentaId, fecha])
+  @@index([fecha])
   @@map("movimientos_tesoreria")
 }
 
@@ -1406,6 +1425,7 @@ model Cobranza {
   imputaciones ImputacionCobranza[]
   movimientos  MovimientoTesoreria[]
 
+  @@index([clienteId, fecha])
   @@map("cobranzas")
 }
 
@@ -1469,6 +1489,7 @@ model ComprobanteProveedor {
 
   @@unique([proveedorId, tipo, letra, puntoVenta, numero])
   @@index([proveedorId, fecha])
+  @@index([fecha])
   @@map("comprobantes_proveedores")
 }
 
@@ -1491,6 +1512,7 @@ model Pago {
   imputaciones ImputacionPago[]
   movimientos  MovimientoTesoreria[]
 
+  @@index([proveedorId, fecha])
   @@map("pagos")
 }
 

@@ -21,7 +21,7 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | 7 | Finanzas: facturación (también desde viajes), cobranzas y pagos con imputación parcial, facturas de proveedores, cuentas corrientes, caja y bancos | ✅ v0.7.0 |
 | 8 | Costos y rentabilidad: por camión, chofer, cliente, circuito y viaje; estado de resultados sin duplicaciones; maquinaria en el costo agrícola; centros de costo | ✅ v0.8.0 |
 | 9 | Dashboard ejecutivo con gráficos, centro de alertas y reportes con filtros y descarga CSV/PDF | ✅ v0.9.0 |
-| 10 | Optimización | Pendiente |
+| 10 | Optimización: backups automáticos diarios (con copia a OneDrive/Drive y restauración verificada), seguridad reforzada, Mi cuenta, auditoría con filtros y exportación, índices de base, celular | ✅ v0.10.0 |
 
 ## Uso (Windows)
 

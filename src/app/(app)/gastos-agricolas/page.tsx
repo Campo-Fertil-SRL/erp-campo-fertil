@@ -19,7 +19,7 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
       <Encabezado titulo="Gastos agrícolas" subtitulo={`${gastos.length} gastos · ${pesos(total)} (sin anulados)`}>
         {tienePermiso(u, "gastos_agricolas.crear") && <Link href="/gastos-agricolas/nuevo" className="btn-primario">+ Nuevo gasto</Link>}
       </Encabezado>
-      <form className="mb-4 flex gap-2">
+      <form className="mb-4 flex flex-wrap gap-2">
         <select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
       </form>

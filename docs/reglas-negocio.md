@@ -129,6 +129,12 @@
 - **Caja y bancos**: saldo = saldo inicial + movimientos no anulados. Movimientos automáticos (cobranzas, pagos), transferencias entre cuentas (las dos patas se anulan juntas) y gastos/ingresos directos con categoría (comisiones bancarias, impuestos, sueldos, aportes…). Los movimientos automáticos se anulan desde su cobranza o pago.
 - **ARCA**: la estructura queda preparada (origen, CAE, vencimiento del CAE, interfaz del emisor), sin conexión hasta definir certificado, CUIT y punto de venta web service.
 
+## Seguridad, backups y auditoría (Etapa 10)
+- **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.
+- **Contraseñas**: mínimo 8 caracteres con letras y números. Cada usuario puede cambiar la suya (exige la actual); al cambiarla se cierran sus otras sesiones. Un administrador puede resetear la de otro usuario (cierra todas sus sesiones).
+- **Ingreso**: 5 intentos fallidos bloquean el usuario 15 minutos; 20 fallidos desde una misma conexión la bloquean 15 minutos. Los ingresos, fallidos, bloqueos, cambios de contraseña, cierres de sesión, cambios de permisos y descargas de backup quedan en la auditoría ("solo seguridad").
+- **Auditoría**: se registra quién, cuándo, qué operación, sobre qué registro y qué cambió (antes/después). No se puede editar ni borrar desde el ERP.
+
 ## Dashboard, alertas y reportes (Etapa 9)
 - **Mismos números en todos lados**: el dashboard y los reportes usan los mismos cálculos que las pantallas de cada módulo (rentabilidad, resultados agrícolas, cuentas corrientes, stock). No hay fórmulas paralelas.
 - **Variaciones**: el mes en curso (hasta hoy) se compara con el mes anterior completo; los indicadores de transporte, con el mes anterior hasta el mismo día. Si el valor anterior es 0 se muestra "sin datos".

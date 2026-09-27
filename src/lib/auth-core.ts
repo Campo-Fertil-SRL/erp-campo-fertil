@@ -26,11 +26,38 @@ export type ResultadoLogin =
   | { ok: true; token: string; expiraEn: Date; usuarioId: number }
   | { ok: false; error: string };
 
+/**
+ * Límite por dirección IP (además del bloqueo por usuario): frena a quien prueba muchos emails distintos.
+ * En memoria del proceso: alcanza para una sola instancia (el caso de este ERP) y se reinicia con la app.
+ */
+export const MAX_FALLOS_IP = 20;
+const fallosIp = new Map<string, { cantidad: number; desde: number }>();
+function ipBloqueada(ip: string | null | undefined): number {
+  if (!ip) return 0;
+  const f = fallosIp.get(ip);
+  if (!f) return 0;
+  const restante = f.desde + MINUTOS_BLOQUEO * 60000 - Date.now();
+  if (restante <= 0) { fallosIp.delete(ip); return 0; }
+  return f.cantidad >= MAX_FALLOS_IP ? Math.ceil(restante / 60000) : 0;
+}
+function registrarFalloIp(ip: string | null | undefined) {
+  if (!ip) return;
+  const f = fallosIp.get(ip);
+  if (!f || f.desde + MINUTOS_BLOQUEO * 60000 < Date.now()) fallosIp.set(ip, { cantidad: 1, desde: Date.now() });
+  else f.cantidad++;
+  if (fallosIp.size > 5000) fallosIp.delete(fallosIp.keys().next().value!); // no crecer sin límite
+}
+/** Solo para pruebas. */
+export const reiniciarLimiteIp = () => fallosIp.clear();
+
 export async function iniciarSesion(email: string, password: string, meta: { ip?: string | null; userAgent?: string | null } = {}): Promise<ResultadoLogin> {
   const errorGenerico = { ok: false as const, error: "Email o contraseña incorrectos" };
+  const minIp = ipBloqueada(meta.ip);
+  if (minIp) return { ok: false, error: `Demasiados intentos fallidos desde esta conexión. Probá de nuevo en ${minIp} min.` };
   const usuario = await prisma.usuario.findUnique({ where: { email: email.trim().toLowerCase() } });
   if (!usuario) {
     await bcrypt.compare(password, await obtenerHashFicticio());
+    registrarFalloIp(meta.ip);
     return errorGenerico;
   }
   if (usuario.bloqueadoHasta && usuario.bloqueadoHasta > new Date()) {
@@ -39,6 +66,8 @@ export async function iniciarSesion(email: string, password: string, meta: { ip?
   }
   const valido = await bcrypt.compare(password, usuario.passwordHash);
   if (!valido || !usuario.activo) {
+    registrarFalloIp(meta.ip);
+    await auditar({ usuarioId: usuario.id, operacion: "LOGIN_FALLIDO", modulo: "auth", registroId: usuario.id, despues: { ip: meta.ip ?? null } });
     if (usuario.activo) {
       const intentos = usuario.intentosFallidos + 1;
       const bloquear = intentos >= MAX_INTENTOS;
@@ -104,6 +133,31 @@ export async function validarToken(token: string | undefined | null): Promise<Us
       u.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo })),
     ),
   };
+}
+
+/** Cambio de la propia contraseña: exige la actual y cierra las demás sesiones abiertas. */
+export async function cambiarPasswordPropia(usuarioId: number, tokenActual: string | null | undefined, actual: string, nueva: string, repetida: string): Promise<{ ok: true } | { ok: false; errores: Record<string, string> }> {
+  const u = await prisma.usuario.findUnique({ where: { id: usuarioId } });
+  if (!u) return { ok: false, errores: { _: "Usuario inexistente" } };
+  if (!(await bcrypt.compare(actual, u.passwordHash))) return { ok: false, errores: { actual: "La contraseña actual no es correcta" } };
+  const err = passwordSegura(nueva);
+  if (err) return { ok: false, errores: { nueva: err } };
+  if (nueva !== repetida) return { ok: false, errores: { repetida: "Las contraseñas no coinciden" } };
+  if (nueva === actual) return { ok: false, errores: { nueva: "La nueva contraseña debe ser distinta de la actual" } };
+  const keep = tokenActual ? hashToken(tokenActual) : "";
+  await prisma.$transaction(async (tx) => {
+    await tx.usuario.update({ where: { id: usuarioId }, data: { passwordHash: await hashPassword(nueva) } });
+    await tx.sesion.deleteMany({ where: { usuarioId, tokenHash: { not: keep } } });
+    await auditar({ usuarioId, operacion: "CAMBIO_CLAVE", modulo: "auth", registroId: usuarioId, despues: { password: "(cambiada por el propio usuario)" } }, tx);
+  });
+  return { ok: true };
+}
+
+/** Cierra las sesiones del usuario salvo la actual ("cerrar sesión en los otros dispositivos"). */
+export async function cerrarOtrasSesiones(usuarioId: number, tokenActual: string | null | undefined) {
+  const r = await prisma.sesion.deleteMany({ where: { usuarioId, tokenHash: { not: tokenActual ? hashToken(tokenActual) : "" } } });
+  if (r.count) await auditar({ usuarioId, operacion: "CERRAR_SESIONES", modulo: "auth", registroId: usuarioId, despues: { cerradas: r.count } });
+  return r.count;
 }
 
 export async function cerrarSesionToken(token: string | undefined | null) {

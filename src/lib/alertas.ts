@@ -14,6 +14,7 @@ import { numeroOrden } from "./compras/calculos";
 import { pendientesVenta } from "./finanzas/ventas";
 import { pendientesCompra } from "./finanzas/proveedores";
 import { nombreComprobante } from "./finanzas/calculos";
+import { estadoBackups } from "./backups";
 
 export type NivelAlerta = "critica" | "alta" | "media" | "info";
 export const NIVELES: Record<NivelAlerta, { nombre: string; color: string; orden: number }> = {
@@ -34,6 +35,7 @@ export const CATEGORIAS = {
   COBRAR: { nombre: "Cuentas por cobrar", permiso: "cuentas_corrientes.ver" },
   PAGAR: { nombre: "Cuentas por pagar", permiso: "cuentas_corrientes.ver" },
   DATOS: { nombre: "Fichas para completar", permiso: ["clientes.ver", "lugares.ver", "camiones.ver"] },
+  SISTEMA: { nombre: "Sistema y backups", permiso: "configuracion.ver" },
 } as const;
 export type CategoriaAlerta = keyof typeof CATEGORIAS;
 
@@ -159,6 +161,13 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
     ]);
     for (const [n, txt, href] of [[cli, "cliente(s)", "/clientes"], [prod, "producto(s) transportado(s)", "/productos-carga"], [lug, "origen(es)/destino(s)", "/lugares"]] as const)
       if (n > 0) lista.push({ categoria: "DATOS", nivel: "info", texto: `${n} ${txt} creado(s) desde un viaje con la ficha para completar`, href });
+  });
+
+  // Backups: sin backup reciente o con el automático fallando (solo donde la carpeta de backups está disponible)
+  if (puede("SISTEMA")) agregar(async () => {
+    const b = await estadoBackups();
+    if (!b.disponible) return;
+    for (const p of b.problemas) lista.push({ categoria: "SISTEMA", nivel: p.nivel, texto: `Backups: ${p.texto}`, href: "/configuracion/backups" });
   });
 
   await Promise.all(tareas);

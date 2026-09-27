@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.10.0 — Etapa 10: optimización, seguridad y backups (2026-09-27)
+- **Backups automáticos diarios**: el ERP hace solo un backup por día (si la PC estuvo apagada, apenas se prende), lo verifica, guarda los últimos 14 y, si se indica una carpeta de OneDrive o Google Drive (`BACKUP_COPIA_DIR`), deja allí una copia para tenerla fuera de la PC. Los backups manuales y los previos a actualizar no se tocan.
+- **Configuración → Backups**: estado del último backup, del automático y de la copia externa, lista de backups y descarga (solo administradores, queda auditada). Alerta si no hay backup en 48 horas o si el automático falla; también lo informa DIAGNOSTICAR ERP.
+- **Mi cuenta** (clic en tu nombre, arriba a la derecha): cambiar tu contraseña y ver/cerrar tus sesiones abiertas en otros dispositivos.
+- **Seguridad**: límite de intentos fallidos por conexión (además del bloqueo por usuario), ingresos fallidos registrados en la auditoría, encabezados de seguridad del navegador (CSP, permisos de cámara/ubicación desactivados), revisión automática que exige permisos en todas las acciones y descargas.
+- **Auditoría**: filtros por fechas, usuario, módulo, operación y N° de registro; filtro "solo seguridad"; nombres de operación en español; exportación a CSV. Acceso también desde Configuración.
+- **Rendimiento**: índices nuevos en la base para búsquedas por fecha, cliente, chofer, proveedor y viaje. Probado con 5 años de datos simulados (7.800 viajes, 15.000 cargas): dashboard, rentabilidad y reportes responden en menos de 0,6 s.
+- **Uso en celular y detalles**: los campos ya no hacen zoom en el iPhone al tocarlos, filtros que se acomodan en pantallas chicas, aviso de "cargando" al cambiar de pantalla, pantallas claras de error y de "página no encontrada".
+- Base de datos: migración que solo agrega índices (sin cambios en los datos).
+
 ## v0.9.0 — Etapa 9: dashboard y reportes (2026-09-27)
 - **Dashboard ejecutivo**: resultado del mes de todas las áreas, ingresos y costos con variación contra el mes anterior, gráfico de ingresos y costos de los últimos 12 meses y gráfico de resultado por mes (con tabla de datos), y bloques de Transporte, Agricultura, Finanzas, Compras y stock y las alertas más importantes. Cada bloque se ve solo con el permiso de su módulo.
 - **Centro de alertas** (menú → Alertas): vencimientos y documentos, mantenimiento, cubiertas (por km o paradas demasiado tiempo), flota, retornos, liquidaciones, stock y compras, cobros vencidos por cliente, pagos que vencen, fichas incompletas; con nivel (crítica, alta, media, aviso), filtro por categoría y enlace a cada caso.
