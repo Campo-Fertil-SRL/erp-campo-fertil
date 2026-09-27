@@ -42,9 +42,9 @@ export async function confirmarImportacionAccion(slug: string, _p: EstadoImporta
       ? await confirmarImportacionVehiculos({
           camiones: tienePermiso(u, "camiones.crear") ? obtenerEntidad("camiones") : undefined,
           acoplados: tienePermiso(u, "acoplados.crear") ? obtenerEntidad("acoplados") : undefined,
-        }, filas, u.id)
-      : await confirmarImportacion(def, filas, u.id);
-    await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: slug === VEHICULOS ? "camiones" : def.slug, despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, creados: resultado.creados, conError: resultado.errores.length } });
+        }, filas, u.id, { camiones: tienePermiso(u, "camiones.editar"), acoplados: tienePermiso(u, "acoplados.editar") })
+      : await confirmarImportacion(def, filas, u.id, tienePermiso(u, permisoDe(def, "editar")));
+    await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: slug === VEHICULOS ? "camiones" : def.slug, despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, creados: resultado.creados, completados: resultado.completados, sinCambios: resultado.sinCambios, conError: resultado.errores.length } });
     revalidatePath(slug === VEHICULOS ? "/flota" : `/${slug}`);
     return { resultado };
   } catch (e) {

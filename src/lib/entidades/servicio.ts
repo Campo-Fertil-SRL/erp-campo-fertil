@@ -270,6 +270,37 @@ export async function actualizar(def: EntidadDef, id: number, valores: Valores, 
   }
 }
 
+/**
+ * Completa SOLO los campos indicados que siguen vacíos en la base (importación sobre registros ya cargados).
+ * Lo que ya tiene valor nunca se pisa; los datos viejos del resto de la ficha no se revalidan.
+ */
+export async function completarVacios(def: EntidadDef, id: number, valores: Valores, campos: string[], usuarioId: number): Promise<ResultadoGuardar & { completados?: string[] }> {
+  const actual = await delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) } });
+  if (!actual) return { ok: false, errores: { _: "Registro inexistente" } };
+  const vacios = campos.filter((c) => actual[c] === null || actual[c] === undefined || actual[c] === "");
+  const { datos: todos, errores: todosErr } = validarEntidad(def, valores, "edicion");
+  const datos: Datos = {}, errores: Errores = {};
+  for (const c of vacios) {
+    if (todosErr[c]) errores[c] = todosErr[c];
+    else if (todos[c] !== undefined && todos[c] !== null) datos[c] = todos[c];
+  }
+  await validarRelaciones(def, datos, actual, errores);
+  if (Object.keys(errores).length) return { ok: false, errores };
+  if (!Object.keys(datos).length) return { ok: true, id, completados: [] };
+  try {
+    await prisma.$transaction(async (tx) => {
+      const nuevo = await delegate(tx, def.modelo).update({ where: { id }, data: datos });
+      const dif = diferencias(actual, nuevo);
+      if (dif.hayCambios) await auditar({ usuarioId, operacion: "EDITAR", modulo: def.slug, registroId: id, antes: dif.antes, despues: dif.despues }, tx);
+    });
+    return { ok: true, id, completados: Object.keys(datos) };
+  } catch (e) {
+    const eu = errorUnico(e, def);
+    if (eu) return { ok: false, errores: eu };
+    throw e;
+  }
+}
+
 /** Baja/alta lógica. Nunca se borra físicamente. */
 export async function cambiarActivo(def: EntidadDef, id: number, activo: boolean, usuarioId: number) {
   const actual = await delegate(prisma, def.modelo).findFirst({ where: { id, ...(def.filtroBase ?? {}) } });

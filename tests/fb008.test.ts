@@ -153,7 +153,7 @@ describe("tractores y acoplados: campos obligatorios, ficha incompleta e importa
     ]);
     const ok = p.filas.filter((f) => !Object.keys(f.errores).length);
     const r = await confirmarImportacionVehiculos({ camiones: def("camiones"), acoplados: def("acoplados") }, ok, actor);
-    expect(r).toEqual({ creados: 3, errores: [] });
+    expect(r).toEqual({ creados: 3, completados: 0, sinCambios: 0, errores: [] });
     const eqs = await prisma.equipo.findMany({ orderBy: { patente: "asc" }, include: { tipo: true } });
     expect(eqs.map((e) => [e.patente, e.categoria, e.interno, e.tipo.nombre, e.kilometros])).toEqual([
       ["AA111AA", "ACOPLADO", "A-001", "Semirremolque batea", null],

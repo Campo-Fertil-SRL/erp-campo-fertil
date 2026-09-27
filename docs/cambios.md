@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.15.0 — Planilla de carga con lo ya cargado (FB-024) (2026-09-27)
+- La **planilla de carga** trae ahora en cada hoja **todo lo que ya está cargado** en el ERP (clientes, proveedores, choferes, tractores y acoplados, equipos, maquinaria, orígenes y destinos, artículos, depósitos, cajas y bancos, reglas de comisión y documentación), no solo los títulos.
+- Las celdas de datos **obligatorios o importantes que faltan** salen en **amarillo**, y la última columna **«Le falta»** resume lo pendiente de cada ficha (incluida la documentación de tractores y acoplados).
+- **Importar reconoce lo ya cargado** (por patente, CUIT/CUIL o nombre) y **solo completa los datos vacíos**: nunca pisa un dato cargado ni duplica el registro. Los datos viejos del resto de la ficha no traban la importación.
+- La vista previa dice fila por fila **qué se hace** (nuevo, ya cargado: completa…, ya cargado: sin cambios) y avisa si el archivo trae un valor distinto al cargado (no se cambia: se corrige en la ficha). Para completar registros hace falta el permiso de editar.
+
 ## v0.14.0 — Planilla de carga en Excel (FB-023) (2026-09-27)
 - **Planilla de carga** (Configuración → “Descargar planilla de carga”, o el enlace en cada pantalla de Importar): un solo archivo de Excel para que la empresa complete todo lo pendiente. Trae una hoja de **Instrucciones**, una hoja por cada dato a cargar (Campos y lotes, Ingenieros agrónomos, Clientes, Proveedores, Choferes, Tractores y acoplados, Equipos, Maquinaria, Orígenes y destinos, Artículos, Depósitos, Cajas y bancos, Reglas de comisión de choferes, Documentación) con los mismos títulos que la importación, **listas desplegables** con los datos reales del ERP (cultivos, agrónomos, clientes, estados, opciones…) y la hoja **Fichas incompletas** con lo ya cargado que tiene datos faltantes.
 - La hoja **Campos y lotes** viene completada con lo que ya está en el ERP: se agregan filas con los lotes que faltan y al reimportar no se duplica nada.

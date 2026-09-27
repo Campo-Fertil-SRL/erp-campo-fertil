@@ -3,7 +3,11 @@
 // y crea cada registro con el mismo servicio (y la misma auditoría) que el alta manual.
 import readXlsxFile from "read-excel-file/node";
 import type { CampoDef, EntidadDef } from "./entidades/tipos";
-import { crear, opcionesRelaciones } from "./entidades/servicio";
+import { prisma } from "./db";
+import { completarVacios, crear, delegate, etiquetaDe, includeRelaciones, opcionesRelaciones } from "./entidades/servicio";
+import { valoresIniciales } from "./entidades/presentacion";
+import { fecha } from "./formato";
+import { formatearCuit } from "./validaciones";
 import { validarEntidad, type Valores } from "./entidades/validacion";
 
 export const MAX_FILAS = 2000;
@@ -85,6 +89,8 @@ export interface FilaImportacion {
   n: number; // número de fila en el archivo
   valores: Valores;
   errores: Record<string, string>;
+  /** Registro ya cargado (reconocido por patente, CUIT o nombre): solo se completan sus datos vacíos. */
+  existente?: { completa: string[]; distintos: string[] };
 }
 export interface Previa {
   columnas: { titulo: string; campo: string | null }[];
@@ -139,22 +145,94 @@ export async function prepararImportacion(def: EntidadDef, matriz: string[][], n
   });
   const faltantes = campos.filter((c) => c.requerido && !columnas.some((x) => x.campo === c.nombre) && !(def.slug === "campanias" && c.nombre === "nombre")).map((c) => c.etiqueta);
   const relaciones = await opcionesRelaciones(def);
+  const regs = await registrosExistentes(def);
   const filas = datos.map((f, i) => {
     const valores: Valores = {};
     const errores: Record<string, string> = {};
+    const crudos: Record<string, string> = {};
     columnas.forEach((col, j) => {
       if (!col.campo) return;
       const c = campos.find((x) => x.nombre === col.campo)!;
+      crudos[c.nombre] = f[j] ?? "";
       const r = convertir(c, f[j] ?? "", relaciones);
       valores[c.nombre] = r.valor;
       if (r.error) errores[c.nombre] = r.error;
     });
+    const n = numeros?.[i] ?? filaEnArchivo.get(f) ?? i + 2;
+    const reg = buscarExistente(def, valores, regs);
+    if (reg) {
+      // Ya cargado: solo cuenta lo que estaba vacío en la base (los datos viejos del resto no se tocan ni se revalidan)
+      const vacio = (c: CampoDef) => reg[c.nombre] === null || reg[c.nombre] === undefined || reg[c.nombre] === "";
+      const comp = completarExistente(def, reg, valores);
+      const v = validarEntidad(def, comp.valores, "edicion");
+      const errs: Record<string, string> = {};
+      for (const c of campos) if (vacio(c) && c.tipo !== "booleano" && (crudos[c.nombre] ?? "").trim()) { const e = errores[c.nombre] ?? v.errores[c.nombre]; if (e) errs[c.nombre] = e; }
+      const distintos = campos.filter((c) => !vacio(c) && c.tipo !== "booleano" && (crudos[c.nombre] ?? "").trim() && !mismoTexto(c, crudos[c.nombre], textoImportable(c, reg))).map((c) => c.etiqueta);
+      return { n, valores, errores: errs, existente: { completa: comp.completa, distintos } };
+    }
     const v = validarEntidad(def, valores, "alta");
     for (const [k, e] of Object.entries(v.errores)) if (!errores[k]) errores[k] = e;
-    return { n: numeros?.[i] ?? filaEnArchivo.get(f) ?? i + 2, valores, errores };
+    return { n, valores, errores };
   });
   marcarRepetidos(filas, [def.etiqueta[0], ...campos.filter((c) => c.tipo === "patente" || c.tipo === "cuit").map((c) => c.nombre)]);
   return { columnas, faltantes, filas };
+}
+
+// ───────── Registros ya cargados: se reconocen y solo se completan sus datos vacíos ─────────
+
+const clave = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const NUMERICOS = ["decimal", "dinero", "porcentaje", "entero"];
+
+async function registrosExistentes(def: EntidadDef): Promise<Record<string, unknown>[]> {
+  return delegate(prisma, def.modelo).findMany({ where: { ...(def.filtroBase ?? {}) }, include: includeRelaciones(def), take: 20000 });
+}
+
+/** El registro ya cargado que corresponde a la fila: por patente / CUIT / CUIL, o por los campos de su nombre. */
+export function buscarExistente(def: EntidadDef, valores: Valores, regs: Record<string, unknown>[]): Record<string, unknown> | null {
+  for (const c of def.campos.filter((x) => x.tipo === "patente" || x.tipo === "cuit")) {
+    const k = clave(valores[c.nombre]);
+    if (k) { const r = regs.find((x) => clave(x[c.nombre]) === k); if (r) return r; }
+  }
+  const nombre = def.etiqueta.filter((e) => !e.includes(".") && def.campos.some((c) => c.nombre === e));
+  if (!nombre.length || nombre.some((e) => !clave(valores[e]))) return null;
+  return regs.find((x) => nombre.every((e) => clave(x[e]) === clave(valores[e]))) ?? null;
+}
+
+/** Valores del registro existente con lo vacío completado desde el archivo (lo cargado nunca se pisa). */
+export function completarExistente(def: EntidadDef, reg: Record<string, unknown>, valores: Valores) {
+  const base: Valores = valoresIniciales(def, reg);
+  const completa: string[] = [], nombres: string[] = [];
+  for (const c of camposImportables(def)) {
+    const v = valores[c.nombre];
+    if (v === undefined || v === "" || c.tipo === "booleano") continue;
+    const actual = reg[c.nombre];
+    if (actual === null || actual === undefined || actual === "") { base[c.nombre] = v; completa.push(c.etiqueta); nombres.push(c.nombre); }
+  }
+  return { valores: base, completa, nombres };
+}
+
+/** Valor de un registro tal como lo escribe/espera la planilla (opciones y relaciones por su nombre, fechas dd/mm/aaaa). */
+export function textoImportable(c: CampoDef, reg: Record<string, unknown>): string | number {
+  const v = reg[c.nombre];
+  if (v === null || v === undefined || v === "") return "";
+  if (c.tipo === "opcion") return c.opciones?.find((o) => o.valor === v)?.etiqueta ?? String(v);
+  if (c.tipo === "relacion" && c.relacion) { const rel = reg[c.relacion.include] as Record<string, unknown> | undefined; return rel ? etiquetaDe(c.relacion.etiqueta, rel) : ""; }
+  if (c.tipo === "fecha") return fecha(v);
+  if (c.tipo === "booleano") return v ? "Sí" : "No";
+  if (c.tipo === "cuit") return formatearCuit(String(v));
+  if (NUMERICOS.includes(c.tipo)) return Number(String(v));
+  return String(v);
+}
+
+function mismoTexto(c: CampoDef, archivo: string, cargado: string | number): boolean {
+  if (clave(archivo) === clave(cargado)) return true;
+  if (NUMERICOS.includes(c.tipo)) {
+    const a = archivo.trim(), n = /,/.test(a) ? Number(a.replace(/\./g, "").replace(",", ".")) : Number(a);
+    return n === Number(cargado);
+  }
+  if (c.tipo === "fecha") return convertir(c, archivo, {}).valor === convertir(c, String(cargado), {}).valor;
+  if (c.tipo === "opcion") return clave(convertir(c, archivo, {}).valor || archivo) === clave(c.opciones?.find((o) => o.etiqueta === cargado)?.valor ?? cargado);
+  return clave(archivo) === clave(cargado);
 }
 
 /** Repetidos dentro del mismo archivo (ej. nombre, razón social, interno, patente, CUIT). */
@@ -234,9 +312,9 @@ export async function prepararImportacionVehiculos(defCam: EntidadDef, defAco: E
 }
 
 /** Confirma el archivo combinado: cada fila se crea como tractor o acoplado (revalidada, con permiso de cada uno). */
-export async function confirmarImportacionVehiculos(defs: { camiones?: EntidadDef; acoplados?: EntidadDef }, filas: { n: number; valores: Valores }[], usuarioId: number): Promise<ResultadoImportacion> {
+export async function confirmarImportacionVehiculos(defs: { camiones?: EntidadDef; acoplados?: EntidadDef }, filas: { n: number; valores: Valores }[], usuarioId: number, puedeEditar: { camiones?: boolean; acoplados?: boolean } = { camiones: true, acoplados: true }): Promise<ResultadoImportacion> {
   if (filas.length > MAX_FILAS) throw new Error(`Máximo ${MAX_FILAS} filas por importación`);
-  const res: ResultadoImportacion = { creados: 0, errores: [] };
+  const res: ResultadoImportacion = { creados: 0, completados: 0, sinCambios: 0, errores: [] };
   for (const f of filas) {
     const slug = slugVehiculo(String(f.valores?.[TIPO_VEHICULO] ?? ""));
     const def = slug ? defs[slug] : undefined;
@@ -244,8 +322,10 @@ export async function confirmarImportacionVehiculos(defs: { camiones?: EntidadDe
       res.errores.push({ n: f.n, mensaje: slug ? `No tenés permiso para crear ${slug === "camiones" ? "tractores" : "acoplados"}` : "Tipo de vehículo inválido" });
       continue;
     }
-    const r = await confirmarImportacion(def, [f], usuarioId);
+    const r = await confirmarImportacion(def, [f], usuarioId, !!puedeEditar[slug!]);
     res.creados += r.creados;
+    res.completados += r.completados;
+    res.sinCambios += r.sinCambios;
     res.errores.push(...r.errores);
   }
   return res;
@@ -253,20 +333,33 @@ export async function confirmarImportacionVehiculos(defs: { camiones?: EntidadDe
 
 export interface ResultadoImportacion {
   creados: number;
+  completados: number; // ya existían: se completaron datos vacíos
+  sinCambios: number; // ya existían y el archivo no agrega nada
   errores: { n: number; mensaje: string }[];
 }
 
 /** Confirma: vuelve a validar cada fila en el servidor y la crea con el servicio normal (auditado). */
-export async function confirmarImportacion(def: EntidadDef, filas: { n: number; valores: Valores }[], usuarioId: number): Promise<ResultadoImportacion> {
+export async function confirmarImportacion(def: EntidadDef, filas: { n: number; valores: Valores }[], usuarioId: number, puedeEditar = true): Promise<ResultadoImportacion> {
   if (filas.length > MAX_FILAS) throw new Error(`Máximo ${MAX_FILAS} filas por importación`);
   const permitidos = new Set(camposImportables(def).map((c) => c.nombre));
-  const res: ResultadoImportacion = { creados: 0, errores: [] };
+  const res: ResultadoImportacion = { creados: 0, completados: 0, sinCambios: 0, errores: [] };
+  const regs = await registrosExistentes(def); // se vuelve a buscar en la base: nunca se confía en la vista previa
   for (const f of filas) {
     const valores: Valores = {};
     for (const [k, v] of Object.entries(f.valores ?? {})) if (permitidos.has(k)) valores[k] = typeof v === "string" ? v : "";
-    const r = await crear(def, valores, usuarioId);
-    if (r.ok) res.creados++;
-    else res.errores.push({ n: f.n, mensaje: Object.entries(r.errores).map(([k, e]) => (k === "_" ? e : `${def.campos.find((c) => c.nombre === k)?.etiqueta ?? k}: ${e}`)).filter((x, i, a) => a.indexOf(x) === i).join(" · ") });
+    const reg = buscarExistente(def, valores, regs);
+    const comp = reg ? completarExistente(def, reg, valores) : null;
+    if (reg && comp) {
+      if (!comp.nombres.length) { res.sinCambios++; continue; }
+      if (!puedeEditar) { res.errores.push({ n: f.n, mensaje: "Ya está cargado y no tenés permiso para completarlo" }); continue; }
+    }
+    const r = reg && comp ? await completarVacios(def, reg.id as number, comp.valores, comp.nombres, usuarioId) : await crear(def, valores, usuarioId);
+    if (r.ok) {
+      const hecho = (r as { completados?: string[] }).completados;
+      if (reg) { if (hecho && !hecho.length) res.sinCambios++; else res.completados++; } else res.creados++;
+      const nuevo = await delegate(prisma, def.modelo).findFirst({ where: { id: r.id }, include: includeRelaciones(def) });
+      if (nuevo) { const i = regs.findIndex((x) => x.id === r.id); if (i >= 0) regs[i] = nuevo; else regs.push(nuevo); }
+    } else res.errores.push({ n: f.n, mensaje: Object.entries(r.errores).map(([k, e]) => (k === "_" ? e : `${def.campos.find((c) => c.nombre === k)?.etiqueta ?? k}: ${e}`)).filter((x, i, a) => a.indexOf(x) === i).join(" · ") });
   }
   return res;
 }

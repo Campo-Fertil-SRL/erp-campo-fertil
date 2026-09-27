@@ -13,6 +13,7 @@ export interface Hoja {
   listas?: { columna: number; opciones: string[] }[]; // desplegables por columna (0 = A)
   oculta?: boolean;
   ajustarTexto?: boolean; // texto largo en varias líneas (hoja de instrucciones)
+  resaltar?: Set<string>; // celdas "fila,columna" (base 0) en amarillo: datos que faltan
 }
 
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -20,8 +21,9 @@ const colLetra = (i: number) => { let s = ""; i++; while (i > 0) { const m = (i 
 
 function hojaXml(h: Hoja, listasRef: Map<string, string>): string {
   const filas = h.filas.map((fila, r) => {
-    const estilo = h.titulos && r === 0 ? 1 : h.ayuda && r === 1 ? 2 : h.ajustarTexto ? 3 : 0;
+    const estiloFila = h.titulos && r === 0 ? 1 : h.ayuda && r === 1 ? 2 : h.ajustarTexto ? 3 : 0;
     const celdas = fila.map((v, c) => {
+      const estilo = h.resaltar?.has(`${r},${c}`) ? 4 : estiloFila;
       if (v === null || v === undefined || v === "") return estilo ? `<c r="${colLetra(c)}${r + 1}" s="${estilo}"/>` : "";
       const ref = `${colLetra(c)}${r + 1}`;
       return typeof v === "number" && Number.isFinite(v)
@@ -40,10 +42,10 @@ function hojaXml(h: Hoja, listasRef: Map<string, string>): string {
 
 const ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF6B7280"/><name val="Calibri"/></font></fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4A7412"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF4A7412"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF3B0"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf></cellXfs>
+<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/></cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 // CRC-32 (el que exige el formato ZIP)

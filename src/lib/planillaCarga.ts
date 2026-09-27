@@ -3,11 +3,11 @@
 // lo cargado, y una hoja con las fichas que están incompletas. Cada hoja se vuelve a subir en Importar.
 import { prisma } from "./db";
 import { obtenerEntidad } from "./entidades/catalogo";
-import { faltantesFicha, opcionesRelaciones } from "./entidades/servicio";
-import { camposImportables, camposVehiculos } from "./importacion";
+import { faltantesFicha, listar, opcionesRelaciones } from "./entidades/servicio";
+import { camposImportables, camposVehiculos, textoImportable } from "./importacion";
 import { fichasIncompletas } from "./flota/ficha";
 import { COLUMNAS_EXPORTACION, exportarCamposLotes } from "./agro/importarCampos";
-import { crearXlsx, type Hoja } from "./xlsx";
+import { crearXlsx, type Hoja, type ValorCelda } from "./xlsx";
 import type { CampoDef, EntidadDef } from "./entidades/tipos";
 
 /** Hojas de la planilla y la entidad que importa cada una (el nombre de la hoja es el que busca Importar). */
@@ -42,22 +42,40 @@ function ayudaDe(c: CampoDef): string {
   return c.placeholder ?? c.ayuda ?? "";
 }
 
-async function hojaEntidad(nombre: string, def: EntidadDef, campos: { nombre: string; etiqueta: string; requerido: boolean }[], defsRel: EntidadDef[]): Promise<Hoja> {
+const LE_FALTA = "Le falta (no se importa)";
+
+/**
+ * Hoja de una entidad: títulos, fila de ayuda y TODO lo ya cargado (activo), con las celdas que faltan en amarillo
+ * y una última columna con lo que le falta a cada ficha. Reimportarla no duplica: solo completa lo vacío.
+ */
+async function hojaEntidad(nombre: string, defs: EntidadDef[], campos: { nombre: string; etiqueta: string; requerido: boolean }[]): Promise<Hoja> {
   const rel: Record<string, { etiqueta: string }[]> = {};
-  for (const d of defsRel) Object.assign(rel, await opcionesRelaciones(d));
-  const defCampo = (n: string) => defsRel.flatMap((d) => d.campos).find((c) => c.nombre === n);
+  for (const d of defs) Object.assign(rel, await opcionesRelaciones(d));
+  const defCampo = (n: string, d?: EntidadDef) => (d ? [d] : defs).flatMap((x) => x.campos).find((c) => c.nombre === n);
   const listas = campos.map((c, i) => {
     const dc = defCampo(c.nombre);
     const opciones = dc?.tipo === "opcion" ? dc.opciones?.map((o) => o.etiqueta) ?? [] : dc?.tipo === "relacion" ? (rel[c.nombre] ?? []).map((o) => o.etiqueta) : dc?.tipo === "booleano" ? ["Sí", "No"] : c.nombre === "__vehiculo" ? ["Tractor", "Acoplado"] : [];
     return { columna: i, opciones: [...new Set(opciones)].slice(0, 1500) };
   }).filter((l) => l.opciones.length);
+  const filas: ValorCelda[][] = [
+    [...campos.map((c) => `${c.etiqueta}${c.requerido ? " *" : ""}`), LE_FALTA],
+    [...campos.map((c) => { const dc = defCampo(c.nombre); return `(${c.nombre === "__vehiculo" ? "Tractor o Acoplado" : dc ? ayudaDe(dc) || "texto" : "texto"}) — borrar esta fila`; }), "(lo completa el ERP)"],
+  ];
+  const resaltar = new Set<string>();
+  for (const def of defs) {
+    const regs = (await listar(def, { estado: "activos", porPagina: 5000 })).filas as Record<string, unknown>[];
+    const flota = def.slug === "camiones" || def.slug === "acoplados" ? await fichasIncompletas(regs.map((r) => r.id as number)) : null;
+    const importantes = new Set([...def.campos.filter((c) => c.requerido).map((c) => c.nombre), ...(def.completitud?.campos ?? [])]);
+    for (const reg of regs) {
+      const fila = campos.map((c) => (c.nombre === "__vehiculo" ? (def.slug === "camiones" ? "Tractor" : "Acoplado") : (() => { const dc = defCampo(c.nombre, def); return dc ? textoImportable(dc, reg) : ""; })()));
+      const faltan = [...campos.filter((c, i) => importantes.has(c.nombre) && fila[i] === "").map((c) => c.etiqueta.toLowerCase()), ...faltantesFicha(def, reg).map((x) => (x.startsWith("revisar") ? "revisar la ficha" : x)), ...(flota?.get(reg.id as number) ?? [])];
+      campos.forEach((c, i) => { if (importantes.has(c.nombre) && fila[i] === "") resaltar.add(`${filas.length},${i}`); });
+      filas.push([...fila, [...new Set(faltan)].join(", ")]);
+    }
+  }
   return {
-    nombre, titulos: true, ayuda: true,
-    filas: [
-      campos.map((c) => `${c.etiqueta}${c.requerido ? " *" : ""}`),
-      campos.map((c) => { const dc = defCampo(c.nombre); return `(${c.nombre === "__vehiculo" ? "Tractor o Acoplado" : dc ? ayudaDe(dc) || "texto" : "texto"}) — borrar esta fila`; }),
-    ],
-    anchos: campos.map((c) => Math.min(40, Math.max(14, c.etiqueta.length + 4))),
+    nombre, titulos: true, ayuda: true, filas, resaltar,
+    anchos: [...campos.map((c) => Math.min(40, Math.max(14, c.etiqueta.length + 4))), 50],
     listas,
   };
 }
@@ -88,14 +106,15 @@ export async function planillaDeCarga(hoy = new Date()): Promise<Buffer> {
       [`Generada el ${hoy.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" })} desde el ERP. Las listas desplegables tienen los datos cargados en el ERP a esa fecha.`],
       [""],
       ["Cómo completarla"],
-      ["1. Cada hoja es un tipo de dato (clientes, choferes, campos y lotes…). Completá solo las hojas que necesites; las demás se pueden dejar vacías."],
-      ["2. Una fila por registro. Los títulos con * son obligatorios. La segunda fila (gris) es de ayuda: se puede dejar o borrar, el ERP la ignora."],
+      ["1. Cada hoja es un tipo de dato (clientes, choferes, campos y lotes…) y ya trae TODO lo que está cargado en el ERP. Las celdas en AMARILLO son datos que faltan, y la última columna «Le falta» resume lo pendiente de cada ficha."],
+      ["2. Completá las celdas vacías y agregá abajo, una fila por registro, lo que todavía no está cargado. Los títulos con * son obligatorios. La segunda fila (gris) es de ayuda: se puede dejar o borrar, el ERP la ignora."],
+      ["   Importante: al importar, lo ya cargado NO se pisa. Solo se completan los datos vacíos. Para corregir un dato que ya tiene valor, hacelo en la ficha del ERP (el ERP avisa cuando el archivo trae un valor distinto)."],
       ["3. En las columnas con lista, elegí el valor de la lista. Fechas en formato dd/mm/aaaa, números sin símbolos (ej. 1234,5)."],
       ["4. La hoja «Campos y lotes» ya trae lo cargado: agregá filas con los lotes que faltan (una por lote y cultivo). Lo existente no se duplica."],
-      ["5. Si no tenés un dato, dejalo vacío: la ficha se crea igual cuando se puede y queda marcada para completar."],
+      ["5. Si no tenés un dato, dejalo vacío: la ficha se crea igual cuando se puede y queda marcada para completar. Los registros se reconocen por patente, CUIT/CUIL o nombre: no cambies esos datos en las filas ya cargadas."],
       [""],
       ["Cómo importarla en el ERP"],
-      ["Entrá al módulo que corresponde → Importar → subí ESTE MISMO ARCHIVO: el ERP toma solo la hoja de ese módulo (ej. en Clientes → Importar lee la hoja «Clientes»). Vas a ver una vista previa con los errores antes de guardar."],
+      ["Entrá al módulo que corresponde → Importar → subí ESTE MISMO ARCHIVO: el ERP toma solo la hoja de ese módulo (ej. en Clientes → Importar lee la hoja «Clientes»). Vas a ver una vista previa que dice, fila por fila, si es nuevo, qué datos completa o si no cambia nada, y los errores antes de guardar."],
       ["Orden recomendado: Ingenieros agrónomos → Campos y lotes → Clientes → Proveedores → Choferes → Tractores y acoplados → Equipos → el resto."],
       [""],
       ["La hoja «Fichas incompletas» lista lo que ya está cargado pero le faltan datos: eso se completa directamente en el ERP (no se importa)."],
@@ -121,13 +140,13 @@ export async function planillaDeCarga(hoy = new Date()): Promise<Buffer> {
   for (const { hoja, slug } of HOJAS_CARGA.slice(1)) {
     if (slug === "vehiculos") {
       const cam = obtenerEntidad("camiones")!, aco = obtenerEntidad("acoplados")!;
-      hojas.push(await hojaEntidad(hoja, cam, camposVehiculos(cam, aco), [cam, aco]));
+      hojas.push(await hojaEntidad(hoja, [cam, aco], camposVehiculos(cam, aco)));
       continue;
     }
     const def = obtenerEntidad(slug);
     if (!def) continue;
     const campos = camposImportables(def).map((c) => ({ nombre: c.nombre, etiqueta: c.etiqueta, requerido: !!c.requerido }));
-    hojas.push(await hojaEntidad(hoja, def, campos, [def]));
+    hojas.push(await hojaEntidad(hoja, [def], campos));
   }
   const pend = await pendientes();
   hojas.push({ nombre: "Fichas incompletas", titulos: true, anchos: [26, 40, 70], filas: [["Tipo", "Registro", "Le falta"], ...(pend.length ? pend : [["—", "No hay fichas incompletas", ""]])] });

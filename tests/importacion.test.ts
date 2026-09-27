@@ -53,13 +53,15 @@ describe("importación de maestros", () => {
     expect(c.errores.interno).toMatch(/Repetido en la fila 2/);
     expect(Object.keys(d.errores).sort()).toEqual(["anio", "estadoId", "patente", "tipoId"]);
     const r = await confirmarImportacion(def("camiones"), [a, b], actor);
-    expect(r).toEqual({ creados: 2, errores: [] });
+    expect(r).toEqual({ creados: 2, completados: 0, sinCambios: 0, errores: [] });
     const cam = await prisma.equipo.findUniqueOrThrow({ where: { interno: "C-10" }, include: { tipo: true, historialEstados: true } });
     expect([cam.categoria, cam.tipo.nombre, cam.patente, cam.historialEstados.length]).toEqual(["CAMION", "Camión tractor", "AB123CD", 1]);
-    // volver a confirmar las mismas filas: el servidor revalida y rechaza los duplicados
+    // volver a confirmar las mismas filas: el servidor revalida, reconoce el ya cargado y no lo duplica (FB-023)
     const otra = await confirmarImportacion(def("camiones"), [a], actor);
-    expect(otra.creados).toBe(0);
-    expect(otra.errores[0].mensaje).toMatch(/Ya existe/);
+    expect(otra).toEqual({ creados: 0, completados: 0, sinCambios: 1, errores: [] });
+    // otra patente con el mismo interno sigue siendo un duplicado rechazado
+    const dup = await confirmarImportacion(def("camiones"), [{ n: 9, valores: { ...a.valores, patente: "AG111AA" } }], actor);
+    expect(dup.errores[0]?.mensaje).toMatch(/Ya existe/);
     expect(await prisma.auditoria.count({ where: { modulo: "camiones", operacion: "CREAR" } })).toBe(2);
   });
 
