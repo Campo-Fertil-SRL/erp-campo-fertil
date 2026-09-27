@@ -169,6 +169,8 @@ describe("exportar campos y lotes para completarlos y volver a importarlos (FB-0
     // Propio / arrendado y contrato
     expect([santa.tenencia, santa.propietario, santa.vencimientoContrato?.toISOString().slice(0, 10)]).toEqual(["ALQUILADO", "Juan Pérez", "2028-05-31"]);
     expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" } })).tenencia).toBe("PROPIO");
+    // El Rincon tenía 671 ha = suma de sus lotes: con el lote 9 (25 ha) pasa a 696
+    expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" } })).superficieTotal?.toString()).toBe("696");
     const mal = await prepararImportacionCampos([["Campo", "Lote", "Propio / arrendado"], ["X", "1", "comodato"]]);
     expect(mal.filas[0].errores.join()).toMatch(/tenencia válida/);
   });

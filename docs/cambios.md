@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.13.0 — Reporte de ocupación de campos (FB-022) (2026-09-27)
+- Reporte **Ocupación de campos** (Reportes → Agricultura, o el botón “Ocupación de campos” en Campos y lotes): por campo, a la fecha que elijas, la superficie, cuánto está **sembrado** y cuánto **con ganado** (en ha y %), el **% ocupado**, lo **disponible** (ha y %), si es propio o arrendado y el **ingeniero agrónomo** a cargo. Totales generales, filtros por campo e ingeniero, descarga en Excel (CSV) y PDF.
+- Reporte **Ocupación por lote**: cada lote con sus cultivos, ganado, hectáreas disponibles, % ocupado y la próxima fecha en que se libera.
+- Si la superficie cargada del campo no coincide con la suma de sus lotes, el reporte lo avisa. Al importar lotes nuevos en un campo cuya superficie era la suma de sus lotes, esa superficie se actualiza sola.
+
 ## v0.12.2 — Propio o arrendado en la importación de campos (FB-021) (2026-09-27)
 - El archivo de **Exportar / Importar** campos y lotes incluye ahora **Propio / arrendado**, **Propietario** y **Vencimiento contrato**. Se acepta “Propio”, “Arrendado” o “Alquilado”. Si el mismo campo trae valores distintos en el archivo, vale la última fila.
 - En la ficha del campo (sección Contrato) la opción se muestra como “Arrendado (alquilado)”.

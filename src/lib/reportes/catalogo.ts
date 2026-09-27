@@ -10,14 +10,15 @@ import { TRAMOS, type TramoVencimiento } from "../finanzas/calculos";
 import { infoEstado, numeroViaje } from "../viajes/calculos";
 import { infoEstadoOC, numeroOrden } from "../compras/calculos";
 import { pedidoPendientePorArticulo } from "../compras/ordenes";
+import { ocupacionLotes } from "../agro/ocupacion";
 
 export type TipoColumna = "texto" | "numero" | "pesos" | "fecha" | "toneladas" | "porcentaje";
 export interface Columna { titulo: string; tipo?: TipoColumna }
 export type Celda = string | number | Date | null;
 export interface ResultadoReporte { columnas: Columna[]; filas: Celda[][]; totales?: Celda[]; notas?: string[] }
 
-export type FiltroId = "periodo" | "campania" | "campo" | "lote" | "cultivo" | "cliente" | "proveedor" | "camion" | "chofer" | "viaje";
-export interface Filtros { desde: Date; hasta: Date; campania?: number; campo?: number; lote?: number; cultivo?: number; cliente?: number; proveedor?: number; camion?: number; chofer?: number; viaje?: number }
+export type FiltroId = "periodo" | "fecha" | "agronomo" | "campania" | "campo" | "lote" | "cultivo" | "cliente" | "proveedor" | "camion" | "chofer" | "viaje";
+export interface Filtros { desde: Date; hasta: Date; fecha?: Date; agronomo?: number; campania?: number; campo?: number; lote?: number; cultivo?: number; cliente?: number; proveedor?: number; camion?: number; chofer?: number; viaje?: number }
 
 export interface ReporteDef {
   id: string;
@@ -40,6 +41,8 @@ function totales(columnas: Columna[], filas: Celda[][], sumar: number[]): Celda[
 }
 const patente = (e: { patente: string | null; interno: string } | null | undefined) => (e ? e.patente ?? e.interno : null);
 const nombreChofer = (c: { apellido: string; nombre: string } | null | undefined) => (c ? `${c.apellido}, ${c.nombre}` : null);
+const hoyUtc = () => new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+const fechaTexto = (d: Date) => `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`;
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 /** Viajes de rentabilidad filtrados por cliente/camión/chofer/viaje. */
@@ -129,6 +132,50 @@ export const REPORTES: ReporteDef[] = [
       const columnas: Columna[] = [{ titulo: "Campo" }, { titulo: "Lote" }, { titulo: "Cultivo" }, { titulo: "Ha", tipo: "numero" }, { titulo: "Toneladas", tipo: "toneladas" }, { titulo: "kg/ha", tipo: "numero" }, { titulo: "Ingreso", tipo: "pesos" }, { titulo: "Insumos", tipo: "pesos" }, { titulo: "Labores", tipo: "pesos" }, { titulo: "Maquinaria", tipo: "pesos" }, { titulo: "Gastos", tipo: "pesos" }, { titulo: "Transporte", tipo: "pesos" }, { titulo: "Costo total", tipo: "pesos" }, { titulo: "Costo/ha", tipo: "pesos" }, { titulo: "Costo/t", tipo: "pesos" }, { titulo: "Margen", tipo: "pesos" }, { titulo: "Margen/ha", tipo: "pesos" }];
       const filas: Celda[][] = filasR.map((r) => [r.siembra.lote.campo.nombre, r.siembra.lote.nombre, r.siembra.cultivo.nombre, n(r.siembra.superficieSembrada), n(r.toneladas), n(r.rendimiento.kgHa), n(r.resultado.ingreso), n(r.resultado.insumos), n(r.resultado.labores), n(r.resultado.maquinaria), n(r.resultado.gastos), n(r.resultado.transporte), n(r.resultado.costoTotal), n(r.resultado.costoHa), n(r.resultado.costoTn), n(r.resultado.margen), n(r.resultado.margenHa)]);
       return { columnas, filas, totales: totales(columnas, filas, [3, 4, 6, 7, 8, 9, 10, 11, 12, 15]) };
+    },
+  },
+  {
+    id: "ocupacion-campos", nombre: "Ocupación de campos", grupo: "Agricultura", permisos: ["campos.ver"],
+    descripcion: "Por campo, a una fecha: superficie, cuánto está sembrado y con ganado (ha y %), cuánto queda disponible y el ingeniero agrónomo a cargo.",
+    filtros: ["fecha", "campo", "agronomo"],
+    async generar(f) {
+      const fecha = f.fecha ?? hoyUtc();
+      const datos = await ocupacionLotes(fecha, { campoId: f.campo, agronomoId: f.agronomo });
+      const columnas: Columna[] = [{ titulo: "Campo" }, { titulo: "Ubicación" }, { titulo: "Propio / arrendado" }, { titulo: "Ing. agrónomo" }, { titulo: "Lotes", tipo: "numero" }, { titulo: "Superficie (ha)", tipo: "numero" }, { titulo: "Sembrado (ha)", tipo: "numero" }, { titulo: "Sembrado %", tipo: "porcentaje" }, { titulo: "Ganado (ha)", tipo: "numero" }, { titulo: "Ganado %", tipo: "porcentaje" }, { titulo: "Ocupado %", tipo: "porcentaje" }, { titulo: "Disponible (ha)", tipo: "numero" }, { titulo: "Disponible %", tipo: "porcentaje" }, { titulo: "Lotes sin superficie", tipo: "numero" }];
+      const pct = (x: number, t: number) => (t > 0 ? Math.round((x / t) * 1000) / 10 : null);
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      let T = { sup: 0, sem: 0, gan: 0 };
+      const difieren: string[] = [];
+      const filas: Celda[][] = datos.map(({ campo, lotes }) => {
+        const supLotes = lotes.reduce((a, l) => a + (l.superficie ?? 0), 0);
+        // Superficie: la del campo o la suma de sus lotes, la mayor (si no coinciden, se avisa para corregir la ficha)
+        const cargada = campo.superficieTotal !== null ? Number(campo.superficieTotal) : null;
+        const sup = Math.max(cargada ?? 0, supLotes);
+        if (cargada !== null && lotes.length && Math.abs(cargada - supLotes) > 0.01) difieren.push(`${campo.nombre} (campo ${r2(cargada)} ha, lotes ${r2(supLotes)} ha)`);
+        const sem = lotes.reduce((a, l) => a + l.sembrado, 0), gan = lotes.reduce((a, l) => a + l.ganado, 0);
+        T = { sup: T.sup + sup, sem: T.sem + sem, gan: T.gan + gan };
+        return [campo.nombre, campo.ubicacion, campo.tenencia === "ALQUILADO" ? "Arrendado" : "Propio", campo.agronomo?.nombre ?? "Sin asignar", lotes.length, r2(sup), r2(sem), pct(sem, sup), r2(gan), pct(gan, sup), pct(sem + gan, sup), r2(sup - sem - gan), pct(sup - sem - gan, sup), lotes.filter((l) => l.superficie === null).length];
+      });
+      const totales: Celda[] = [`Total (${filas.length})`, null, null, null, filas.reduce((a, x) => a + (x[4] as number), 0), r2(T.sup), r2(T.sem), pct(T.sem, T.sup), r2(T.gan), pct(T.gan, T.sup), pct(T.sem + T.gan, T.sup), r2(T.sup - T.sem - T.gan), pct(T.sup - T.sem - T.gan, T.sup), filas.reduce((a, x) => a + (x[13] as number), 0)];
+      return { columnas, filas, totales, notas: [
+        `Situación al ${fechaTexto(fecha)}: cada cultivo ocupa el lote desde la siembra hasta que lo libera (fin de cosecha o fecha estimada) y el ganado según sus fechas. La superficie es la del campo o la suma de sus lotes (la mayor). Los lotes sin superficie cargada no suman.`,
+        ...(difieren.length ? [`⚠ La superficie del campo no coincide con la suma de sus lotes en: ${difieren.join("; ")}. Revisá la ficha del campo.`] : []),
+      ] };
+    },
+  },
+  {
+    id: "ocupacion-lotes", nombre: "Ocupación por lote", grupo: "Agricultura", permisos: ["campos.ver"],
+    descripcion: "Cada lote a una fecha: qué cultivos tiene, cuánto ganado, cuánto queda disponible y cuándo se libera.",
+    filtros: ["fecha", "campo", "agronomo"],
+    async generar(f) {
+      const fecha = f.fecha ?? hoyUtc();
+      const datos = await ocupacionLotes(fecha, { campoId: f.campo, agronomoId: f.agronomo });
+      const columnas: Columna[] = [{ titulo: "Campo" }, { titulo: "Lote" }, { titulo: "Superficie (ha)", tipo: "numero" }, { titulo: "Cultivos" }, { titulo: "Sembrado (ha)", tipo: "numero" }, { titulo: "Ganado (ha)", tipo: "numero" }, { titulo: "Disponible (ha)", tipo: "numero" }, { titulo: "Ocupado %", tipo: "porcentaje" }, { titulo: "Próxima liberación", tipo: "fecha" }, { titulo: "Ing. agrónomo" }];
+      const filas: Celda[][] = datos.flatMap(({ campo, lotes }) => lotes.map((l) => [
+        l.campo, l.lote, l.superficie, l.cultivos.map((c) => `${c.nombre} ${String(c.ha).replace(".", ",")} ha`).join(" · ") || null,
+        l.sembrado, l.ganado, l.disponible, l.superficie ? Math.round(((l.sembrado + l.ganado) / l.superficie) * 1000) / 10 : null, l.liberaEl, campo.agronomo?.nombre ?? null,
+      ]));
+      return { columnas, filas, totales: totales(columnas, filas, [2, 4, 5, 6]), notas: [`Situación al ${fechaTexto(fecha)}.`] };
     },
   },
   {
@@ -252,9 +299,10 @@ export const reportePorId = (id: string) => REPORTES.find((r) => r.id === id) ??
 /** Filtros desde los parámetros de la URL (números inválidos se ignoran). */
 export function filtrosDe(sp: Record<string, string | undefined>, periodo: { desde: Date; hasta: Date }): Filtros {
   const id = (k: string) => { const v = Number(sp[k]); return Number.isInteger(v) && v > 0 ? v : undefined; };
-  return { ...periodo, campania: id("campania"), campo: id("campo"), lote: id("lote"), cultivo: id("cultivo"), cliente: id("cliente"), proveedor: id("proveedor"), camion: id("camion"), chofer: id("chofer"), viaje: id("viaje") };
+  const f = sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? new Date(`${sp.fecha}T00:00:00Z`) : undefined;
+  return { ...periodo, fecha: f, agronomo: id("agronomo"), campania: id("campania"), campo: id("campo"), lote: id("lote"), cultivo: id("cultivo"), cliente: id("cliente"), proveedor: id("proveedor"), camion: id("camion"), chofer: id("chofer"), viaje: id("viaje") };
 }
 
-export const faltantes = (r: ReporteDef, f: Filtros) => (r.obligatorios ?? []).filter((k) => k !== "periodo" && !f[k as Exclude<FiltroId, "periodo">]);
+export const faltantes = (r: ReporteDef, f: Filtros) => (r.obligatorios ?? []).filter((k) => k !== "periodo" && k !== "fecha" && !f[k as Exclude<FiltroId, "periodo" | "fecha">]);
 
-export const NOMBRES_FILTRO: Record<FiltroId, string> = { periodo: "Período", campania: "Campaña", campo: "Campo", lote: "Lote", cultivo: "Cultivo", cliente: "Cliente", proveedor: "Proveedor", camion: "Camión / equipo", chofer: "Chofer", viaje: "N° de viaje" };
+export const NOMBRES_FILTRO: Record<FiltroId, string> = { periodo: "Período", fecha: "A la fecha", agronomo: "Ingeniero agrónomo", campania: "Campaña", campo: "Campo", lote: "Lote", cultivo: "Cultivo", cliente: "Cliente", proveedor: "Proveedor", camion: "Camión / equipo", chofer: "Chofer", viaje: "N° de viaje" };

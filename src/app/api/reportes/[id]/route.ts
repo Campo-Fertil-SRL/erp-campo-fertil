@@ -29,6 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const partes: string[] = [];
   if (r.filtros.includes("periodo")) partes.push(`Del ${fecha(p.desde)} al ${fecha(p.hasta)}`);
   for (const k of r.filtros) {
+    if (k === "fecha") { partes.push(`Al ${fecha(f.fecha ?? new Date())}`); continue; }
     if (k === "periodo" || !f[k]) continue;
     partes.push(`${NOMBRES_FILTRO[k]}: ${k === "viaje" ? f[k] : opciones[k]?.find((o) => o.id === f[k])?.nombre ?? f[k]}`);
   }

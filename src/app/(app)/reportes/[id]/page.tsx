@@ -31,6 +31,7 @@ export default async function Reporte({ params, searchParams }: { params: Promis
   if (r.filtros.includes("periodo")) { qs.set("desde", p.desde.toISOString().slice(0, 10)); qs.set("hasta", p.hasta.toISOString().slice(0, 10)); }
   const exporta = tienePermiso(u, "reportes.exportar");
   const otros = r.filtros.filter((x): x is Exclude<FiltroId, "periodo"> => x !== "periodo");
+  const hoyIso = new Date().toISOString().slice(0, 10);
   const conPeriodo = (d: string, h: string) => { const q = new URLSearchParams(qs); q.set("desde", d); q.set("hasta", h); return `?${q}`; };
 
   return (
@@ -46,7 +47,9 @@ export default async function Reporte({ params, searchParams }: { params: Promis
           <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={p.desde.toISOString().slice(0, 10)} className="input" /></label>
           <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={p.hasta.toISOString().slice(0, 10)} className="input" /></label>
         </>}
-        {otros.map((k) => k === "viaje"
+        {otros.map((k) => k === "fecha"
+          ? <label key={k} className="block"><span className="etiqueta">{NOMBRES_FILTRO[k]}</span><input type="date" name="fecha" defaultValue={sp.fecha ?? hoyIso} className="input" /></label>
+          : k === "viaje"
           ? <label key={k} className="block"><span className="etiqueta">{NOMBRES_FILTRO[k]}</span><input type="number" min={1} name="viaje" defaultValue={sp.viaje ?? ""} placeholder="ej. 125" className="input w-28" /></label>
           : <label key={k} className="block min-w-44"><span className="etiqueta">{NOMBRES_FILTRO[k]}{r.obligatorios?.includes(k) ? " *" : ""}</span>
               <select name={k} defaultValue={sp[k] ?? ""} className="input">

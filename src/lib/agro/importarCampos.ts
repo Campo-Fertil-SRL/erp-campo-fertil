@@ -291,6 +291,8 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         };
         if (Object.keys(data).length) { await tx.campo.update({ where: { id: campo.id }, data }); await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: campo.id, antes: { ubicacion: campo.ubicacion, agronomoId: campo.agronomoId, propietario: campo.propietario, tenencia: campo.tenencia, vencimientoContrato: campo.vencimientoContrato }, despues: data }, tx); campo = { ...campo, ...data }; }
       }
+      // Superficie de lotes antes de importar: si la del campo era justo esa suma, se recalcula al final con los lotes nuevos
+      const sumaAntes = campo.lotes.filter((l) => l.activo).reduce((a, l) => a + Number(l.superficie ?? 0), 0);
       const porLote = new Map<string, FilaCampo[]>();
       for (const f of grupo.filter((x) => x.lote)) { const k = norm(f.lote); porLote.set(k, [...(porLote.get(k) ?? []), f]); }
       for (const filasLote of porLote.values()) {
@@ -343,6 +345,11 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
       }
       // Superficie del campo: si no estaba cargada, la de una fila sin lote (hectáreas del campo) o la suma de sus lotes (si todos la tienen)
       const lotes = await tx.lote.findMany({ where: { campoId: campo.id, activo: true } });
+      const sumaDespues = lotes.reduce((a, l) => a + Number(l.superficie ?? 0), 0);
+      if (campo.superficieTotal !== null && sumaAntes > 0 && Math.abs(Number(campo.superficieTotal) - sumaAntes) < 0.01 && Math.abs(sumaDespues - sumaAntes) >= 0.01) {
+        await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: String(sumaDespues) } });
+        await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: campo.id, antes: { superficieTotal: campo.superficieTotal }, despues: { superficieTotal: sumaDespues } }, tx);
+      }
       if (campo.superficieTotal === null) {
         const haCampo = grupo.find((f) => !f.lote && f.hectareas && parsearNumero(f.hectareas) !== "NaN")?.hectareas;
         const completos = lotes.length > 0 && lotes.every((l) => l.superficie !== null);

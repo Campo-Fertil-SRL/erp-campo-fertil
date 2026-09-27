@@ -119,3 +119,45 @@ export async function terminarUsoGanadero(id: number, hasta: string | null, usua
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "lotes", registroId: u.loteId, antes: { ganadoHasta: u.hasta }, despues: { ganadoHasta: h } });
   return prisma.usoGanadero.update({ where: { id }, data: { hasta: h } });
 }
+
+// ───────── Ocupación de campos y lotes a una fecha (reportes, FB-022) ─────────
+
+export interface OcupacionLote {
+  campoId: number; campo: string; lote: string; superficie: number | null;
+  cultivos: { nombre: string; ha: number }[]; sembrado: number; ganado: number; disponible: number | null; liberaEl: Date | null;
+}
+
+/** Qué ocupa cada lote activo en una fecha: cultivos (siembras vigentes) y ganado; lo que queda disponible. */
+export async function ocupacionLotes(fecha: Date, filtro: { campoId?: number; agronomoId?: number } = {}) {
+  const campos = await prisma.campo.findMany({
+    where: { activo: true, ...(filtro.campoId ? { id: filtro.campoId } : {}), ...(filtro.agronomoId ? { agronomoId: filtro.agronomoId } : {}) },
+    orderBy: { nombre: "asc" },
+    include: {
+      agronomo: true,
+      lotes: {
+        where: { activo: true }, orderBy: { nombre: "asc" },
+        include: {
+          siembras: { where: { activo: true }, include: { campania: true, cultivo: true, cosechas: { where: { activo: true }, select: { fecha: true } } } },
+          usosGanaderos: { where: { activo: true } },
+        },
+      },
+    },
+  });
+  return campos.map((c) => ({
+    campo: c,
+    lotes: c.lotes.map((l): OcupacionLote => {
+      const sup = l.superficie === null ? null : Number(l.superficie);
+      const siembras = l.siembras.map((s) => ({ s, ...intervaloSiembra(s) })).filter((x) => activo(x, fecha));
+      const usos = l.usosGanaderos.filter((u) => activo({ ini: u.desde, fin: u.hasta }, fecha));
+      const sembrado = siembras.reduce((a, x) => a + Number(x.s.superficieSembrada), 0);
+      const ganado = usos.reduce((a, u) => a + Number(u.hectareas), 0);
+      const fines = [...siembras.map((x) => x.fin), ...usos.map((u) => u.hasta)].filter((d): d is Date => !!d);
+      return {
+        campoId: c.id, campo: c.nombre, lote: l.nombre, superficie: sup,
+        cultivos: siembras.map((x) => ({ nombre: x.s.cultivo.nombre, ha: Number(x.s.superficieSembrada) })),
+        sembrado, ganado, disponible: sup === null ? null : Math.round((sup - sembrado - ganado) * 100) / 100,
+        liberaEl: fines.length ? new Date(Math.min(...fines.map((d) => d.getTime()))) : null,
+      };
+    }),
+  }));
+}

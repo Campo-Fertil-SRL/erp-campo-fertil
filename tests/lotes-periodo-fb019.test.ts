@@ -92,3 +92,33 @@ describe("uso del lote por período (FB-019)", () => {
     expect(b[0].texto).toMatch(/terminó .* no hay un cultivo cargado después/);
   });
 });
+
+describe("reporte de ocupación de campos y lotes (FB-022)", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  it("% sembrado, con ganado y disponible por campo, con el agrónomo, a la fecha elegida", async () => {
+    const { reportePorId } = await import("@/lib/reportes/catalogo");
+    const ag = await prisma.agronomo.create({ data: { nombre: "Facundo" } });
+    const campo = await prisma.campo.create({ data: { nombre: "El Rincon", agronomoId: ag.id, tenencia: "ALQUILADO" } }); // sin superficie: suma de lotes
+    const l1 = await prisma.lote.create({ data: { campoId: campo.id, nombre: "1", superficie: "100" } });
+    const l8 = await prisma.lote.create({ data: { campoId: campo.id, nombre: "8", superficie: "400" } });
+    await prisma.lote.create({ data: { campoId: campo.id, nombre: "9" } }); // sin superficie
+    const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
+    const camp = await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027", cultivoId: trigo.id } });
+    await prisma.siembra.create({ data: { nombre: "t", campaniaId: camp.id, loteId: l1.id, cultivoId: trigo.id, superficieSembrada: "60", fechaSiembra: d("2026-06-15"), fechaFin: d("2026-12-20"), estado: "SEMBRADA" } });
+    await registrarUsoGanadero({ loteId: l8.id, hectareas: "400", desde: "2026-09-27", hasta: "2027-01-15" }, actor);
+    const rc = await reportePorId("ocupacion-campos")!.generar({ desde: d("2026-10-01"), hasta: d("2026-10-01"), fecha: d("2026-10-01") });
+    const col = (t: string) => rc.columnas.findIndex((c) => c.titulo === t);
+    const f = rc.filas[0];
+    expect([f[col("Ing. agrónomo")], f[col("Propio / arrendado")], f[col("Superficie (ha)")], f[col("Sembrado (ha)")], f[col("Ganado (ha)")], f[col("Disponible (ha)")], f[col("Ocupado %")], f[col("Lotes sin superficie")]])
+      .toEqual(["Facundo", "Arrendado", 500, 60, 400, 40, 92, 1]);
+    // En febrero: el trigo liberó y el ganado terminó → todo disponible
+    const feb = await reportePorId("ocupacion-campos")!.generar({ desde: d("2027-02-01"), hasta: d("2027-02-01"), fecha: d("2027-02-01") });
+    expect(feb.filas[0][col("Disponible %")]).toBe(100);
+    const rl = await reportePorId("ocupacion-lotes")!.generar({ desde: d("2026-10-01"), hasta: d("2026-10-01"), fecha: d("2026-10-01") });
+    expect(rl.filas.map((x) => [x[1], x[3], x[6]])).toEqual([["1", "Trigo 60 ha", 40], ["8", null, 0], ["9", null, null]]);
+    // Filtro por agrónomo
+    const otro = await prisma.agronomo.create({ data: { nombre: "Otra" } });
+    expect((await reportePorId("ocupacion-campos")!.generar({ desde: d("2026-10-01"), hasta: d("2026-10-01"), agronomo: otro.id })).filas).toHaveLength(0);
+  });
+});
