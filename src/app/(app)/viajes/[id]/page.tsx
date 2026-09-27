@@ -5,7 +5,7 @@ import { conIva, alicuotaFletero } from "@/lib/viajes/iva";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ESTADOS_CERRADOS, ESTADOS_VIAJE, RETORNO, diferenciaToneladas, infoEstado, numeroViaje, puedeTransicionar, resultadoViaje, toneladasLiquidables, type EstadoViaje } from "@/lib/viajes/calculos";
+import { ESTADOS_CERRADOS, RETORNO, diferenciaToneladas, infoEstado, numeroViaje, type EstadoViaje } from "@/lib/viajes/calculos";
 import { includeViaje } from "@/lib/viajes/consultas";
 import { tn, fecha, fechaHora, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
@@ -52,12 +52,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
   const e = infoEstado(v.estado);
   const cerrado = ESTADOS_CERRADOS.includes(v.estado as EstadoViaje);
   const puedeEditar = tienePermiso(u, "viajes.editar");
-  const siguientes = ESTADOS_VIAJE.filter((x) => x.codigo !== "CANCELADO" && puedeTransicionar(v.estado, x.codigo)).map((x) => ({ codigo: x.codigo, nombre: x.nombre }));
-  const combustible = v.cargasCombustible.reduce((a, c) => a + Number(c.importe), 0);
-  const res = resultadoViaje(v, v.gastos, combustible);
 
   const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
-  const tnBase = toneladasLiquidables(v.toneladas, v.toneladasDestino);
   const retorno = RETORNO[v.retornoEstado as keyof typeof RETORNO];
 
   return (
@@ -69,16 +65,10 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos y tarifas ya no se editan (solo se pueden agregar gastos si no está cancelado). Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
-      {puedeEditar && !cerrado && (
-        <section className="tarjeta mb-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Avanzar el viaje</h2>
-          <AccionesEstado accion={cambiarEstadoAccion.bind(null, id)} siguientes={siguientes} puedeCancelar={tienePermiso(u, "viajes.anular")} toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />
-          <p className="mt-2 text-xs text-gray-500">Cada cambio queda en el historial y actualiza automáticamente el estado del camión y del acoplado.</p>
-        </section>
-      )}
+      {!cerrado && <Aviso tipo="info">El estado es automático: con el equipo y el chofer (o el fletero) completos el viaje queda <b>En viaje</b>; al cargar las toneladas de descarga en destino (Editar) queda <b>Finalizado</b> y el camión y el acoplado vuelven a <b>Disponible</b>.</Aviso>}
 
-      <div className="grid gap-5 lg:grid-cols-3">
-        <section className="tarjeta p-4 lg:col-span-2">
+      <div className="grid gap-5">
+        <section className="tarjeta p-4">
           <h2 className="mb-3 text-sm font-semibold">Datos del viaje</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Dato t="Origen">{v.origen.nombre}</Dato>
@@ -99,36 +89,15 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             )}
             <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>
             <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}</> : "De terceros"}</Dato>
+            <Dato t="Facturación al cliente">{pesos(v.importe)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">Con IVA {num(ivaCliente.alicuota)} %: <b>{pesos(ivaCliente.total)}</b></span></Dato>
+            {v.tipoTransporte === "CONTRATADO" ? (
+              <Dato t="A pagar al fletero">{pesos(v.fleteroImporte)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">{ivaFletero.alicuota ? <>Con IVA {num(ivaFletero.alicuota)} %: <b>{pesos(ivaFletero.total)}</b></> : "No factura IVA"}</span></Dato>
+            ) : (
+              <Dato t="Comisión del chofer">{pesos(v.comisionImporte)}<span className="block text-xs text-gray-600">{tarifa(v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null), v.comisionValor ?? v.comisionPorcentaje)} · sobre el neto{v.liquidacion ? <> · <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${v.liquidacion.id}`}>liquidado en L-{String(v.liquidacion.numero).padStart(5, "0")}</Link></> : ""}</span></Dato>
+            )}
             {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>
           {v.observaciones && <p className="mt-3 text-sm text-gray-600">{v.observaciones}</p>}
-        </section>
-
-        <section className="tarjeta p-4">
-          <h2 className="mb-3 text-sm font-semibold">Resultado económico</h2>
-          <table className="w-full text-sm">
-            <tbody>
-              <tr><td>Facturación al cliente <span className="text-xs text-gray-500">(neta, sin IVA)</span></td><td className="text-right font-medium">{pesos(res.ingreso)}</td></tr>
-              <tr><td colSpan={2} className="pb-2 text-xs text-gray-500">Tarifa cliente: {v.importeManual ? "importe manual" : tarifa(v.tarifaModalidad, v.tarifaValor)} · <b>Total al cliente con IVA {num(ivaCliente.alicuota)} %: {pesos(ivaCliente.total)}</b> (IVA {pesos(ivaCliente.iva)})</td></tr>
-              {v.tipoTransporte === "CONTRATADO" ? (
-                <>
-                  <tr><td>− Fletero <span className="text-xs text-gray-500">(neto, sin IVA)</span></td><td className="text-right">{pesos(res.fletero)}</td></tr>
-                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Tarifa fletero: {tarifa(v.fleteroModalidad, v.fleteroValor)} · <b>{ivaFletero.alicuota ? `Total a pagar al fletero con IVA ${num(ivaFletero.alicuota)} %: ${pesos(ivaFletero.total)}` : `Total a pagar al fletero: ${pesos(ivaFletero.total)} (no factura IVA)`}</b></td></tr>
-                </>
-              ) : (
-                <>
-                  <tr><td>− Chofer</td><td className="text-right">{pesos(res.comision)}</td></tr>
-                  <tr><td colSpan={2} className="pb-1 text-xs text-gray-500">Calculada sobre la facturación neta (sin IVA). Tarifa chofer: {tarifa(v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null), v.comisionValor ?? v.comisionPorcentaje)}{v.liquidacion ? <> · <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${v.liquidacion.id}`}>liquidado en L-{String(v.liquidacion.numero).padStart(5, "0")}</Link></> : ""}</td></tr>
-                </>
-              )}
-              <tr><td>− Peajes</td><td className="text-right">{pesos(res.peajes)}</td></tr>
-              <tr><td>− Viáticos</td><td className="text-right">{pesos(res.viaticos)}</td></tr>
-              <tr><td>− Otros gastos</td><td className="text-right">{pesos(res.otros)}</td></tr>
-              <tr><td>− Combustible{v.cargasCombustible.length ? ` (${v.cargasCombustible.length} carga${v.cargasCombustible.length > 1 ? "s" : ""}, ${num(v.cargasCombustible.reduce((a, c) => a + Number(c.litros), 0))} l)` : ""}</td><td className="text-right">{pesos(res.combustible)}</td></tr>
-              <tr className="border-t font-semibold"><td className="pt-1">Margen</td><td className={`pt-1 text-right ${res.margen.isNegative() ? "text-red-700" : "text-green-700"}`}>{pesos(res.margen)}{res.margenPorc ? ` (${num(res.margenPorc)} %)` : ""}</td></tr>
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-gray-500">Las tarifas quedan guardadas en el viaje y se aplican sobre {tnBase ? `${tn(tnBase)} t` : "las toneladas"} ({v.toneladasDestino ? "descargadas en destino" : "de origen, hasta que se carguen las de destino"}).</p>
         </section>
       </div>
 
@@ -178,6 +147,12 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         )}
       </section>
 
+      {puedeEditar && !cerrado && tienePermiso(u, "viajes.anular") && (
+        <section className="tarjeta mt-5 p-4">
+          <h2 className="mb-2 text-sm font-semibold">Cancelar el viaje</h2>
+          <AccionesEstado accion={cambiarEstadoAccion.bind(null, id)} siguientes={[]} puedeCancelar toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />
+        </section>
+      )}
       <section className="tarjeta mt-5 p-4">
         <h2 className="mb-3 text-sm font-semibold">Historial de estados</h2>
         <ol className="space-y-1 text-sm">

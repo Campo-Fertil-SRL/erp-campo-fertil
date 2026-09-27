@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.18.0 — Viaje con estado automático y tablero de transporte (FB-031, FB-032) (2026-09-27)
+- **Estado automático del viaje**: al guardar, sin equipo queda *Pendiente*; con equipo y chofer (o fletero) queda **En viaje** y el tractor y el acoplado también; al cargar las **toneladas de descarga en destino** queda **Finalizado** y el tractor y el acoplado vuelven a **Disponible** (si faltan las toneladas de origen, las pide). Si se cambia el equipo, el anterior queda libre.
+- En la ficha del viaje se quitó el **resumen económico** y el bloque **«Avanzar el viaje»**; los montos clave (facturación neta y con IVA, comisión del chofer o importe del fletero) pasan a *Datos del viaje*. Cancelar sigue disponible al final.
+- **Tablero de transporte** (Transporte → Tablero de transporte), por rango de fechas: estado de cada camión hoy (*Disponible* o *En viaje* con origen → destino, cliente y chofer), fletes del período (cantidad, toneladas y facturación neta), **a quién se viaja más**, **retornos** (cuáles tuvieron y cuáles no), **facturados** y **pendientes de facturar** con su detalle.
+
 ## v0.17.0 — Actualizar montos de la liquidación, neto / con IVA y comisión solo por % del chofer (FB-028, FB-029) (2026-09-27)
 - **Actualizar montos** (liquidación en Borrador): si después de crearla cargaste o cambiaste el **% de comisión** o el **sueldo fijo** del chofer, o hay viajes o adelantos nuevos del período, un clic recalcula todo. Cada viaje que cambia queda en la auditoría. Revisada: volver a Borrador; aprobada o pagada no cambia. Las facturas ya emitidas no se recalculan.
 - **Neto y con IVA**: la facturación y las tarifas del viaje son **netas (sin IVA)** y así se indica en el viaje, el listado, el formulario, la liquidación y la exportación; la **comisión del chofer se calcula sobre el neto**. El viaje muestra además el **total al cliente con IVA** y el **total a pagar al fletero con IVA** (sin IVA si el fletero es monotributista o exento). La alícuota es la de fletes de Parámetros (21 %). La exportación suma columnas «con IVA».

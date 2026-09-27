@@ -185,7 +185,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
               {Sel({ k: "choferId", label: "Chofer", lista: opciones.choferes })}
             </div>
             <p className="mt-2 text-xs text-gray-500">
-              Los equipos se arman en Flota → Equipos. Con equipo y chofer el viaje queda “Asignado” y el tractor y el acoplado pasan a estado Asignado.
+              Los equipos se arman en Flota → Equipos. Con equipo y chofer el viaje queda “En viaje” (y el tractor y el acoplado también); al cargar las toneladas en destino queda “Finalizado” y vuelven a Disponible.
               {opciones.unidades.length === 0 && <> Todavía no hay equipos: <Link className="text-marca-700 underline" href="/flota?solapa=unidades">crear uno</Link>.</>}
             </p>
           </>

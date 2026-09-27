@@ -108,7 +108,7 @@ describe("gastos, resultado y comisiones", () => {
     const v2 = await guardarViaje({ fecha: "2027-04-12", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", tipoTransporte: "CONTRATADO", transportistaId: String(transp.id), unidadId: String(uni.id), tarifaFleteroModalidad: "POR_VIAJE", tarifaFleteroValor: "900000", ...propia }, null, actor);
     if (!v2.ok) throw new Error(JSON.stringify(v2.errores));
     const v2d = await prisma.viaje.findUniqueOrThrow({ where: { id: v2.id } });
-    expect([v2d.camionId, v2d.estado]).toEqual([null, "ASIGNADO"]);
+    expect([v2d.camionId, v2d.estado]).toEqual([null, "EN_VIAJE"]);
     await cambiarEstadoViaje(v2.id, "FINALIZADO", actor);
 
     const r = await resultadoDeSiembra(c.s1);

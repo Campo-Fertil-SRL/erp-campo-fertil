@@ -271,8 +271,12 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       choferModalidad: datos.tarifaChoferModalidad, choferValor: datos.tarifaChoferValor,
     });
 
+    // Estado automático (FB-031): con el equipo completo (equipo + chofer, o fletero) el viaje queda En viaje;
+    // con las toneladas de descarga en destino queda Finalizado (y el camión y el acoplado vuelven a Disponible).
     const asignado = datos.tipoTransporte === "CONTRATADO" ? !!datos.transportistaId : !!(datos.unidadId && datos.choferId);
-    const estado = actual?.estado ?? (asignado ? "ASIGNADO" : "PENDIENTE");
+    const descargado = !!datos.toneladasDestino && Number(datos.toneladasDestino) > 0;
+    if (descargado && asignado && !(datos.toneladas && Number(datos.toneladas) > 0)) return { ok: false as const, errores: { toneladas: "Para cerrar el viaje con la descarga, informá también las toneladas de origen" } };
+    const estado = asignado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
     const retornoEstado = datos.viajeIdaId ? "NO_APLICA" : actual?.retornoEstado ?? (destino?.zona?.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
 
     const data = {
@@ -289,6 +293,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
 
+    if (actual && actual.estado !== estado) await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: estado === "FINALIZADO" ? "Descarga informada: viaje finalizado" : estado === "EN_VIAJE" ? "Equipo completo: en viaje" : "Sin equipo completo" } });
     if (!actual) {
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: datos.viajeIdaId ? "Alta del viaje de retorno" : "Alta del viaje" } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: viaje.id, despues: viaje }, tx);
@@ -302,8 +307,12 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
 
     // Estado de los equipos acorde al viaje
     const nombreEq = infoEstado(estado).estadoEquipo;
-    if (nombreEq && (!actual || !mismoEquipo)) {
-      for (const eq of [viaje.camionId, viaje.acopladoId]) if (eq) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(viaje.numero)}`, usuarioId);
+    if (nombreEq && (!actual || !mismoEquipo || actual.estado !== estado)) {
+      for (const eq of [viaje.camionId, viaje.acopladoId]) if (eq) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(viaje.numero)}: ${infoEstado(estado).nombre}`, usuarioId);
+    }
+    // Si se cambió el equipo, el anterior queda libre
+    if (actual && !mismoEquipo && ESTADOS_ACTIVOS.includes(actual.estado as EstadoViaje)) {
+      for (const eq of [actual.camionId, actual.acopladoId]) if (eq && eq !== viaje.camionId && eq !== viaje.acopladoId) await sincronizarEstadoEquipo(tx, eq, "Disponible", `Viaje ${numeroViaje(viaje.numero)}: se cambió el equipo`, usuarioId);
     }
     return { ok: true as const, id: viaje.id };
   });

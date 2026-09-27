@@ -7,6 +7,7 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Transporte",
     items: [
+      { href: "/transporte", etiqueta: "Tablero de transporte", permiso: "viajes.ver" },
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
       { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },

@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 22 m | 0 h 37 m | **5 h 02 m** |
-| **Interactivo** | 1 h 18 m | 1 h 08 m | — | 0 h 28 m | **2 h 54 m** |
-| **Total trabajo** | | | | | **7 h 56 m** |
+| **Interactivo** | 1 h 24 m | 1 h 08 m | — | 0 h 29 m | **3 h 01 m** |
+| **Total trabajo** | | | | | **8 h 03 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -142,6 +142,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 22:50 | 22:51 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.17.0 |
 | 2026-09-27 | 22:51 | 22:53 | 0 h 02 m | Interactivo | Desarrollo | 10 | FB-030: propuesta de cuenta corriente de choferes y talonarios |
 | 2026-09-27 | 22:58 | 22:59 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.17.0 (verde) |
+| 2026-09-27 | 23:02 | 23:08 | 0 h 06 m | Interactivo | Desarrollo | 10 | FB-031 estado automático del viaje, sin resumen económico ni «Avanzar»; FB-032 tablero de transporte; pruebas (175) y navegador |
+| 2026-09-27 | 23:08 | 23:09 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.18.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
