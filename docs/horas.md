@@ -13,8 +13,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 12 m | 0 h 37 m | **4 h 52 m** |
-| **Interactivo** | 0 h 09 m | 0 h 48 m | — | 0 h 18 m | **1 h 15 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 13 m | 0 h 37 m | **4 h 53 m** |
+| **Interactivo** | 0 h 09 m | 0 h 48 m | — | 0 h 17 m | **1 h 14 m** |
 | **Total trabajo** | | | | | **6 h 07 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -106,7 +106,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 03:05 | 03:12 | 0 h 07 m | Autónomo | Pruebas automáticas | 10 | 11 pruebas nuevas (151 en total), backup y restauración reales, 5 años de datos simulados, 48 pantallas en escritorio y celular |
 | 2026-09-27 | 03:12 | 03:14 | 0 h 02 m | Autónomo | Despliegue/config. | 10 | Documentación, CI con backup y restauración, versión 0.10.0, publicación |
 | 2026-09-27 | 13:29 | 13:35 | 0 h 06 m | Interactivo | Desarrollo | 10 | FB-016: viajes de ejemplo con los datos cargados para ver comisiones, con botón para borrarlos; 3 pruebas nuevas (154), navegador |
-| 2026-09-27 | 13:35 | 13:37 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.10.1 |
+| 2026-09-27 | 13:35 | 13:36 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.10.1 |
+| 2026-09-27 | 13:43 | 13:44 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.10.1 (verde) |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
