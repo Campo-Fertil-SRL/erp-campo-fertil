@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 23 m | 0 h 37 m | **5 h 03 m** |
-| **Interactivo** | 1 h 24 m | 1 h 25 m | — | 0 h 30 m | **3 h 19 m** |
-| **Total trabajo** | | | | | **8 h 22 m** |
+| **Interactivo** | 1 h 24 m | 1 h 15 m | — | 0 h 30 m | **3 h 09 m** |
+| **Total trabajo** | | | | | **8 h 12 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -145,8 +145,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 23:02 | 23:08 | 0 h 06 m | Interactivo | Desarrollo | 10 | FB-031 estado automático del viaje, sin resumen económico ni «Avanzar»; FB-032 tablero de transporte; pruebas (175) y navegador |
 | 2026-09-27 | 23:08 | 23:09 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.18.0 |
 | 2026-09-27 | 23:17 | 23:18 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.18.0 (verde) |
-| 2026-09-27 | 23:18 | 23:35 | 0 h 17 m | Interactivo | Correcciones | 10 | FB-033 tarifa del chofer como monto y % de comisión aplicado en la liquidación (migración aditiva, viajes de ejemplo, liquidación, exportación); pruebas actualizadas (175) y navegador |
-| 2026-09-27 | 23:35 | 23:36 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.19.0 |
+| 2026-09-27 | 23:18 | 23:25 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-033 tarifa del chofer como monto y % de comisión aplicado en la liquidación (migración aditiva, viajes de ejemplo, liquidación, exportación); pruebas actualizadas (175) y navegador |
+| 2026-09-27 | 23:25 | 23:26 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.19.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
