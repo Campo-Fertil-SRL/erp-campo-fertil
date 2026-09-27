@@ -9,6 +9,8 @@ Se separa en dos modos (FB-005):
 Dentro de cada modo se indica la categoría (FB-003): Desarrollo · Correcciones · Pruebas automáticas · Despliegue/configuración.
 La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se suma.
 
+Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo de **carga y adaptación de datos** (modo **Usuaria**): es tiempo del proyecto, pero no de Claude. Se toma desde que avisa que empieza hasta su siguiente mensaje (reloj real).
+
 ## Resumen acumulado
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
@@ -16,6 +18,7 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 17 m | 0 h 37 m | **4 h 57 m** |
 | **Interactivo** | 0 h 32 m | 0 h 58 m | — | 0 h 22 m | **1 h 52 m** |
 | **Total trabajo** | | | | | **6 h 49 m** |
+| **Usuaria: carga de datos** | | | | | en curso desde 16:02 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -121,6 +124,7 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 15:43 | 15:47 | 0 h 04 m | Interactivo | Correcciones | 10 | FB-021: propio/arrendado, propietario y vencimiento en exportar/importar campos; pruebas (168) y navegador |
 | 2026-09-27 | 15:47 | 15:48 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.2 |
 | 2026-09-27 | 15:54 | 15:55 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.12.2 (verde) |
+| 2026-09-27 | 16:02 | (en curso) | — | Usuaria | Carga de datos | 10 | Adapta su planilla de campos y lotes para importarla |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
