@@ -1,7 +1,7 @@
 // Importación de maestros desde Excel (.xlsx) o CSV: plantilla, lectura, vista previa con errores por fila
 // y confirmación. La confirmación vuelve a validar TODO en el servidor (nunca confía en la vista previa)
 // y crea cada registro con el mismo servicio (y la misma auditoría) que el alta manual.
-import { readSheet } from "read-excel-file/node";
+import readXlsxFile from "read-excel-file/node";
 import type { CampoDef, EntidadDef } from "./entidades/tipos";
 import { crear, opcionesRelaciones } from "./entidades/servicio";
 import { validarEntidad, type Valores } from "./entidades/validacion";
@@ -59,11 +59,19 @@ export function leerCsv(texto: string): string[][] {
 
 const fechaIso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** Lee el archivo subido (xlsx o csv) como matriz de textos. */
-export async function leerArchivo(nombre: string, datos: Buffer): Promise<string[][]> {
+const normHoja = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * Lee el archivo subido (xlsx o csv) como matriz de textos. En un Excel con varias hojas (la planilla de carga)
+ * se toma la hoja con el nombre indicado; si no hay una con ese nombre, la primera.
+ */
+export async function leerArchivo(nombre: string, datos: Buffer, hoja?: string | null): Promise<string[][]> {
   if (/\.xlsx$/i.test(nombre)) {
-    const hoja = await readSheet(datos);
-    return hoja.map((fila) => fila.map((v) => (v === null || v === undefined ? "" : v instanceof Date ? fechaIso(v) : String(v))));
+    const hojas = await readXlsxFile(datos);
+    const elegida = (hoja ? hojas.find((h) => normHoja(h.sheet) === normHoja(hoja)) : null)
+      ?? (hojas.some((h) => normHoja(h.sheet) === "instrucciones") && hoja ? null : hojas.find((h) => normHoja(h.sheet) !== "instrucciones") ?? hojas[0]);
+    if (!elegida) throw new Error(`Este archivo es la planilla de carga pero no tiene la hoja «${hoja}». Subilo en el módulo que corresponde a la hoja que completaste.`);
+    return elegida.data.map((fila) => fila.map((v) => (v === null || v === undefined ? "" : v instanceof Date ? fechaIso(v) : String(v))));
   }
   if (/\.(csv|txt)$/i.test(nombre)) {
     // Excel en Windows guarda los CSV en ANSI (Windows-1252) salvo que se elija UTF-8.
@@ -122,6 +130,7 @@ export async function prepararImportacion(def: EntidadDef, matriz: string[][], n
   if (!filasUtiles.length) throw new Error("El archivo está vacío");
   const [encabezado, ...resto] = filasUtiles;
   const datos = resto.filter((f) => !f.some((c) => c.includes("borrar esta fila")));
+  const filaEnArchivo = new Map(matriz.map((f, i) => [f, i + 1])); // número real aunque haya filas vacías o de ayuda
   if (datos.length > MAX_FILAS) throw new Error(`El archivo tiene ${datos.length} filas: el máximo por importación es ${MAX_FILAS}`);
   const columnas = encabezado.map((titulo) => {
     const n = normalizar(titulo.replace(/\*/g, ""));
@@ -142,7 +151,7 @@ export async function prepararImportacion(def: EntidadDef, matriz: string[][], n
     });
     const v = validarEntidad(def, valores, "alta");
     for (const [k, e] of Object.entries(v.errores)) if (!errores[k]) errores[k] = e;
-    return { n: numeros?.[i] ?? i + 2, valores, errores };
+    return { n: numeros?.[i] ?? filaEnArchivo.get(f) ?? i + 2, valores, errores };
   });
   marcarRepetidos(filas, [def.etiqueta[0], ...campos.filter((c) => c.tipo === "patente" || c.tipo === "cuit").map((c) => c.nombre)]);
   return { columnas, faltantes, filas };

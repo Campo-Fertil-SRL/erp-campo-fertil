@@ -119,7 +119,8 @@ function detectarColumnas(encabezado: string[], datos: string[][], cultivos: str
 export async function prepararImportacionCampos(matriz: string[][]): Promise<PreviaCampos> {
   const utiles = matriz.map((f, i) => ({ f, n: i + 1 })).filter(({ f }) => f.some((c) => c.trim() !== ""));
   if (!utiles.length) throw new Error("El archivo está vacío");
-  const [enc, ...resto] = utiles;
+  const [enc, ...todas] = utiles;
+  const resto = todas.filter(({ f }) => !f.some((c) => c.includes("borrar esta fila"))); // fila de ayuda de la planilla
   if (resto.length > MAX_FILAS_CAMPOS) throw new Error(`El archivo tiene ${resto.length} filas: el máximo por importación es ${MAX_FILAS_CAMPOS}`);
   const cultivos = await prisma.cultivo.findMany({ select: { nombre: true } });
   const cols = detectarColumnas(enc.f, resto.map((r) => r.f), cultivos.map((c) => c.nombre));

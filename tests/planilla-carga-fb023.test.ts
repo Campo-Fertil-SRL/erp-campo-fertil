@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import readXlsxFile from "read-excel-file/node";
+import { prisma } from "@/lib/db";
+import { obtenerEntidad } from "@/lib/entidades/catalogo";
+import { leerArchivo, prepararImportacion, confirmarImportacion } from "@/lib/importacion";
+import { prepararImportacionCampos, confirmarImportacionCampos } from "@/lib/agro/importarCampos";
+import { HOJAS_CARGA, hojaDe, planillaDeCarga } from "@/lib/planillaCarga";
+import { crearXlsx } from "@/lib/xlsx";
+import { limpiar, adminId } from "./helpers";
+
+const HOY = new Date("2026-09-27T12:00:00Z");
+let actor = 0;
+beforeEach(async () => { await limpiar(); actor = await adminId(); });
+
+describe("planilla de carga en Excel (FB-023)", () => {
+  it("tiene instrucciones, una hoja por dato a cargar con sus títulos y las fichas incompletas", async () => {
+    const hojas = await readXlsxFile(await planillaDeCarga(HOY));
+    const nombres = hojas.map((h) => h.sheet);
+    expect(nombres[0]).toBe("Instrucciones");
+    for (const { hoja } of HOJAS_CARGA) expect(nombres).toContain(hoja);
+    expect(nombres).toContain("Fichas incompletas");
+    const clientes = hojas.find((h) => h.sheet === "Clientes")!.data;
+    expect(clientes[0]).toContain("Razón social *");
+    expect(String(clientes[1][0])).toContain("borrar esta fila");
+    const vehiculos = hojas.find((h) => h.sheet === "Tractores y acoplados")!.data;
+    expect(vehiculos[0]).toContain("Tipo de vehículo *");
+  });
+
+  it("la hoja de campos y lotes trae lo ya cargado y reimportarla no duplica nada", async () => {
+    const r = await confirmarImportacionCampos((await prepararImportacionCampos([
+      ["Campo", "Lote", "Hectáreas", "Cultivo", "Ing. agrónomo"],
+      ["El Rincon", "1", "37", "Trigo", "Facundo"],
+      ["El Rincon", "2", "400", "", "Facundo"],
+    ])).filas, actor, HOY);
+    if (!r.ok) throw new Error(r.errores.join());
+    const libro = await planillaDeCarga(HOY);
+    const matriz = await leerArchivo("planilla.xlsx", libro, "Campos y lotes");
+    expect(matriz.filter((f) => f[0] === "El Rincon")).toHaveLength(2);
+    const p = await prepararImportacionCampos(matriz);
+    expect(p.filas.filter((f) => f.errores.length)).toEqual([]);
+    const r2 = await confirmarImportacionCampos(p.filas, actor, HOY);
+    expect(r2.ok && r2.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0 });
+    // Las fichas incompletas listan el lote sin cultivo ni ganado / el campo sin datos
+    const pend = (await readXlsxFile(libro)).find((h) => h.sheet === "Fichas incompletas")!.data;
+    expect(pend[0]).toEqual(["Tipo", "Registro", "Le falta"]);
+  });
+
+  it("cada módulo toma su hoja de la planilla completada y la importa (con la fila de ayuda y los números de fila reales)", async () => {
+    const hojas = await readXlsxFile(await planillaDeCarga(HOY));
+    const titulos = hojas.find((h) => h.sheet === "Clientes")!.data.slice(0, 2).map((f) => f.map((v) => String(v ?? "")));
+    const col = (t: string) => titulos[0].indexOf(t);
+    const fila = (v: Record<string, string>) => titulos[0].map((t) => v[t] ?? "");
+    const completada = crearXlsx([
+      { nombre: "Instrucciones", filas: [["…"]] },
+      { nombre: "Choferes", filas: [["Nombre *"], ["Pedro"]] },
+      { nombre: "Clientes", titulos: true, ayuda: true, filas: [...titulos, fila({ "Razón social *": "Acopio Norte SA", Localidad: "Villaguay" }), fila({ "Razón social *": "Molino Sur SRL" })] },
+    ]);
+    expect(col("Razón social *")).toBeGreaterThanOrEqual(0);
+    const matriz = await leerArchivo("planilla-de-carga.xlsx", completada, hojaDe("clientes"));
+    const previa = await prepararImportacion(obtenerEntidad("clientes")!, matriz);
+    expect(previa.faltantes).toEqual([]);
+    expect(previa.filas.map((f) => f.n)).toEqual([3, 4]);
+    expect(previa.filas.flatMap((f) => Object.values(f.errores))).toEqual([]);
+    const r = await confirmarImportacion(obtenerEntidad("clientes")!, previa.filas, actor);
+    expect(r.creados).toBe(2);
+    expect((await prisma.cliente.findMany({ orderBy: { razonSocial: "asc" } })).map((c) => c.razonSocial)).toEqual(["Acopio Norte SA", "Molino Sur SRL"]);
+    // Si se sube en un módulo cuya hoja no está, se avisa en vez de leer otra hoja
+    await expect(leerArchivo("planilla-de-carga.xlsx", completada, hojaDe("proveedores"))).rejects.toThrow("no tiene la hoja «Proveedores»");
+    // Un Excel común (sin hoja de instrucciones) se sigue leyendo desde su primera hoja
+    const comun = crearXlsx([{ nombre: "Hoja1", filas: [["Razón social"], ["X"]] }]);
+    expect(await leerArchivo("clientes.xlsx", comun, hojaDe("clientes"))).toEqual([["Razón social"], ["X"]]);
+  });
+});

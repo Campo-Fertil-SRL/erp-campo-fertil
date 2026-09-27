@@ -39,6 +39,11 @@ export default async function Configuracion() {
           </Link>
         ))}
       </div>
+      <div className="tarjeta mt-5 p-4">
+        <p className="font-medium">Planilla de carga (Excel)</p>
+        <p className="mb-2 text-sm text-gray-500">Un Excel con una hoja por cada dato a cargar (campos y lotes, clientes, choferes, tractores…), con listas desplegables y las fichas incompletas, para que la empresa lo complete. Después se sube el mismo archivo en cada Importar.</p>
+        <a className="btn-secundario" href="/api/planilla-carga">Descargar planilla de carga</a>
+      </div>
       {tienePermiso(u, "configuracion.configurar") && <PanelViajesEjemplo hay={await hayViajesEjemplo()} />}
       {tienePermiso(u, "configuracion.configurar") && <PanelDemo hayDemo={await hayDemo()} />}
     </>

@@ -14,7 +14,7 @@ export async function revisarCamposAccion(_p: EstadoCampos, f: FormData): Promis
     const archivo = f.get("archivo");
     if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí un archivo de Excel (.xlsx) o CSV" };
     if (archivo.size > 5 * 1024 * 1024) return { error: "El archivo supera los 5 MB" };
-    const previa = await prepararImportacionCampos(await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer())));
+    const previa = await prepararImportacionCampos(await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer()), "Campos y lotes"));
     return { previa, archivo: archivo.name };
   } catch (e) {
     return { error: (e as Error).message };

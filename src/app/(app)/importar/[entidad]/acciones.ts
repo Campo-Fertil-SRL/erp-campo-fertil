@@ -4,6 +4,7 @@ import { requerirPermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { confirmarImportacion, confirmarImportacionVehiculos, leerArchivo, prepararImportacion, prepararImportacionVehiculos, MAX_FILAS, type Previa, type ResultadoImportacion } from "@/lib/importacion";
 import { tienePermiso } from "@/lib/auth";
+import { hojaDe } from "@/lib/planillaCarga";
 import { auditar } from "@/lib/auditoria";
 
 export type EstadoImportacion = { error?: string; previa?: Previa; archivo?: string; resultado?: ResultadoImportacion } | undefined;
@@ -21,7 +22,7 @@ export async function revisarArchivoAccion(slug: string, _p: EstadoImportacion, 
     const archivo = f.get("archivo");
     if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí un archivo de Excel (.xlsx) o CSV" };
     if (archivo.size > MAX_BYTES) return { error: "El archivo supera los 5 MB" };
-    const matriz = await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer()));
+    const matriz = await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer()), hojaDe(slug) ?? def.titulo);
     const previa = slug === VEHICULOS ? await prepararImportacionVehiculos(obtenerEntidad("camiones")!, obtenerEntidad("acoplados")!, matriz) : await prepararImportacion(def, matriz);
     return { previa, archivo: archivo.name };
   } catch (e) {

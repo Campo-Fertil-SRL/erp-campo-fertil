@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.14.0 — Planilla de carga en Excel (FB-023) (2026-09-27)
+- **Planilla de carga** (Configuración → “Descargar planilla de carga”, o el enlace en cada pantalla de Importar): un solo archivo de Excel para que la empresa complete todo lo pendiente. Trae una hoja de **Instrucciones**, una hoja por cada dato a cargar (Campos y lotes, Ingenieros agrónomos, Clientes, Proveedores, Choferes, Tractores y acoplados, Equipos, Maquinaria, Orígenes y destinos, Artículos, Depósitos, Cajas y bancos, Reglas de comisión de choferes, Documentación) con los mismos títulos que la importación, **listas desplegables** con los datos reales del ERP (cultivos, agrónomos, clientes, estados, opciones…) y la hoja **Fichas incompletas** con lo ya cargado que tiene datos faltantes.
+- La hoja **Campos y lotes** viene completada con lo que ya está en el ERP: se agregan filas con los lotes que faltan y al reimportar no se duplica nada.
+- Para importar se sube **el mismo archivo** en cada módulo: el ERP toma solo la hoja que corresponde (ej. en Proveedores → Importar lee la hoja «Proveedores»). Si la hoja no está, lo avisa. La fila gris de ayuda se ignora y los errores indican el número de fila real del Excel.
+- Sin cambios en la base de datos ni dependencias nuevas.
+
 ## v0.13.0 — Reporte de ocupación de campos (FB-022) (2026-09-27)
 - Reporte **Ocupación de campos** (Reportes → Agricultura, o el botón “Ocupación de campos” en Campos y lotes): por campo, a la fecha que elijas, la superficie, cuánto está **sembrado** y cuánto **con ganado** (en ha y %), el **% ocupado**, lo **disponible** (ha y %), si es propio o arrendado y el **ingeniero agrónomo** a cargo. Totales generales, filtros por campo e ingeniero, descarga en Excel (CSV) y PDF.
 - Reporte **Ocupación por lote**: cada lote con sus cultivos, ganado, hectáreas disponibles, % ocupado y la próxima fecha en que se libera.
