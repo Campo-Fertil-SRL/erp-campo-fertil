@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.8.1 — Actualización tolerante a cortes de Internet (FB-015) (2026-09-27)
+- ACTUALIZAR ERP e INICIAR ERP reintentan la construcción (hasta 3 veces, con espera) cuando falla la conexión con Docker Hub o npm.
+- Si Docker Hub sigue sin responder y la imagen base ya está en la PC, se construye con ella sin consultar Internet.
+- Ya no se fuerza la descarga de la imagen base en cada actualización.
+- El mensaje de error indica claramente cuando el problema es la conexión.
+
 ## v0.8.0 — Etapa 8: costos y rentabilidad (2026-09-26)
 - Nueva sección **Costos → Rentabilidad** para cualquier período (este mes, mes anterior, 90 días, año o fechas a elección):
   - **Estado de resultados** por área (Transporte, Agricultura, Estructura) sin duplicaciones, con la explicación de cómo se calcula.

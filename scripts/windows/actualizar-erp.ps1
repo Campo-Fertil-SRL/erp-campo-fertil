@@ -86,8 +86,14 @@ function Volver-Atras([string]$motivo) {
 
 Paso 'Actualizando dependencias y construyendo (puede tardar varios minutos)'
 [void](Compose @('pull', 'db'))
-$b = Compose @('build', '--pull') -Mostrar
-if ($b.Codigo -ne 0) { Volver-Atras 'Falló la construcción de la nueva versión (el ERP anterior siguió funcionando).' }
+# Se carga la versión nueva de la rutina de construcción (con reintentos si se corta Internet).
+$fc = Join-Path $PSScriptRoot '_construir.ps1'
+if (Test-Path $fc) { . $fc }
+if (Get-Command Construir-App -ErrorAction SilentlyContinue) { $b = Construir-App } else { $b = Compose @('build') -Mostrar }
+if ($b.Codigo -ne 0) {
+    $m = if (Get-Command Mensaje-Falla-Construccion -ErrorAction SilentlyContinue) { Mensaje-Falla-Construccion $b } else { 'Falló la construcción de la nueva versión.' }
+    Volver-Atras "$m (el ERP anterior siguió funcionando)."
+}
 OK 'Nueva versión construida'
 
 Paso 'Reiniciando con la nueva versión (aplica migraciones)'

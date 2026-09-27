@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 24 m | 0 h 11 m | 0 h 58 m | 0 h 32 m | **4 h 05 m** |
-| **Interactivo** | 0 h 03 m | 0 h 44 m | — | 0 h 15 m | **1 h 02 m** |
-| **Total trabajo** | | | | | **5 h 07 m** |
+| **Autónomo** | 2 h 24 m | 0 h 11 m | 0 h 59 m | 0 h 32 m | **4 h 06 m** |
+| **Interactivo** | 0 h 03 m | 0 h 48 m | — | 0 h 16 m | **1 h 07 m** |
+| **Total trabajo** | | | | | **5 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -95,6 +95,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 14:50 | 15:01 | 0 h 11 m | Autónomo | Desarrollo | 8 | Con el OK de la usuaria: motor de rentabilidad (camiones, viajes, choferes, clientes, circuitos, fleteros), estado de resultados sin duplicar, maquinaria en agro, centros de costo, gastos de estructura, pago de liquidaciones en caja |
 | 2026-09-26 | 15:01 | 15:08 | 0 h 07 m | Autónomo | Pruebas automáticas | 8 | 6 pruebas nuevas + liquidación pagada (130 en total), recorrido en navegador y celular, demo más realista |
 | 2026-09-26 | 15:08 | 15:11 | 0 h 03 m | Autónomo | Despliegue/config. | 8 | Documentación, versión 0.8.0, publicación |
+| 2026-09-26 | 15:16 | 15:17 | 0 h 01 m | Autónomo | Pruebas automáticas | 8 | Control del CI de v0.8.0 (verde) |
+| 2026-09-27 | 00:49 | 00:53 | 0 h 04 m | Interactivo | Correcciones | 8 | FB-015: construcción con reintentos y sin depender de Docker Hub si la base ya está en la PC |
+| 2026-09-27 | 00:53 | 00:54 | 0 h 01 m | Interactivo | Despliegue/config. | 8 | Publicación v0.8.1 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

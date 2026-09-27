@@ -1,6 +1,7 @@
 ﻿# INICIAR ERP: verifica Docker, levanta la base y la aplicación, aplica migraciones
 # pendientes (automático al arrancar la app), comprueba que responda y abre el navegador.
 . (Join-Path $PSScriptRoot '_comun.ps1')
+. (Join-Path $PSScriptRoot '_construir.ps1')
 $log = Iniciar-Log 'iniciar'
 Titulo 'INICIAR ERP'
 
@@ -35,12 +36,12 @@ if ((Test-Path $pendiente) -and $img.Codigo -eq 0) {
     if ((Ejecutar 'docker' @('volume', 'inspect', 'erp_pgdata')).Codigo -eq 0) {
         if (-not (Crear-Backup 'erp_pre_actualizacion')) { ERR 'Sin backup no se instala la actualización.'; [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
     }
-    $b = Compose @('build') -Mostrar
-    if ($b.Codigo -ne 0) { ERR 'No se pudo construir la nueva versión; se sigue usando la anterior.' } else { OK 'Nueva versión construida'; Remove-Item $pendiente -Force }
+    $b = Construir-App
+    if ($b.Codigo -ne 0) { ERR "$(Mensaje-Falla-Construccion $b) Se sigue usando la versión anterior." } else { OK 'Nueva versión construida'; Remove-Item $pendiente -Force }
 } elseif ($img.Codigo -ne 0) {
     Info 'Primera vez: construyendo la aplicación (puede tardar 5 a 10 minutos)...'
-    $b = Compose @('build') -Mostrar
-    if ($b.Codigo -ne 0) { ERR 'No se pudo construir la aplicación. Revisá tu conexión a Internet y volvé a intentar.'; [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
+    $b = Construir-App
+    if ($b.Codigo -ne 0) { ERR "No se pudo construir la aplicación. $(Mensaje-Falla-Construccion $b)"; [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
     OK 'Aplicación construida'
     Remove-Item $pendiente -Force -ErrorAction SilentlyContinue
 }
