@@ -574,6 +574,12 @@ model Viaje {
   fleteroValor     Decimal? @map("fletero_valor") @db.Decimal(14, 2)
   fleteroImporte   Decimal  @default(0) @map("fletero_importe") @db.Decimal(14, 2)
 
+  // Tarifa del chofer (FB-033): MONTO que le corresponde por el viaje ($/t o $/viaje, neto). La comisión se calcula
+  // recién en la liquidación: importeChofer × % de comisión de su ficha. Nulo en viajes anteriores (cálculo legado).
+  tarifaChoferModalidad String?  @map("tarifa_chofer_modalidad") // POR_TONELADA | POR_VIAJE
+  tarifaChoferValor     Decimal? @map("tarifa_chofer_valor") @db.Decimal(14, 2)
+  importeChofer         Decimal  @default(0) @map("importe_chofer") @db.Decimal(14, 2)
+
   // Snapshot de comisión del chofer: regla aplicada al asignarlo (no cambia si la regla cambia)
   comisionPorcentaje Decimal?             @map("comision_porcentaje") @db.Decimal(5, 2) // legado / base FACTURACION
   comisionReglaId    Int?                 @map("comision_regla_id")

@@ -17,11 +17,7 @@ const MOD_TARIFA = [
   { valor: "POR_TONELADA", etiqueta: "$ por tonelada" },
   { valor: "POR_VIAJE", etiqueta: "$ por viaje" },
 ];
-const MOD_CHOFER = [
-  { valor: "TONELADA", etiqueta: "$ por tonelada" },
-  { valor: "FACTURACION", etiqueta: "% de la facturación" },
-  { valor: "VIAJE", etiqueta: "$ por viaje" },
-];
+const MOD_CHOFER = MOD_TARIFA; // la tarifa del chofer es un monto; el % de comisión se aplica en la liquidación (FB-033)
 
 /** Número escrito como 1.234,5 o 1234.5 */
 function n(x: string | undefined): number | null {
@@ -106,7 +102,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   };
   const impCliente = calc(v.tarifaClienteModalidad || "POR_TONELADA", v.tarifaClienteValor, null);
   const impFletero = calc(v.tarifaFleteroModalidad || "POR_TONELADA", v.tarifaFleteroValor, null);
-  const impChofer = calc(v.tarifaChoferModalidad || "TONELADA", v.tarifaChoferValor, impCliente);
+  const impChofer = calc(v.tarifaChoferModalidad || "POR_TONELADA", v.tarifaChoferValor, null);
   const cosechas = opciones.cosechas.filter((c) => !v.campoId || c.campo === v.campoId);
 
   const Sel = ({ k, label, lista, req, crear }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean; crear?: (t: string) => ReturnType<ReturnType<typeof crearCon>> }) => (
@@ -129,7 +125,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
         <input aria-label={titulo} id={`${pref}Valor`} name={`${pref}Valor`} inputMode="decimal" placeholder="Valor" value={v[`${pref}Valor`] ?? ""} onChange={(e) => tocar(`${pref}Valor`, e.target.value)} className={`input ${err[`${pref}Valor`] ? "!border-red-400" : ""}`} />
       </div>
       {err[`${pref}Valor`] && <p className="mt-1 text-xs text-red-600">{err[`${pref}Valor`]}</p>}
-      <p className="mt-2 text-sm">Importe neto (sin IVA): <b>{importe === null ? "—" : pesos(importe)}</b>{sugeridas[`${pref}Valor`] && <span className="ml-2 rounded bg-acento-50 px-1.5 py-0.5 text-xs text-acento-700">{pref === "tarifaChofer" ? "sugerida (% de la ficha o último viaje)" : "sugerida (último viaje)"}</span>}</p>
+      <p className="mt-2 text-sm">Importe neto (sin IVA): <b>{importe === null ? "—" : pesos(importe)}</b>{sugeridas[`${pref}Valor`] && <span className="ml-2 rounded bg-acento-50 px-1.5 py-0.5 text-xs text-acento-700">{pref === "tarifaChofer" ? "sugerida (último viaje o tarifa cliente)" : "sugerida (último viaje)"}</span>}</p>
       <p className="text-xs text-gray-500">{ayuda}</p>
     </div>
   );
@@ -198,14 +194,11 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Tarifa({ pref: "tarifaCliente", titulo: "Tarifa cliente", modos: MOD_TARIFA, importe: impCliente, ayuda: "Lo que se le factura al cliente." })}
           {contratado
             ? Tarifa({ pref: "tarifaFletero", titulo: "Tarifa fletero", modos: MOD_TARIFA, importe: impFletero, ayuda: "Lo que se le paga al fletero (costo del viaje)." })
-            : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Lo que cobra el chofer por este viaje; se paga en su liquidación." })}
+            : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Monto que le corresponde al chofer por el viaje (neto). En su liquidación se le aplica el % de comisión de su ficha." })}
         </div>
         <p className="mt-3 text-xs text-gray-500">
           Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t)` : ""}. Quedan guardadas en el viaje.
         </p>
-        {impCliente !== null && (
-          <p className="mt-2 text-sm">Resultado estimado (sin gastos): <b>{pesos(impCliente - (contratado ? impFletero ?? 0 : impChofer ?? 0))}</b></p>
-        )}
         <div className="mt-4">
           <label className="etiqueta" htmlFor="observaciones">Observaciones</label>
           <textarea id="observaciones" name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(e) => set("observaciones", e.target.value)} className="input" />

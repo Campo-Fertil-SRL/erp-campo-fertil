@@ -9,7 +9,7 @@ import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } from "../acciones";
 
-const BASE: Record<string, string> = { FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
+const BASE: Record<string, string> = { PORCENTAJE_TARIFA: "% s/tarifa", FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
 const TIPO: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
 const BOTON: Record<string, { texto: string; permiso: string; clase: string }> = {
   REVISADA: { texto: "Marcar como revisada", permiso: "liquidaciones.editar", clase: "btn-primario" },
@@ -38,12 +38,13 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
         <a href={`/api/liquidaciones/${id}/pdf`} className="btn-secundario" target="_blank">Descargar PDF</a>
       </Encabezado>
       {ok && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
-      {l.estado === "BORRADOR" && <Aviso tipo="info">Si cargaste o cambiaste el % de comisión o el sueldo fijo del chofer o viajes del período después de crear esta liquidación, tocá <b>Actualizar montos</b>. La comisión se calcula sobre la facturación <b>neta (sin IVA)</b>.</Aviso>}
+      {l.estado === "BORRADOR" && !l.chofer.porcentajeComision && l.chofer.modalidadLiquidacion !== "SUELDO_FIJO" && <Aviso tipo="error">El chofer no tiene <b>% de comisión</b> en su ficha: la comisión de los viajes queda en $ 0. Cargalo en la ficha del chofer y tocá <b>Actualizar montos</b>.</Aviso>}
+      {l.estado === "BORRADOR" && <Aviso tipo="info">Si cargaste o cambiaste el % de comisión o el sueldo fijo del chofer o viajes del período después de crear esta liquidación, tocá <b>Actualizar montos</b>. La comisión es el <b>% de la ficha del chofer</b> sobre la <b>tarifa del chofer</b> de cada viaje (neta, sin IVA).</Aviso>}
       {l.estado === "REVISADA" && <Aviso tipo="info">Para actualizar montos con datos cargados después, volvé la liquidación a Borrador.</Aviso>}
       {["APROBADA", "PAGADA"].includes(l.estado) && <Aviso tipo="info">Liquidación {infoLiquidacion(l.estado).nombre.toLowerCase()}: sus valores quedan congelados.</Aviso>}
 
       <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[["Viajes", `${l.cantidadViajes} · ${num(l.toneladas)} t`], ["Facturación neta de los viajes (sin IVA)", pesos(l.facturacion)], ["Comisión", pesos(l.comision)], ["TOTAL A PAGAR", pesos(l.total)]].map(([t, v]) => (
+        {[["Viajes", `${l.cantidadViajes} · ${num(l.toneladas)} t`], ["Base de comisión (tarifa chofer neta)", pesos(l.facturacion)], ["Comisión", pesos(l.comision)], ["TOTAL A PAGAR", pesos(l.total)]].map(([t, v]) => (
           <div key={t} className="tarjeta p-4"><p className="text-xs uppercase text-gray-500">{t}</p><p className="text-xl font-semibold">{v}</p></div>
         ))}
       </section>
@@ -54,7 +55,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
           {borrador && <form action={actualizarAccion.bind(null, id)} title="Suma los viajes y adelantos pendientes del período y recalcula cada viaje con el % de comisión que tiene hoy la ficha del chofer (y su sueldo fijo)"><button className="btn-secundario !py-1.5 text-sm">Actualizar montos</button></form>}
         </div>
         <table className="tabla">
-          <thead><tr><th>Fecha</th><th>Viaje</th><th className="text-right">t</th><th className="text-right">Facturación neta (sin IVA)</th><th className="text-right">Base</th><th className="text-right">Comisión</th><th></th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Viaje</th><th className="text-right">t</th><th className="text-right">Tarifa chofer neta (base)</th><th className="text-right">Base</th><th className="text-right">Comisión</th><th></th></tr></thead>
           <tbody>
             {viajes.map((i) => (
               <tr key={i.id}>

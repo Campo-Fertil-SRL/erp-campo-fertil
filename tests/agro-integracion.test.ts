@@ -100,7 +100,7 @@ describe("gastos, resultado y comisiones", () => {
     const uni = await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: cam.id } });
     const campo = (await prisma.siembra.findUniqueOrThrow({ where: { id: c.s1 }, include: { lote: true } })).lote.campoId;
     const propia = { mercaderiaPropia: "1", campoId: String(campo), cosechaId: String(co.id) };
-    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", unidadId: String(uni.id), choferId: String(ch.id), tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "8", ...propia }, null, actor);
+    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", unidadId: String(uni.id), choferId: String(ch.id), tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "1000000", ...propia }, null, actor);
     if (!v1.ok) throw new Error(JSON.stringify(v1.errores));
     await agregarGasto(v1.id, { tipo: "PEAJE", descripcion: "", importe: "20000", fecha: "2027-04-11" }, actor);
     // flete contratado (sin camión ni chofer propio)

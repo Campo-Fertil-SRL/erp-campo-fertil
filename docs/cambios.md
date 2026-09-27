@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.19.0 — Tarifa del chofer como monto; el % de comisión se aplica en la liquidación (FB-033) (2026-09-27)
+- En el viaje, **Tarifa chofer** se carga como **monto**: $ por tonelada o $ por viaje (neto, sin IVA). Se sugiere la del último viaje del chofer en ese recorrido o, si no hay, la del cliente.
+- La **comisión** es el **% de comisión de la ficha del chofer aplicado sobre ese monto**, y se calcula **en la liquidación** (al crearla y con «Actualizar montos»). En el viaje se ve como *estimada*.
+- La liquidación muestra la **tarifa chofer neta (base)** de cada viaje, el % y la comisión, y avisa si el chofer no tiene % cargado.
+- Los viajes cargados antes de esta versión conservan el cálculo que tenían. Al editarlos se pasan al nuevo modelo.
+- Base de datos: migración **aditiva** (tres columnas nuevas en viajes). No se pierde nada.
+
 ## v0.18.0 — Viaje con estado automático y tablero de transporte (FB-031, FB-032) (2026-09-27)
 - **Estado automático del viaje**: al guardar, sin equipo queda *Pendiente*; con equipo y chofer (o fletero) queda **En viaje** y el tractor y el acoplado también; al cargar las **toneladas de descarga en destino** queda **Finalizado** y el tractor y el acoplado vuelven a **Disponible** (si faltan las toneladas de origen, las pide). Si se cambia el equipo, el anterior queda libre.
 - En la ficha del viaje se quitó el **resumen económico** y el bloque **«Avanzar el viaje»**; los montos clave (facturación neta y con IVA, comisión del chofer o importe del fletero) pasan a *Datos del viaje*. Cancelar sigue disponible al final.

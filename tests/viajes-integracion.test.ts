@@ -36,7 +36,7 @@ async function escenario() {
 const ida = (o: Partial<EntradaViaje> = {}): EntradaViaje => ({
   fecha: "2026-09-20", clienteId: String(ctx.cli), origenId: String(ctx.base), destinoId: String(ctx.puerto), productoId: String(ctx.soja),
   toneladas: "30", unidadId: String(ctx.u1), choferId: String(ctx.chofer),
-  tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: "18000", tarifaChoferModalidad: "TONELADA", tarifaChoferValor: "1500", ...o,
+  tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: "18000", tarifaChoferModalidad: "POR_TONELADA", tarifaChoferValor: "1500", ...o,
 });
 const estadoEquipo = async (id: number) => (await prisma.equipo.findUniqueOrThrow({ where: { id }, include: { estado: true } })).estado.nombre;
 
@@ -53,7 +53,7 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
     expect([v.estado, v.unidadId, v.camionId, v.acopladoId]).toEqual(["EN_VIAJE", ctx.u1, ctx.camion, ctx.tolva]);
     expect(v.importe.toString()).toBe("540000"); // 30 t × 18000
-    expect(v.comisionImporte.toString()).toBe("45000"); // 30 t × 1500
+    expect([v.importeChofer.toString(), v.comisionImporte.toString()]).toEqual(["45000", "3600"]); // 30 t × 1500; comisión estimada 8 % de la ficha
     expect(v.retornoEstado).toBe("PENDIENTE"); // destino que requiere retorno
     expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
     expect(await estadoEquipo(ctx.tolva)).toBe("En viaje");
@@ -79,11 +79,11 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).cartaPorte).toBeNull();
   });
 
-  it("chofer a % de la facturación y tarifa cliente por viaje", async () => {
-    const r = await guardarViaje(ida({ tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "600.000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "10" }), null, actor);
+  it("tarifa del chofer por viaje (monto) y tarifa cliente por viaje (FB-033)", async () => {
+    const r = await guardarViaje(ida({ tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "600.000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "550.000" }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
-    expect([v.importe.toString(), v.comisionImporte.toString(), v.comisionPorcentaje?.toString()]).toEqual(["600000", "60000", "10"]);
+    expect([v.importe.toString(), v.importeChofer.toString(), v.comisionValor?.toString(), v.comisionImporte.toString()]).toEqual(["600000", "550000", "8", "44000"]);
   });
 
   it("equipo de tercero: tarifa fletero como costo, sin equipo ni chofer propios", async () => {
@@ -120,19 +120,15 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect(r2.ok).toBe(false);
   });
 
-  it("sugiere las tarifas del último viaje igual y el % de comisión de la ficha del chofer", async () => {
+  it("sugiere las tarifas del último viaje igual; la del chofer, su último viaje o la del cliente", async () => {
     const r = await guardarViaje(ida(), null, actor);
     if (!r.ok) throw new Error();
     const s = await sugerirTarifas({ clienteId: ctx.cli, origenId: ctx.base, destinoId: ctx.puerto, productoId: null, choferId: ctx.chofer, fecha: new Date() });
     expect(s.cliente).toEqual({ modalidad: "POR_TONELADA", valor: "18000" });
-    // La comisión es el % de la ficha del chofer (FB-029), aunque su último viaje tuviera otra tarifa
-    expect(s.chofer).toEqual({ modalidad: "FACTURACION", valor: "8" });
-    // sin % en la ficha: la de su último viaje
-    await prisma.chofer.update({ where: { id: ctx.chofer }, data: { porcentajeComision: null } });
-    expect((await sugerirTarifas({ clienteId: ctx.cli, origenId: ctx.base, destinoId: ctx.puerto, productoId: null, choferId: ctx.chofer, fecha: new Date() })).chofer).toEqual({ modalidad: "TONELADA", valor: "1500" });
-    // chofer sin viajes: su % de la ficha
-    await prisma.chofer.update({ where: { id: ctx.chofer2 }, data: { porcentajeComision: "9" } });
-    expect((await sugerirTarifas({ clienteId: null, origenId: null, destinoId: null, productoId: null, choferId: ctx.chofer2, fecha: new Date() })).chofer).toEqual({ modalidad: "FACTURACION", valor: "9" });
+    // Tarifa del chofer (monto, FB-033): la de su último viaje en el recorrido
+    expect(s.chofer).toEqual({ modalidad: "POR_TONELADA", valor: "1500" });
+    // chofer sin viajes: igual a la tarifa del cliente
+    expect((await sugerirTarifas({ clienteId: ctx.cli, origenId: ctx.base, destinoId: ctx.puerto, productoId: null, choferId: ctx.chofer2, fecha: new Date() })).chofer).toEqual({ modalidad: "POR_TONELADA", valor: "18000" });
   });
 });
 
@@ -152,7 +148,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     expect(v.estado).toBe("FINALIZADO");
     expect([v.toneladas?.toString(), v.toneladasDestino?.toString()]).toEqual(["30", "29.5"]);
     expect(v.importe.toString()).toBe("531000"); // sobre las toneladas de destino
-    expect(v.comisionImporte.toString()).toBe("44250");
+    expect([v.importeChofer.toString(), v.comisionImporte.toString()]).toEqual(["44250", "3540"]); // 29,5 t × 1500; 8 %
     expect(v.historial.map((h) => h.estado)).toEqual(["PENDIENTE", "EN_VIAJE", "FINALIZADO"]);
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
     expect(await estadoEquipo(ctx.tolva)).toBe("Disponible");

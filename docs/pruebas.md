@@ -32,6 +32,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `viajes-integracion.test.ts` (FB-026) | El N° de CTG / remito se guarda limpio, se busca por parte del número, se cambia y se borra |
 | `viajes-ejemplo.test.ts` (FB-028) | Actualizar montos: el % y el sueldo fijo cargados después de liquidar recalculan viajes (auditados) y la liquidación en Borrador; sin cambios no toca nada; revisada no se actualiza |
 | `viajes-integracion.test.ts` (FB-031) | Estado automático: Pendiente → En viaje con el equipo → Finalizado con la descarga (pide origen), equipos Disponibles y viaje cerrado |
+| `liquidaciones.test.ts` (FB-033) | El viaje guarda la tarifa del chofer (monto) y la liquidación aplica el % de la ficha vigente al liquidar; una vez liquidada no cambia; sin % = 0 |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

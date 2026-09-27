@@ -37,7 +37,7 @@ describe("liquidaciones", () => {
   const ctx = {} as Record<string, number>;
   const viaje = (o: Partial<EntradaViaje> = {}): EntradaViaje => ({
     fecha: "2026-09-10", clienteId: String(ctx.cli), origenId: String(ctx.o), destinoId: String(ctx.dd), toneladas: "30", unidadId: String(ctx.uni), choferId: String(ctx.ch),
-    tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "8", ...o,
+    tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "1000000", ...o,
   });
   const viajeFinalizado = async (o: Partial<EntradaViaje> = {}) => {
     const r = await guardarViaje(viaje(o), null, actor);
@@ -62,13 +62,23 @@ describe("liquidaciones", () => {
     ctx.uni = (await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: ctx.cam } })).id;
   });
 
-  it("la tarifa del chofer queda en el viaje: cambiar su ficha después no altera la liquidación", async () => {
-    const v = await viajeFinalizado({ tarifaChoferValor: "9" });
+  it("el viaje guarda la tarifa del chofer (monto); el % de la ficha se aplica recién en la liquidación (FB-033)", async () => {
+    const v = await viajeFinalizado({ tarifaChoferValor: "900000" });
     const vj = await prisma.viaje.findUniqueOrThrow({ where: { id: v } });
-    expect([vj.comisionBase, vj.comisionImporte.toString()]).toEqual(["FACTURACION", "90000"]);
-    await prisma.chofer.update({ where: { id: ctx.ch }, data: { porcentajeComision: "50" } });
+    expect([vj.tarifaChoferModalidad, vj.importeChofer.toString(), vj.comisionBase, vj.comisionImporte.toString()]).toEqual(["POR_VIAJE", "900000", "PORCENTAJE_TARIFA", "72000"]); // estimada con el 8 %
+    await prisma.chofer.update({ where: { id: ctx.ch }, data: { porcentajeComision: "10" } });
     const id = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
+    const l = await prisma.liquidacion.findUniqueOrThrow({ where: { id } });
+    expect([l.facturacion.toString(), l.comision.toString()]).toEqual(["900000", "90000"]); // 10 % al liquidar
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: v } })).comisionImporte.toString()).toBe("90000");
+    // Una vez liquidada, cambiar la ficha no la toca (salvo Actualizar montos en Borrador)
+    await prisma.chofer.update({ where: { id: ctx.ch }, data: { porcentajeComision: "50" } });
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id } })).comision.toString()).toBe("90000");
+    // Sin % en la ficha: comisión 0
+    await prisma.chofer.update({ where: { id: ctx.ch }, data: { porcentajeComision: null } });
+    await viajeFinalizado({ fecha: "2026-11-02" });
+    const id2 = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-11-01"), hasta: d("2026-11-30") }, actor);
+    expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: id2 } })).comision.toString()).toBe("0");
   });
 
   it("total = comisión + viáticos + adicionales − descuentos − adelantos", async () => {
@@ -124,7 +134,7 @@ describe("liquidaciones", () => {
 
   it("sueldo fijo + comisión: suma el sueldo una vez y la comisión de cada viaje", async () => {
     await prisma.chofer.update({ where: { id: ctx.ch }, data: { modalidadLiquidacion: "SUELDO_FIJO_COMISION", sueldoFijo: "650000" } });
-    await viajeFinalizado({ tarifaChoferModalidad: "TONELADA", tarifaChoferValor: "1000" }); // 30 t × 1000
+    await viajeFinalizado({ tarifaChoferModalidad: "POR_TONELADA", tarifaChoferValor: "12500" }); // 30 t × 12500 = 375000 × 8 %
     const id = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
     const l = await prisma.liquidacion.findUniqueOrThrow({ where: { id }, include: { items: true } });
     expect([l.sueldo.toString(), l.comision.toString(), l.total.toString()]).toEqual(["650000", "30000", "680000"]);

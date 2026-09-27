@@ -4,7 +4,8 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
-import { sugerirTarifas, importesViaje } from "./servicio";
+import { PORCENTAJE_TARIFA, comisionSobreTarifa, importesViaje, porcentajeChofer, sugerirTarifas } from "./servicio";
+import { calcularImporte, toneladasLiquidables } from "./calculos";
 import { numeroViaje } from "./calculos";
 
 export const MARCA_EJEMPLO = "[EJEMPLO]";
@@ -12,19 +13,6 @@ const DESTINOS_PREFERIDOS = ["Rosario (puerto)", "San Lorenzo (puerto)", "Timbú
 const TARIFAS_CLIENTE = ["32000", "38500", "45000", "29000"]; // $/t de ejemplo si el cliente no tiene viajes anteriores
 const VIAJES_POR_CHOFER = 4;
 const MAX_CHOFERES = 8;
-
-/** Comisión de ejemplo cuando el chofer no tiene regla, % en la ficha ni viajes anteriores: según su modalidad. */
-function comisionPorModalidad(modalidad: string | null, i: number): { modalidad: string; valor: string } | null {
-  switch (modalidad) {
-    case "SUELDO_FIJO": return null;
-    case "PORCENTAJE_FACTURACION": return { modalidad: "FACTURACION", valor: "12" };
-    case "POR_TONELADA": return { modalidad: "TONELADA", valor: "3000" };
-    case "POR_VIAJE": return { modalidad: "VIAJE", valor: "80000" };
-    case "SUELDO_FIJO_COMISION": return { modalidad: "FACTURACION", valor: "5" };
-    default: return [{ modalidad: "FACTURACION", valor: "12" }, { modalidad: "TONELADA", valor: "3000" }, { modalidad: "VIAJE", valor: "80000" }][i % 3];
-  }
-}
-const NOMBRE_BASE: Record<string, string> = { FACTURACION: "% de la facturación", TONELADA: "$ por tonelada", VIAJE: "$ fijo por viaje", KM: "$ por km" };
 
 export const hayViajesEjemplo = async () => (await prisma.viaje.count({ where: { esDemo: true, observaciones: { startsWith: MARCA_EJEMPLO } } })) > 0;
 
@@ -64,25 +52,27 @@ export async function cargarViajesEjemplo(usuarioId: number): Promise<{ ok: bool
         const fecha = dia(3 + k * 9 + ci); // repartidos en los últimos ~40 días
         const sug = await sugerirTarifas({ clienteId: cliente.id, origenId: origen.id, destinoId: destino.id, productoId: producto?.id ?? null, choferId: chofer.id, fecha });
         const tarifaCliente = sug.cliente ?? { modalidad: "POR_TONELADA", valor: TARIFAS_CLIENTE[(ci + k) % TARIFAS_CLIENTE.length] };
-        const origenComision = sug.chofer ? "según su regla de comisión / ficha / viajes anteriores" : "valor de ejemplo según su modalidad";
-        const tarifaChofer = chofer.modalidadLiquidacion === "SUELDO_FIJO" ? null : sug.chofer ?? comisionPorModalidad(chofer.modalidadLiquidacion, ci);
+        // Tarifa del chofer (monto): la de su último viaje o igual a la del cliente; la comisión = % de su ficha (FB-033)
+        const tarifaChofer = chofer.modalidadLiquidacion === "SUELDO_FIJO" ? null : sug.chofer ?? tarifaCliente;
+        const pct = await porcentajeChofer(tx, chofer.id);
         const tnOrigen = new Decimal(28 + ((ci * 3 + k * 7) % 5)).add(new Decimal((ci + k) % 10).div(10));
         const tnDestino = tnOrigen.sub(new Decimal((ci + k) % 3).div(10));
-        const { importe, comision } = importesViaje({
+        const { importe } = importesViaje({
           toneladas: tnOrigen.toString(), toneladasDestino: tnDestino.toString(),
           clienteModalidad: tarifaCliente.modalidad, clienteValor: tarifaCliente.valor,
-          fleteroModalidad: null, fleteroValor: null,
-          choferModalidad: tarifaChofer?.modalidad ?? null, choferValor: tarifaChofer?.valor ?? null,
+          fleteroModalidad: null, fleteroValor: null, choferModalidad: null, choferValor: null,
         });
-        const detalle = tarifaChofer ? `comisión ${NOMBRE_BASE[tarifaChofer.modalidad] ?? tarifaChofer.modalidad}: ${tarifaChofer.valor} (${origenComision})` : "chofer con sueldo fijo: sin comisión por viaje";
+        const importeChofer = calcularImporte(tarifaChofer?.modalidad ?? null, tarifaChofer?.valor ?? null, { toneladas: toneladasLiquidables(tnOrigen.toString(), tnDestino.toString()) });
+        const comision = comisionSobreTarifa(importeChofer, pct);
+        const detalle = !tarifaChofer ? "chofer con sueldo fijo: sin comisión por viaje" : `tarifa chofer $ ${tarifaChofer.valor} ${tarifaChofer.modalidad === "POR_VIAJE" ? "por viaje" : "por t"}; comisión ${pct ? `${pct.toString()} % de su ficha` : "sin % en la ficha (cargalo y actualizá la liquidación)"}`;
         const v = await tx.viaje.create({
           data: {
             fecha, estado: "FINALIZADO", clienteId: cliente.id, origenId: origen.id, destinoId: destino.id, productoId: producto?.id ?? null,
             toneladas: tnOrigen.toString(), toneladasDestino: tnDestino.toString(), unidadId: unidad?.id ?? null, camionId: unidad ? unidad.camionId : tractor!.id, acopladoId: unidad ? unidad.acopladoId : acoplado?.id ?? null, choferId: chofer.id,
             cartaPorte: `EJ-${String(1010000000 + creados + 1)}`, // CTG de ejemplo (FB-026)
             tipoTransporte: "PROPIO", tarifaModalidad: tarifaCliente.modalidad, tarifaValor: tarifaCliente.valor, importe: importe.toString(),
-            comisionBase: tarifaChofer?.modalidad ?? null, comisionValor: tarifaChofer?.valor ?? null, comisionImporte: comision.toString(),
-            comisionPorcentaje: tarifaChofer?.modalidad === "FACTURACION" ? tarifaChofer.valor : null,
+            tarifaChoferModalidad: tarifaChofer?.modalidad ?? null, tarifaChoferValor: tarifaChofer?.valor ?? null, importeChofer: importeChofer.toString(),
+            comisionBase: tarifaChofer ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comision.toString(), comisionPorcentaje: null,
             retornoEstado: "NO_APLICA", esDemo: true, observaciones: `${MARCA_EJEMPLO} Viaje de ejemplo para ver la comisión del chofer · ${detalle}. Se borra desde Configuración.`,
           },
         });

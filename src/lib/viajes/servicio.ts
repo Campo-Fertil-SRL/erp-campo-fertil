@@ -112,7 +112,8 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     tarifaClienteValor: decimal(x.tarifaClienteValor, "tarifaClienteValor", e),
     tarifaFleteroModalidad: unaDe(x.tarifaFleteroModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaFleteroValor: decimal(x.tarifaFleteroValor, "tarifaFleteroValor", e),
-    tarifaChoferModalidad: unaDe(x.tarifaChoferModalidad, ["TONELADA", "FACTURACION", "VIAJE"], "TONELADA"),
+    // Monto del chofer (FB-033): $ por tonelada o $ por viaje (acepta los códigos viejos TONELADA / VIAJE)
+    tarifaChoferModalidad: unaDe({ TONELADA: "POR_TONELADA", VIAJE: "POR_VIAJE" }[x.tarifaChoferModalidad ?? ""] ?? x.tarifaChoferModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaChoferValor: decimal(x.tarifaChoferValor, "tarifaChoferValor", e),
     mercaderiaPropia: x.mercaderiaPropia === "1" || x.mercaderiaPropia === "on" || x.mercaderiaPropia === "true",
     campoId: entero(x.campoId, "campoId", e),
@@ -133,7 +134,6 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
   if (!datos.tarifaClienteValor) datos.tarifaClienteModalidad = null;
   if (!datos.tarifaFleteroValor) datos.tarifaFleteroModalidad = null;
   if (!datos.tarifaChoferValor) datos.tarifaChoferModalidad = null;
-  if (datos.tarifaChoferModalidad === "FACTURACION" && Number(datos.tarifaChoferValor) > 100) e.tarifaChoferValor = "El porcentaje no puede superar 100";
   if (datos.mercaderiaPropia) {
     if (!datos.campoId) e.campoId = "Indicá de qué campo sale la mercadería";
   } else {
@@ -220,17 +220,29 @@ export async function sugerirTarifas(c: { clienteId: number | null; origenId: nu
   if (c.choferId) {
     const chofer = await prisma.chofer.findUnique({ where: { id: c.choferId } });
     if (chofer?.modalidadLiquidacion === "SUELDO_FIJO") return r;
-    const vch = await prisma.viaje.findFirst({ where: { choferId: c.choferId, comisionValor: { not: null }, estado: { not: "CANCELADO" }, ...(c.origenId && c.destinoId ? { origenId: c.origenId, destinoId: c.destinoId } : {}) }, orderBy: [{ fecha: "desc" }, { id: "desc" }] });
-    // La comisión es el % de la ficha del chofer (FB-029); sin % cargado, la de su último viaje
-    const vigente = await comisionVigente(prisma, { choferId: c.choferId });
-    if (vigente?.modalidad) r.chofer = { modalidad: vigente.modalidad, valor: vigente.valor };
-    else if (vch?.comisionBase && vch.comisionValor && vch.comisionBase !== "KM") r.chofer = { modalidad: vch.comisionBase, valor: vch.comisionValor.toString() };
+    // Tarifa del chofer (monto, FB-033): la de su último viaje en el mismo recorrido; si no hay, igual a la del cliente
+    const vch = await prisma.viaje.findFirst({ where: { choferId: c.choferId, tarifaChoferValor: { not: null }, estado: { not: "CANCELADO" }, ...(c.origenId && c.destinoId ? { origenId: c.origenId, destinoId: c.destinoId } : {}) }, orderBy: [{ fecha: "desc" }, { id: "desc" }] });
+    if (vch?.tarifaChoferModalidad && vch.tarifaChoferValor) r.chofer = { modalidad: vch.tarifaChoferModalidad, valor: vch.tarifaChoferValor.toString() };
+    else if (r.cliente) r.chofer = { ...r.cliente };
   }
   return r;
 }
 
+export const PORCENTAJE_TARIFA = "PORCENTAJE_TARIFA"; // comisión = % de la ficha sobre el monto del chofer
+
+/** % de comisión de la ficha del chofer (null: sueldo fijo o sin % cargado). */
+export async function porcentajeChofer(db: Tx | typeof prisma, choferId: number): Promise<Decimal | null> {
+  const ch = await db.chofer.findUnique({ where: { id: choferId } });
+  if (!ch || ch.modalidadLiquidacion === "SUELDO_FIJO" || !ch.porcentajeComision || Number(ch.porcentajeComision) <= 0) return null;
+  return new Decimal(ch.porcentajeComision.toString());
+}
+
+/** Comisión sobre el monto del chofer con un % (0 si no hay %). */
+export const comisionSobreTarifa = (importeChofer: Decimal.Value | { toString(): string }, pct: Decimal.Value | { toString(): string } | null) =>
+  pct == null ? new Decimal(0) : new Decimal(importeChofer.toString()).mul(pct.toString()).div(100).toDecimalPlaces(2);
+
 /**
- * Comisión que corresponde HOY al chofer: el % de comisión de su ficha, sobre la facturación neta (sin IVA).
+ * (Viajes anteriores a FB-033) Comisión que corresponde HOY al chofer: el % de comisión de su ficha, sobre la facturación neta (sin IVA).
  * Sueldo fijo = sin comisión ({ modalidad: null }). null si no tiene % cargado (se conserva lo del viaje).
  * Las reglas de comisión de choferes ya no se usan (FB-029): quedan guardadas pero no se aplican.
  */
@@ -264,12 +276,16 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const camionId = datos.tipoTransporte === "CONTRATADO" ? null : mismoEquipo ? actual!.camionId : unidad?.camionId ?? null;
     const acopladoId = datos.tipoTransporte === "CONTRATADO" ? null : mismoEquipo ? actual!.acopladoId : unidad?.acopladoId ?? null;
 
-    const { importe, fletero, comision } = importesViaje({
+    const { importe, fletero } = importesViaje({
       toneladas: datos.toneladas, toneladasDestino: datos.toneladasDestino,
       clienteModalidad: datos.tarifaClienteModalidad, clienteValor: datos.tarifaClienteValor,
       fleteroModalidad: datos.tarifaFleteroModalidad, fleteroValor: datos.tarifaFleteroValor,
-      choferModalidad: datos.tarifaChoferModalidad, choferValor: datos.tarifaChoferValor,
+      choferModalidad: null, choferValor: null,
     });
+    // Monto del chofer por el viaje y comisión ESTIMADA con el % de hoy de su ficha (la definitiva, en la liquidación)
+    const importeChofer = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: toneladasLiquidables(datos.toneladas, datos.toneladasDestino) });
+    const pct = datos.choferId && datos.tarifaChoferModalidad ? await porcentajeChofer(tx, datos.choferId) : null;
+    const comision = comisionSobreTarifa(importeChofer, pct);
 
     // Estado automático (FB-031): con el equipo completo (equipo + chofer, o fletero) el viaje queda En viaje;
     // con las toneladas de descarga en destino queda Finalizado (y el camión y el acoplado vuelven a Disponible).
@@ -284,8 +300,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       toneladas: datos.toneladas, toneladasDestino: datos.toneladasDestino, unidadId: datos.unidadId, camionId, acopladoId, choferId: datos.choferId,
       tarifaId: null, tarifaModalidad: datos.tarifaClienteModalidad, tarifaValor: datos.tarifaClienteValor, importeManual: false, importe: importe.toString(),
       fleteroModalidad: datos.tarifaFleteroModalidad, fleteroValor: datos.tarifaFleteroValor, fleteroImporte: fletero.toString(),
-      comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad, comisionValor: datos.tarifaChoferValor, comisionImporte: comision.toString(),
-      comisionPorcentaje: datos.tarifaChoferModalidad === "FACTURACION" ? datos.tarifaChoferValor : null,
+      tarifaChoferModalidad: datos.tarifaChoferModalidad, tarifaChoferValor: datos.tarifaChoferValor, importeChofer: importeChofer.toString(),
+      comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comision.toString(),
+      comisionPorcentaje: null,
       cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, cosechaId: datos.cosechaId,
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
@@ -350,7 +367,11 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
         });
         if (!v.importeManual) data.importe = imp.importe.toString();
         data.fleteroImporte = imp.fletero.toString();
-        data.comisionImporte = imp.comision.toString();
+        if (v.tarifaChoferModalidad) {
+          const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(toneladas, toneladasDestino) });
+          data.importeChofer = ic.toString();
+          data.comisionImporte = comisionSobreTarifa(ic, v.comisionValor).toString();
+        } else data.comisionImporte = imp.comision.toString();
       }
     }
     await tx.viaje.update({ where: { id }, data });

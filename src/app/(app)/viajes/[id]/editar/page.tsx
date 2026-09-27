@@ -24,7 +24,9 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
     tipoTransporte: v.tipoTransporte, unidadId: s(v.unidadId), choferId: s(v.choferId), transportistaId: s(v.transportistaId),
     tarifaClienteModalidad: v.tarifaModalidad ?? "", tarifaClienteValor: v.tarifaValor?.toString() ?? "",
     tarifaFleteroModalidad: v.fleteroModalidad ?? "", tarifaFleteroValor: v.fleteroValor?.toString() ?? "",
-    tarifaChoferModalidad: v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : ""), tarifaChoferValor: (v.comisionValor ?? v.comisionPorcentaje)?.toString() ?? "",
+    // Tarifa del chofer como monto (FB-033); en viajes anteriores con $/t o $/viaje se toma ese valor
+    tarifaChoferModalidad: v.tarifaChoferModalidad ?? ({ TONELADA: "POR_TONELADA", VIAJE: "POR_VIAJE" } as Record<string, string>)[v.comisionBase ?? ""] ?? "",
+    tarifaChoferValor: v.tarifaChoferValor?.toString() ?? (v.comisionBase === "TONELADA" || v.comisionBase === "VIAJE" ? v.comisionValor?.toString() ?? "" : ""),
     mercaderiaPropia: v.mercaderiaPropia ? "1" : "", campoId: s(v.campoId), cosechaId: s(v.cosechaId),
     cartaPorte: v.cartaPorte ?? "", observaciones: v.observaciones ?? "", viajeIdaId: s(v.viajeIdaId),
   };

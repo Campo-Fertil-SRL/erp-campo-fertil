@@ -5,7 +5,8 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "./db";
 import { auditar } from "./auditoria";
 import { comisionViaje, numeroViaje, toneladasLiquidables } from "./viajes/calculos";
-import { comisionVigente, importesViaje } from "./viajes/servicio";
+import { PORCENTAJE_TARIFA, comisionSobreTarifa, comisionVigente, importesViaje, porcentajeChofer } from "./viajes/servicio";
+import { calcularImporte } from "./viajes/calculos";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 
@@ -39,13 +40,21 @@ export async function pendientes(db: Tx | typeof prisma, choferId: number, desde
   return { viajes, adelantos };
 }
 
-function itemsDe(p: Awaited<ReturnType<typeof pendientes>>) {
+/**
+ * Renglones de la liquidación. Viajes con tarifa de chofer (FB-033): la comisión se aplica ACÁ, con el % de la
+ * ficha (pct) sobre el monto del chofer; los viajes anteriores conservan la comisión que traían.
+ */
+function itemsDe(p: Awaited<ReturnType<typeof pendientes>>, pct: Decimal | null) {
   const items: { tipo: string; viajeId?: number; adelantoId?: number; descripcion: string; fecha?: Date; toneladas?: string; facturacion?: string; base?: string | null; valor?: string | null; importe: string }[] = [];
   for (const v of p.viajes) {
+    const nuevo = !!v.tarifaChoferModalidad;
     items.push({
       tipo: "VIAJE", viajeId: v.id, fecha: v.fecha, descripcion: `${numeroViaje(v.numero)} · ${v.origen.nombre} → ${v.destino.nombre} · ${v.cliente.razonSocial}`,
-      toneladas: v.toneladas?.toString() ?? "0", facturacion: v.importe.toString(), base: v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null),
-      valor: v.comisionValor?.toString() ?? v.comisionPorcentaje?.toString() ?? null, importe: v.comisionImporte.toString(),
+      toneladas: v.toneladas?.toString() ?? "0",
+      facturacion: nuevo ? v.importeChofer.toString() : v.importe.toString(),
+      base: nuevo ? PORCENTAJE_TARIFA : v.comisionBase ?? (v.comisionPorcentaje ? "FACTURACION" : null),
+      valor: nuevo ? pct?.toString() ?? null : v.comisionValor?.toString() ?? v.comisionPorcentaje?.toString() ?? null,
+      importe: nuevo ? comisionSobreTarifa(v.importeChofer, pct).toString() : v.comisionImporte.toString(),
     });
     for (const g of v.gastos) items.push({ tipo: "VIATICO", viajeId: v.id, fecha: g.fecha, descripcion: `${numeroViaje(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, importe: g.importe.toString() });
   }
@@ -85,8 +94,11 @@ export async function crearLiquidacion(p: { choferId: number; desde: Date; hasta
     const pen = await pendientes(tx, p.choferId, p.desde, p.hasta);
     const sueldo = sueldoDelPeriodo(chofer, p.desde, p.hasta);
     if (!pen.viajes.length && !pen.adelantos.length && !sueldo) throw new Error("No hay viajes finalizados ni adelantos pendientes de liquidar en ese período");
+    const pct = await porcentajeChofer(tx, p.choferId);
     const liq = await tx.liquidacion.create({ data: { choferId: p.choferId, desde: p.desde, hasta: p.hasta, observaciones: p.observaciones ?? null, usuarioId, esDemo: p.esDemo ?? false } });
-    await tx.liquidacionItem.createMany({ data: [...(sueldo ? [sueldo] : []), ...itemsDe(pen)].map((i) => ({ ...i, liquidacionId: liq.id })) });
+    const items = itemsDe(pen, pct);
+    await tx.liquidacionItem.createMany({ data: [...(sueldo ? [sueldo] : []), ...items].map((i) => ({ ...i, liquidacionId: liq.id })) });
+    await copiarComisionAViajes(tx, items);
     // Marca viajes y adelantos como liquidados (no pueden entrar en otra liquidación)
     const v = await tx.viaje.updateMany({ where: { id: { in: pen.viajes.map((x) => x.id) }, liquidacionId: null }, data: { liquidacionId: liq.id } });
     if (v.count !== pen.viajes.length) throw new Error("Algún viaje fue liquidado al mismo tiempo por otro usuario; volvé a intentar");
@@ -96,6 +108,11 @@ export async function crearLiquidacion(p: { choferId: number; desde: Date; hasta
     await auditar({ usuarioId, operacion: "CREAR", modulo: "liquidaciones", registroId: liq.id, despues: { chofer: `${chofer.apellido}, ${chofer.nombre}`, viajes: pen.viajes.length, adelantos: pen.adelantos.length } }, tx);
     return liq.id;
   });
+}
+
+/** La comisión aplicada en la liquidación queda también en el viaje (reportes y rentabilidad usan esos números). */
+async function copiarComisionAViajes(tx: Tx, items: ReturnType<typeof itemsDe>) {
+  for (const i of items) if (i.tipo === "VIAJE" && i.viajeId && i.base === PORCENTAJE_TARIFA) await tx.viaje.update({ where: { id: i.viajeId }, data: { comisionValor: i.valor ?? null, comisionImporte: i.importe } });
 }
 
 async function soloBorrador(tx: Tx, id: number) {
@@ -110,7 +127,9 @@ export async function actualizarPendientes(id: number, usuarioId: number) {
     const l = await soloBorrador(tx, id);
     const pen = await pendientes(tx, l.choferId, l.desde, l.hasta);
     if (!pen.viajes.length && !pen.adelantos.length) return 0;
-    await tx.liquidacionItem.createMany({ data: itemsDe(pen).map((i) => ({ ...i, liquidacionId: id })) });
+    const items = itemsDe(pen, await porcentajeChofer(tx, l.choferId));
+    await tx.liquidacionItem.createMany({ data: items.map((i) => ({ ...i, liquidacionId: id })) });
+    await copiarComisionAViajes(tx, items);
     await tx.viaje.updateMany({ where: { id: { in: pen.viajes.map((x) => x.id) } }, data: { liquidacionId: id } });
     await tx.adelantoChofer.updateMany({ where: { id: { in: pen.adelantos.map((x) => x.id) } }, data: { liquidacionId: id } });
     await recalcular(tx, id);
@@ -133,9 +152,22 @@ export async function actualizarMontos(id: number, usuarioId: number) {
     const chofer = await tx.chofer.findUniqueOrThrow({ where: { id: l.choferId } });
     const items = await tx.liquidacionItem.findMany({ where: { liquidacionId: id, tipo: "VIAJE", viajeId: { not: null } } });
     let viajesCambiados = 0;
+    const pct = await porcentajeChofer(tx, l.choferId);
     for (const it of items) {
       const v = await tx.viaje.findUnique({ where: { id: it.viajeId! } });
       if (!v) continue;
+      if (v.tarifaChoferModalidad) {
+        // Monto del chofer con las toneladas actuales y comisión con el % de hoy de la ficha (FB-033)
+        const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino) });
+        const com = comisionSobreTarifa(ic, pct);
+        if (!ic.eq(d(v.importeChofer)) || !com.eq(d(v.comisionImporte)) || (pct?.toString() ?? null) !== (v.comisionValor?.toString() ?? null)) {
+          await tx.viaje.update({ where: { id: v.id }, data: { importeChofer: ic.toString(), comisionBase: PORCENTAJE_TARIFA, comisionValor: pct?.toString() ?? null, comisionImporte: com.toString() } });
+          await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: v.id, antes: { importeChofer: v.importeChofer.toString(), porcentaje: v.comisionValor?.toString() ?? null, comision: v.comisionImporte.toString() }, despues: { importeChofer: ic.toString(), porcentaje: pct?.toString() ?? null, comision: com.toString(), motivo: `Actualizar montos de la liquidación ${numeroLiquidacion(l.numero)}` } }, tx);
+          viajesCambiados++;
+        }
+        await tx.liquidacionItem.update({ where: { id: it.id }, data: { toneladas: v.toneladas?.toString() ?? "0", facturacion: ic.toString(), base: PORCENTAJE_TARIFA, valor: pct?.toString() ?? null, importe: com.toString() } });
+        continue;
+      }
       const legado = v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM"; // viajes viejos por km: se conservan
       const vigente = legado ? null : await comisionVigente(tx, { choferId: l.choferId });
       const base = vigente ? vigente.modalidad : v.comisionBase;
