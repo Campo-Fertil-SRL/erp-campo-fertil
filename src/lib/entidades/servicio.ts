@@ -118,7 +118,7 @@ const snake = (s: string) => s.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 export function faltantesFicha(def: EntidadDef, reg: Record<string, unknown>): string[] {
   if (!def.completitud) return [];
   const faltan: string[] = [];
-  if (def.completitud.revisar && reg.revisar) faltan.push("revisar: se creó rápido desde un viaje");
+  if (def.completitud.revisar && reg.revisar) faltan.push("revisar: se cargó con datos incompletos (desde un viaje o una importación)");
   for (const c of def.completitud.campos ?? []) {
     const v = reg[c];
     if (v === null || v === undefined || v === "") faltan.push(def.campos.find((x) => x.nombre === c)?.etiqueta.toLowerCase() ?? c);
@@ -135,23 +135,32 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
       prisma.campania.findUnique({ where: { id: (datos.campaniaId ?? actual?.campaniaId) as number } }),
       prisma.cultivo.findUnique({ where: { id: (datos.cultivoId ?? actual?.cultivoId) as number } }),
     ]);
-    if (lote && datos.superficieSembrada !== null && Number(datos.superficieSembrada) > Number(lote.superficie))
-      errores.superficieSembrada = `No puede superar la superficie del lote (${lote.superficie} ha)`;
+    // Superficie disponible para cultivos = superficie del lote − hectáreas con ganado (si el lote no tiene superficie cargada, no se controla).
+    const ganado = Number(lote?.haGanaderas ?? 0);
+    const disponible = lote?.superficie != null ? Number(lote.superficie) - ganado : null;
+    if (disponible !== null && datos.superficieSembrada !== null && Number(datos.superficieSembrada) > disponible)
+      errores.superficieSembrada = `No puede superar la superficie del lote (${lote!.superficie} ha${ganado ? `, de las que ${ganado} ha son de ganado` : ""})`;
     // Varios cultivos en un mismo lote (ej. 50 ha de maíz + 50 ha de soja): entre todos no pueden superar el lote en el mismo ciclo.
-    if (lote && campania && !errores.superficieSembrada && datos.superficieSembrada !== null) {
+    if (lote && disponible !== null && campania && !errores.superficieSembrada && datos.superficieSembrada !== null) {
       const ciclo = campania.ciclo ?? campania.nombre;
       const otras = await prisma.siembra.findMany({
         where: { loteId: lote.id, activo: true, id: { not: (actual?.id as number | undefined) ?? 0 }, campania: { OR: [{ ciclo }, { nombre: ciclo }] } },
         include: { cultivo: true },
       });
       const ocupadas = otras.reduce((a, o) => a + Number(o.superficieSembrada), 0);
-      if (ocupadas + Number(datos.superficieSembrada) > Number(lote.superficie))
-        errores.superficieSembrada = `El lote tiene ${lote.superficie} ha y ya hay ${ocupadas} ha con ${otras.map((o) => o.cultivo.nombre).join(", ")} en ${ciclo}: quedan ${Math.max(0, Number(lote.superficie) - ocupadas)} ha libres`;
+      if (ocupadas + Number(datos.superficieSembrada) > disponible)
+        errores.superficieSembrada = `El lote tiene ${lote.superficie} ha${ganado ? ` (${ganado} ha con ganado)` : ""} y ya hay ${ocupadas} ha con ${otras.map((o) => o.cultivo.nombre).join(", ")} en ${ciclo}: quedan ${Math.max(0, disponible - ocupadas)} ha libres`;
     }
     if (campania?.cultivoId && cultivo && campania.cultivoId !== cultivo.id) errores.cultivoId = `La campaña “${campania.nombre}” es de otro cultivo`;
     if (datos.hectareasCosechadas !== null && datos.hectareasCosechadas !== undefined && Number(datos.hectareasCosechadas) > Number(datos.superficieSembrada))
       errores.hectareasCosechadas = "No puede superar la superficie sembrada";
     if (lote && campania && cultivo) datos.nombre = `${campania.nombre} · ${lote.campo.nombre} · ${lote.nombre} · ${cultivo.nombre}`;
+  }
+  if (def.slug === "reglas-comision-agricola") {
+    const agronomoId = (datos.agronomoId ?? null) as number | null;
+    const ag = agronomoId ? await prisma.agronomo.findUnique({ where: { id: agronomoId } }) : null;
+    if (ag) datos.beneficiario = ag.nombre;
+    else if (!datos.beneficiario && !actual?.beneficiario) errores.beneficiario = "Elegí un ingeniero agrónomo o escribí el beneficiario";
   }
   if (def.slug === "campanias" && !errores.ciclo) {
     const cultivoId = (datos.cultivoId ?? null) as number | null;

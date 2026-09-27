@@ -185,7 +185,7 @@ model Campo {
   nombre               String    @unique
   ubicacion            String?
   propietario          String?
-  superficieTotal      Decimal   @map("superficie_total") @db.Decimal(12, 2)
+  superficieTotal      Decimal?  @map("superficie_total") @db.Decimal(12, 2) // puede faltar (importación con datos incompletos: se calcula con los lotes)
   superficieProductiva Decimal?  @map("superficie_productiva") @db.Decimal(12, 2)
   tenencia             String    @default("PROPIO") // PROPIO | ALQUILADO
   contrato             String?
@@ -193,6 +193,9 @@ model Campo {
   vencimientoContrato  DateTime? @map("vencimiento_contrato") @db.Date
   alquilerMonto        Decimal?  @map("alquiler_monto") @db.Decimal(14, 2)
   alquilerModalidad    String?   @map("alquiler_modalidad")
+  agronomoId           Int?      @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
+  agronomo             Agronomo? @relation(fields: [agronomoId], references: [id])
+  revisar              Boolean   @default(false) // cargado con datos incompletos (importación): completar la ficha
   observaciones        String?
   activo               Boolean   @default(true)
   esDemo               Boolean   @default(false) @map("es_demo")
@@ -207,13 +210,36 @@ model Campo {
   @@map("campos")
 }
 
+/// Ingenieros agrónomos (FB-017): se asignan por campo y cobran comisión según la cosecha de los campos a su cargo.
+model Agronomo {
+  id            Int      @id @default(autoincrement())
+  nombre        String   @unique
+  matricula     String?
+  telefono      String?
+  email         String?
+  observaciones String?
+  revisar       Boolean  @default(false) // creado desde una importación: completar la ficha
+  activo        Boolean  @default(true)
+  esDemo        Boolean  @default(false) @map("es_demo")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  campos     Campo[]
+  reglas     ReglaComisionAgricola[]
+  comisiones ComisionAgricola[]
+
+  @@map("agronomos")
+}
+
 model Lote {
   id                   Int      @id @default(autoincrement())
   campoId              Int      @map("campo_id")
   campo                Campo    @relation(fields: [campoId], references: [id])
   nombre               String
-  superficie           Decimal  @db.Decimal(12, 2)
+  superficie           Decimal? @db.Decimal(12, 2) // puede faltar (importación con datos incompletos)
   superficieProductiva Decimal? @map("superficie_productiva") @db.Decimal(12, 2)
+  haGanaderas          Decimal? @map("ha_ganaderas") @db.Decimal(12, 2) // hectáreas del lote con ganado (no se siembran)
+  revisar              Boolean  @default(false) // cargado con datos incompletos: completar la ficha
   observaciones        String?
   activo               Boolean  @default(true)
   esDemo               Boolean  @default(false) @map("es_demo")
@@ -864,6 +890,8 @@ model ReglaComisionAgricola {
   cultivoId     Int?               @map("cultivo_id")
   cultivo       Cultivo?           @relation(fields: [cultivoId], references: [id])
   base          String // INGRESO | MARGEN
+  agronomoId    Int?               @map("agronomo_id") // regla de un ingeniero agrónomo: se aplica en los campos a su cargo
+  agronomo      Agronomo?          @relation(fields: [agronomoId], references: [id])
   escalas       String // "desde-hasta: %" por línea, sobre rendimiento kg/ha
   vigenciaDesde DateTime           @map("vigencia_desde") @db.Date
   vigenciaHasta DateTime?          @map("vigencia_hasta") @db.Date
@@ -883,6 +911,8 @@ model ComisionAgricola {
   regla           ReglaComisionAgricola @relation(fields: [reglaId], references: [id])
   reglaSnapshot   Json                  @map("regla_snapshot")
   beneficiario    String
+  agronomoId      Int?                  @map("agronomo_id")
+  agronomo        Agronomo?             @relation(fields: [agronomoId], references: [id])
   rendimientoKgHa Decimal               @map("rendimiento_kg_ha") @db.Decimal(12, 2)
   baseTipo        String                @map("base_tipo")
   baseImporte     Decimal               @map("base_importe") @db.Decimal(14, 2)

@@ -14,8 +14,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 13 m | 0 h 37 m | **4 h 53 m** |
-| **Interactivo** | 0 h 09 m | 0 h 48 m | — | 0 h 17 m | **1 h 14 m** |
-| **Total trabajo** | | | | | **6 h 07 m** |
+| **Interactivo** | 0 h 21 m | 0 h 48 m | — | 0 h 18 m | **1 h 27 m** |
+| **Total trabajo** | | | | | **6 h 20 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -108,6 +108,8 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 13:29 | 13:35 | 0 h 06 m | Interactivo | Desarrollo | 10 | FB-016: viajes de ejemplo con los datos cargados para ver comisiones, con botón para borrarlos; 3 pruebas nuevas (154), navegador |
 | 2026-09-27 | 13:35 | 13:36 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.10.1 |
 | 2026-09-27 | 13:43 | 13:44 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.10.1 (verde) |
+| 2026-09-27 | 13:44 | 13:56 | 0 h 12 m | Interactivo | Desarrollo | 10 | FB-017: importación masiva de campos y lotes con datos incompletos, ganado por lote, ingenieros agrónomos por campo y su comisión tras la cosecha; 6 pruebas nuevas (160), navegador con la planilla real |
+| 2026-09-27 | 13:56 | 13:57 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.11.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

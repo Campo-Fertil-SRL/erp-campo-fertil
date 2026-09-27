@@ -24,7 +24,7 @@ async function alta(slug: string, campoId: number, valores: Record<string, strin
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
 export async function agregarLoteAccion(campoId: number, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
-  return alta("lotes", campoId, { campoId: String(campoId), nombre: t(f, "nombre"), superficie: t(f, "superficie"), superficieProductiva: t(f, "superficieProductiva") }, "Lote agregado.");
+  return alta("lotes", campoId, { campoId: String(campoId), nombre: t(f, "nombre"), superficie: t(f, "superficie"), superficieProductiva: t(f, "superficieProductiva"), haGanaderas: t(f, "haGanaderas") }, "Lote agregado.");
 }
 
 export async function agregarCultivoAccion(campoId: number, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {

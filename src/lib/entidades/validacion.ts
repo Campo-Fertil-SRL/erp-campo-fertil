@@ -77,6 +77,8 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     const s = num("superficie");
     const p = num("superficieProductiva");
     if (s !== null && p !== null && p > s) e.superficieProductiva = "No puede superar la superficie del lote";
+    const g = num("haGanaderas");
+    if (s !== null && g !== null && g > s) e.haGanaderas = "No puede superar la superficie del lote";
   }
   if (slug === "campanias") {
     if (typeof d.ciclo === "string" && !campaniaValida(d.ciclo)) e.ciclo = "Formato AAAA/AAAA con años consecutivos (ej. 2026/2027)";

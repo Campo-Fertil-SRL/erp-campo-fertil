@@ -30,8 +30,9 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
   const campaniasCiclo = campanias.filter((c) => cicloDe(c) === ciclo);
 
   const activos = lotes.filter((l) => l.activo);
-  const sumaLotes = activos.reduce((a, l) => a + Number(l.superficie), 0);
-  const excede = sumaLotes > Number(campo.superficieTotal);
+  const sumaLotes = activos.reduce((a, l) => a + Number(l.superficie ?? 0), 0);
+  const sumaGanado = activos.reduce((a, l) => a + Number(l.haGanaderas ?? 0), 0);
+  const excede = campo.superficieTotal !== null && sumaLotes > Number(campo.superficieTotal);
   const puedeLote = tienePermiso(u, "lotes.crear");
   const puedeSiembra = tienePermiso(u, "siembras.crear");
   const puedeCosecha = tienePermiso(u, "cosechas.crear");
@@ -40,7 +41,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
   return (
     <section className="tarjeta mb-5 p-4 md:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Lotes y cultivos ({activos.length} lotes · {num(sumaLotes)} ha)</h2>
+        <h2 className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Lotes y cultivos ({activos.length} lotes · {num(sumaLotes)} ha{sumaGanado ? ` · ${num(sumaGanado)} ha con ganado` : ""})</h2>
         {ciclos.length > 0 && (
           <div className="flex flex-wrap items-center gap-1 text-sm">
             <span className="text-gray-500">Ciclo:</span>
@@ -58,16 +59,19 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
         {lotes.map((l) => {
           const siembras = l.siembras.filter((s) => cicloDe(s.campania) === ciclo);
           const ocupadas = siembras.reduce((a, s) => a + Number(s.superficieSembrada), 0);
-          const libres = Number(l.superficie) - ocupadas;
+          const ganado = Number(l.haGanaderas ?? 0);
+          const libres = l.superficie === null ? null : Number(l.superficie) - ganado - ocupadas;
           return (
             <div key={l.id} className={`rounded-lg border border-gray-200 ${l.activo ? "" : "opacity-60"}`}>
               <div className="flex flex-wrap items-center justify-between gap-2 bg-marca-50/70 px-3 py-2">
                 <div>
                   <Link className="font-semibold text-marca-800 hover:underline" href={`/lotes/${l.id}`}>Lote {l.nombre}</Link>
-                  <span className="ml-2 text-sm text-gray-600">{num(l.superficie)} ha{l.superficieProductiva ? ` (${num(l.superficieProductiva)} productivas)` : ""}</span>
+                  <span className="ml-2 text-sm text-gray-600">{l.superficie === null ? "superficie sin cargar" : `${num(l.superficie)} ha`}{l.superficieProductiva ? ` (${num(l.superficieProductiva)} productivas)` : ""}</span>
+                  {ganado > 0 && <span className="ml-2"><Insignia color="amber">{num(ganado)} ha con ganado</Insignia></span>}
+                  {l.revisar && <span className="ml-2"><Insignia color="orange">Completar datos</Insignia></span>}
                   {!l.activo && <span className="ml-2"><Insignia>Inactivo</Insignia></span>}
                 </div>
-                {ciclo && <span className={`text-xs ${libres < 0 ? "text-red-700" : "text-gray-600"}`}>{ciclo}: {num(ocupadas)} ha con cultivos · {num(libres)} ha libres</span>}
+                {ciclo && <span className={`text-xs ${libres !== null && libres < 0 ? "text-red-700" : "text-gray-600"}`}>{ciclo}: {num(ocupadas)} ha con cultivos{libres !== null ? ` · ${num(libres)} ha libres` : ""}</span>}
               </div>
               <div className="overflow-x-auto p-3">
                 {siembras.length === 0 ? <p className="text-sm text-gray-500">Sin cultivos en {ciclo ?? "este ciclo"}.</p> : (
@@ -102,7 +106,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                           <FormRapido accion={agregarCultivoAccion.bind(null, campoId)} ocultos={{ loteId: String(l.id) }} boton="Agregar" campos={[
                             { nombre: "campaniaId", etiqueta: "Campaña", tipo: "opcion", requerido: true, opciones: campaniasCiclo.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), ancho: "w-44" },
                             { nombre: "cultivoId", etiqueta: "Cultivo", tipo: "opcion", opciones: cultivos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), ancho: "w-36" },
-                            { nombre: "superficieSembrada", etiqueta: "Hectáreas", tipo: "numero", requerido: true, valor: libres > 0 ? String(libres) : "", ancho: "w-24" },
+                            { nombre: "superficieSembrada", etiqueta: "Hectáreas", tipo: "numero", requerido: true, valor: libres !== null && libres > 0 ? String(libres) : "", ancho: "w-24" },
                             { nombre: "fechaSiembra", etiqueta: "Fecha de siembra", tipo: "fecha", ancho: "w-40" },
                           ]} />
                           <p className="mt-1 text-xs text-gray-500">En una campaña por producto (ej. “Soja {ciclo}”) el cultivo se toma de la campaña.</p>
@@ -135,8 +139,9 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
           <p className="mb-2 text-sm font-medium text-marca-800">+ Agregar lote</p>
           <FormRapido accion={agregarLoteAccion.bind(null, campoId)} boton="Agregar lote" campos={[
             { nombre: "nombre", etiqueta: "Nombre / número", requerido: true, ancho: "w-36" },
-            { nombre: "superficie", etiqueta: "Superficie (ha)", tipo: "numero", requerido: true, ancho: "w-32" },
+            { nombre: "superficie", etiqueta: "Superficie (ha)", tipo: "numero", ancho: "w-32" },
             { nombre: "superficieProductiva", etiqueta: "Productivas (ha)", tipo: "numero", ancho: "w-32" },
+            { nombre: "haGanaderas", etiqueta: "Con ganado (ha)", tipo: "numero", ancho: "w-32" },
           ]} />
         </div>
       )}

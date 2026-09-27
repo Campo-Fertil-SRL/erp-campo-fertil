@@ -71,6 +71,6 @@ describe("importación de maestros", () => {
     expect(lotes.filas[0].valores).toMatchObject({ tenencia: "ALQUILADO", vencimientoContrato: "2027-05-31" });
     const r = await confirmarImportacion(def("campos"), lotes.filas, actor);
     expect(r.creados).toBe(1);
-    expect((await prisma.campo.findFirstOrThrow()).superficieTotal.toString()).toBe("850.5");
+    expect((await prisma.campo.findFirstOrThrow()).superficieTotal!.toString()).toBe("850.5");
   });
 });

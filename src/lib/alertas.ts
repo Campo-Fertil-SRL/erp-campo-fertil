@@ -34,7 +34,7 @@ export const CATEGORIAS = {
   STOCK: { nombre: "Stock y compras", permiso: ["stock.ver", "compras.ver"] },
   COBRAR: { nombre: "Cuentas por cobrar", permiso: "cuentas_corrientes.ver" },
   PAGAR: { nombre: "Cuentas por pagar", permiso: "cuentas_corrientes.ver" },
-  DATOS: { nombre: "Fichas para completar", permiso: ["clientes.ver", "lugares.ver", "camiones.ver"] },
+  DATOS: { nombre: "Fichas para completar", permiso: ["clientes.ver", "lugares.ver", "camiones.ver", "campos.ver"] },
   SISTEMA: { nombre: "Sistema y backups", permiso: "configuracion.ver" },
 } as const;
 export type CategoriaAlerta = keyof typeof CATEGORIAS;
@@ -161,6 +161,16 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
     ]);
     for (const [n, txt, href] of [[cli, "cliente(s)", "/clientes"], [prod, "producto(s) transportado(s)", "/productos-carga"], [lug, "origen(es)/destino(s)", "/lugares"]] as const)
       if (n > 0) lista.push({ categoria: "DATOS", nivel: "info", texto: `${n} ${txt} creado(s) desde un viaje con la ficha para completar`, href });
+    // Campos, lotes y agrónomos importados con datos incompletos (FB-017)
+    if (tienePermiso(u, "campos.ver")) {
+      const [campos, lotes, agr] = await Promise.all([
+        prisma.campo.count({ where: { revisar: true, activo: true } }),
+        prisma.lote.count({ where: { revisar: true, activo: true } }),
+        prisma.agronomo.count({ where: { revisar: true, activo: true } }),
+      ]);
+      for (const [n, txt, href] of [[campos, "campo(s) (falta superficie o ingeniero agrónomo)", "/campos"], [lotes, "lote(s) sin hectáreas", "/lotes"], [agr, "ingeniero(s) agrónomo(s) sin datos de contacto", "/agronomos"]] as const)
+        if (n > 0) lista.push({ categoria: "DATOS", nivel: "info", texto: `${n} ${txt} para completar`, href });
+    }
   });
 
   // Backups: sin backup reciente o con el automático fallando (solo donde la carpeta de backups está disponible)

@@ -1,0 +1,291 @@
+// Importación masiva de campos y lotes (FB-017) desde la planilla habitual de la empresa, aunque falten datos:
+//   CAMPO/LOTE | HECTÁREAS | UBICACIÓN | (cultivo) | (ganado) | ING. AGRÓNOMO
+// "EL RINCON 1", "EL RINCON 2"… = campo El Rincon, lotes 1, 2…; el cultivo crea la siembra de la campaña
+// (ej. "Trigo 2026/2027"); "GANADO" = hectáreas del lote con ganado. Lo que falta queda marcado para completar.
+// La confirmación vuelve a analizar todo contra la base (no confía en la vista previa) y guarda en una sola transacción.
+import { Decimal } from "decimal.js";
+import { prisma } from "../db";
+import { auditar } from "../auditoria";
+import { parsearNumero, campaniaValida } from "../validaciones";
+
+export const MAX_FILAS_CAMPOS = 2000;
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
+const titulo = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : s).trim();
+export const esGanado = (t: string) => /ganad|hacienda|vacun|vaca|novill|terner|cria|invernad|recria|tambo|pastoreo|potrero/.test(norm(t));
+
+type Columna = "campo" | "lote" | "hectareas" | "ubicacion" | "actividad" | "haGanado" | "haCultivo" | "agronomo" | "campania" | "observaciones";
+const SINONIMOS: [Columna, RegExp][] = [
+  ["haGanado", /^(ha|has|hectareas?) (con )?(ganad|hacienda)/],
+  ["haCultivo", /^(ha|has|hectareas?) (con )?(cultiv|sembrad|agric)/],
+  ["campo", /^(campo( lote)?|campo\/lote|establecimiento|campo \/ lote)$/],
+  ["lote", /^(lote|lotes|n(ro|umero)? (de )?lote|lote n)$/],
+  ["hectareas", /^(hectare|has?$|superficie|sup$|sup )/],
+  ["ubicacion", /^(ubicac|ubicacio|localidad|zona|lugar|paraje)/],
+  ["actividad", /^(cultivo|cereal|sembrado|siembra|actividad|uso|destino)/],
+  ["haGanado", /^(ganad|hacienda)/],
+  ["agronomo", /(agronom|ingeniero|^ing |responsable|asesor)/],
+  ["campania", /^(campana|ciclo)/],
+  ["observaciones", /^(observ|nota|coment)/],
+];
+
+export interface FilaCampo {
+  n: number;
+  campo: string;
+  lote: string;
+  hectareas: string | null;
+  ubicacion: string | null;
+  cultivo: string | null;
+  haCultivo: string | null;
+  haGanado: string | null;
+  agronomo: string | null;
+  campania: string | null;
+  observaciones: string | null;
+  errores: string[];
+  avisos: string[];
+}
+export interface PreviaCampos { columnas: { titulo: string; uso: string }[]; filas: FilaCampo[]; resumen: string[] }
+
+const NOMBRE_USO: Record<Columna, string> = { campo: "Campo (o campo + lote)", lote: "Lote", hectareas: "Hectáreas", ubicacion: "Ubicación", actividad: "Cultivo / ganado", haGanado: "Ganado", haCultivo: "Ha de cultivo", agronomo: "Ingeniero agrónomo", campania: "Campaña", observaciones: "Observaciones" };
+
+/** Ciclo agrícola vigente: desde junio, el que empieza ese año (ej. septiembre 2026 → 2026/2027). */
+export function cicloActual(hoy = new Date()) {
+  const y = hoy.getUTCFullYear();
+  return hoy.getUTCMonth() >= 5 ? `${y}/${y + 1}` : `${y - 1}/${y}`;
+}
+
+/** "EL RINCON 3" → campo "El Rincon", lote "3"; "La Esperanza - Lote 2B" → "La Esperanza", "2B"; sin número → lote "Único". */
+export function separarCampoLote(texto: string): { campo: string; lote: string } {
+  const t = texto.trim().replace(/\s+/g, " ");
+  const m = /^(.*?\S)(?:[\s\-_#.]+(?:lote|lt)\.?)?[\s\-_#.]*(\d+[a-z]?)$/i.exec(t);
+  if (m && m[1].length >= 2 && /[a-z]/i.test(m[1])) return { campo: titulo(m[1]), lote: m[2].toUpperCase() };
+  return { campo: titulo(t), lote: "Único" };
+}
+
+/** Asigna cada columna: por título y, las que no tienen título, por su contenido (nombres de cultivo o "ganado"). */
+function detectarColumnas(encabezado: string[], datos: string[][], cultivos: string[]): (Columna | null)[] {
+  const usados = new Set<Columna>();
+  const cols = encabezado.map((h) => {
+    const n = norm(h.replace(/\*/g, ""));
+    if (!n) return null;
+    const c = SINONIMOS.find(([col, re]) => !usados.has(col) && re.test(n))?.[0] ?? null;
+    if (c) usados.add(c);
+    return c;
+  });
+  const cultivosN = cultivos.map(norm);
+  encabezado.forEach((_, j) => {
+    if (cols[j]) return;
+    const valores = datos.map((f) => (f[j] ?? "").trim()).filter(Boolean);
+    if (!valores.length) return;
+    const actividad = valores.filter((v) => esGanado(v) || cultivosN.includes(norm(v)) || /^[a-zA-ZáéíóúÁÉÍÓÚñÑ ]{3,20}$/.test(v)).length;
+    if (actividad === valores.length) {
+      // Si ya hay columna de cultivo y esta es de ganado (o al revés), cada una cumple su función
+      const soloGanado = valores.every(esGanado);
+      const destino: Columna = soloGanado && usados.has("actividad") ? "haGanado" : !usados.has("actividad") ? "actividad" : "haGanado";
+      if (!usados.has(destino)) { cols[j] = destino; usados.add(destino); }
+    }
+  });
+  return cols;
+}
+
+/** Vista previa: lee la planilla, detecta columnas y analiza cada fila contra lo que ya existe. */
+export async function prepararImportacionCampos(matriz: string[][]): Promise<PreviaCampos> {
+  const utiles = matriz.map((f, i) => ({ f, n: i + 1 })).filter(({ f }) => f.some((c) => c.trim() !== ""));
+  if (!utiles.length) throw new Error("El archivo está vacío");
+  const [enc, ...resto] = utiles;
+  if (resto.length > MAX_FILAS_CAMPOS) throw new Error(`El archivo tiene ${resto.length} filas: el máximo por importación es ${MAX_FILAS_CAMPOS}`);
+  const cultivos = await prisma.cultivo.findMany({ select: { nombre: true } });
+  const cols = detectarColumnas(enc.f, resto.map((r) => r.f), cultivos.map((c) => c.nombre));
+  if (!cols.includes("campo")) {
+    // Sin título reconocible: la primera columna con texto se toma como campo
+    const j = enc.f.findIndex((_, k) => !cols[k]);
+    if (j < 0) throw new Error("No se encontró la columna del campo (ej. “CAMPO/LOTE”)");
+    cols[j] = "campo";
+  }
+  const val = (f: string[], c: Columna) => { const j = cols.indexOf(c); return j < 0 ? null : (f[j] ?? "").trim() || null; };
+  const filas = resto.map(({ f, n }) => {
+    const campoTxt = val(f, "campo") ?? "";
+    const loteTxt = val(f, "lote");
+    const { campo, lote } = loteTxt ? { campo: titulo(campoTxt), lote: loteTxt.toUpperCase() } : separarCampoLote(campoTxt);
+    const actividad = val(f, "actividad");
+    const ganadoTxt = val(f, "haGanado");
+    const fila: FilaCampo = {
+      n, campo, lote, hectareas: val(f, "hectareas"), ubicacion: val(f, "ubicacion"), cultivo: null, haCultivo: val(f, "haCultivo"), haGanado: null,
+      agronomo: val(f, "agronomo") ? titulo(val(f, "agronomo")!) : null, campania: val(f, "campania"), observaciones: val(f, "observaciones"), errores: [], avisos: [],
+    };
+    // Actividad: cultivo, ganado o ambos (columna de ganado con hectáreas o con la palabra "ganado")
+    const ganadoEnActividad = actividad && esGanado(actividad);
+    fila.cultivo = actividad && !ganadoEnActividad ? titulo(actividad) : null;
+    if (ganadoTxt && parsearNumero(ganadoTxt) && parsearNumero(ganadoTxt) !== "NaN") fila.haGanado = ganadoTxt;
+    else if (ganadoTxt || ganadoEnActividad) fila.haGanado = fila.cultivo ? null : fila.hectareas ?? "";
+    if (ganadoTxt && !parsearNumero(ganadoTxt) && fila.cultivo) fila.avisos.push("tiene cultivo y ganado: indicá las ha de ganado en una columna “Ha ganado” (por ahora todo se toma como cultivo)");
+    return fila;
+  });
+  await analizar(filas);
+  const usos = enc.f.map((t, j) => ({ titulo: t.trim() || "(sin título)", uso: cols[j] ? NOMBRE_USO[cols[j]!] : "no se usa" }));
+  return { columnas: usos, filas, resumen: resumen(filas) };
+}
+
+type Num = { ok: true; v: Decimal | null } | { ok: false };
+const numero = (t: string | null): Num => {
+  if (t === null || t === "") return { ok: true, v: null };
+  const p = parsearNumero(t);
+  if (p === null) return { ok: true, v: null };
+  if (p === "NaN" || Number(p) < 0) return { ok: false };
+  return { ok: true, v: new Decimal(p) };
+};
+
+/** Valida y completa avisos de cada fila contra la base (también se usa al confirmar). */
+async function analizar(filas: FilaCampo[]) {
+  const [campos, cultivos, agronomos] = await Promise.all([
+    prisma.campo.findMany({ include: { lotes: true, agronomo: true } }),
+    prisma.cultivo.findMany(),
+    prisma.agronomo.findMany(),
+  ]);
+  const agronomoDeCampo = new Map<string, string>();
+  const vistos = new Map<string, number>();
+  for (const f of filas) {
+    f.errores = []; f.avisos = f.avisos.filter((a) => a.startsWith("tiene cultivo y ganado"));
+    if (!f.campo) { f.errores.push("falta el nombre del campo"); continue; }
+    const ha = numero(f.hectareas), hg = numero(f.haGanado), hc = numero(f.haCultivo);
+    if (!ha.ok) f.errores.push(`hectáreas inválidas “${f.hectareas}”`);
+    if (!hg.ok) f.errores.push(`hectáreas de ganado inválidas “${f.haGanado}”`);
+    if (!hc.ok) f.errores.push(`hectáreas de cultivo inválidas “${f.haCultivo}”`);
+    if (ha.ok && hg.ok && ha.v && hg.v && hg.v.gt(ha.v)) f.errores.push("las ha de ganado superan las hectáreas del lote");
+    if (ha.ok && !ha.v) f.avisos.push("sin hectáreas: el lote queda para completar");
+    if (f.campania && !campaniaValida(f.campania.replace(/^\D+/, "").trim())) f.errores.push(`campaña “${f.campania}” inválida (usá 2026/2027)`);
+    const campo = campos.find((c) => norm(c.nombre) === norm(f.campo));
+    if (campo) {
+      const lote = campo.lotes.find((l) => norm(l.nombre) === norm(f.lote));
+      f.avisos.push(lote ? `el lote ${f.lote} ya existe en ${campo.nombre}: se completan sus datos vacíos${f.cultivo ? " y se agrega el cultivo" : ""}` : `campo existente: se agrega el lote ${f.lote}`);
+    }
+    if (f.cultivo && !cultivos.some((c) => norm(c.nombre) === norm(f.cultivo!))) f.avisos.push(`cultivo nuevo “${f.cultivo}”: se crea`);
+    if (f.agronomo && !agronomos.some((a) => norm(a.nombre) === norm(f.agronomo!))) f.avisos.push(`ingeniero agrónomo nuevo “${f.agronomo}”: se crea (completá su ficha después)`);
+    if (!f.agronomo && !campo?.agronomoId) f.avisos.push("sin ingeniero agrónomo");
+    const clave = norm(f.campo);
+    if (f.agronomo) {
+      const prev = agronomoDeCampo.get(clave);
+      if (prev && norm(prev) !== norm(f.agronomo)) f.avisos.push(`otro agrónomo para el mismo campo (${prev}): se usa ${prev}`);
+      else agronomoDeCampo.set(clave, f.agronomo);
+    }
+    const k = `${clave}|${norm(f.lote)}|${norm(f.cultivo ?? (f.haGanado !== null ? "~ganado" : ""))}`;
+    if (vistos.has(k)) f.avisos.push(`mismo campo, lote y actividad que la fila ${vistos.get(k)}: se suman las hectáreas`);
+    else vistos.set(k, f.n);
+  }
+}
+
+function resumen(filas: FilaCampo[]): string[] {
+  const ok = filas.filter((f) => !f.errores.length);
+  const campos = new Set(ok.map((f) => norm(f.campo)));
+  const lotes = new Set(ok.map((f) => `${norm(f.campo)}|${norm(f.lote)}`));
+  const conCultivo = ok.filter((f) => f.cultivo).length, conGanado = ok.filter((f) => f.haGanado !== null).length;
+  return [`${campos.size} campo(s)`, `${lotes.size} lote(s)`, `${conCultivo} fila(s) con cultivo`, `${conGanado} fila(s) con ganado`];
+}
+
+export interface ResultadoCampos { campos: number; lotes: number; siembras: number; agronomos: number; cultivos: number; campanias: number; incompletos: number }
+
+/** Guarda todo en una sola transacción. Las filas se vuelven a analizar contra la base: si alguna tiene error, no se guarda nada. */
+export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "errores" | "avisos">[], usuarioId: number, hoy = new Date()): Promise<{ ok: true; r: ResultadoCampos } | { ok: false; errores: string[] }> {
+  const filas: FilaCampo[] = entrada.map((f) => ({ ...f, errores: [], avisos: [] }));
+  await analizar(filas);
+  const conError = filas.filter((f) => f.errores.length);
+  if (conError.length) return { ok: false, errores: conError.map((f) => `Fila ${f.n}: ${f.errores.join("; ")}`) };
+  const r: ResultadoCampos = { campos: 0, lotes: 0, siembras: 0, agronomos: 0, cultivos: 0, campanias: 0, incompletos: 0 };
+  const cicloDefecto = cicloActual(hoy);
+  await prisma.$transaction(async (tx) => {
+    const cache = { agronomos: new Map<string, number>(), cultivos: new Map<string, number>(), campanias: new Map<string, { id: number; nombre: string }>() };
+    const agronomoId = async (nombre: string) => {
+      const k = norm(nombre);
+      if (cache.agronomos.has(k)) return cache.agronomos.get(k)!;
+      const todos = await tx.agronomo.findMany();
+      let a = todos.find((x) => norm(x.nombre) === k);
+      if (!a) { a = await tx.agronomo.create({ data: { nombre, revisar: true } }); r.agronomos++; await auditar({ usuarioId, operacion: "CREAR", modulo: "agronomos", registroId: a.id, despues: a }, tx); }
+      cache.agronomos.set(k, a.id);
+      return a.id;
+    };
+    const cultivoId = async (nombre: string) => {
+      const k = norm(nombre);
+      if (cache.cultivos.has(k)) return cache.cultivos.get(k)!;
+      const todos = await tx.cultivo.findMany();
+      let c = todos.find((x) => norm(x.nombre) === k);
+      if (!c) { c = await tx.cultivo.create({ data: { nombre } }); r.cultivos++; }
+      cache.cultivos.set(k, c.id);
+      return c.id;
+    };
+    const campania = async (cultivo: string, cId: number, texto: string | null) => {
+      const ciclo = texto ? texto.replace(/^\D+/, "").trim() : cicloDefecto;
+      const k = `${cId}|${ciclo}`;
+      if (cache.campanias.has(k)) return cache.campanias.get(k)!;
+      const nombre = `${cultivo} ${ciclo}`;
+      let c = await tx.campania.findFirst({ where: { OR: [{ cultivoId: cId, ciclo }, { nombre }] } });
+      if (!c) { c = await tx.campania.create({ data: { nombre, ciclo, cultivoId: cId, estado: "EN_CURSO" } }); r.campanias++; await auditar({ usuarioId, operacion: "CREAR", modulo: "campanias", registroId: c.id, despues: c }, tx); }
+      cache.campanias.set(k, { id: c.id, nombre: c.nombre });
+      return { id: c.id, nombre: c.nombre };
+    };
+
+    // Agrupar por campo → lote
+    const porCampo = new Map<string, FilaCampo[]>();
+    for (const f of filas) { const k = norm(f.campo); porCampo.set(k, [...(porCampo.get(k) ?? []), f]); }
+    for (const grupo of porCampo.values()) {
+      const primero = grupo[0];
+      const agNombre = grupo.find((f) => f.agronomo)?.agronomo ?? null;
+      const agId = agNombre ? await agronomoId(agNombre) : null;
+      const ubicacion = grupo.find((f) => f.ubicacion)?.ubicacion ?? null;
+      let campo = (await tx.campo.findMany({ include: { lotes: true } })).find((c) => norm(c.nombre) === norm(primero.campo));
+      if (!campo) {
+        const c = await tx.campo.create({ data: { nombre: primero.campo, ubicacion, agronomoId: agId, tenencia: "PROPIO", revisar: true } });
+        campo = { ...c, lotes: [] }; r.campos++;
+        await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: c.id, despues: c }, tx);
+      } else {
+        // Campo existente: solo se completan datos vacíos (nunca se pisa lo cargado)
+        const data = { ...(!campo.ubicacion && ubicacion ? { ubicacion } : {}), ...(!campo.agronomoId && agId ? { agronomoId: agId } : {}) };
+        if (Object.keys(data).length) { await tx.campo.update({ where: { id: campo.id }, data }); await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: campo.id, antes: { ubicacion: campo.ubicacion, agronomoId: campo.agronomoId }, despues: data }, tx); }
+      }
+      const porLote = new Map<string, FilaCampo[]>();
+      for (const f of grupo) { const k = norm(f.lote); porLote.set(k, [...(porLote.get(k) ?? []), f]); }
+      for (const filasLote of porLote.values()) {
+        const nombre = filasLote[0].lote;
+        const suma = (xs: (string | null)[]) => (xs.every((x) => x !== null && x !== "") ? xs.reduce((a, x) => a.add(new Decimal(parsearNumero(x!)!)), new Decimal(0)) : null);
+        const superficie = suma(filasLote.map((f) => f.hectareas));
+        const conGanado = filasLote.filter((f) => f.haGanado !== null);
+        const haGanado = conGanado.length ? suma(conGanado.map((f) => f.haGanado || f.hectareas)) : null;
+        let lote = campo.lotes.find((l) => norm(l.nombre) === norm(nombre));
+        const incompleto = superficie === null;
+        if (!lote) {
+          lote = await tx.lote.create({ data: { campoId: campo.id, nombre, superficie: superficie?.toString() ?? null, haGanaderas: haGanado?.toString() ?? null, revisar: incompleto, observaciones: filasLote.map((f) => f.observaciones).filter(Boolean).join(" · ") || null } });
+          r.lotes++; if (incompleto) r.incompletos++;
+          await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "lotes", registroId: lote.id, despues: lote }, tx);
+        } else {
+          const data = { ...(lote.superficie === null && superficie ? { superficie: superficie.toString() } : {}), ...(lote.haGanaderas === null && haGanado ? { haGanaderas: haGanado.toString() } : {}) };
+          if (Object.keys(data).length) { lote = await tx.lote.update({ where: { id: lote.id }, data }); await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "lotes", registroId: lote.id, despues: data }, tx); }
+        }
+        // Cultivos del lote → siembras de la campaña del ciclo (una por cultivo; las ha se suman)
+        const porCultivo = new Map<string, FilaCampo[]>();
+        for (const f of filasLote.filter((x) => x.cultivo)) { const k = norm(f.cultivo!); porCultivo.set(k, [...(porCultivo.get(k) ?? []), f]); }
+        for (const fs of porCultivo.values()) {
+          const cultivo = fs[0].cultivo!;
+          const cId = await cultivoId(cultivo);
+          const camp = await campania(cultivo, cId, fs[0].campania);
+          const ha = fs.reduce((a, f) => {
+            const tot = f.hectareas ? new Decimal(parsearNumero(f.hectareas)!) : null;
+            const ex = f.haCultivo ? new Decimal(parsearNumero(f.haCultivo)!) : tot ? tot.sub(f.haGanado ? new Decimal(parsearNumero(f.haGanado) ?? 0) : 0) : null;
+            return ex ? a.add(ex) : a;
+          }, new Decimal(0));
+          if (await tx.siembra.findFirst({ where: { campaniaId: camp.id, loteId: lote.id, cultivoId: cId } })) continue; // ya estaba cargada: no se duplica
+          const s = await tx.siembra.create({ data: { nombre: `${camp.nombre} · ${campo.nombre} · ${lote.nombre} · ${cultivo}`, campaniaId: camp.id, loteId: lote.id, cultivoId: cId, superficieSembrada: ha.toString(), estado: "SEMBRADA", observaciones: ha.isZero() ? "Importada sin hectáreas: completar" : null } });
+          r.siembras++;
+          await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "siembras", registroId: s.id, despues: s }, tx);
+        }
+      }
+      // Superficie del campo: si no estaba cargada, la suma de sus lotes (si todos la tienen)
+      const lotes = await tx.lote.findMany({ where: { campoId: campo.id, activo: true } });
+      if (campo.superficieTotal === null) {
+        const completos = lotes.every((l) => l.superficie !== null);
+        const total = lotes.reduce((a, l) => a.add(l.superficie?.toString() ?? 0), new Decimal(0));
+        await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: completos ? total.toString() : null, revisar: !completos || !(campo.agronomoId ?? agId) } });
+        if (!completos || !(campo.agronomoId ?? agId)) r.incompletos++;
+      }
+    }
+  }, { timeout: 120000 });
+  return { ok: true, r };
+}

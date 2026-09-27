@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.11.0 — Campos y lotes masivos, ganado e ingenieros agrónomos (FB-017) (2026-09-27)
+- **Importar campos y lotes** (Campos y lotes → Importar): acepta la planilla habitual tal cual, aunque haya columnas sin título. “EL RINCON 1…8” se carga como el campo *El Rincon* con los lotes 1 a 8; las hectáreas, la ubicación y el ingeniero agrónomo se asignan solos; el cultivo (ej. TRIGO) queda sembrado en la campaña “Trigo 2026/2027” y “GANADO” marca las hectáreas ganaderas del lote. Si falta algún dato igual se importa y la ficha queda **para completar** (aparece en Alertas). Si el campo o el lote ya existen, solo se completan los datos vacíos; volver a importar el mismo archivo no duplica nada.
+- **Ganado en los lotes**: cada lote puede tener hectáreas con ganado además de cultivos. Esas hectáreas no se pueden sembrar y se muestran en la ficha del campo.
+- **Ingenieros agrónomos** (Agricultura → Ingenieros agrónomos): se asignan por campo. Las reglas de comisión agrícola pueden ser de un agrónomo y en **Comisiones agrícolas → “Calcular comisiones de agrónomos”** se calculan de una vez las de todas las siembras cosechadas de sus campos (sin duplicar), con el resumen por agrónomo.
+- Las hectáreas del campo y del lote pasan a ser opcionales (se completan después).
+- Base de datos: migración aditiva (tabla de agrónomos y columnas nuevas; no modifica datos).
+
 ## v0.10.1 — Viajes de ejemplo para ver comisiones (FB-016) (2026-09-27)
 - **Configuración → Viajes de ejemplo**: genera 4 viajes finalizados por chofer (últimos 40 días) con los choferes, equipos, clientes y orígenes/destinos ya cargados. La comisión se calcula con la regla de comisión, el % de la ficha o la modalidad de cada chofer (los de sueldo fijo quedan sin comisión por viaje). Se pueden ver en Viajes y liquidar en Liquidaciones.
 - Quedan marcados **[EJEMPLO]**, no cambian el estado de los camiones y se eliminan con el botón "Eliminar viajes de ejemplo" (si se liquidaron, primero hay que anular esa liquidación). No tocan ningún otro dato.

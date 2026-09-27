@@ -26,7 +26,7 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
       <Encabezado titulo="Nueva labor" volver="/labores" />
       <FormLabor
         campanias={campanias.map((c) => o(c.id, c.nombre))}
-        lotes={lotes.map((l) => ({ ...o(l.id, `${l.campo.nombre} · ${l.nombre}`), superficie: l.superficie.toString() }))}
+        lotes={lotes.map((l) => ({ ...o(l.id, `${l.campo.nombre} · ${l.nombre}`), superficie: l.superficie?.toString() ?? "" }))}
         siembras={siembras.map((x) => ({ ...o(x.id, x.cultivo.nombre), campaniaId: String(x.campaniaId), loteId: String(x.loteId), superficie: x.superficieSembrada.toString() }))}
         tipos={tipos.map((t) => o(t.id, t.nombre))}
         equipos={equipos.map((e) => o(e.id, `${e.interno} ${e.marca ?? ""} ${e.modelo ?? ""}`.trim()))}

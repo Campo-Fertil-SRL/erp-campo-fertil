@@ -18,7 +18,7 @@ export async function SeccionSiembra({ siembraId, permisos, ok }: { siembraId: n
   const y = (v: unknown) => (tn ? Number(v) / tn : null);
   const [comisiones, reglas] = await Promise.all([
     prisma.comisionAgricola.findMany({ where: { siembraId }, orderBy: { fecha: "desc" } }),
-    prisma.reglaComisionAgricola.findMany({ where: { activo: true, OR: [{ cultivoId: null }, { cultivoId: s.cultivoId }] }, orderBy: { nombre: "asc" } }),
+    prisma.reglaComisionAgricola.findMany({ where: { activo: true, AND: [{ OR: [{ cultivoId: null }, { cultivoId: s.cultivoId }] }, { OR: [{ agronomoId: null }, ...(s.lote.campo.agronomoId ? [{ agronomoId: s.lote.campo.agronomoId }] : [])] }] }, orderBy: { nombre: "asc" } }),
   ]);
   const puede = (p: string) => permisos.includes(p);
   return (

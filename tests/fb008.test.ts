@@ -170,13 +170,13 @@ describe("FB-011: altas rápidas desde el viaje y toneladas", () => {
   it("un cliente, producto o lugar creado rápido queda para revisar; al guardar la ficha se quita la marca", async () => {
     const { faltantesFicha } = await import("@/lib/entidades/servicio");
     const c = await prisma.cliente.create({ data: { razonSocial: "Acopio Nuevo", revisar: true } });
-    expect(faltantesFicha(def("clientes"), c)).toEqual(["revisar: se creó rápido desde un viaje", "cuit", "condición fiscal", "localidad"]);
+    expect(faltantesFicha(def("clientes"), c)).toEqual(["revisar: se cargó con datos incompletos (desde un viaje o una importación)", "cuit", "condición fiscal", "localidad"]);
     const r = await actualizar(def("clientes"), c.id, { razonSocial: "Acopio Nuevo SA", cuit: "30-71234567-1", condicionFiscal: "RI", localidad: "Villaguay" }, actor);
     expect(r.ok).toBe(true);
     const c2 = await prisma.cliente.findUniqueOrThrow({ where: { id: c.id } });
     expect([c2.revisar, faltantesFicha(def("clientes"), c2)]).toEqual([false, []]);
     const l = await prisma.lugar.create({ data: { nombre: "Acopio Los Charrúas", revisar: true } });
-    expect(faltantesFicha(def("lugares"), l)).toEqual(["revisar: se creó rápido desde un viaje", "provincia"]);
+    expect(faltantesFicha(def("lugares"), l)).toEqual(["revisar: se cargó con datos incompletos (desde un viaje o una importación)", "provincia"]);
     const p = await prisma.productoCarga.create({ data: { nombre: `Colza ${Date.now()}`, revisar: true } });
     expect(faltantesFicha(def("productos-carga"), p)).toHaveLength(1);
   });
