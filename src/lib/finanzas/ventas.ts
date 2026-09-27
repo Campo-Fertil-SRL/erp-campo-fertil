@@ -1,4 +1,5 @@
 // Facturación a clientes (facturas, notas de débito y crédito, también desde viajes) y cobranzas con imputación parcial.
+import { siguienteNumero } from "../talonarios";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -190,7 +191,7 @@ export async function registrarCobranza(e: EntradaCobranza, usuarioId: number, e
       if (Object.keys(ei).length) throw new ErrorFinanzas(ei);
       const cob = await tx.cobranza.create({
         data: {
-          fecha: fecha!, clienteId, importe: tm.total.toString(), observaciones: e.observaciones.trim() || null, usuarioId, esDemo,
+          numero: await siguienteNumero(tx, "COBRANZA"), fecha: fecha!, clienteId, importe: tm.total.toString(), observaciones: e.observaciones.trim() || null, usuarioId, esDemo,
           medios: { create: medios.map((m) => ({ medio: m.medio, importe: m.importe!, cuentaId: medioMueveFondos(m.medio) ? m.cuentaId : null, referencia: m.referencia, fechaDiferida: m.fechaDiferida })) },
           imputaciones: { create: imps.map((i) => ({ comprobanteId: i.comprobanteId, importe: i.importe! })) },
         },

@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.20.0 — Cuenta corriente de choferes, órdenes de pago y talonarios (FB-030) (2026-09-27)
+- **Sección Choferes** en el menú: Choferes, **Cuenta corriente**, Liquidaciones, Adelantos y **Órdenes de pago**.
+- **Cuenta corriente de cada chofer**: extracto con saldo acumulado — suman las **liquidaciones aprobadas** y los **ajustes a favor**; restan los **adelantos**, los **ajustes en contra** y los **pagos**. Filtro por fechas (con saldo anterior) y descarga en **PDF**. El listado muestra el saldo de todos los choferes.
+- **Ajustes** (los carga Administración): a favor o en contra del chofer, con concepto, número propio y PDF; se anulan con motivo.
+- **Los adelantos ya no se descuentan en la liquidación**: quedan en la cuenta corriente y se descuentan al pagar.
+- **Pagar eligiendo qué se paga**: en la cuenta corriente se marcan las liquidaciones y ajustes a pagar y los adelantos a descontar; el total se ve al instante. Se registra la **orden de pago** (fecha, medio y, si se elige, la caja o banco de donde sale), con **PDF para firmar**. Las liquidaciones incluidas quedan Pagadas. Anular la orden de pago devuelve todo a pendiente y anula el movimiento de caja/banco.
+- **Talonarios** (Configuración → Talonarios): numeración propia y correlativa para liquidación (L), adelanto (A), ajuste (AJ), orden de pago a chofer (OPC), orden de compra (OC), recepción (REC), recibo de cobranza (RC) y orden de pago a proveedor (OP). Continúan la numeración que ya había; se puede adelantar el próximo número pero nunca repetir uno usado. Las facturas siguen con su numeración por punto de venta.
+- En la liquidación ya no está «Registrar pago»: las aprobadas se pagan desde la cuenta corriente. Las liquidaciones pagadas antes siguen contando su pago en la cuenta corriente.
+- Base de datos: migración **aditiva** (tablas de talonarios, ajustes y órdenes de pago; columnas nuevas opcionales). Numera los adelantos ya cargados. No se pierde nada.
+
 ## v0.19.0 — Tarifa del chofer como monto; el % de comisión se aplica en la liquidación (FB-033) (2026-09-27)
 - En el viaje, **Tarifa chofer** se carga como **monto**: $ por tonelada o $ por viaje (neto, sin IVA). Se sugiere la del último viaje del chofer en ese recorrido o, si no hay, la del cliente.
 - La **comisión** es el **% de comisión de la ficha del chofer aplicado sobre ese monto**, y se calcula **en la liquidación** (al crearla y con «Actualizar montos»). En el viaje se ve como *estimada*.

@@ -56,6 +56,8 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
   { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
   { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },
+  { codigo: "cuenta_corriente_choferes", nombre: "Cuenta corriente de choferes (ajustes)", grupo: "Choferes", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "pagos_choferes", nombre: "Órdenes de pago a choferes", grupo: "Choferes", acciones: ["ver", "crear", "anular"] },
   { codigo: "liquidaciones", nombre: "Liquidaciones de choferes", grupo: "Transporte", acciones: ["ver", "crear", "editar", "anular", "aprobar", "liquidar", "exportar"] },
   { codigo: "adelantos", nombre: "Adelantos a choferes", grupo: "Transporte", acciones: ["ver", "crear", "anular"] },
   { codigo: "reglas_comision_chofer", nombre: "Reglas de comisión de choferes", grupo: "Transporte", acciones: ABM },
@@ -129,6 +131,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["mantenimiento", "cubiertas"], ["ver"]),
         "viajes.anular",
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
+        ...conAcciones(["cuenta_corriente_choferes", "pagos_choferes"], ["ver"]),
         "rentabilidad.ver", "reportes.ver", "reportes.exportar",
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
       ];

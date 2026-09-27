@@ -81,7 +81,7 @@ describe("liquidaciones", () => {
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: id2 } })).comision.toString()).toBe("0");
   });
 
-  it("total = comisión + viáticos + adicionales − descuentos − adelantos", async () => {
+  it("total = comisión + viáticos + adicionales − descuentos; los adelantos van a la cuenta corriente (FB-030)", async () => {
     const v1 = await viajeFinalizado();
     await agregarGasto(v1, { tipo: "VIATICO", descripcion: "comidas", importe: "15000", fecha: "2026-09-10" }, actor);
     await agregarGasto(v1, { tipo: "PEAJE", descripcion: "", importe: "9999", fecha: "2026-09-10" }, actor); // el peaje no se liquida al chofer
@@ -93,12 +93,13 @@ describe("liquidaciones", () => {
     await agregarItemManual(id, { tipo: "DESCUENTO", descripcion: "Multa", importe: "5000" }, actor);
     const l = await prisma.liquidacion.findUniqueOrThrow({ where: { id } });
     expect([l.cantidadViajes, l.toneladas.toString(), l.facturacion.toString(), l.comision.toString(), l.viaticos.toString(), l.adelantos.toString(), l.total.toString()])
-      .toEqual([2, "58", "2000000", "160000", "15000", "50000", "140000"]);
+      .toEqual([2, "58", "2000000", "160000", "15000", "0", "190000"]);
     // No se puede liquidar dos veces
     await expect(crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor)).rejects.toThrow(/No hay viajes/);
-    // Un adelanto incluido no se anula
+    // El adelanto no entra en la liquidación: queda en la cuenta corriente y se puede anular
     const adel = await prisma.adelantoChofer.findFirstOrThrow();
-    await expect(anularAdelanto(adel.id, actor)).rejects.toThrow(/liquidación/);
+    expect(adel.liquidacionId).toBeNull();
+    await anularAdelanto(adel.id, actor);
   });
 
   it("quitar un viaje en borrador lo libera; estados; anular libera todo; aprobada no se modifica", async () => {

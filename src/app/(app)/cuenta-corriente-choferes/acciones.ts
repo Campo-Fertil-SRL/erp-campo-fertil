@@ -1,0 +1,56 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { parsearNumero } from "@/lib/validaciones";
+import { anularAjuste, anularPagoChofer, crearAjuste, crearPagoChofer } from "@/lib/choferes/cuentaCorriente";
+
+const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+const volver = (choferId: number, msg: string) => redirect(`/cuenta-corriente-choferes/${choferId}?ok=${encodeURIComponent(msg)}`);
+const ids = (f: FormData, k: string) => f.getAll(k).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
+
+export async function ajusteAccion(choferId: number, f: FormData) {
+  const u = await requerirPermiso("cuenta_corriente_choferes.crear");
+  let msg = "Ajuste registrado.";
+  try {
+    const fecha = fechaDe(String(f.get("fecha") ?? ""));
+    const imp = parsearNumero(String(f.get("importe") ?? ""));
+    if (!fecha) throw new Error("Fecha inválida");
+    if (!imp || imp === "NaN") throw new Error("Importe inválido");
+    await crearAjuste({ choferId, fecha, tipo: String(f.get("tipo") ?? ""), concepto: String(f.get("concepto") ?? ""), importe: imp }, u.id);
+  } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  volver(choferId, msg);
+}
+
+export async function anularAjusteAccion(choferId: number, ajusteId: number, f: FormData) {
+  const u = await requerirPermiso("cuenta_corriente_choferes.anular");
+  let msg = "Ajuste anulado.";
+  try { await anularAjuste(ajusteId, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  volver(choferId, msg);
+}
+
+export async function pagarAccion(choferId: number, f: FormData) {
+  const u = await requerirPermiso("pagos_choferes.crear");
+  let id = 0;
+  try {
+    const fecha = fechaDe(String(f.get("fecha") ?? ""));
+    if (!fecha) throw new Error("Fecha inválida");
+    id = await crearPagoChofer({
+      choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
+      liquidacionIds: ids(f, "liquidacion"), ajusteIds: ids(f, "ajuste"), adelantoIds: ids(f, "adelanto"),
+    }, u.id);
+  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`); }
+  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  revalidatePath("/pagos-choferes");
+  redirect(`/pagos-choferes/${id}?ok=${encodeURIComponent("Orden de pago registrada.")}`);
+}
+
+export async function anularPagoAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("pagos_choferes.anular");
+  let msg = "Orden de pago anulada: lo pagado vuelve a quedar pendiente en la cuenta corriente.";
+  try { await anularPagoChofer(id, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath("/pagos-choferes");
+  redirect(`/pagos-choferes/${id}?ok=${encodeURIComponent(msg)}`);
+}

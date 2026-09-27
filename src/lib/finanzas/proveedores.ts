@@ -1,6 +1,7 @@
 // Facturas de proveedores (vinculables a órdenes de compra) y pagos con imputación parcial.
 // La factura del proveedor genera deuda; el costo ya lo registran compras/stock, combustible, mantenimiento
 // o gastos, por eso acá no se vuelve a cargar como gasto (principio de no duplicación).
+import { siguienteNumero } from "../talonarios";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -156,7 +157,7 @@ export async function registrarPago(e: EntradaPago, usuarioId: number, esDemo = 
       if (Object.keys(ei).length) throw new ErrorFinanzas(ei);
       const pago = await tx.pago.create({
         data: {
-          fecha: fecha!, proveedorId, importe: tm.total.toString(), observaciones: e.observaciones.trim() || null, usuarioId, esDemo,
+          numero: await siguienteNumero(tx, "PAGO_PROVEEDOR"), fecha: fecha!, proveedorId, importe: tm.total.toString(), observaciones: e.observaciones.trim() || null, usuarioId, esDemo,
           medios: { create: medios.map((m) => ({ medio: m.medio, importe: m.importe!, cuentaId: medioMueveFondos(m.medio) ? m.cuentaId : null, referencia: m.referencia, fechaDiferida: m.fechaDiferida })) },
           imputaciones: { create: imps.map((i) => ({ comprobanteId: i.comprobanteId, importe: i.importe! })) },
         },

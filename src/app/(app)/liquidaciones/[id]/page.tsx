@@ -4,6 +4,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, fechaHora, num, pesos } from "@/lib/formato";
 import { infoLiquidacion, numeroLiquidacion, puedePasar } from "@/lib/liquidaciones";
+import { numeroComprobante } from "@/lib/talonarios";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
@@ -22,7 +23,7 @@ const BOTON: Record<string, { texto: string; permiso: string; clase: string }> =
 export default async function DetalleLiquidacion({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
   const u = await requerirPermisoPagina("liquidaciones.ver");
   const id = Number((await params).id);
-  const l = Number.isInteger(id) ? await prisma.liquidacion.findUnique({ where: { id }, include: { chofer: true, items: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, historial: { include: {}, orderBy: { fecha: "asc" } } } }) : null;
+  const l = Number.isInteger(id) ? await prisma.liquidacion.findUnique({ where: { id }, include: { chofer: true, pago: true, items: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, historial: { include: {}, orderBy: { fecha: "asc" } } } }) : null;
   if (!l) notFound();
   const ok = (await searchParams).ok;
   const usuarios = await prisma.usuario.findMany({ where: { id: { in: l.historial.map((h) => h.usuarioId ?? 0) } }, select: { id: true, nombre: true } });
@@ -30,7 +31,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
   const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
-  const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "PAGADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
+  const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
   return (
     <>
       <Encabezado titulo={`Liquidación ${numeroLiquidacion(l.numero)}`} subtitulo={`${l.chofer.apellido}, ${l.chofer.nombre} · ${fecha(l.desde)} al ${fecha(l.hasta)}`} volver="/liquidaciones">
@@ -41,6 +42,8 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
       {l.estado === "BORRADOR" && !l.chofer.porcentajeComision && l.chofer.modalidadLiquidacion !== "SUELDO_FIJO" && <Aviso tipo="error">El chofer no tiene <b>% de comisión</b> en su ficha: la comisión de los viajes queda en $ 0. Cargalo en la ficha del chofer y tocá <b>Actualizar montos</b>.</Aviso>}
       {l.estado === "BORRADOR" && <Aviso tipo="info">Si cargaste o cambiaste el % de comisión o el sueldo fijo del chofer o viajes del período después de crear esta liquidación, tocá <b>Actualizar montos</b>. La comisión es el <b>% de la ficha del chofer</b> sobre la <b>tarifa del chofer</b> de cada viaje (neta, sin IVA).</Aviso>}
       {l.estado === "REVISADA" && <Aviso tipo="info">Para actualizar montos con datos cargados después, volvé la liquidación a Borrador.</Aviso>}
+      {l.estado === "APROBADA" && <Aviso tipo="info">Aprobada: queda en la <Link className="font-medium underline" href={`/cuenta-corriente-choferes/${l.choferId}`}>cuenta corriente del chofer</Link>, desde donde se paga (junto con ajustes y descontando adelantos) con una orden de pago.</Aviso>}
+      {l.pago && <Aviso tipo="ok">Pagada con la orden de pago <Link className="font-medium underline" href={`/pagos-choferes/${l.pago.id}`}>{numeroComprobante("PAGO_CHOFER", l.pago.numero)}</Link> el {fecha(l.pago.fecha)}.</Aviso>}
       {["APROBADA", "PAGADA"].includes(l.estado) && <Aviso tipo="info">Liquidación {infoLiquidacion(l.estado).nombre.toLowerCase()}: sus valores quedan congelados.</Aviso>}
 
       <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -109,11 +112,6 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
             {siguientes.map((e) => (
               <form key={e} action={estadoAccion.bind(null, id)} className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="estado" value={e} />
-                {e === "PAGADA" && (<>
-                  <input type="date" name="fechaPago" defaultValue={new Date().toISOString().slice(0, 10)} className="input w-auto" />
-                  <select name="medioPago" className="input w-auto"><option>Transferencia</option><option>Efectivo</option><option>Cheque</option></select>
-                  {cuentas.length > 0 && <select name="cuentaId" className="input w-auto" aria-label="Pagado desde"><option value="">Sin registrar en caja/banco</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>Desde: {c.etiqueta}</option>)}</select>}
-                </>)}
                 {e === "ANULADA" && <input name="observacion" placeholder="Motivo de anulación" className="input w-56" required />}
                 <button className={BOTON[e].clase}>{BOTON[e].texto}</button>
               </form>

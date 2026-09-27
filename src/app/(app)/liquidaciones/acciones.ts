@@ -97,7 +97,7 @@ export async function crearAdelantoAccion(_p: { mensaje?: string; ok?: boolean }
     return { mensaje: (e as Error).message };
   }
   revalidatePath("/adelantos");
-  return { ok: true, mensaje: "Adelanto registrado: se descontará en la próxima liquidación del chofer." };
+  return { ok: true, mensaje: "Adelanto registrado: queda en la cuenta corriente del chofer y se descuenta al pagarle." };
 }
 
 export async function anularAdelantoAccion(id: number) {

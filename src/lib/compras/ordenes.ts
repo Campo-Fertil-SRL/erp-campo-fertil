@@ -1,5 +1,6 @@
 // Órdenes de compra: alta/edición (solo en borrador), circuito de estados y recepción parcial.
 // El stock solo sube al confirmar una recepción, al precio congelado en la orden.
+import { siguienteNumero } from "../talonarios";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -81,7 +82,7 @@ export async function crearOrden(e: EntradaOrden, usuarioId: number, esDemo = fa
   const v = await validarOrden(e);
   if (Object.keys(v.errores).length) return { ok: false, errores: v.errores };
   const oc = await prisma.$transaction(async (tx) => {
-    const oc = await tx.ordenCompra.create({ data: { ...v.datos, creadoPorId: usuarioId, esDemo, items: { create: v.items } } });
+    const oc = await tx.ordenCompra.create({ data: { numero: await siguienteNumero(tx, "ORDEN_COMPRA"), ...v.datos, creadoPorId: usuarioId, esDemo, items: { create: v.items } } });
     await tx.historialOrdenCompra.create({ data: { ordenId: oc.id, desde: null, hacia: "BORRADOR", usuarioId, observacion: "Orden creada" } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "compras", registroId: oc.id, despues: { numero: numeroOrden(oc.numero), total: v.datos.total } }, tx);
     return oc;
@@ -167,7 +168,7 @@ export async function recibirOrden(id: number, r: EntradaRecepcion, usuarioId: n
       }
       if (Object.keys(e).length) throw new ErrorRecepcion(e);
 
-      const rec = await tx.recepcion.create({ data: { ordenId: id, fecha: fecha!, depositoId, remito: r.remito.trim() || null, observaciones: r.observaciones.trim() || null, usuarioId, esDemo } });
+      const rec = await tx.recepcion.create({ data: { numero: await siguienteNumero(tx, "RECEPCION"), ordenId: id, fecha: fecha!, depositoId, remito: r.remito.trim() || null, observaciones: r.observaciones.trim() || null, usuarioId, esDemo } });
       const codigosCubiertas: string[] = [];
       for (const l of aRecibir) {
         const item = oc.items.find((i) => i.id === Number(l.itemId))!;

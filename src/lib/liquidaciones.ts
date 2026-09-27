@@ -1,6 +1,7 @@
 // Liquidación de choferes por período. Cada viaje y adelanto se liquida UNA sola vez; los renglones
 // guardan la base, el valor y la comisión con que se liquidaron; mientras está en Borrador se pueden actualizar
 // con los datos cargados después (actualizarMontos); aprobada o pagada ya no cambia.
+import { siguienteNumero } from "./talonarios";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "./db";
 import { auditar } from "./auditoria";
@@ -58,7 +59,7 @@ function itemsDe(p: Awaited<ReturnType<typeof pendientes>>, pct: Decimal | null)
     });
     for (const g of v.gastos) items.push({ tipo: "VIATICO", viajeId: v.id, fecha: g.fecha, descripcion: `${numeroViaje(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, importe: g.importe.toString() });
   }
-  for (const a of p.adelantos) items.push({ tipo: "ADELANTO", adelantoId: a.id, fecha: a.fecha, descripcion: a.concepto, importe: d(a.importe).neg().toString() });
+  // Los adelantos ya no se descuentan en la liquidación: van a la cuenta corriente del chofer (FB-030)
   return items;
 }
 
@@ -93,19 +94,18 @@ export async function crearLiquidacion(p: { choferId: number; desde: Date; hasta
     if (!chofer) throw new Error("Chofer inexistente");
     const pen = await pendientes(tx, p.choferId, p.desde, p.hasta);
     const sueldo = sueldoDelPeriodo(chofer, p.desde, p.hasta);
-    if (!pen.viajes.length && !pen.adelantos.length && !sueldo) throw new Error("No hay viajes finalizados ni adelantos pendientes de liquidar en ese período");
+    if (!pen.viajes.length && !sueldo) throw new Error("No hay viajes finalizados pendientes de liquidar en ese período");
     const pct = await porcentajeChofer(tx, p.choferId);
-    const liq = await tx.liquidacion.create({ data: { choferId: p.choferId, desde: p.desde, hasta: p.hasta, observaciones: p.observaciones ?? null, usuarioId, esDemo: p.esDemo ?? false } });
+    const liq = await tx.liquidacion.create({ data: { numero: await siguienteNumero(tx, "LIQUIDACION"), choferId: p.choferId, desde: p.desde, hasta: p.hasta, observaciones: p.observaciones ?? null, usuarioId, esDemo: p.esDemo ?? false } });
     const items = itemsDe(pen, pct);
     await tx.liquidacionItem.createMany({ data: [...(sueldo ? [sueldo] : []), ...items].map((i) => ({ ...i, liquidacionId: liq.id })) });
     await copiarComisionAViajes(tx, items);
     // Marca viajes y adelantos como liquidados (no pueden entrar en otra liquidación)
     const v = await tx.viaje.updateMany({ where: { id: { in: pen.viajes.map((x) => x.id) }, liquidacionId: null }, data: { liquidacionId: liq.id } });
     if (v.count !== pen.viajes.length) throw new Error("Algún viaje fue liquidado al mismo tiempo por otro usuario; volvé a intentar");
-    await tx.adelantoChofer.updateMany({ where: { id: { in: pen.adelantos.map((x) => x.id) } }, data: { liquidacionId: liq.id } });
     await recalcular(tx, liq.id);
     await tx.historialLiquidacion.create({ data: { liquidacionId: liq.id, estado: "BORRADOR", usuarioId, observacion: "Creación" } });
-    await auditar({ usuarioId, operacion: "CREAR", modulo: "liquidaciones", registroId: liq.id, despues: { chofer: `${chofer.apellido}, ${chofer.nombre}`, viajes: pen.viajes.length, adelantos: pen.adelantos.length } }, tx);
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "liquidaciones", registroId: liq.id, despues: { chofer: `${chofer.apellido}, ${chofer.nombre}`, viajes: pen.viajes.length } }, tx);
     return liq.id;
   });
 }
@@ -121,26 +121,25 @@ async function soloBorrador(tx: Tx, id: number) {
   return l;
 }
 
-/** Suma a la liquidación los viajes y adelantos del período que quedaron pendientes después de crearla. */
+/** Suma a la liquidación los viajes del período que quedaron pendientes después de crearla. */
 export async function actualizarPendientes(id: number, usuarioId: number) {
   return prisma.$transaction(async (tx) => {
     const l = await soloBorrador(tx, id);
     const pen = await pendientes(tx, l.choferId, l.desde, l.hasta);
-    if (!pen.viajes.length && !pen.adelantos.length) return 0;
+    if (!pen.viajes.length) return 0;
     const items = itemsDe(pen, await porcentajeChofer(tx, l.choferId));
     await tx.liquidacionItem.createMany({ data: items.map((i) => ({ ...i, liquidacionId: id })) });
     await copiarComisionAViajes(tx, items);
     await tx.viaje.updateMany({ where: { id: { in: pen.viajes.map((x) => x.id) } }, data: { liquidacionId: id } });
-    await tx.adelantoChofer.updateMany({ where: { id: { in: pen.adelantos.map((x) => x.id) } }, data: { liquidacionId: id } });
     await recalcular(tx, id);
-    await auditar({ usuarioId, operacion: "ACTUALIZAR", modulo: "liquidaciones", registroId: id, despues: { viajesAgregados: pen.viajes.length, adelantosAgregados: pen.adelantos.length } }, tx);
-    return pen.viajes.length + pen.adelantos.length;
+    await auditar({ usuarioId, operacion: "ACTUALIZAR", modulo: "liquidaciones", registroId: id, despues: { viajesAgregados: pen.viajes.length } }, tx);
+    return pen.viajes.length;
   });
 }
 
 /**
- * Actualiza una liquidación en Borrador con los datos cargados DESPUÉS de crearla (FB-028): suma los viajes y
- * adelantos pendientes del período, recalcula la comisión de cada viaje con el % que tiene hoy la ficha del chofer
+ * Actualiza una liquidación en Borrador con los datos cargados DESPUÉS de crearla (FB-028): suma los viajes pendientes
+ * del período, recalcula la comisión de cada viaje con el % que tiene hoy la ficha del chofer
  * (si no tiene ninguno cargado, se conserva la del viaje), actualiza facturación y toneladas del viaje y el sueldo
  * fijo de la ficha. Cada viaje que cambia queda auditado. Aprobadas y pagadas no se tocan.
  */
@@ -258,7 +257,7 @@ export async function crearAdelanto(a: { choferId: number; fecha: Date; importe:
   if (d(a.importe).lte(0)) throw new Error("El importe debe ser mayor a cero");
   if (!a.concepto.trim()) throw new Error("El concepto es obligatorio");
   return prisma.$transaction(async (tx) => {
-    const x = await tx.adelantoChofer.create({ data: { choferId: a.choferId, fecha: a.fecha, importe: a.importe, concepto: a.concepto.trim().slice(0, 200), medio: a.medio ?? null, usuarioId, esDemo: a.esDemo ?? false } });
+    const x = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: a.choferId, fecha: a.fecha, importe: a.importe, concepto: a.concepto.trim().slice(0, 200), medio: a.medio ?? null, usuarioId, esDemo: a.esDemo ?? false } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "adelantos", registroId: x.id, despues: x }, tx);
     return x.id;
   });
@@ -268,6 +267,7 @@ export async function anularAdelanto(id: number, usuarioId: number) {
   await prisma.$transaction(async (tx) => {
     const a = await tx.adelantoChofer.findUniqueOrThrow({ where: { id } });
     if (a.liquidacionId) throw new Error("El adelanto ya está incluido en una liquidación: quitalo de esa liquidación primero");
+    if (a.pagoId) throw new Error("El adelanto ya se descontó en una orden de pago: anulá esa orden de pago primero");
     await tx.adelantoChofer.update({ where: { id }, data: { anulado: true } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "adelantos", registroId: id }, tx);
   });

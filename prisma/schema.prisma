@@ -433,6 +433,8 @@ model Chofer {
   reglasComision    ReglaComisionChofer[]
   liquidaciones     Liquidacion[]
   adelantos         AdelantoChofer[]
+  ajustes           AjusteChofer[]
+  pagos             PagoChofer[]
   cargasCombustible CargaCombustible[]
   documentos        Documento[]
 
@@ -989,8 +991,11 @@ model AdelantoChofer {
   importe       Decimal      @db.Decimal(14, 2)
   concepto      String
   medio         String? // EFECTIVO | TRANSFERENCIA | OTRO
-  liquidacionId Int?         @map("liquidacion_id") // se descuenta en esta liquidación
+  liquidacionId Int?         @map("liquidacion_id") // (hasta FB-030) se descontaba en esta liquidación
   liquidacion   Liquidacion? @relation(fields: [liquidacionId], references: [id])
+  numero        Int?         @unique // talonario ADELANTO (FB-030)
+  pagoId        Int?         @map("pago_id") // descontado en esta orden de pago (cuenta corriente, FB-030)
+  pago          PagoChofer?  @relation(fields: [pagoId], references: [id])
   anulado       Boolean      @default(false)
   usuarioId     Int?         @map("usuario_id")
   esDemo        Boolean      @default(false) @map("es_demo")
@@ -1025,6 +1030,8 @@ model Liquidacion {
   creadoEn       DateTime  @default(now()) @map("creado_en")
   actualizadoEn  DateTime  @updatedAt @map("actualizado_en")
 
+  pagoId               Int?                   @map("pago_id") // orden de pago que la pagó (cuenta corriente, FB-030)
+  pago                 PagoChofer?            @relation(fields: [pagoId], references: [id])
   items                LiquidacionItem[]
   viajes               Viaje[]
   adelantosItems       AdelantoChofer[]
@@ -1400,6 +1407,8 @@ model MovimientoTesoreria {
   cobranza        Cobranza?       @relation(fields: [cobranzaId], references: [id])
   pagoId          Int?            @map("pago_id")
   pago            Pago?           @relation(fields: [pagoId], references: [id])
+  pagoChoferId    Int?            @map("pago_chofer_id") // orden de pago a un chofer (FB-030)
+  pagoChofer      PagoChofer?     @relation(fields: [pagoChoferId], references: [id])
   transferenciaId String?         @map("transferencia_id")
   anulado         Boolean         @default(false)
   motivoAnulacion String?         @map("motivo_anulacion")
@@ -1609,4 +1618,86 @@ model CentroCosto {
   activo Boolean @default(true)
 
   @@map("centros_costo")
+}
+
+// ───────────────────────── Talonarios y cuenta corriente de choferes (FB-030) ─────────────────────────
+
+/**
+ * Numeración propia y correlativa de cada comprobante interno. Un número usado nunca se reutiliza.
+ */
+model Talonario {
+  id      Int    @id @default(autoincrement())
+  codigo  String @unique // LIQUIDACION | ADELANTO | AJUSTE_CHOFER | PAGO_CHOFER | ORDEN_COMPRA | RECEPCION | COBRANZA | PAGO_PROVEEDOR
+  nombre  String
+  prefijo String
+  proximo Int    @default(1)
+
+  @@map("talonarios")
+}
+
+/**
+ * Ajuste en la cuenta corriente de un chofer (lo carga Administración): a favor (+) o en contra (−).
+ */
+model AjusteChofer {
+  id              Int         @id @default(autoincrement())
+  numero          Int         @unique // talonario AJUSTE_CHOFER
+  choferId        Int         @map("chofer_id")
+  chofer          Chofer      @relation(fields: [choferId], references: [id])
+  fecha           DateTime    @db.Date
+  tipo            String // A_FAVOR | EN_CONTRA
+  concepto        String
+  importe         Decimal     @db.Decimal(14, 2) // siempre positivo; el tipo da el signo
+  pagoId          Int?        @map("pago_id")
+  pago            PagoChofer? @relation(fields: [pagoId], references: [id])
+  anulado         Boolean     @default(false)
+  motivoAnulacion String?     @map("motivo_anulacion")
+  usuarioId       Int?        @map("usuario_id")
+  esDemo          Boolean     @default(false) @map("es_demo")
+  creadoEn        DateTime    @default(now()) @map("creado_en")
+
+  @@index([choferId])
+  @@map("ajustes_chofer")
+}
+
+/**
+ * Orden de pago a un chofer: paga las liquidaciones y ajustes elegidos y descuenta los adelantos elegidos.
+ */
+model PagoChofer {
+  id              Int                   @id @default(autoincrement())
+  numero          Int                   @unique // talonario PAGO_CHOFER
+  choferId        Int                   @map("chofer_id")
+  chofer          Chofer                @relation(fields: [choferId], references: [id])
+  fecha           DateTime              @db.Date
+  medio           String // TRANSFERENCIA | EFECTIVO | CHEQUE | OTRO
+  cuentaId        Int?                  @map("cuenta_id")
+  total           Decimal               @db.Decimal(14, 2)
+  observaciones   String?
+  anulado         Boolean               @default(false)
+  motivoAnulacion String?               @map("motivo_anulacion")
+  usuarioId       Int?                  @map("usuario_id")
+  esDemo          Boolean               @default(false) @map("es_demo")
+  creadoEn        DateTime              @default(now()) @map("creado_en")
+  items           PagoChoferItem[]
+  liquidaciones   Liquidacion[]
+  ajustes         AjusteChofer[]
+  adelantos       AdelantoChofer[]
+  movimientos     MovimientoTesoreria[]
+
+  @@index([choferId])
+  @@map("pagos_chofer")
+}
+
+model PagoChoferItem {
+  id            Int        @id @default(autoincrement())
+  pagoId        Int        @map("pago_id")
+  pago          PagoChofer @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  tipo          String // LIQUIDACION | AJUSTE | ADELANTO
+  liquidacionId Int?       @map("liquidacion_id")
+  ajusteId      Int?       @map("ajuste_id")
+  adelantoId    Int?       @map("adelanto_id")
+  descripcion   String
+  importe       Decimal    @db.Decimal(14, 2) // + suma al pago, − descuenta
+
+  @@index([pagoId])
+  @@map("pagos_chofer_items")
 }

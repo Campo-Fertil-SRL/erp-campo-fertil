@@ -10,8 +10,16 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/transporte", etiqueta: "Tablero de transporte", permiso: "viajes.ver" },
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
+    ],
+  },
+  {
+    titulo: "Choferes",
+    items: [
+      { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
+      { href: "/cuenta-corriente-choferes", etiqueta: "Cuenta corriente", permiso: "cuenta_corriente_choferes.ver" },
       { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },
-      { href: "/adelantos", etiqueta: "Adelantos a choferes", permiso: "adelantos.ver" },
+      { href: "/adelantos", etiqueta: "Adelantos", permiso: "adelantos.ver" },
+      { href: "/pagos-choferes", etiqueta: "Órdenes de pago", permiso: "pagos_choferes.ver" },
     ],
   },
   {
@@ -44,7 +52,6 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Flota",
     items: [
       { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver"] },
-      { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
       { href: "/flota/combustible", etiqueta: "Combustible", permiso: "combustible.ver" },
       { href: "/flota/mantenimiento", etiqueta: "Mantenimiento", permiso: "mantenimiento.ver" },
       { href: "/flota/cubiertas", etiqueta: "Cubiertas", permiso: "cubiertas.ver" },
