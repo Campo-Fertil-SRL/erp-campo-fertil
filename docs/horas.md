@@ -15,8 +15,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 23 m | 0 h 37 m | **5 h 03 m** |
-| **Interactivo** | 1 h 38 m | 1 h 15 m | — | 0 h 31 m | **3 h 24 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 24 m | 0 h 37 m | **5 h 04 m** |
+| **Interactivo** | 1 h 37 m | 1 h 15 m | — | 0 h 31 m | **3 h 23 m** |
 | **Total trabajo** | | | | | **8 h 27 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -147,8 +147,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 23:17 | 23:18 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.18.0 (verde) |
 | 2026-09-27 | 23:18 | 23:25 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-033 tarifa del chofer como monto y % de comisión aplicado en la liquidación (migración aditiva, viajes de ejemplo, liquidación, exportación); pruebas actualizadas (175) y navegador |
 | 2026-09-27 | 23:25 | 23:26 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.19.0 |
-| 2026-09-27 | 23:26 | 23:40 | 0 h 14 m | Interactivo | Desarrollo | 10 | FB-030 cuenta corriente de choferes, ajustes, órdenes de pago con PDF, adelantos fuera de la liquidación y talonarios de todos los comprobantes internos (migración aditiva); 3 pruebas nuevas (178) y circuito completo en navegador |
-| 2026-09-27 | 23:40 | 23:41 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.20.0 |
+| 2026-09-27 | 23:26 | 23:39 | 0 h 13 m | Interactivo | Desarrollo | 10 | FB-030 cuenta corriente de choferes, ajustes, órdenes de pago con PDF, adelantos fuera de la liquidación y talonarios de todos los comprobantes internos (migración aditiva); 3 pruebas nuevas (178) y circuito completo en navegador |
+| 2026-09-27 | 23:39 | 23:40 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.20.0 |
+| 2026-09-27 | 23:48 | 23:49 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.19.0 y v0.20.0 (verdes) |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
