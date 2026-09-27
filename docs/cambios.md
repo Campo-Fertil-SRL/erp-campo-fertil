@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.12.2 — Propio o arrendado en la importación de campos (FB-021) (2026-09-27)
+- El archivo de **Exportar / Importar** campos y lotes incluye ahora **Propio / arrendado**, **Propietario** y **Vencimiento contrato**. Se acepta “Propio”, “Arrendado” o “Alquilado”. Si el mismo campo trae valores distintos en el archivo, vale la última fila.
+- En la ficha del campo (sección Contrato) la opción se muestra como “Arrendado (alquilado)”.
+- Un campo arrendado sin vencimiento del contrato queda marcado para completar.
+
 ## v0.12.1 — Exportar campos y lotes para completarlos (FB-020) (2026-09-27)
 - **Exportar** en Campos y lotes descarga ahora un archivo con el mismo formato que la importación: una fila por lote (y por cultivo del ciclo), con hectáreas, ubicación, cultivo, campaña, ganado de hoy e ingeniero agrónomo. Los campos sin lotes salen en una fila con el lote vacío.
 - Ese archivo se completa en Excel (agregando filas con los lotes que faltan) y se vuelve a subir en **Importar**: lo que ya existe no se duplica y solo se completan los datos vacíos. Una fila sin lote actualiza solo los datos del campo (y sus hectáreas, si el campo no las tenía).

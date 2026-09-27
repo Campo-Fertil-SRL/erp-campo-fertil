@@ -141,23 +141,36 @@ describe("exportar campos y lotes para completarlos y volver a importarlos (FB-0
     await prisma.campo.create({ data: { nombre: "Santa Rosa", ubicacion: "Villaguay" } }); // campo cargado a mano, sin lotes
     const filas = await exportarCamposLotes(HOY);
     expect(COLUMNAS_EXPORTACION).toContain("Lote");
-    expect(filas.find((f) => f[0] === "Santa Rosa")).toEqual(["Santa Rosa", "", "", "Villaguay", "", "", "", "", "", "", ""]);
-    expect(filas.find((f) => f[0] === "El Rincon" && f[1] === "8")?.slice(0, 9)).toEqual(["El Rincon", "8", "400", "LUCAS SUR", "", "", "", "400", "27/09/2026"]);
-    expect(filas.find((f) => f[0] === "El Rincon" && f[1] === "1")?.slice(4, 7)).toEqual(["Trigo", "37", "2026/2027"]);
+    const col = (f: string[], t: string) => f[COLUMNAS_EXPORTACION.indexOf(t)];
+    const sr = filas.find((f) => f[0] === "Santa Rosa")!;
+    expect([col(sr, "Lote"), col(sr, "Ubicación"), col(sr, "Propio / arrendado")]).toEqual(["", "Villaguay", "Propio"]);
+    const l8 = filas.find((f) => f[0] === "El Rincon" && f[1] === "8")!;
+    expect([col(l8, "Hectáreas"), col(l8, "Cultivo"), col(l8, "Ha ganado"), col(l8, "Ganado desde")]).toEqual(["400", "", "400", "27/09/2026"]);
+    const l1 = filas.find((f) => f[0] === "El Rincon" && f[1] === "1")!;
+    expect([col(l1, "Cultivo"), col(l1, "Ha cultivo"), col(l1, "Campaña")]).toEqual(["Trigo", "37", "2026/2027"]);
     // Volver a subirlo tal cual no cambia nada
     const tal = await prepararImportacionCampos([COLUMNAS_EXPORTACION, ...filas]);
     expect(tal.filas.filter((f) => f.errores.length)).toEqual([]);
     const r0 = await confirmarImportacionCampos(tal.filas, actor, HOY);
     expect(r0.ok && r0.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0, ganado: 0 });
     // Completar: lotes para Santa Rosa y un lote nuevo en El Rincon
-    const completado = [COLUMNAS_EXPORTACION, ...filas, ["Santa Rosa", "1", "80", "", "Soja", "", "", "", "", "Facundo", ""], ["Santa Rosa", "2", "60", "", "", "", "", "60", "", "", ""], ["El Rincon", "9", "25", "", "Maíz", "", "", "", "", "", ""]];
+    const fila = (v: Record<string, string>) => COLUMNAS_EXPORTACION.map((t) => v[t] ?? "");
+    const completado = [COLUMNAS_EXPORTACION, ...filas,
+      fila({ Campo: "Santa Rosa", Lote: "1", Hectáreas: "80", Cultivo: "Soja", "Ing. agrónomo": "Facundo", "Propio / arrendado": "Arrendado", "Vencimiento contrato": "31/05/2028", Propietario: "Juan Pérez" }),
+      fila({ Campo: "Santa Rosa", Lote: "2", Hectáreas: "60", "Ha ganado": "60" }),
+      fila({ Campo: "El Rincon", Lote: "9", Hectáreas: "25", Cultivo: "Maíz" })];
     const p = await prepararImportacionCampos(completado);
     expect(p.filas.filter((f) => f.errores.length)).toEqual([]);
     const r2 = await confirmarImportacionCampos(p.filas, actor, HOY);
     if (!r2.ok) throw new Error(r2.errores.join());
     expect(r2.r).toMatchObject({ campos: 0, lotes: 3, siembras: 2, ganado: 1 });
-    const sr = await prisma.campo.findFirstOrThrow({ where: { nombre: "Santa Rosa" }, include: { lotes: true, agronomo: true } });
-    expect([sr.lotes.map((l) => l.nombre).sort(), sr.agronomo?.nombre, sr.superficieTotal?.toString()]).toEqual([["1", "2"], "Facundo", "140"]);
+    const santa = await prisma.campo.findFirstOrThrow({ where: { nombre: "Santa Rosa" }, include: { lotes: true, agronomo: true } });
+    expect([santa.lotes.map((l) => l.nombre).sort(), santa.agronomo?.nombre, santa.superficieTotal?.toString()]).toEqual([["1", "2"], "Facundo", "140"]);
+    // Propio / arrendado y contrato
+    expect([santa.tenencia, santa.propietario, santa.vencimientoContrato?.toISOString().slice(0, 10)]).toEqual(["ALQUILADO", "Juan Pérez", "2028-05-31"]);
+    expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" } })).tenencia).toBe("PROPIO");
+    const mal = await prepararImportacionCampos([["Campo", "Lote", "Propio / arrendado"], ["X", "1", "comodato"]]);
+    expect(mal.filas[0].errores.join()).toMatch(/tenencia válida/);
   });
 });
 

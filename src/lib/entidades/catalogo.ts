@@ -107,7 +107,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "agronomoId", etiqueta: "Ingeniero agrónomo", tipo: "relacion", seccion: "General", relacion: { modelo: "agronomo", include: "agronomo", etiqueta: ["nombre"], where: { activo: true }, orderBy: { nombre: "asc" } }, ayuda: "Su comisión se calcula con la cosecha de este campo (Comisiones agrícolas)" },
       { nombre: "superficieTotal", etiqueta: "Superficie total (ha)", tipo: "decimal", min: 0, seccion: "General", ayuda: "Si queda vacía se toma la suma de los lotes" },
       { nombre: "superficieProductiva", etiqueta: "Superficie productiva (ha)", tipo: "decimal", min: 0, seccion: "General" },
-      { nombre: "tenencia", etiqueta: "Tenencia", tipo: "opcion", requerido: true, opciones: op(["PROPIO", "Propio"], ["ALQUILADO", "Alquilado"]), seccion: "Contrato" },
+      { nombre: "tenencia", etiqueta: "Tenencia", tipo: "opcion", requerido: true, opciones: op(["PROPIO", "Propio"], ["ALQUILADO", "Arrendado (alquilado)"]), seccion: "Contrato" },
       { nombre: "contrato", etiqueta: "Contrato / referencia", tipo: "texto", seccion: "Contrato" },
       { nombre: "inicioContrato", etiqueta: "Inicio del contrato", tipo: "fecha", seccion: "Contrato" },
       { nombre: "vencimientoContrato", etiqueta: "Vencimiento del contrato", tipo: "fecha", seccion: "Contrato" },

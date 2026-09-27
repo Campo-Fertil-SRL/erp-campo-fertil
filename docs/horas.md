@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 15 m | 0 h 37 m | **4 h 55 m** |
-| **Interactivo** | 0 h 32 m | 0 h 54 m | — | 0 h 21 m | **1 h 47 m** |
-| **Total trabajo** | | | | | **6 h 42 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 16 m | 0 h 37 m | **4 h 56 m** |
+| **Interactivo** | 0 h 32 m | 0 h 59 m | — | 0 h 22 m | **1 h 53 m** |
+| **Total trabajo** | | | | | **6 h 49 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -117,6 +117,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 14:23 | 14:24 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.12.0 (verde) |
 | 2026-09-27 | 14:31 | 14:37 | 0 h 06 m | Interactivo | Correcciones | 10 | FB-020: exportar campos y lotes en el formato de la importación para completarlos y reimportarlos sin duplicar; 2 pruebas nuevas (168), navegador con exportar → completar → importar |
 | 2026-09-27 | 14:37 | 14:38 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.1 |
+| 2026-09-27 | 14:44 | 14:45 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.12.1 (verde) |
+| 2026-09-27 | 15:43 | 15:48 | 0 h 05 m | Interactivo | Correcciones | 10 | FB-021: propio/arrendado, propietario y vencimiento en exportar/importar campos; pruebas (168) y navegador |
+| 2026-09-27 | 15:48 | 15:49 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.2 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

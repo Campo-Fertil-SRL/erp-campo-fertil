@@ -90,7 +90,8 @@ function convertir(c: CampoDef, texto: string, relaciones: Record<string, { valo
   if (!t) return { valor: "" };
   const n = normalizar(t);
   if (c.tipo === "opcion") {
-    const o = c.opciones?.find((x) => normalizar(x.valor) === n || normalizar(x.etiqueta) === n);
+    // También vale una parte de la etiqueta: "Arrendado (alquilado)" acepta "arrendado" o "alquilado"
+    const o = c.opciones?.find((x) => normalizar(x.valor) === n || normalizar(x.etiqueta) === n || x.etiqueta.split(/[/()]/).map(normalizar).includes(n));
     return o ? { valor: o.valor } : { valor: "", error: `“${t}” no es una opción válida (${c.opciones?.map((x) => x.etiqueta).join(", ")})` };
   }
   if (c.tipo === "relacion") {
