@@ -9,7 +9,7 @@ Se separa en dos modos (FB-005):
 Dentro de cada modo se indica la categoría (FB-003): Desarrollo · Correcciones · Pruebas automáticas · Despliegue/configuración.
 La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se suma.
 
-Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo de **carga y adaptación de datos** (modo **Usuaria**): es tiempo del proyecto, pero no de Claude. Se toma desde que avisa que empieza hasta su siguiente mensaje (reloj real).
+Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo de **carga y adaptación de datos** (modo **Usuaria**): es tiempo del proyecto, pero no de Claude. Se toma desde que avisa que empieza hasta que avisa que importó (reloj real).
 
 ## Resumen acumulado
 
