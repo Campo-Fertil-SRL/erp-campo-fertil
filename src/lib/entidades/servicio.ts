@@ -1,5 +1,6 @@
 // Servicio genérico de ABM para las entidades declaradas en catalogo.ts.
 // Toda escritura: valida en servidor, corre en transacción y se audita.
+import { intervaloSiembra, validarOcupacion } from "../agro/ocupacion";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
 import type { EntidadDef } from "./tipos";
@@ -135,22 +136,19 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
       prisma.campania.findUnique({ where: { id: (datos.campaniaId ?? actual?.campaniaId) as number } }),
       prisma.cultivo.findUnique({ where: { id: (datos.cultivoId ?? actual?.cultivoId) as number } }),
     ]);
-    // Superficie disponible para cultivos = superficie del lote − hectáreas con ganado (si el lote no tiene superficie cargada, no se controla).
-    const ganado = Number(lote?.haGanaderas ?? 0);
-    const disponible = lote?.superficie != null ? Number(lote.superficie) - ganado : null;
-    if (disponible !== null && datos.superficieSembrada !== null && Number(datos.superficieSembrada) > disponible)
-      errores.superficieSembrada = `No puede superar la superficie del lote (${lote!.superficie} ha${ganado ? `, de las que ${ganado} ha son de ganado` : ""})`;
-    // Varios cultivos en un mismo lote (ej. 50 ha de maíz + 50 ha de soja): entre todos no pueden superar el lote en el mismo ciclo.
-    if (lote && disponible !== null && campania && !errores.superficieSembrada && datos.superficieSembrada !== null) {
-      const ciclo = campania.ciclo ?? campania.nombre;
-      const otras = await prisma.siembra.findMany({
-        where: { loteId: lote.id, activo: true, id: { not: (actual?.id as number | undefined) ?? 0 }, campania: { OR: [{ ciclo }, { nombre: ciclo }] } },
-        include: { cultivo: true },
+    // Uso del lote por período (FB-019): en ningún momento lo sembrado + el ganado puede superar el lote.
+    // Cada siembra ocupa desde la siembra hasta que libera el lote (fin de cosecha o fecha estimada).
+    if (lote && campania && datos.superficieSembrada !== null && datos.superficieSembrada !== undefined) {
+      const siembraId = actual?.id as number | undefined;
+      const cosechas = siembraId ? await prisma.cosecha.findMany({ where: { siembraId, activo: true }, select: { fecha: true } }) : [];
+      const intervalo = intervaloSiembra({
+        superficieSembrada: String(datos.superficieSembrada), fechaSiembra: (datos.fechaSiembra ?? null) as Date | null, fechaFin: (datos.fechaFin ?? null) as Date | null,
+        estado: String(datos.estado ?? actual?.estado ?? "PLANIFICADA"), campania, cosechas,
       });
-      const ocupadas = otras.reduce((a, o) => a + Number(o.superficieSembrada), 0);
-      if (ocupadas + Number(datos.superficieSembrada) > disponible)
-        errores.superficieSembrada = `El lote tiene ${lote.superficie} ha${ganado ? ` (${ganado} ha con ganado)` : ""} y ya hay ${ocupadas} ha con ${otras.map((o) => o.cultivo.nombre).join(", ")} en ${ciclo}: quedan ${Math.max(0, disponible - ocupadas)} ha libres`;
+      const err = await validarOcupacion(lote.id, { ha: Number(datos.superficieSembrada), ...intervalo, etiqueta: `${cultivo?.nombre ?? "cultivo"} ${datos.superficieSembrada} ha` }, { siembraId });
+      if (err) errores.superficieSembrada = err;
     }
+    if (datos.fechaSiembra instanceof Date && datos.fechaFin instanceof Date && datos.fechaFin <= datos.fechaSiembra) errores.fechaFin = "Tiene que ser posterior a la fecha de siembra";
     if (campania?.cultivoId && cultivo && campania.cultivoId !== cultivo.id) errores.cultivoId = `La campaña “${campania.nombre}” es de otro cultivo`;
     if (datos.hectareasCosechadas !== null && datos.hectareasCosechadas !== undefined && Number(datos.hectareasCosechadas) > Number(datos.superficieSembrada))
       errores.hectareasCosechadas = "No puede superar la superficie sembrada";

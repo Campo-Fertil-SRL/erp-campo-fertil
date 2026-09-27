@@ -86,6 +86,7 @@ export async function borrarDemo(): Promise<string> {
       await tx.historialEstadoEquipo.deleteMany({ where: { equipoId: { in: equipos } } });
       await tx.equipo.deleteMany({ where: { esDemo: true } });
       await tx.chofer.deleteMany({ where: { esDemo: true } });
+      await tx.usoGanadero.deleteMany({ where: { OR: [{ esDemo: true }, { lote: { esDemo: true } }] } });
       await tx.lote.deleteMany({ where: { esDemo: true } });
       await tx.campo.deleteMany({ where: { esDemo: true } });
       await tx.campania.deleteMany({ where: { esDemo: true } });

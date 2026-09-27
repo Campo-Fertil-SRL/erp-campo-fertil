@@ -1,0 +1,121 @@
+// Uso del lote por período (FB-019): el destino de un lote cambia con el tiempo (ganado hasta enero y después soja,
+// trigo y después soja de segunda). Cada cultivo ocupa el lote desde la siembra hasta que lo libera (fin de cosecha
+// o fecha estimada) y cada período de ganado desde/hasta. En ningún momento lo ocupado puede superar el lote.
+import { prisma } from "../db";
+import { fecha as fmt, num } from "../formato";
+import { auditar } from "../auditoria";
+
+export interface Intervalo { ha: number; ini: Date; fin: Date | null; etiqueta: string }
+const DIA = 86400000;
+const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
+
+/** Ciclo "2026/2027" → del 1/6/2026 al 1/6/2027 (fin exclusivo). */
+export function limitesCiclo(ciclo: string | null | undefined): { ini: Date; fin: Date } | null {
+  const m = /(\d{4})\/(\d{4})/.exec(ciclo ?? "");
+  return m ? { ini: utc(Number(m[1]), 5, 1), fin: utc(Number(m[2]), 5, 1) } : null;
+}
+
+type SiembraParaIntervalo = {
+  superficieSembrada: { toString(): string } | number | string; fechaSiembra: Date | null; fechaFin: Date | null; estado: string;
+  campania: { ciclo: string | null; nombre: string; fechaInicio: Date | null; fechaFin: Date | null };
+  cosechas?: { fecha: Date }[]; cultivo?: { nombre: string };
+};
+
+/**
+ * Período en que una siembra ocupa el lote. Desde: fecha de siembra (o inicio de la campaña/ciclo).
+ * Hasta (exclusivo): la fecha en que libera el lote; si está cosechada, la última cosecha; si no, el fin de la campaña/ciclo.
+ */
+export function intervaloSiembra(s: SiembraParaIntervalo): { ini: Date; fin: Date | null } {
+  const ciclo = limitesCiclo(s.campania.ciclo ?? s.campania.nombre);
+  const ini = s.fechaSiembra ?? s.campania.fechaInicio ?? ciclo?.ini ?? new Date(0);
+  const ultimaCosecha = s.cosechas?.length ? new Date(Math.max(...s.cosechas.map((c) => c.fecha.getTime()))) : null;
+  const terminada = ["COSECHADA", "CERRADA"].includes(s.estado);
+  const fin = s.fechaFin ?? (terminada && ultimaCosecha ? ultimaCosecha : null) ?? s.campania.fechaFin ?? ciclo?.fin ?? null;
+  return { ini, fin: fin && fin <= ini ? new Date(ini.getTime() + DIA) : fin };
+}
+
+const activo = (i: { ini: Date; fin: Date | null }, t: Date) => i.ini <= t && (i.fin === null || t < i.fin);
+
+/** Momento de máxima ocupación dentro de [desde, hasta): cuántas ha y qué las ocupa. */
+export function picoOcupacion(intervalos: Intervalo[], rango?: { desde: Date; hasta: Date | null }) {
+  const puntos = [...new Set(intervalos.map((i) => i.ini.getTime()).concat(rango ? [rango.desde.getTime()] : []))]
+    .map((t) => new Date(t))
+    .filter((t) => !rango || (t >= rango.desde && (rango.hasta === null || t < rango.hasta)));
+  let mejor = { ha: 0, fecha: null as Date | null, detalle: [] as Intervalo[] };
+  for (const t of puntos) {
+    const act = intervalos.filter((i) => activo(i, t));
+    const ha = act.reduce((a, i) => a + i.ha, 0);
+    if (ha > mejor.ha + 1e-9) mejor = { ha: Math.round(ha * 100) / 100, fecha: t, detalle: act };
+  }
+  return mejor;
+}
+
+/** Intervalos de todo lo que ocupa un lote (siembras activas y ganado vigente), opcionalmente sin uno que se está editando. */
+export async function intervalosLote(loteId: number, excluir: { siembraId?: number; usoId?: number } = {}): Promise<Intervalo[]> {
+  const [siembras, usos] = await Promise.all([
+    prisma.siembra.findMany({ where: { loteId, activo: true, id: { not: excluir.siembraId ?? 0 } }, include: { campania: true, cultivo: true, cosechas: { where: { activo: true }, select: { fecha: true } } } }),
+    prisma.usoGanadero.findMany({ where: { loteId, activo: true, id: { not: excluir.usoId ?? 0 } } }),
+  ]);
+  return [
+    ...siembras.map((s) => ({ ha: Number(s.superficieSembrada), ...intervaloSiembra(s), etiqueta: `${s.cultivo.nombre} ${num(s.superficieSembrada)} ha` })),
+    ...usos.map((u) => ({ ha: Number(u.hectareas), ini: u.desde, fin: u.hasta, etiqueta: `Ganado ${num(u.hectareas)} ha` })),
+  ];
+}
+
+/**
+ * Controla que lo nuevo entre en el lote en todo su período. Devuelve el error o null.
+ * Si el lote no tiene superficie cargada no se controla (queda "para completar").
+ */
+export async function validarOcupacion(loteId: number, nuevo: Intervalo, excluir: { siembraId?: number; usoId?: number } = {}): Promise<string | null> {
+  const lote = await prisma.lote.findUnique({ where: { id: loteId } });
+  if (!lote || lote.superficie === null) return null;
+  const sup = Number(lote.superficie);
+  if (nuevo.ha > sup + 1e-9) return `No puede superar la superficie del lote (${num(sup)} ha)`;
+  const pico = picoOcupacion([...(await intervalosLote(loteId, excluir)), nuevo], { desde: nuevo.ini, hasta: nuevo.fin });
+  if (pico.ha > sup + 1e-9) {
+    const otros = pico.detalle.filter((i) => i !== nuevo).map((i) => i.etiqueta).join(" + ");
+    return `El ${fmt(pico.fecha)} el lote tendría ${num(pico.ha)} ha ocupadas (${otros} + ${nuevo.etiqueta}) y tiene ${num(sup)} ha: en ese momento quedan ${num(Math.max(0, sup - (pico.ha - nuevo.ha)))} ha libres. Si lo anterior termina antes, cargá la fecha en que libera el lote (fin del ganado o de la cosecha) o ajustá las hectáreas.`;
+  }
+  return null;
+}
+
+/** Ocupación de un lote en una fecha (para la ficha): ha con cultivos, con ganado y libres. */
+export function ocupacionEn(intervalos: Intervalo[], superficie: number | null, t: Date) {
+  const act = intervalos.filter((i) => activo(i, t));
+  const ganado = act.filter((i) => i.etiqueta.startsWith("Ganado")).reduce((a, i) => a + i.ha, 0);
+  const cultivos = act.reduce((a, i) => a + i.ha, 0) - ganado;
+  return { cultivos, ganado, libres: superficie === null ? null : superficie - cultivos - ganado };
+}
+
+// ───────── Ganado por período ─────────
+
+export type ResultadoUso = { ok: true; id: number } | { ok: false; error: string };
+const dia = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+
+export async function registrarUsoGanadero(e: { loteId: number; hectareas: string; desde: string; hasta?: string; observaciones?: string; esDemo?: boolean }, usuarioId: number): Promise<ResultadoUso> {
+  const ha = Number(String(e.hectareas).replace(",", "."));
+  const desde = dia(e.desde), hasta = e.hasta ? dia(e.hasta) : null;
+  if (!(ha > 0)) return { ok: false, error: "Indicá las hectáreas con ganado" };
+  if (!desde) return { ok: false, error: "Indicá desde cuándo" };
+  if (e.hasta && !hasta) return { ok: false, error: "Fecha de fin inválida" };
+  if (hasta && hasta <= desde) return { ok: false, error: "La fecha de fin tiene que ser posterior al inicio" };
+  const err = await validarOcupacion(e.loteId, { ha, ini: desde, fin: hasta, etiqueta: `Ganado ${num(ha)} ha` });
+  if (err) return { ok: false, error: err };
+  const u = await prisma.usoGanadero.create({ data: { loteId: e.loteId, hectareas: String(ha), desde, hasta, observaciones: e.observaciones?.trim() || null, esDemo: e.esDemo ?? false, usuarioId } });
+  await auditar({ usuarioId, operacion: "CREAR", modulo: "lotes", registroId: e.loteId, despues: { ganado: u } });
+  return { ok: true, id: u.id };
+}
+
+/** Cierra un período de ganado (el lote queda libre desde esa fecha) o lo anula si se cargó por error. */
+export async function terminarUsoGanadero(id: number, hasta: string | null, usuarioId: number, anular = false) {
+  const u = await prisma.usoGanadero.findUniqueOrThrow({ where: { id } });
+  if (anular) {
+    await auditar({ usuarioId, operacion: "ANULAR", modulo: "lotes", registroId: u.loteId, antes: { ganado: u } });
+    return prisma.usoGanadero.update({ where: { id }, data: { activo: false } });
+  }
+  const h = hasta ? dia(hasta) : null;
+  if (!h) throw new Error("Indicá la fecha de fin");
+  if (h <= u.desde) throw new Error("La fecha de fin tiene que ser posterior al inicio");
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "lotes", registroId: u.loteId, antes: { ganadoHasta: u.hasta }, despues: { ganadoHasta: h } });
+  return prisma.usoGanadero.update({ where: { id }, data: { hasta: h } });
+}

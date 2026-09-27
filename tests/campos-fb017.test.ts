@@ -43,10 +43,11 @@ describe("importación de campos y lotes (FB-017)", () => {
     expect(p.filas[7]).toMatchObject({ campo: "El Rincon", lote: "8", cultivo: null, haGanado: "400", agronomo: "Facundo" });
     const r = await confirmarImportacionCampos(p.filas, actor, HOY);
     if (!r.ok) throw new Error(r.errores.join());
-    expect(r.r).toMatchObject({ campos: 1, lotes: 8, siembras: 7, agronomos: 1, campanias: 1, cultivos: 0 });
+    expect(r.r).toMatchObject({ campos: 1, lotes: 8, siembras: 7, ganado: 1, agronomos: 1, campanias: 1, cultivos: 0 });
     const campo = await prisma.campo.findFirstOrThrow({ include: { agronomo: true, lotes: { orderBy: { nombre: "asc" } } } });
     expect([campo.nombre, campo.ubicacion, campo.superficieTotal?.toString(), campo.agronomo?.nombre, campo.revisar]).toEqual(["El Rincon", "LUCAS SUR", "671", "Facundo", false]);
-    expect(campo.lotes.find((l) => l.nombre === "8")?.haGanaderas?.toString()).toBe("400");
+    const ganado = await prisma.usoGanadero.findFirstOrThrow({ include: { lote: true } });
+    expect([ganado.lote.nombre, ganado.hectareas.toString(), ganado.desde.toISOString().slice(0, 10), ganado.hasta]).toEqual(["8", "400", "2026-09-27", null]);
     const siembras = await prisma.siembra.findMany({ include: { campania: true, lote: true } });
     expect(new Set(siembras.map((s) => s.campania.nombre))).toEqual(new Set(["Trigo 2026/2027"]));
     expect(siembras.find((s) => s.lote.nombre === "6")?.superficieSembrada.toString()).toBe("55");
@@ -54,7 +55,7 @@ describe("importación de campos y lotes (FB-017)", () => {
     expect((await prisma.agronomo.findFirstOrThrow()).revisar).toBe(true);
     // Volver a importar el mismo archivo no duplica nada
     const r2 = await confirmarImportacionCampos((await prepararImportacionCampos(PLANILLA)).filas, actor, HOY);
-    expect(r2.ok && r2.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0, agronomos: 0 });
+    expect(r2.ok && r2.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0, ganado: 0, agronomos: 0 });
   });
 
   it("acepta datos incompletos (queda para completar) y un lote con cultivo y ganado", async () => {
@@ -71,7 +72,7 @@ describe("importación de campos y lotes (FB-017)", () => {
     expect([loma.superficieTotal, loma.revisar]).toEqual([null, true]);
     const [l1, l2] = [...loma.lotes].sort((a, b) => a.nombre.localeCompare(b.nombre));
     expect([l1.superficie, l1.revisar]).toEqual([null, true]);
-    expect([l2.superficie?.toString(), l2.haGanaderas?.toString(), l2.siembras[0].superficieSembrada.toString()]).toEqual(["100", "40", "60"]);
+    expect([l2.superficie?.toString(), (await prisma.usoGanadero.findFirstOrThrow({ where: { loteId: l2.id } })).hectareas.toString(), l2.siembras[0].superficieSembrada.toString()]).toEqual(["100", "40", "60"]);
     expect((await prisma.lote.findFirstOrThrow({ where: { campo: { nombre: "Santa Rita" } } })).nombre).toBe("Único");
     // Al completar la ficha del lote desde su pantalla, se quita la marca
     const upd = await actualizar(def("lotes"), l1.id, { campoId: String(loma.id), nombre: "1", superficie: "80" }, actor);
@@ -89,11 +90,12 @@ describe("importación de campos y lotes (FB-017)", () => {
 
   it("las hectáreas con ganado no se pueden sembrar", async () => {
     const campo = await prisma.campo.create({ data: { nombre: "Mixto", superficieTotal: "100" } });
-    const lote = await prisma.lote.create({ data: { campoId: campo.id, nombre: "1", superficie: "100", haGanaderas: "40" } });
+    const lote = await prisma.lote.create({ data: { campoId: campo.id, nombre: "1", superficie: "100" } });
+    await prisma.usoGanadero.create({ data: { loteId: lote.id, hectareas: "40", desde: new Date("2026-01-01") } });
     const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
     const camp = await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027", cultivoId: trigo.id } });
     const mal = await crear(def("siembras"), { loteId: String(lote.id), campaniaId: String(camp.id), cultivoId: String(trigo.id), superficieSembrada: "70", estado: "SEMBRADA" }, actor);
-    expect(!mal.ok && mal.errores.superficieSembrada).toMatch(/40 ha son de ganado/);
+    expect(!mal.ok && mal.errores.superficieSembrada).toMatch(/Ganado 40 ha/);
     expect((await crear(def("siembras"), { loteId: String(lote.id), campaniaId: String(camp.id), cultivoId: String(trigo.id), superficieSembrada: "60", estado: "SEMBRADA" }, actor)).ok).toBe(true);
   });
 });

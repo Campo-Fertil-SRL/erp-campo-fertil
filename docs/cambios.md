@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.12.0 — Uso de los lotes por período y ficha del campo reordenada (FB-018, FB-019) (2026-09-27)
+- **Ficha del campo**: primero los datos del campo, después “Agregar lote” y la lista de lotes.
+- **El destino del lote cambia con el tiempo**: el ganado se carga con fecha desde y (cuando se sabe) la fecha en que libera el lote; cada cultivo ocupa el lote desde la siembra hasta que lo libera (fecha estimada o fin real de cosecha). Ejemplo: El Rincon 8 con ganado hasta el 15/01 y soja desde el 20/01, o trigo y después soja de segunda en el mismo ciclo.
+- El sistema controla que **en cada momento** lo sembrado más el ganado no supere las hectáreas del lote y, si no entra, dice en qué fecha y con qué se superpone.
+- Al registrar una cosecha se puede indicar **“terminó la cosecha”**: la siembra queda cosechada y el lote libre desde ese día.
+- Cada lote muestra su uso de hoy (cultivos, ganado, libres), el ganado con sus fechas (terminar, cambiar fecha o anular) y el período de cada cultivo.
+- **Alertas** nuevas: ganado que terminó y no hay un cultivo cargado después; siembra planificada cuya fecha ya pasó.
+- La importación de campos y lotes carga el ganado desde el día de la importación (o desde una columna “Desde”).
+- Base de datos: migración aditiva. Las hectáreas con ganado ya cargadas pasan a un período de ganado desde el día de la actualización, sin fecha de fin (no se pierde nada).
+
 ## v0.11.0 — Campos y lotes masivos, ganado e ingenieros agrónomos (FB-017) (2026-09-27)
 - **Importar campos y lotes** (Campos y lotes → Importar): acepta la planilla habitual tal cual, aunque haya columnas sin título. “EL RINCON 1…8” se carga como el campo *El Rincon* con los lotes 1 a 8; las hectáreas, la ubicación y el ingeniero agrónomo se asignan solos; el cultivo (ej. TRIGO) queda sembrado en la campaña “Trigo 2026/2027” y “GANADO” marca las hectáreas ganaderas del lote. Si falta algún dato igual se importa y la ficha queda **para completar** (aparece en Alertas). Si el campo o el lote ya existen, solo se completan los datos vacíos; volver a importar el mismo archivo no duplica nada.
 - **Ganado en los lotes**: cada lote puede tener hectáreas con ganado además de cultivos. Esas hectáreas no se pueden sembrar y se muestran en la ficha del campo.

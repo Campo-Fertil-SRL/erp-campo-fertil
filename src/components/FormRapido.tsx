@@ -13,13 +13,13 @@ export interface CampoRapido {
 }
 
 /** Formulario corto en línea (alta rápida dentro de una ficha). Se limpia solo al guardar bien. */
-export function FormRapido({ accion, campos, ocultos = {}, boton }: { accion: (p: EstadoRapido, f: FormData) => Promise<EstadoRapido>; campos: CampoRapido[]; ocultos?: Record<string, string>; boton: string }) {
+export function FormRapido({ accion, campos, ocultos = {}, boton, confirmar }: { accion: (p: EstadoRapido, f: FormData) => Promise<EstadoRapido>; campos: CampoRapido[]; ocultos?: Record<string, string>; boton: string; confirmar?: string }) {
   const [estado, enviar, pendiente] = useActionState(accion, undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => { if (estado?.ok) ref.current?.reset(); }, [estado]);
   const err = estado?.errores ?? {};
   return (
-    <form ref={ref} action={enviar} className="space-y-1">
+    <form ref={ref} action={enviar} className="space-y-1" onSubmit={(e) => { if (confirmar && !confirm(confirmar)) e.preventDefault(); }}>
       {Object.entries(ocultos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
       <div className="flex flex-wrap items-end gap-2">
         {campos.map((c) => (
@@ -35,7 +35,7 @@ export function FormRapido({ accion, campos, ocultos = {}, boton }: { accion: (p
             )}
           </label>
         ))}
-        <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : boton}</button>
+        <button className={confirmar ? "btn-peligro" : "btn-primario"} disabled={pendiente}>{pendiente ? "Guardando…" : boton}</button>
       </div>
       {estado?.mensaje && <p className={`text-xs ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
       {Object.entries(err).filter(([k]) => k !== "_").map(([k, v]) => <p key={k} className="text-xs text-red-700">{campos.find((c) => c.nombre === k)?.etiqueta ?? k}: {v}</p>)}

@@ -36,6 +36,7 @@ export const CATEGORIAS = {
   PAGAR: { nombre: "Cuentas por pagar", permiso: "cuentas_corrientes.ver" },
   DATOS: { nombre: "Fichas para completar", permiso: ["clientes.ver", "lugares.ver", "camiones.ver", "campos.ver"] },
   SISTEMA: { nombre: "Sistema y backups", permiso: "configuracion.ver" },
+  LOTES: { nombre: "Uso de los lotes", permiso: ["siembras.ver", "campos.ver"] },
 } as const;
 export type CategoriaAlerta = keyof typeof CATEGORIAS;
 
@@ -171,6 +172,20 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
       for (const [n, txt, href] of [[campos, "campo(s) (falta superficie o ingeniero agrónomo)", "/campos"], [lotes, "lote(s) sin hectáreas", "/lotes"], [agr, "ingeniero(s) agrónomo(s) sin datos de contacto", "/agronomos"]] as const)
         if (n > 0) lista.push({ categoria: "DATOS", nivel: "info", texto: `${n} ${txt} para completar`, href });
     }
+  });
+
+  // Uso de los lotes (FB-019): ganado que terminó sin cultivo cargado después, siembras planificadas con fecha pasada
+  if (puede("LOTES")) agregar(async () => {
+    const hace60 = new Date(hoy.getTime() - 60 * 86400000);
+    const [terminados, planificadas] = await Promise.all([
+      prisma.usoGanadero.findMany({ where: { activo: true, hasta: { gte: hace60, lte: hoy }, lote: { activo: true } }, include: { lote: { include: { campo: true, siembras: { where: { activo: true }, select: { fechaSiembra: true, fechaFin: true } }, usosGanaderos: { where: { activo: true }, select: { desde: true } } } } } }),
+      prisma.siembra.findMany({ where: { activo: true, estado: "PLANIFICADA", fechaSiembra: { lt: hoy } }, include: { lote: { include: { campo: true } } }, take: 50 }),
+    ]);
+    for (const u of terminados) {
+      const siguiente = u.lote.siembras.some((x) => x.fechaSiembra && x.fechaSiembra >= u.hasta!) || u.lote.usosGanaderos.some((x) => x.desde >= u.hasta!);
+      if (!siguiente) lista.push({ categoria: "LOTES", nivel: "info", texto: `${u.lote.campo.nombre} · lote ${u.lote.nombre}: el ganado (${num(u.hectareas.toString())} ha) terminó el ${fecha(u.hasta)} y no hay un cultivo cargado después`, href: `/campos/${u.lote.campoId}` });
+    }
+    for (const x of planificadas) lista.push({ categoria: "LOTES", nivel: "media", texto: `${x.nombre}: planificada para el ${fecha(x.fechaSiembra)} y sigue como “Planificada” (¿ya se sembró?)`, href: `/siembras/${x.id}` });
   });
 
   // Backups: sin backup reciente o con el automático fallando (solo donde la carpeta de backups está disponible)

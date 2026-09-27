@@ -58,11 +58,13 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {def.modelo === "equipo" && <SeccionDocumentosEquipo equipoId={id} ruta={`/${def.slug}/${id}`} permisos={u.permisos} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
       {def.slug === "siembras" && <SeccionSiembra siembraId={id} permisos={u.permisos} ok={ok} />}
-      {def.slug === "campos" && <SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} />}
+      {/* Campo (FB-018): primero los datos del campo, después agregar lote y la lista de lotes */}
       {def.slug === "campos" && <h2 className="mb-2 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Datos del campo</h2>}
 
       <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
+
+      {def.slug === "campos" && <div className="mt-6"><SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}

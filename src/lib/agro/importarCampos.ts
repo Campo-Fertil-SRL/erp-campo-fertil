@@ -10,11 +10,20 @@ import { parsearNumero, campaniaValida } from "../validaciones";
 
 export const MAX_FILAS_CAMPOS = 2000;
 
+/** dd/mm/aaaa, aaaa-mm-dd o número de serie de Excel → fecha (UTC, sin hora). */
+function fechaImport(t: string): Date | null {
+  const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t.trim());
+  if (m) return new Date(Date.UTC(Number(m[3].length === 2 ? `20${m[3]}` : m[3]), Number(m[2]) - 1, Number(m[1])));
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return new Date(`${t.slice(0, 10)}T00:00:00Z`);
+  if (/^\d{5}$/.test(t.trim())) return new Date(Date.UTC(1899, 11, 30) + Number(t) * 86400000);
+  return null;
+}
+
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
 const titulo = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : s).trim();
 export const esGanado = (t: string) => /ganad|hacienda|vacun|vaca|novill|terner|cria|invernad|recria|tambo|pastoreo|potrero/.test(norm(t));
 
-type Columna = "campo" | "lote" | "hectareas" | "ubicacion" | "actividad" | "haGanado" | "haCultivo" | "agronomo" | "campania" | "observaciones";
+type Columna = "campo" | "lote" | "hectareas" | "ubicacion" | "actividad" | "haGanado" | "haCultivo" | "agronomo" | "campania" | "desde" | "observaciones";
 const SINONIMOS: [Columna, RegExp][] = [
   ["haGanado", /^(ha|has|hectareas?) (con )?(ganad|hacienda)/],
   ["haCultivo", /^(ha|has|hectareas?) (con )?(cultiv|sembrad|agric)/],
@@ -26,6 +35,7 @@ const SINONIMOS: [Columna, RegExp][] = [
   ["haGanado", /^(ganad|hacienda)/],
   ["agronomo", /(agronom|ingeniero|^ing |responsable|asesor)/],
   ["campania", /^(campana|ciclo)/],
+  ["desde", /^(desde|fecha desde|inicio|fecha de inicio|ganado desde)$/],
   ["observaciones", /^(observ|nota|coment)/],
 ];
 
@@ -40,13 +50,14 @@ export interface FilaCampo {
   haGanado: string | null;
   agronomo: string | null;
   campania: string | null;
+  desde?: string | null; // desde cuándo hay ganado (vacío = día de la importación)
   observaciones: string | null;
   errores: string[];
   avisos: string[];
 }
 export interface PreviaCampos { columnas: { titulo: string; uso: string }[]; filas: FilaCampo[]; resumen: string[] }
 
-const NOMBRE_USO: Record<Columna, string> = { campo: "Campo (o campo + lote)", lote: "Lote", hectareas: "Hectáreas", ubicacion: "Ubicación", actividad: "Cultivo / ganado", haGanado: "Ganado", haCultivo: "Ha de cultivo", agronomo: "Ingeniero agrónomo", campania: "Campaña", observaciones: "Observaciones" };
+const NOMBRE_USO: Record<Columna, string> = { campo: "Campo (o campo + lote)", lote: "Lote", hectareas: "Hectáreas", ubicacion: "Ubicación", actividad: "Cultivo / ganado", haGanado: "Ganado", haCultivo: "Ha de cultivo", agronomo: "Ingeniero agrónomo", campania: "Campaña", desde: "Ganado desde", observaciones: "Observaciones" };
 
 /** Ciclo agrícola vigente: desde junio, el que empieza ese año (ej. septiembre 2026 → 2026/2027). */
 export function cicloActual(hoy = new Date()) {
@@ -111,7 +122,7 @@ export async function prepararImportacionCampos(matriz: string[][]): Promise<Pre
     const ganadoTxt = val(f, "haGanado");
     const fila: FilaCampo = {
       n, campo, lote, hectareas: val(f, "hectareas"), ubicacion: val(f, "ubicacion"), cultivo: null, haCultivo: val(f, "haCultivo"), haGanado: null,
-      agronomo: val(f, "agronomo") ? titulo(val(f, "agronomo")!) : null, campania: val(f, "campania"), observaciones: val(f, "observaciones"), errores: [], avisos: [],
+      agronomo: val(f, "agronomo") ? titulo(val(f, "agronomo")!) : null, campania: val(f, "campania"), desde: val(f, "desde"), observaciones: val(f, "observaciones"), errores: [], avisos: [],
     };
     // Actividad: cultivo, ganado o ambos (columna de ganado con hectáreas o con la palabra "ganado")
     const ganadoEnActividad = actividad && esGanado(actividad);
@@ -153,6 +164,7 @@ async function analizar(filas: FilaCampo[]) {
     if (!hc.ok) f.errores.push(`hectáreas de cultivo inválidas “${f.haCultivo}”`);
     if (ha.ok && hg.ok && ha.v && hg.v && hg.v.gt(ha.v)) f.errores.push("las ha de ganado superan las hectáreas del lote");
     if (ha.ok && !ha.v) f.avisos.push("sin hectáreas: el lote queda para completar");
+    if (f.desde && !fechaImport(f.desde)) f.errores.push(`fecha “${f.desde}” inválida (usá dd/mm/aaaa)`);
     if (f.campania && !campaniaValida(f.campania.replace(/^\D+/, "").trim())) f.errores.push(`campaña “${f.campania}” inválida (usá 2026/2027)`);
     const campo = campos.find((c) => norm(c.nombre) === norm(f.campo));
     if (campo) {
@@ -182,7 +194,7 @@ function resumen(filas: FilaCampo[]): string[] {
   return [`${campos.size} campo(s)`, `${lotes.size} lote(s)`, `${conCultivo} fila(s) con cultivo`, `${conGanado} fila(s) con ganado`];
 }
 
-export interface ResultadoCampos { campos: number; lotes: number; siembras: number; agronomos: number; cultivos: number; campanias: number; incompletos: number }
+export interface ResultadoCampos { campos: number; lotes: number; siembras: number; ganado: number; agronomos: number; cultivos: number; campanias: number; incompletos: number }
 
 /** Guarda todo en una sola transacción. Las filas se vuelven a analizar contra la base: si alguna tiene error, no se guarda nada. */
 export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "errores" | "avisos">[], usuarioId: number, hoy = new Date()): Promise<{ ok: true; r: ResultadoCampos } | { ok: false; errores: string[] }> {
@@ -190,7 +202,7 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
   await analizar(filas);
   const conError = filas.filter((f) => f.errores.length);
   if (conError.length) return { ok: false, errores: conError.map((f) => `Fila ${f.n}: ${f.errores.join("; ")}`) };
-  const r: ResultadoCampos = { campos: 0, lotes: 0, siembras: 0, agronomos: 0, cultivos: 0, campanias: 0, incompletos: 0 };
+  const r: ResultadoCampos = { campos: 0, lotes: 0, siembras: 0, ganado: 0, agronomos: 0, cultivos: 0, campanias: 0, incompletos: 0 };
   const cicloDefecto = cicloActual(hoy);
   await prisma.$transaction(async (tx) => {
     const cache = { agronomos: new Map<string, number>(), cultivos: new Map<string, number>(), campanias: new Map<string, { id: number; nombre: string }>() };
@@ -252,12 +264,22 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         let lote = campo.lotes.find((l) => norm(l.nombre) === norm(nombre));
         const incompleto = superficie === null;
         if (!lote) {
-          lote = await tx.lote.create({ data: { campoId: campo.id, nombre, superficie: superficie?.toString() ?? null, haGanaderas: haGanado?.toString() ?? null, revisar: incompleto, observaciones: filasLote.map((f) => f.observaciones).filter(Boolean).join(" · ") || null } });
+          lote = await tx.lote.create({ data: { campoId: campo.id, nombre, superficie: superficie?.toString() ?? null, revisar: incompleto, observaciones: filasLote.map((f) => f.observaciones).filter(Boolean).join(" · ") || null } });
           r.lotes++; if (incompleto) r.incompletos++;
           await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "lotes", registroId: lote.id, despues: lote }, tx);
         } else {
-          const data = { ...(lote.superficie === null && superficie ? { superficie: superficie.toString() } : {}), ...(lote.haGanaderas === null && haGanado ? { haGanaderas: haGanado.toString() } : {}) };
+          const data = lote.superficie === null && superficie ? { superficie: superficie.toString() } : {};
           if (Object.keys(data).length) { lote = await tx.lote.update({ where: { id: lote.id }, data }); await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "lotes", registroId: lote.id, despues: data }, tx); }
+        }
+        // Ganado del lote → período desde la fecha indicada o desde hoy, sin fin (FB-019). No se duplica si ya hay ganado vigente.
+        if (haGanado && haGanado.gt(0)) {
+          const desde = fechaImport(conGanado.find((f) => f.desde)?.desde ?? "") ?? new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()));
+          const vigente = await tx.usoGanadero.findFirst({ where: { loteId: lote.id, activo: true, OR: [{ hasta: null }, { hasta: { gt: desde } }] } });
+          if (!vigente) {
+            const ug = await tx.usoGanadero.create({ data: { loteId: lote.id, hectareas: haGanado.toString(), desde, usuarioId, observaciones: "Importado" } });
+            r.ganado++;
+            await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "lotes", registroId: lote.id, despues: { ganado: ug } }, tx);
+          }
         }
         // Cultivos del lote → siembras de la campaña del ciclo (una por cultivo; las ha se suman)
         const porCultivo = new Map<string, FilaCampo[]>();

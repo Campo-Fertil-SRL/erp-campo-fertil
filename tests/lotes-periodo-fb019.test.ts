@@ -1,0 +1,94 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { obtenerEntidad } from "@/lib/entidades/catalogo";
+import { crear, actualizar } from "@/lib/entidades/servicio";
+import { limitesCiclo, intervaloSiembra, picoOcupacion, registrarUsoGanadero, terminarUsoGanadero, intervalosLote, ocupacionEn } from "@/lib/agro/ocupacion";
+import { obtenerAlertas } from "@/lib/alertas";
+import { limpiar, adminId } from "./helpers";
+
+const d = (s: string) => new Date(`${s}T00:00:00Z`);
+const def = (s: string) => obtenerEntidad(s)!;
+
+describe("uso del lote por período: cálculo", () => {
+  it("límites del ciclo y período de cada siembra", () => {
+    expect(limitesCiclo("Trigo 2026/2027")).toEqual({ ini: d("2026-06-01"), fin: d("2027-06-01") });
+    const camp = { ciclo: "2026/2027", nombre: "Trigo 2026/2027", fechaInicio: null, fechaFin: null };
+    const base = { superficieSembrada: "400", fechaSiembra: null, fechaFin: null, estado: "SEMBRADA", campania: camp, cosechas: [] };
+    expect(intervaloSiembra(base)).toEqual({ ini: d("2026-06-01"), fin: d("2027-06-01") }); // sin fechas: todo el ciclo
+    expect(intervaloSiembra({ ...base, fechaSiembra: d("2026-06-20"), fechaFin: d("2026-12-15") })).toEqual({ ini: d("2026-06-20"), fin: d("2026-12-15") });
+    // Cosechada: libera el lote en la última cosecha
+    expect(intervaloSiembra({ ...base, estado: "COSECHADA", cosechas: [{ fecha: d("2026-12-01") }, { fecha: d("2026-12-10") }] }).fin).toEqual(d("2026-12-10"));
+  });
+  it("pico de ocupación en el tiempo (lo que termina un día deja libre ese día)", () => {
+    const ganado = { ha: 400, ini: d("2026-09-27"), fin: d("2027-01-15"), etiqueta: "Ganado" };
+    const soja = { ha: 400, ini: d("2027-01-15"), fin: d("2027-05-01"), etiqueta: "Soja" };
+    expect(picoOcupacion([ganado, soja]).ha).toBe(400);
+    expect(picoOcupacion([ganado, { ...soja, ini: d("2027-01-10") }]).ha).toBe(800);
+    expect(ocupacionEn([ganado, soja], 400, d("2026-10-01"))).toEqual({ cultivos: 0, ganado: 400, libres: 0 });
+    expect(ocupacionEn([ganado, soja], 400, d("2027-02-01"))).toEqual({ cultivos: 400, ganado: 0, libres: 0 });
+  });
+});
+
+describe("uso del lote por período (FB-019)", () => {
+  let actor = 0;
+  const c = {} as Record<string, number>;
+  beforeEach(async () => {
+    await limpiar();
+    actor = await adminId();
+    const campo = await prisma.campo.create({ data: { nombre: "El Rincon", superficieTotal: "400" } });
+    c.lote = (await prisma.lote.create({ data: { campoId: campo.id, nombre: "8", superficie: "400" } })).id;
+    const soja = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Soja" } });
+    const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
+    c.soja = soja.id; c.trigo = trigo.id;
+    c.campSoja = (await prisma.campania.create({ data: { nombre: "Soja 2026/2027", ciclo: "2026/2027", cultivoId: soja.id } })).id;
+    c.campTrigo = (await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027", cultivoId: trigo.id } })).id;
+  });
+  const sembrar = (o: Record<string, string>) => crear(def("siembras"), { loteId: String(c.lote), campaniaId: String(c.campSoja), cultivoId: String(c.soja), superficieSembrada: "400", estado: "PLANIFICADA", ...o }, actor);
+
+  it("el lote con ganado pasa a soja en enero: hasta que el ganado no tiene fecha de fin, no se puede", async () => {
+    const g = await registrarUsoGanadero({ loteId: c.lote, hectareas: "400", desde: "2026-09-27" }, actor);
+    if (!g.ok) throw new Error(g.error);
+    const antes = await sembrar({ fechaSiembra: "2027-01-20" });
+    expect(!antes.ok && antes.errores.superficieSembrada).toMatch(/800 ha ocupadas.*Ganado 400 ha/);
+    await terminarUsoGanadero(g.id, "2027-01-15", actor);
+    expect((await sembrar({ fechaSiembra: "2027-01-20" })).ok).toBe(true);
+    // Ahora el ganado no puede extenderse más allá del 20/1 sin chocar con la soja
+    await expect(registrarUsoGanadero({ loteId: c.lote, hectareas: "100", desde: "2027-02-01" }, actor)).resolves.toMatchObject({ ok: false });
+    const l = await intervalosLote(c.lote);
+    expect(ocupacionEn(l, 400, d("2026-10-01")).ganado).toBe(400);
+  });
+
+  it("trigo y soja de segunda en el mismo ciclo: se puede cuando el trigo libera el lote (fecha estimada o cosecha terminada)", async () => {
+    const trigo = await crear(def("siembras"), { loteId: String(c.lote), campaniaId: String(c.campTrigo), cultivoId: String(c.trigo), superficieSembrada: "400", fechaSiembra: "2026-06-15", estado: "SEMBRADA" }, actor);
+    if (!trigo.ok) throw new Error(JSON.stringify(trigo.errores));
+    expect((await sembrar({ fechaSiembra: "2027-01-05" })).ok).toBe(false); // el trigo ocupa todo el ciclo
+    await prisma.cosecha.create({ data: { siembraId: trigo.id, fecha: d("2026-12-20"), toneladas: "1400" } });
+    await prisma.siembra.update({ where: { id: trigo.id }, data: { estado: "COSECHADA" } });
+    expect((await sembrar({ fechaSiembra: "2027-01-05" })).ok).toBe(true);
+  });
+
+  it("fecha estimada de liberación al editar y validaciones del ganado", async () => {
+    const trigo = await crear(def("siembras"), { loteId: String(c.lote), campaniaId: String(c.campTrigo), cultivoId: String(c.trigo), superficieSembrada: "400", fechaSiembra: "2026-06-15", estado: "SEMBRADA" }, actor);
+    if (!trigo.ok) throw new Error();
+    const r = await actualizar(def("siembras"), trigo.id, { loteId: String(c.lote), campaniaId: String(c.campTrigo), cultivoId: String(c.trigo), superficieSembrada: "400", fechaSiembra: "2026-06-15", fechaFin: "2026-12-31", estado: "SEMBRADA" }, actor);
+    expect(r.ok).toBe(true);
+    expect((await registrarUsoGanadero({ loteId: c.lote, hectareas: "400", desde: "2027-01-01", hasta: "2027-03-01" }, actor)).ok).toBe(true);
+    expect(await registrarUsoGanadero({ loteId: c.lote, hectareas: "0", desde: "2027-01-01" }, actor)).toMatchObject({ ok: false });
+    expect(await registrarUsoGanadero({ loteId: c.lote, hectareas: "10", desde: "2027-05-01", hasta: "2027-04-01" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/posterior/) });
+    expect(await registrarUsoGanadero({ loteId: c.lote, hectareas: "500", desde: "2027-05-01" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/superficie/) });
+    const f = await actualizar(def("siembras"), trigo.id, { loteId: String(c.lote), campaniaId: String(c.campTrigo), cultivoId: String(c.trigo), superficieSembrada: "400", fechaSiembra: "2026-06-15", fechaFin: "2026-06-01", estado: "SEMBRADA" }, actor);
+    expect(!f.ok && f.errores.fechaFin).toBeTruthy();
+  });
+
+  it("alertas: ganado que terminó sin cultivo después y siembra planificada con fecha pasada", async () => {
+    const hoy = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const iso = (x: Date) => x.toISOString().slice(0, 10);
+    await registrarUsoGanadero({ loteId: c.lote, hectareas: "400", desde: iso(new Date(hoy.getTime() - 90 * 86400000)), hasta: iso(new Date(hoy.getTime() - 10 * 86400000)) }, actor);
+    await sembrar({ fechaSiembra: iso(new Date(hoy.getTime() - 5 * 86400000)) });
+    const a = (await obtenerAlertas({ permisos: ["siembras.ver", "campos.ver"] })).filter((x) => x.categoria === "LOTES");
+    expect(a.map((x) => x.nivel).sort()).toEqual(["media"]); // la soja cargada después cubre el lote; queda la planificada vencida
+    await prisma.siembra.deleteMany();
+    const b = (await obtenerAlertas({ permisos: ["siembras.ver"] })).filter((x) => x.categoria === "LOTES");
+    expect(b[0].texto).toMatch(/terminó .* no hay un cultivo cargado después/);
+  });
+});

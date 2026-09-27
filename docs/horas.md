@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 13 m | 0 h 37 m | **4 h 53 m** |
-| **Interactivo** | 0 h 21 m | 0 h 48 m | — | 0 h 18 m | **1 h 27 m** |
-| **Total trabajo** | | | | | **6 h 20 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 14 m | 0 h 37 m | **4 h 54 m** |
+| **Interactivo** | 0 h 32 m | 0 h 48 m | — | 0 h 20 m | **1 h 40 m** |
+| **Total trabajo** | | | | | **6 h 34 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -110,6 +110,10 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 13:43 | 13:44 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.10.1 (verde) |
 | 2026-09-27 | 13:44 | 13:56 | 0 h 12 m | Interactivo | Desarrollo | 10 | FB-017: importación masiva de campos y lotes con datos incompletos, ganado por lote, ingenieros agrónomos por campo y su comisión tras la cosecha; 6 pruebas nuevas (160), navegador con la planilla real |
 | 2026-09-27 | 13:56 | 13:57 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.11.0 |
+| 2026-09-27 | 13:57 | 13:59 | 0 h 02 m | Interactivo | Desarrollo | 10 | FB-018/FB-019: análisis y propuesta (orden de la ficha, uso del lote por período) |
+| 2026-09-27 | 14:03 | 14:04 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.11.0 (verde) |
+| 2026-09-27 | 14:06 | 14:15 | 0 h 09 m | Interactivo | Desarrollo | 10 | FB-018 ficha del campo reordenada; FB-019 ganado y cultivos por período con control de ocupación por fecha, cosecha terminada, alertas; 6 pruebas nuevas (166), navegador |
+| 2026-09-27 | 14:15 | 14:17 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

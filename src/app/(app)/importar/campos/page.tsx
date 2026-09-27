@@ -16,7 +16,7 @@ export default async function ImportarCampos() {
           <li><b>Campo / lote</b>: “EL RINCON 1”, “EL RINCON 2”… se cargan como el campo <i>El Rincon</i> con los lotes 1, 2… (o columnas separadas “Campo” y “Lote”).</li>
           <li><b>Hectáreas</b> del lote, <b>Ubicación</b> e <b>Ing. agrónomo</b> (queda asignado al campo para su comisión).</li>
           <li><b>Cultivo</b> (ej. TRIGO): se carga como sembrado en la campaña “Trigo {cicloActual()}”, salvo que haya una columna <b>Campaña</b>.</li>
-          <li><b>Ganado</b>: si dice GANADO, esas hectáreas del lote son ganaderas. Si un lote tiene cultivo y ganado, agregá una columna “Ha ganado” con el número.</li>
+          <li><b>Ganado</b>: si dice GANADO, esas hectáreas quedan con ganado desde hoy (o desde la fecha de una columna “Desde”). Si un lote tiene cultivo y ganado, agregá una columna “Ha ganado” con el número. Cuando el ganado salga, se carga la fecha en la ficha del campo y el lote queda libre para sembrar.</li>
         </ul>
         <p>Si falta algún dato (hectáreas, agrónomo…) igual se importa y la ficha queda marcada <b>para completar</b>. Si el campo o el lote ya existen, solo se completan los datos vacíos.</p>
       </div>

@@ -19,6 +19,7 @@ export function ImportadorCampos() {
         <ul className="list-disc pl-5">
           <li>{r.campos} campo(s) y {r.lotes} lote(s) nuevos</li>
           <li>{r.siembras} cultivo(s) cargados en los lotes{r.campanias ? ` (${r.campanias} campaña(s) nuevas)` : ""}</li>
+          {r.ganado > 0 && <li>{r.ganado} lote(s) con ganado desde hoy (cuando el ganado salga, cargá la fecha en la ficha del campo)</li>}
           {r.agronomos > 0 && <li>{r.agronomos} ingeniero(s) agrónomo(s) nuevos: completá sus datos en Agricultura → Ingenieros agrónomos</li>}
           {r.cultivos > 0 && <li>{r.cultivos} cultivo(s) nuevos en la lista de cultivos</li>}
           {r.incompletos > 0 && <li className="text-orange-700">{r.incompletos} ficha(s) quedaron marcadas “para completar” (faltan hectáreas o agrónomo)</li>}
