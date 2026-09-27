@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 12 m | 0 h 39 m | **4 h 54 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 12 m | 0 h 37 m | **4 h 52 m** |
 | **Interactivo** | 0 h 03 m | 0 h 48 m | — | 0 h 16 m | **1 h 07 m** |
-| **Total trabajo** | | | | | **6 h 01 m** |
+| **Total trabajo** | | | | | **5 h 59 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -104,7 +104,7 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 01:43 | 01:44 | 0 h 01 m | Autónomo | Pruebas automáticas | 9 | Control del CI de v0.9.0 (verde) |
 | 2026-09-27 | 02:52 | 03:05 | 0 h 13 m | Autónomo | Desarrollo | 10 | Con el OK de la usuaria: backups automáticos diarios con copia externa y pantalla de estado, Mi cuenta, límite de intentos por conexión, encabezados de seguridad, auditoría con filtros y CSV, índices, cargando/errores, ajustes para celular |
 | 2026-09-27 | 03:05 | 03:12 | 0 h 07 m | Autónomo | Pruebas automáticas | 10 | 11 pruebas nuevas (151 en total), backup y restauración reales, 5 años de datos simulados, 48 pantallas en escritorio y celular |
-| 2026-09-27 | 03:12 | 03:16 | 0 h 04 m | Autónomo | Despliegue/config. | 10 | Documentación, CI con backup y restauración, versión 0.10.0, publicación |
+| 2026-09-27 | 03:12 | 03:14 | 0 h 02 m | Autónomo | Despliegue/config. | 10 | Documentación, CI con backup y restauración, versión 0.10.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
