@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { hayDemo } from "@/lib/demo";
 import { PanelDemo } from "./PanelDemo";
+import { PanelViajesEjemplo } from "./PanelViajesEjemplo";
+import { hayViajesEjemplo } from "@/lib/viajes/ejemplos";
 import { etiquetaVersion } from "@/lib/version";
 import { Encabezado } from "@/components/ui";
 
@@ -37,6 +39,7 @@ export default async function Configuracion() {
           </Link>
         ))}
       </div>
+      {tienePermiso(u, "configuracion.configurar") && <PanelViajesEjemplo hay={await hayViajesEjemplo()} />}
       {tienePermiso(u, "configuracion.configurar") && <PanelDemo hayDemo={await hayDemo()} />}
     </>
   );

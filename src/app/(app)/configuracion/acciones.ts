@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { cargarDemo, borrarDemo } from "@/lib/demo";
 import { auditar } from "@/lib/auditoria";
+import { cargarViajesEjemplo, borrarViajesEjemplo } from "@/lib/viajes/ejemplos";
 
 export async function accionDemo(_p: { mensaje?: string; error?: boolean } | undefined, f: FormData) {
   const u = await requerirPermiso("configuracion.configurar");
@@ -15,4 +16,12 @@ export async function accionDemo(_p: { mensaje?: string; error?: boolean } | und
   } catch (e) {
     return { mensaje: (e as Error).message, error: true };
   }
+}
+
+/** Viajes de ejemplo para ver comisiones de choferes (FB-016): se generan con los datos cargados y se borran con un botón. */
+export async function accionViajesEjemplo(_p: { mensaje?: string; error?: boolean } | undefined, f: FormData) {
+  const u = await requerirPermiso("configuracion.configurar");
+  const r = String(f.get("op")) === "borrar" ? await borrarViajesEjemplo(u.id) : await cargarViajesEjemplo(u.id);
+  if (r.ok) revalidatePath("/", "layout");
+  return { mensaje: r.mensaje, error: !r.ok };
 }

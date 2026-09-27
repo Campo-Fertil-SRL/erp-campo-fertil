@@ -1,0 +1,68 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { cargarViajesEjemplo, borrarViajesEjemplo, hayViajesEjemplo } from "@/lib/viajes/ejemplos";
+import { crearLiquidacion, cambiarEstadoLiquidacion } from "@/lib/liquidaciones";
+import { limpiar, adminId } from "./helpers";
+
+describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
+  let actor = 0;
+  const ctx = {} as Record<string, number>;
+
+  beforeEach(async () => {
+    await limpiar();
+    actor = await adminId();
+    const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    ctx.disp = disp.id;
+    ctx.cam = (await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } })).id;
+    ctx.porc = (await prisma.chofer.create({ data: { apellido: "Gómez", nombre: "Raúl", dni: "1", porcentajeComision: "8", modalidadLiquidacion: "PORCENTAJE_FACTURACION" } })).id;
+    ctx.tn = (await prisma.chofer.create({ data: { apellido: "Sosa", nombre: "Diego", dni: "2", modalidadLiquidacion: "POR_TONELADA" } })).id;
+    ctx.fijo = (await prisma.chofer.create({ data: { apellido: "Acosta", nombre: "Walter", dni: "3", modalidadLiquidacion: "SUELDO_FIJO", sueldoFijo: "900000" } })).id;
+    await prisma.reglaComisionChofer.create({ data: { nombre: "Sosa por tonelada", base: "TONELADA", valor: "2800", choferId: ctx.tn, vigenciaDesde: new Date("2020-01-01") } });
+    ctx.uni = (await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: ctx.cam, choferId: ctx.porc } })).id;
+    ctx.cli = (await prisma.cliente.create({ data: { razonSocial: "Acopio Real SA" } })).id;
+    await prisma.lugar.create({ data: { nombre: "Villaguay" } });
+    await prisma.lugar.create({ data: { nombre: "Rosario (puerto)" } });
+  });
+
+  it("carga 4 viajes finalizados por chofer con la comisión de su regla o ficha, sin tocar los camiones", async () => {
+    const r = await cargarViajesEjemplo(actor);
+    expect(r.ok).toBe(true);
+    const viajes = await prisma.viaje.findMany({ where: { esDemo: true } });
+    expect(viajes).toHaveLength(12);
+    expect(viajes.every((v) => v.estado === "FINALIZADO" && v.observaciones?.startsWith("[EJEMPLO]"))).toBe(true);
+    const de = (ch: number) => viajes.filter((v) => v.choferId === ch);
+    // % de la ficha: 8 % del importe
+    for (const v of de(ctx.porc)) expect(v.comisionImporte.toString()).toBe(v.importe.mul(0.08).toDecimalPlaces(2).toString());
+    // Regla por tonelada: 2800 $/t sobre las toneladas de destino
+    for (const v of de(ctx.tn)) { expect(v.comisionBase).toBe("TONELADA"); expect(v.comisionImporte.toString()).toBe(v.toneladasDestino!.mul(2800).toDecimalPlaces(2).toString()); }
+    // Sueldo fijo: sin comisión por viaje
+    for (const v of de(ctx.fijo)) expect(v.comisionImporte.toString()).toBe("0");
+    expect((await prisma.equipo.findUniqueOrThrow({ where: { id: ctx.cam } })).estadoId).toBe(ctx.disp);
+    expect(await prisma.historialEstadoEquipo.count()).toBe(0);
+    expect((await cargarViajesEjemplo(actor)).ok).toBe(false); // no se duplican
+  });
+
+  it("avisa qué falta si no hay datos para armarlos", async () => {
+    await prisma.unidad.deleteMany();
+    const r = await cargarViajesEjemplo(actor);
+    expect(r).toMatchObject({ ok: false, mensaje: expect.stringContaining("equipos") });
+  });
+
+  it("se liquidan como cualquier viaje y se borran solo después de anular la liquidación, sin tocar viajes reales", async () => {
+    const real = await prisma.viaje.create({ data: { fecha: new Date(), clienteId: ctx.cli, origenId: (await prisma.lugar.findFirstOrThrow()).id, destinoId: (await prisma.lugar.findFirstOrThrow({ skip: 1 })).id, estado: "PENDIENTE" } });
+    await cargarViajesEjemplo(actor);
+    const hoy = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const liq = await crearLiquidacion({ choferId: ctx.porc, desde: new Date(hoy.getTime() - 60 * 86400000), hasta: hoy }, actor);
+    expect(await prisma.viaje.count({ where: { liquidacionId: liq } })).toBe(4);
+    const r1 = await borrarViajesEjemplo(actor);
+    expect(r1.ok).toBe(false);
+    expect(r1.mensaje).toMatch(/liquidación/);
+    expect(await hayViajesEjemplo()).toBe(true);
+    await cambiarEstadoLiquidacion(liq, "ANULADA", actor, { observacion: "Era de prueba" });
+    expect((await borrarViajesEjemplo(actor)).ok).toBe(true);
+    expect(await hayViajesEjemplo()).toBe(false);
+    expect(await prisma.viaje.findUnique({ where: { id: real.id } })).not.toBeNull();
+    expect(await prisma.liquidacionItem.count({ where: { viajeId: { not: null }, tipo: "VIAJE" } })).toBe(0);
+  });
+});

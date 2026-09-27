@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.10.1 — Viajes de ejemplo para ver comisiones (FB-016) (2026-09-27)
+- **Configuración → Viajes de ejemplo**: genera 4 viajes finalizados por chofer (últimos 40 días) con los choferes, equipos, clientes y orígenes/destinos ya cargados. La comisión se calcula con la regla de comisión, el % de la ficha o la modalidad de cada chofer (los de sueldo fijo quedan sin comisión por viaje). Se pueden ver en Viajes y liquidar en Liquidaciones.
+- Quedan marcados **[EJEMPLO]**, no cambian el estado de los camiones y se eliminan con el botón "Eliminar viajes de ejemplo" (si se liquidaron, primero hay que anular esa liquidación). No tocan ningún otro dato.
+
 ## v0.10.0 — Etapa 10: optimización, seguridad y backups (2026-09-27)
 - **Backups automáticos diarios**: el ERP hace solo un backup por día (si la PC estuvo apagada, apenas se prende), lo verifica, guarda los últimos 14 y, si se indica una carpeta de OneDrive o Google Drive (`BACKUP_COPIA_DIR`), deja allí una copia para tenerla fuera de la PC. Los backups manuales y los previos a actualizar no se tocan.
 - **Configuración → Backups**: estado del último backup, del automático y de la copia externa, lista de backups y descarga (solo administradores, queda auditada). Alerta si no hay backup en 48 horas o si el automático falla; también lo informa DIAGNOSTICAR ERP.
