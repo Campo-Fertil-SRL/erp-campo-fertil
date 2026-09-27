@@ -15,8 +15,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 19 m | 0 h 37 m | **4 h 59 m** |
-| **Interactivo** | 1 h 05 m | 0 h 58 m | — | 0 h 27 m | **2 h 30 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 20 m | 0 h 37 m | **5 h 00 m** |
+| **Interactivo** | 1 h 05 m | 0 h 58 m | — | 0 h 26 m | **2 h 29 m** |
 | **Total trabajo** | | | | | **7 h 29 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -132,7 +132,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 18:37 | 18:39 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.14.0 |
 | 2026-09-27 | 18:45 | 18:46 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.14.0 (verde) |
 | 2026-09-27 | 21:32 | 21:46 | 0 h 14 m | Interactivo | Desarrollo | 10 | FB-024: planilla de carga con todo lo ya cargado (faltantes en amarillo, columna «Le falta»); importar reconoce lo cargado y solo completa lo vacío; pruebas (173), todas las hojas reimportadas sin cambios, navegador |
-| 2026-09-27 | 21:46 | 21:48 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.15.0 |
+| 2026-09-27 | 21:46 | 21:47 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.15.0 |
+| 2026-09-27 | 21:53 | 21:54 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.15.0 (verde) |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
