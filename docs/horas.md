@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 14 m | 0 h 37 m | **4 h 54 m** |
-| **Interactivo** | 0 h 32 m | 0 h 48 m | — | 0 h 20 m | **1 h 40 m** |
-| **Total trabajo** | | | | | **6 h 34 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 15 m | 0 h 37 m | **4 h 55 m** |
+| **Interactivo** | 0 h 32 m | 0 h 54 m | — | 0 h 21 m | **1 h 47 m** |
+| **Total trabajo** | | | | | **6 h 42 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -114,6 +114,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-27 | 14:03 | 14:04 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.11.0 (verde) |
 | 2026-09-27 | 14:06 | 14:15 | 0 h 09 m | Interactivo | Desarrollo | 10 | FB-018 ficha del campo reordenada; FB-019 ganado y cultivos por período con control de ocupación por fecha, cosecha terminada, alertas; 6 pruebas nuevas (166), navegador |
 | 2026-09-27 | 14:15 | 14:17 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.0 |
+| 2026-09-27 | 14:23 | 14:24 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.12.0 (verde) |
+| 2026-09-27 | 14:31 | 14:37 | 0 h 06 m | Interactivo | Correcciones | 10 | FB-020: exportar campos y lotes en el formato de la importación para completarlos y reimportarlos sin duplicar; 2 pruebas nuevas (168), navegador con exportar → completar → importar |
+| 2026-09-27 | 14:37 | 14:38 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.12.1 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

@@ -117,7 +117,8 @@ export async function prepararImportacionCampos(matriz: string[][]): Promise<Pre
   const filas = resto.map(({ f, n }) => {
     const campoTxt = val(f, "campo") ?? "";
     const loteTxt = val(f, "lote");
-    const { campo, lote } = loteTxt ? { campo: titulo(campoTxt), lote: loteTxt.toUpperCase() } : separarCampoLote(campoTxt);
+    // Con columna "Lote": vacía = fila solo con datos del campo (ej. un campo exportado sin lotes). Sin columna: se separa del texto.
+    const { campo, lote } = loteTxt ? { campo: titulo(campoTxt), lote: loteTxt.toUpperCase() } : cols.includes("lote") ? { campo: titulo(campoTxt), lote: "" } : separarCampoLote(campoTxt);
     const actividad = val(f, "actividad");
     const ganadoTxt = val(f, "haGanado");
     const fila: FilaCampo = {
@@ -154,16 +155,19 @@ async function analizar(filas: FilaCampo[]) {
     prisma.agronomo.findMany(),
   ]);
   const agronomoDeCampo = new Map<string, string>();
+  const conHectareas = new Set(filas.filter((f) => f.hectareas && f.lote).map((f) => `${norm(f.campo)}|${norm(f.lote)}`));
   const vistos = new Map<string, number>();
   for (const f of filas) {
     f.errores = []; f.avisos = f.avisos.filter((a) => a.startsWith("tiene cultivo y ganado"));
     if (!f.campo) { f.errores.push("falta el nombre del campo"); continue; }
+    if (!f.lote && (f.cultivo || f.haGanado !== null)) f.errores.push("falta el lote para cargar el cultivo o el ganado");
+    if (!f.lote) f.avisos.push("sin lote: solo se usan los datos del campo (ubicación, agrónomo)");
     const ha = numero(f.hectareas), hg = numero(f.haGanado), hc = numero(f.haCultivo);
     if (!ha.ok) f.errores.push(`hectáreas inválidas “${f.hectareas}”`);
     if (!hg.ok) f.errores.push(`hectáreas de ganado inválidas “${f.haGanado}”`);
     if (!hc.ok) f.errores.push(`hectáreas de cultivo inválidas “${f.haCultivo}”`);
     if (ha.ok && hg.ok && ha.v && hg.v && hg.v.gt(ha.v)) f.errores.push("las ha de ganado superan las hectáreas del lote");
-    if (ha.ok && !ha.v) f.avisos.push("sin hectáreas: el lote queda para completar");
+    if (ha.ok && !ha.v && f.lote && !conHectareas.has(`${norm(f.campo)}|${norm(f.lote)}`)) f.avisos.push("sin hectáreas: el lote queda para completar");
     if (f.desde && !fechaImport(f.desde)) f.errores.push(`fecha “${f.desde}” inválida (usá dd/mm/aaaa)`);
     if (f.campania && !campaniaValida(f.campania.replace(/^\D+/, "").trim())) f.errores.push(`campaña “${f.campania}” inválida (usá 2026/2027)`);
     const campo = campos.find((c) => norm(c.nombre) === norm(f.campo));
@@ -229,7 +233,9 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
       const k = `${cId}|${ciclo}`;
       if (cache.campanias.has(k)) return cache.campanias.get(k)!;
       const nombre = `${cultivo} ${ciclo}`;
-      let c = await tx.campania.findFirst({ where: { OR: [{ cultivoId: cId, ciclo }, { nombre }] } });
+      // La campaña del cultivo en ese ciclo o, si no hay, la campaña general del ciclo (sin cultivo)
+      let c = await tx.campania.findFirst({ where: { OR: [{ cultivoId: cId, ciclo }, { nombre }] } })
+        ?? await tx.campania.findFirst({ where: { cultivoId: null, OR: [{ ciclo }, { nombre: ciclo }] } });
       if (!c) { c = await tx.campania.create({ data: { nombre, ciclo, cultivoId: cId, estado: "EN_CURSO" } }); r.campanias++; await auditar({ usuarioId, operacion: "CREAR", modulo: "campanias", registroId: c.id, despues: c }, tx); }
       cache.campanias.set(k, { id: c.id, nombre: c.nombre });
       return { id: c.id, nombre: c.nombre };
@@ -254,10 +260,11 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         if (Object.keys(data).length) { await tx.campo.update({ where: { id: campo.id }, data }); await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: campo.id, antes: { ubicacion: campo.ubicacion, agronomoId: campo.agronomoId }, despues: data }, tx); }
       }
       const porLote = new Map<string, FilaCampo[]>();
-      for (const f of grupo) { const k = norm(f.lote); porLote.set(k, [...(porLote.get(k) ?? []), f]); }
+      for (const f of grupo.filter((x) => x.lote)) { const k = norm(f.lote); porLote.set(k, [...(porLote.get(k) ?? []), f]); }
       for (const filasLote of porLote.values()) {
         const nombre = filasLote[0].lote;
-        const suma = (xs: (string | null)[]) => (xs.every((x) => x !== null && x !== "") ? xs.reduce((a, x) => a.add(new Decimal(parsearNumero(x!)!)), new Decimal(0)) : null);
+        // Suma de lo informado (las filas de otros cultivos del mismo lote pueden dejar las hectáreas vacías); null si no hay nada
+        const suma = (xs: (string | null)[]) => { const v = xs.filter((x): x is string => !!x); return v.length ? v.reduce((a, x) => a.add(new Decimal(parsearNumero(x)!)), new Decimal(0)) : null; };
         const superficie = suma(filasLote.map((f) => f.hectareas));
         const conGanado = filasLote.filter((f) => f.haGanado !== null);
         const haGanado = conGanado.length ? suma(conGanado.map((f) => f.haGanado || f.hectareas)) : null;
@@ -287,6 +294,9 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         for (const fs of porCultivo.values()) {
           const cultivo = fs[0].cultivo!;
           const cId = await cultivoId(cultivo);
+          // Ya cargado en el lote para ese ciclo (en cualquier campaña del ciclo): no se duplica
+          const cicloFila = fs[0].campania ? fs[0].campania.replace(/^\D+/, "").trim() : cicloDefecto;
+          if (await tx.siembra.findFirst({ where: { loteId: lote.id, cultivoId: cId, activo: true, campania: { OR: [{ ciclo: cicloFila }, { nombre: { endsWith: cicloFila } }] } } })) continue;
           const camp = await campania(cultivo, cId, fs[0].campania);
           const ha = fs.reduce((a, f) => {
             const tot = f.hectareas ? new Decimal(parsearNumero(f.hectareas)!) : null;
@@ -299,15 +309,60 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
           await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "siembras", registroId: s.id, despues: s }, tx);
         }
       }
-      // Superficie del campo: si no estaba cargada, la suma de sus lotes (si todos la tienen)
+      // Superficie del campo: si no estaba cargada, la de una fila sin lote (hectáreas del campo) o la suma de sus lotes (si todos la tienen)
       const lotes = await tx.lote.findMany({ where: { campoId: campo.id, activo: true } });
       if (campo.superficieTotal === null) {
-        const completos = lotes.every((l) => l.superficie !== null);
-        const total = lotes.reduce((a, l) => a.add(l.superficie?.toString() ?? 0), new Decimal(0));
-        await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: completos ? total.toString() : null, revisar: !completos || !(campo.agronomoId ?? agId) } });
-        if (!completos || !(campo.agronomoId ?? agId)) r.incompletos++;
+        const haCampo = grupo.find((f) => !f.lote && f.hectareas && parsearNumero(f.hectareas) !== "NaN")?.hectareas;
+        const completos = lotes.length > 0 && lotes.every((l) => l.superficie !== null);
+        const total = haCampo ? new Decimal(parsearNumero(haCampo)!) : completos ? lotes.reduce((a, l) => a.add(l.superficie!.toString()), new Decimal(0)) : null;
+        const incompleto = total === null || !(campo.agronomoId ?? agId);
+        await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: total?.toString() ?? null, revisar: incompleto } });
+        if (incompleto) r.incompletos++;
       }
     }
   }, { timeout: 120000 });
   return { ok: true, r };
+}
+
+/**
+ * Exportación de campos y lotes en el MISMO formato que la importación (FB-020): una fila por lote y cultivo del ciclo
+ * vigente, con el ganado de hoy. Se completa en Excel (agregando filas de lotes) y se vuelve a importar: lo que ya
+ * existe no se duplica y solo se completan los datos vacíos.
+ */
+export const COLUMNAS_EXPORTACION = ["Campo", "Lote", "Hectáreas", "Ubicación", "Cultivo", "Ha cultivo", "Campaña", "Ha ganado", "Ganado desde", "Ing. agrónomo", "Observaciones"];
+export async function exportarCamposLotes(hoy = new Date()): Promise<string[][]> {
+  const ciclo = cicloActual(hoy);
+  const dia = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()));
+  const campos = await prisma.campo.findMany({
+    where: { activo: true }, orderBy: { nombre: "asc" },
+    include: {
+      agronomo: true,
+      lotes: {
+        where: { activo: true }, orderBy: { nombre: "asc" },
+        include: {
+          siembras: { where: { activo: true, campania: { OR: [{ ciclo }, { nombre: { endsWith: ciclo } }] } }, include: { cultivo: true, campania: true }, orderBy: { cultivoId: "asc" } },
+          usosGanaderos: { where: { activo: true, desde: { lte: dia }, OR: [{ hasta: null }, { hasta: { gt: dia } }] }, orderBy: { desde: "asc" } },
+        },
+      },
+    },
+  });
+  const n = (v: { toString(): string } | null | undefined) => (v == null ? "" : v.toString().replace(".", ","));
+  const f = (d: Date | null | undefined) => (d ? `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}` : "");
+  const filas: string[][] = [];
+  for (const c of campos) {
+    const base = (lote: string) => [c.nombre, lote];
+    const fin = [c.agronomo?.nombre ?? ""];
+    if (!c.lotes.length) { filas.push([...base(""), "", c.ubicacion ?? "", "", "", "", "", "", ...fin, c.observaciones ?? ""]); continue; }
+    for (const l of c.lotes) {
+      const ganado = l.usosGanaderos.reduce((a, u) => a + Number(u.hectareas), 0);
+      const desde = l.usosGanaderos[0]?.desde ?? null;
+      const siembras = l.siembras.length ? l.siembras : [null];
+      siembras.forEach((s, i) => filas.push([
+        ...base(l.nombre), i === 0 ? n(l.superficie) : "", c.ubicacion ?? "",
+        s?.cultivo.nombre ?? "", s ? n(s.superficieSembrada) : "", s?.campania.ciclo ?? (s ? s.campania.nombre : ""),
+        i === 0 && ganado ? String(ganado).replace(".", ",") : "", i === 0 && ganado ? f(desde) : "", ...fin, i === 0 ? l.observaciones ?? "" : "",
+      ]));
+    }
+  }
+  return filas;
 }

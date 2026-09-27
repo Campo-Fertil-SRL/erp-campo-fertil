@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.12.1 — Exportar campos y lotes para completarlos (FB-020) (2026-09-27)
+- **Exportar** en Campos y lotes descarga ahora un archivo con el mismo formato que la importación: una fila por lote (y por cultivo del ciclo), con hectáreas, ubicación, cultivo, campaña, ganado de hoy e ingeniero agrónomo. Los campos sin lotes salen en una fila con el lote vacío.
+- Ese archivo se completa en Excel (agregando filas con los lotes que faltan) y se vuelve a subir en **Importar**: lo que ya existe no se duplica y solo se completan los datos vacíos. Una fila sin lote actualiza solo los datos del campo (y sus hectáreas, si el campo no las tenía).
+- Al reimportar, un cultivo ya cargado en el lote en cualquier campaña del mismo ciclo (también la campaña general, ej. “2026/2027”) no se vuelve a crear.
+
 ## v0.12.0 — Uso de los lotes por período y ficha del campo reordenada (FB-018, FB-019) (2026-09-27)
 - **Ficha del campo**: primero los datos del campo, después “Agregar lote” y la lista de lotes.
 - **El destino del lote cambia con el tiempo**: el ganado se carga con fecha desde y (cuando se sabe) la fecha en que libera el lote; cada cultivo ocupa el lote desde la siembra hasta que lo libera (fecha estimada o fin real de cosecha). Ejemplo: El Rincon 8 con ganado hasta el 15/01 y soja desde el 20/01, o trigo y después soja de segunda en el mismo ciclo.

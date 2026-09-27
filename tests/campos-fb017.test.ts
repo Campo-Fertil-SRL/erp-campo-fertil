@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { crear, actualizar } from "@/lib/entidades/servicio";
-import { separarCampoLote, esGanado, cicloActual, prepararImportacionCampos, confirmarImportacionCampos } from "@/lib/agro/importarCampos";
+import { separarCampoLote, esGanado, cicloActual, prepararImportacionCampos, confirmarImportacionCampos, exportarCamposLotes, COLUMNAS_EXPORTACION } from "@/lib/agro/importarCampos";
 import { calcularComisionAgricola, calcularComisionesAgronomos } from "@/lib/agro/comisiones";
 import { limpiar, adminId } from "./helpers";
 
@@ -73,7 +73,9 @@ describe("importación de campos y lotes (FB-017)", () => {
     const [l1, l2] = [...loma.lotes].sort((a, b) => a.nombre.localeCompare(b.nombre));
     expect([l1.superficie, l1.revisar]).toEqual([null, true]);
     expect([l2.superficie?.toString(), (await prisma.usoGanadero.findFirstOrThrow({ where: { loteId: l2.id } })).hectareas.toString(), l2.siembras[0].superficieSembrada.toString()]).toEqual(["100", "40", "60"]);
-    expect((await prisma.lote.findFirstOrThrow({ where: { campo: { nombre: "Santa Rita" } } })).nombre).toBe("Único");
+    // Con columna "Lote" vacía la fila es solo del campo: sin lotes, con sus hectáreas como superficie
+    const rita = await prisma.campo.findFirstOrThrow({ where: { nombre: "Santa Rita" }, include: { lotes: true } });
+    expect([rita.lotes.length, rita.superficieTotal?.toString()]).toEqual([0, "120"]);
     // Al completar la ficha del lote desde su pantalla, se quita la marca
     const upd = await actualizar(def("lotes"), l1.id, { campoId: String(loma.id), nombre: "1", superficie: "80" }, actor);
     expect(upd.ok).toBe(true);
@@ -126,5 +128,52 @@ describe("comisión del ingeniero agrónomo después de la cosecha", () => {
     expect(com.agronomoId).toBe(facundo.id);
     expect((await calcularComisionesAgronomos(actor)).yaCalculadas).toBe(1);
     await expect(calcularComisionAgricola(s1.id, reglaOtro.id, actor)).rejects.toThrow(/no está a su cargo/);
+  });
+});
+
+describe("exportar campos y lotes para completarlos y volver a importarlos (FB-020)", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+
+  it("el archivo exportado se completa con lotes nuevos y se vuelve a importar sin duplicar", async () => {
+    const r = await confirmarImportacionCampos((await prepararImportacionCampos(PLANILLA)).filas, actor, HOY);
+    if (!r.ok) throw new Error();
+    await prisma.campo.create({ data: { nombre: "Santa Rosa", ubicacion: "Villaguay" } }); // campo cargado a mano, sin lotes
+    const filas = await exportarCamposLotes(HOY);
+    expect(COLUMNAS_EXPORTACION).toContain("Lote");
+    expect(filas.find((f) => f[0] === "Santa Rosa")).toEqual(["Santa Rosa", "", "", "Villaguay", "", "", "", "", "", "", ""]);
+    expect(filas.find((f) => f[0] === "El Rincon" && f[1] === "8")?.slice(0, 9)).toEqual(["El Rincon", "8", "400", "LUCAS SUR", "", "", "", "400", "27/09/2026"]);
+    expect(filas.find((f) => f[0] === "El Rincon" && f[1] === "1")?.slice(4, 7)).toEqual(["Trigo", "37", "2026/2027"]);
+    // Volver a subirlo tal cual no cambia nada
+    const tal = await prepararImportacionCampos([COLUMNAS_EXPORTACION, ...filas]);
+    expect(tal.filas.filter((f) => f.errores.length)).toEqual([]);
+    const r0 = await confirmarImportacionCampos(tal.filas, actor, HOY);
+    expect(r0.ok && r0.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0, ganado: 0 });
+    // Completar: lotes para Santa Rosa y un lote nuevo en El Rincon
+    const completado = [COLUMNAS_EXPORTACION, ...filas, ["Santa Rosa", "1", "80", "", "Soja", "", "", "", "", "Facundo", ""], ["Santa Rosa", "2", "60", "", "", "", "", "60", "", "", ""], ["El Rincon", "9", "25", "", "Maíz", "", "", "", "", "", ""]];
+    const p = await prepararImportacionCampos(completado);
+    expect(p.filas.filter((f) => f.errores.length)).toEqual([]);
+    const r2 = await confirmarImportacionCampos(p.filas, actor, HOY);
+    if (!r2.ok) throw new Error(r2.errores.join());
+    expect(r2.r).toMatchObject({ campos: 0, lotes: 3, siembras: 2, ganado: 1 });
+    const sr = await prisma.campo.findFirstOrThrow({ where: { nombre: "Santa Rosa" }, include: { lotes: true, agronomo: true } });
+    expect([sr.lotes.map((l) => l.nombre).sort(), sr.agronomo?.nombre, sr.superficieTotal?.toString()]).toEqual([["1", "2"], "Facundo", "140"]);
+  });
+});
+
+describe("reimportar no duplica cultivos cargados en una campaña general del ciclo", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  it("la siembra de soja en la campaña “2026/2027” (sin cultivo) se reconoce", async () => {
+    const campo = await prisma.campo.create({ data: { nombre: "La Loma", superficieTotal: "100" } });
+    const lote = await prisma.lote.create({ data: { campoId: campo.id, nombre: "1", superficie: "100" } });
+    const soja = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Soja" } });
+    const general = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    await prisma.siembra.create({ data: { nombre: "x", campaniaId: general.id, loteId: lote.id, cultivoId: soja.id, superficieSembrada: "100" } });
+    const filas = await exportarCamposLotes(HOY);
+    const r = await confirmarImportacionCampos((await prepararImportacionCampos([COLUMNAS_EXPORTACION, ...filas])).filas, actor, HOY);
+    if (!r.ok) throw new Error(r.errores.join());
+    expect(r.r).toMatchObject({ siembras: 0, campanias: 0 });
+    expect(await prisma.siembra.count({ where: { cultivoId: soja.id } })).toBe(1);
   });
 });

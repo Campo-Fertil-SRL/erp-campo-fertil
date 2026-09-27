@@ -11,6 +11,7 @@ export default async function ImportarCampos() {
     <>
       <Encabezado titulo="Importar campos y lotes" subtitulo={`Tu planilla de Excel (.xlsx) o CSV, aunque falten datos · hasta ${MAX_FILAS_CAMPOS} filas`} volver="/campos" />
       <div className="tarjeta mb-5 space-y-2 p-4 text-sm text-gray-700">
+        <p className="rounded-md bg-marca-50 p-2">Para completar lo que ya está cargado: <a className="font-medium text-marca-700 underline" href="/api/exportar/campos">descargá tus campos y lotes</a> (el mismo archivo que da “Exportar” en Campos y lotes), agregá filas con los lotes que faltan y volvé a subirlo acá. Lo que ya existe no se duplica.</p>
         <p>Una fila por lote (o por cultivo del lote). Se reconocen solas estas columnas, aunque no tengan título:</p>
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Campo / lote</b>: “EL RINCON 1”, “EL RINCON 2”… se cargan como el campo <i>El Rincon</i> con los lotes 1, 2… (o columnas separadas “Campo” y “Lote”).</li>
