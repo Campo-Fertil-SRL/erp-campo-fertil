@@ -43,10 +43,16 @@ describe("viajes de ejemplo para ver comisiones (FB-016)", () => {
     expect((await cargarViajesEjemplo(actor)).ok).toBe(false); // no se duplican
   });
 
-  it("avisa qué falta si no hay datos para armarlos", async () => {
+  it("sin equipos armados usa los tractores cargados; sin tractores avisa qué falta", async () => {
     await prisma.unidad.deleteMany();
     const r = await cargarViajesEjemplo(actor);
-    expect(r).toMatchObject({ ok: false, mensaje: expect.stringContaining("equipos") });
+    expect(r.ok).toBe(true);
+    const viajes = await prisma.viaje.findMany({ where: { esDemo: true } });
+    expect(viajes.every((v) => v.camionId === ctx.cam && v.unidadId === null && v.cartaPorte?.startsWith("EJ-"))).toBe(true);
+    expect(new Set(viajes.map((v) => v.cartaPorte)).size).toBe(viajes.length);
+    await borrarViajesEjemplo(actor);
+    await prisma.equipo.updateMany({ data: { activo: false } });
+    expect(await cargarViajesEjemplo(actor)).toMatchObject({ ok: false, mensaje: expect.stringContaining("tractores") });
   });
 
   it("se liquidan como cualquier viaje y se borran solo después de anular la liquidación, sin tocar viajes reales", async () => {

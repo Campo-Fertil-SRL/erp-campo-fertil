@@ -49,7 +49,7 @@ export default async function DetalleFacturaProveedor({ params, searchParams }: 
       {c.tipo !== "NOTA_CREDITO" && (
         <section className="tarjeta mb-5 p-4 text-sm">
           <h2 className="mb-2 font-semibold">Pagos imputados</h2>
-          {c.imputaciones.length === 0 ? <p className="text-gray-500">Sin pagos.</p> : <ul className="space-y-1">{c.imputaciones.map((i) => <li key={i.id} className={i.pago.anulado ? "text-gray-400 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/pagos/${i.pagoId}`}>{numeroOrdenPago(i.pago.numero)}</Link> · {fecha(i.pago.fecha)} · {pesos(i.importe)}</li>)}</ul>}
+          {c.imputaciones.length === 0 ? <p className="text-gray-500">Sin pagos.</p> : <ul className="space-y-1">{c.imputaciones.map((i) => <li key={i.id} className={i.pago.anulado ? "text-gray-500 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/pagos/${i.pagoId}`}>{numeroOrdenPago(i.pago.numero)}</Link> · {fecha(i.pago.fecha)} · {pesos(i.importe)}</li>)}</ul>}
         </section>
       )}
       {c.estado === "REGISTRADO" && tienePermiso(u, "comprobantes_proveedores.anular") && <AnularConMotivo accion={anularComprobanteProveedorAccion.bind(null, c.id)} etiqueta="Anular comprobante" aclaracion="Solo si no tiene pagos ni notas asociadas (por ejemplo, si se cargó con un error)." />}

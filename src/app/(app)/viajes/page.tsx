@@ -19,7 +19,9 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   if (sp.chofer) where.choferId = Number(sp.chofer);
   if (sp.cliente) where.clienteId = Number(sp.cliente);
   if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
-  if (sp.q && /^\D*\d+$/.test(sp.q)) where.numero = Number(sp.q.replace(/\D/g, ""));
+  // Buscar por N° de viaje o por CTG / N° de remito
+  const q = sp.q?.trim();
+  if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
 
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
     prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, campo: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
@@ -39,7 +41,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
       <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={sp.q} placeholder="N° de viaje" className="input w-32" />
+        <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" />
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
           <option value="">Todos los estados</option>
           <option value="activos">En curso / pendientes</option>
@@ -71,7 +73,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
                 const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
                 return (
                   <tr key={v.id} className={v.estado === "CANCELADO" ? "opacity-60" : ""}>
-                    <td className="font-medium whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link></td>
+                    <td className="font-medium whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</td>
                     <td className="whitespace-nowrap">{fecha(v.fecha)}</td>
                     <td>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</td>
                     <td>{v.origen.nombre} → {v.destino.nombre}</td>

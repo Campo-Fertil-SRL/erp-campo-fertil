@@ -31,7 +31,7 @@ export default async function Cobranzas({ searchParams }: { searchParams: Promis
               {cobs.map((c) => {
                 const aCuenta = Number(c.importe) - c.imputaciones.reduce((t, i) => t + Number(i.importe), 0);
                 return (
-                  <tr key={c.id} className={c.anulada ? "text-gray-400 line-through" : ""}>
+                  <tr key={c.id} className={c.anulada ? "text-gray-500 line-through" : ""}>
                     <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/cobranzas/${c.id}`}>{numeroRecibo(c.numero)}</Link></td>
                     <td className="whitespace-nowrap">{fecha(c.fecha)}</td><td>{c.cliente.razonSocial}</td>
                     <td className="text-xs">{[...new Set(c.medios.map((m) => MEDIOS[m.medio as Medio] ?? m.medio))].join(", ")}</td>

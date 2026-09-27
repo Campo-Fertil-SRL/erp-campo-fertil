@@ -30,14 +30,17 @@ export const hayViajesEjemplo = async () => (await prisma.viaje.count({ where: {
 
 export async function cargarViajesEjemplo(usuarioId: number): Promise<{ ok: boolean; mensaje: string }> {
   if (await hayViajesEjemplo()) return { ok: false, mensaje: "Ya hay viajes de ejemplo cargados. Eliminalos primero si querés generarlos de nuevo." };
-  const [choferes, unidades, clientes, lugares, productos] = await Promise.all([
+  const [choferes, unidades, tractores, acoplados, clientes, lugares, productos] = await Promise.all([
     prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: [{ esDemo: "asc" }, { apellido: "asc" }], take: MAX_CHOFERES }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: [{ esDemo: "asc" }, { nombre: "asc" }] }),
+    // Sin equipos armados se usan directamente los tractores (y acoplados) cargados
+    prisma.equipo.findMany({ where: { activo: true, categoria: "CAMION" }, orderBy: [{ esDemo: "asc" }, { interno: "asc" }] }),
+    prisma.equipo.findMany({ where: { activo: true, categoria: "ACOPLADO" }, orderBy: [{ esDemo: "asc" }, { interno: "asc" }] }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ esDemo: "asc" }, { razonSocial: "asc" }], take: 4 }),
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, take: 3 }),
   ]);
-  const faltan = [!choferes.length && "choferes activos", !unidades.length && "equipos (tractor + acoplado)", !clientes.length && "clientes", lugares.length < 2 && "al menos dos orígenes/destinos"].filter(Boolean);
+  const faltan = [!choferes.length && "choferes activos", !unidades.length && !tractores.length && "tractores (o equipos tractor + acoplado)", !clientes.length && "clientes", lugares.length < 2 && "al menos dos orígenes/destinos"].filter(Boolean);
   if (faltan.length) return { ok: false, mensaje: `Para generar viajes de ejemplo faltan: ${faltan.join(", ")}.` };
 
   const origen = lugares.find((l) => l.nombre === "Villaguay") ?? lugares[0];
@@ -50,7 +53,9 @@ export async function cargarViajesEjemplo(usuarioId: number): Promise<{ ok: bool
   const resumen: string[] = [];
   await prisma.$transaction(async (tx) => {
     for (const [ci, chofer] of choferes.entries()) {
-      const unidad = unidades.find((u) => u.choferId === chofer.id) ?? unidades[ci % unidades.length];
+      const unidad = unidades.find((u) => u.choferId === chofer.id) ?? (unidades.length ? unidades[ci % unidades.length] : null);
+      const tractor = unidad ? null : tractores.find((t) => t.choferHabitualId === chofer.id) ?? tractores[ci % tractores.length];
+      const acoplado = unidad || !acoplados.length ? null : acoplados[ci % acoplados.length];
       let comisionTexto = "";
       for (let k = 0; k < VIAJES_POR_CHOFER; k++) {
         const cliente = clientes[(ci + k) % clientes.length];
@@ -73,7 +78,8 @@ export async function cargarViajesEjemplo(usuarioId: number): Promise<{ ok: bool
         const v = await tx.viaje.create({
           data: {
             fecha, estado: "FINALIZADO", clienteId: cliente.id, origenId: origen.id, destinoId: destino.id, productoId: producto?.id ?? null,
-            toneladas: tnOrigen.toString(), toneladasDestino: tnDestino.toString(), unidadId: unidad.id, camionId: unidad.camionId, acopladoId: unidad.acopladoId, choferId: chofer.id,
+            toneladas: tnOrigen.toString(), toneladasDestino: tnDestino.toString(), unidadId: unidad?.id ?? null, camionId: unidad ? unidad.camionId : tractor!.id, acopladoId: unidad ? unidad.acopladoId : acoplado?.id ?? null, choferId: chofer.id,
+            cartaPorte: `EJ-${String(1010000000 + creados + 1)}`, // CTG de ejemplo (FB-026)
             tipoTransporte: "PROPIO", tarifaModalidad: tarifaCliente.modalidad, tarifaValor: tarifaCliente.valor, importe: importe.toString(),
             comisionBase: tarifaChofer?.modalidad ?? null, comisionValor: tarifaChofer?.valor ?? null, comisionImporte: comision.toString(),
             comisionPorcentaje: tarifaChofer?.modalidad === "FACTURACION" ? tarifaChofer.valor : null,

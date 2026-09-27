@@ -16,16 +16,18 @@ export async function GET(req: Request) {
   const where: Record<string, unknown> = {};
   if (sp.get("estado") && sp.get("estado") !== "activos") where.estado = sp.get("estado");
   for (const [k, c] of [["unidad", "unidadId"], ["chofer", "choferId"], ["cliente", "clienteId"]] as const) if (sp.get(k)) where[c] = Number(sp.get(k));
+  const q = sp.get("q")?.trim();
+  if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
   if (sp.get("desde") || sp.get("hasta")) where.fecha = { ...(sp.get("desde") ? { gte: new Date(`${sp.get("desde")}T00:00:00Z`) } : {}), ...(sp.get("hasta") ? { lte: new Date(`${sp.get("hasta")}T00:00:00Z`) } : {}) };
   const viajes = await prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, producto: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, campo: true, viajeIda: true, gastos: { where: { anulado: false } } }, orderBy: { numero: "asc" }, take: 10000 });
   const csv = aCsv(
     [
-      "N°", "Fecha", "Estado", "Cliente", "Origen", "Destino", "Producto", "Toneladas origen", "Toneladas destino", "Diferencia (t)",
+      "N°", "Fecha", "Estado", "CTG / N° de remito", "Cliente", "Origen", "Destino", "Producto", "Toneladas origen", "Toneladas destino", "Diferencia (t)",
       "Transporte", "Equipo", "Tractor", "Acoplado", "Chofer", "Fletero", "Mercadería propia", "Campo",
       "Tarifa cliente", "Facturación", "Tarifa fletero", "Importe fletero", "Tarifa chofer", "Importe chofer", "Gastos", "Retorno de",
     ],
     viajes.map((v) => [
-      numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "",
+      numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cartaPorte ?? "", v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "",
       n(v.toneladas), n(v.toneladasDestino), v.toneladas != null && v.toneladasDestino != null ? n((Number(v.toneladasDestino) - Number(v.toneladas)).toFixed(3)) : "",
       v.tipoTransporte === "CONTRATADO" ? "Tercero" : "Propio", v.unidad?.nombre ?? "", v.camion?.patente ?? v.camion?.interno ?? "", v.acoplado?.patente ?? v.acoplado?.interno ?? "",
       v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "", v.transportista?.razonSocial ?? "", v.mercaderiaPropia ? "Sí" : "No", v.campo?.nombre ?? "",

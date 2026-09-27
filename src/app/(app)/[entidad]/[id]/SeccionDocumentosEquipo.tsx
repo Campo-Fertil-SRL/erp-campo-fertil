@@ -32,7 +32,7 @@ export async function SeccionDocumentosEquipo({ equipoId, ruta, permisos }: { eq
                 vigente.add(d.tipoDocumentoId);
                 const n = esVigente ? nivelVencimiento(diasHasta(d.vencimiento), umbrales) : null;
                 return (
-                  <tr key={d.id} className={esVigente ? "" : "text-gray-400"}>
+                  <tr key={d.id} className={esVigente ? "" : "text-gray-500"}>
                     <td className="font-medium">{d.tipoDocumento.nombre}</td>
                     <td>{d.numero ?? "—"}</td>
                     <td>{fecha(d.emision)}</td>

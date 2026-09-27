@@ -67,7 +67,7 @@ export function MatrizPermisos({ modulos, acciones, seleccionados, base, editabl
         <p className="text-sm text-gray-600">
           Diferencias con el rol: <span className="font-medium text-green-700">{cambios.agregados} agregado(s)</span> ·{" "}
           <span className="font-medium text-red-700">{cambios.quitados} quitado(s)</span>
-          <span className="ml-2 text-xs text-gray-400">(verde = agregado a este usuario, rojo tachado = quitado)</span>
+          <span className="ml-2 text-xs text-gray-500">(verde = agregado a este usuario, rojo tachado = quitado)</span>
         </p>
       )}
       {modulos.map((m) => {
@@ -101,7 +101,7 @@ export function MatrizPermisos({ modulos, acciones, seleccionados, base, editabl
                         return (
                           <td key={a} className={`text-center ${agregado ? "bg-green-50" : quitado ? "bg-red-50" : ""}`}>
                             <input type="checkbox" className="h-4 w-4 accent-marca-600" checked={sel.has(c)} disabled={!editable} onChange={(ev) => alternar([c], ev.target.checked)} />
-                            {quitado && <span className="ml-1 text-[10px] text-red-600 line-through">rol</span>}
+                            {quitado && <span className="ml-1 text-xs text-red-600 line-through">rol</span>}
                           </td>
                         );
                       })}

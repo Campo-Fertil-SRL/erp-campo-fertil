@@ -9,7 +9,7 @@ export function PanelViajesEjemplo({ hay }: { hay: boolean }) {
     <div className="tarjeta mt-5 p-4">
       <h2 className="text-sm font-semibold">Viajes de ejemplo para ver las comisiones de los choferes</h2>
       <p className="mb-3 text-sm text-gray-600">
-        Genera 4 viajes finalizados por chofer (de los últimos 40 días) con <b>tus</b> choferes, equipos, clientes y destinos, calculando la comisión con la regla o modalidad de cada chofer.
+        Genera 4 viajes finalizados por chofer (de los últimos 40 días, con un CTG de ejemplo) con <b>tus</b> choferes, equipos o tractores, clientes y destinos, calculando la comisión con la regla o modalidad de cada chofer.
         No cambia el estado de los camiones. Quedan marcados como <b>[EJEMPLO]</b> y se eliminan con el botón de abajo (si los liquidaste, primero anulá esa liquidación).
       </p>
       <form action={enviar} className="flex flex-wrap gap-2" onSubmit={(e) => { if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "borrar" && !confirm("¿Eliminar los viajes de ejemplo?")) e.preventDefault(); }}>

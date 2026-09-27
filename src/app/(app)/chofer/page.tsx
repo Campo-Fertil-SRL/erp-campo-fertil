@@ -84,7 +84,7 @@ export default async function AppChofer() {
           ))}</ul>
         </div>
       )}
-      <p className="text-center text-xs"><Link href="/" className="text-gray-400">Inicio</Link></p>
+      <p className="text-center text-xs"><Link href="/" className="text-gray-500">Inicio</Link></p>
     </div>
   );
 }

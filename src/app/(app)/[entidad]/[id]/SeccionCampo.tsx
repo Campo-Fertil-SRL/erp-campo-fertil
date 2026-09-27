@@ -111,7 +111,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                             <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/siembras/${s.id}`}>{s.cultivo.nombre}</Link></td>
                             <td>{s.campania.nombre}</td>
                             <td className="text-right">{num(s.superficieSembrada)}</td>
-                            <td className="whitespace-nowrap text-xs">{(() => { const i = intervaloSiembra(s); return `${fecha(i.ini)} → ${i.fin ? fecha(i.fin) : "—"}`; })()}{!s.fechaFin && !["COSECHADA", "CERRADA"].includes(s.estado) ? <span className="text-gray-400"> (estimado)</span> : ""}</td>
+                            <td className="whitespace-nowrap text-xs">{(() => { const i = intervaloSiembra(s); return `${fecha(i.ini)} → ${i.fin ? fecha(i.fin) : "—"}`; })()}{!s.fechaFin && !["COSECHADA", "CERRADA"].includes(s.estado) ? <span className="text-gray-500"> (estimado)</span> : ""}</td>
                             <td><Insignia color={color}>{txt}</Insignia></td>
                             <td className="text-right">{tn.isZero() ? "—" : num(tn.toString())}</td>
                             <td className="text-right">{r.kgHa && !tn.isZero() ? num(r.kgHa.toString()) : "—"}</td>

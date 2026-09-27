@@ -31,7 +31,7 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
               {pagos.map((p) => {
                 const aCuenta = Number(p.importe) - p.imputaciones.reduce((t, i) => t + Number(i.importe), 0);
                 return (
-                  <tr key={p.id} className={p.anulado ? "text-gray-400 line-through" : ""}>
+                  <tr key={p.id} className={p.anulado ? "text-gray-500 line-through" : ""}>
                     <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/pagos/${p.id}`}>{numeroOrdenPago(p.numero)}</Link></td>
                     <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{p.proveedor.razonSocial}</td>
                     <td className="text-xs">{[...new Set(p.medios.map((m) => MEDIOS[m.medio as Medio] ?? m.medio))].join(", ")}</td>

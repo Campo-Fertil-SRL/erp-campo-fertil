@@ -33,6 +33,7 @@ export interface EntradaViaje {
   mercaderiaPropia?: string; // "1" si es grano propio
   campoId?: string;
   cosechaId?: string;
+  cartaPorte?: string; // N° de CTG o de remito
   observaciones?: string;
   viajeIdaId?: string;
 }
@@ -58,6 +59,7 @@ type Datos = {
   mercaderiaPropia: boolean;
   campoId: number | null;
   cosechaId: number | null;
+  cartaPorte: string | null;
   observaciones: string | null;
   viajeIdaId: number | null;
 };
@@ -115,6 +117,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     mercaderiaPropia: x.mercaderiaPropia === "1" || x.mercaderiaPropia === "on" || x.mercaderiaPropia === "true",
     campoId: entero(x.campoId, "campoId", e),
     cosechaId: entero(x.cosechaId, "cosechaId", e),
+    cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
     observaciones: (x.observaciones ?? "").trim().slice(0, 2000) || null,
     viajeIdaId: entero(x.viajeIdaId, "viajeIdaId", e),
   };
@@ -270,7 +273,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       fleteroModalidad: datos.tarifaFleteroModalidad, fleteroValor: datos.tarifaFleteroValor, fleteroImporte: fletero.toString(),
       comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad, comisionValor: datos.tarifaChoferValor, comisionImporte: comision.toString(),
       comisionPorcentaje: datos.tarifaChoferModalidad === "FACTURACION" ? datos.tarifaChoferValor : null,
-      observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
+      cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, cosechaId: datos.cosechaId,
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };

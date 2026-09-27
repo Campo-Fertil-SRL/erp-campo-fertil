@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { GrupoNav } from "@/lib/nav";
 
 export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[]; version: string; proximamente: string[] }) {
@@ -12,18 +12,43 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
   const masLargo = grupos.flatMap((g) => g.items.map((i) => i.href)).filter(coincide).sort((a, b) => b.length - a.length)[0];
   const activo = (href: string) => href === masLargo;
 
+  // Secciones plegables (FB-025): se recuerdan en este navegador; la sección de la pantalla actual siempre se ve.
+  const titulos = grupos.map((g) => g.titulo).filter(Boolean);
+  const [cerrados, setCerrados] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    try { const g = JSON.parse(localStorage.getItem("menu-secciones-cerradas") ?? "[]"); if (Array.isArray(g)) setCerrados(new Set(g.filter((x) => typeof x === "string"))); } catch { /* sin almacenamiento: todo abierto */ }
+  }, []);
+  const guardar = (n: Set<string>) => { setCerrados(n); try { localStorage.setItem("menu-secciones-cerradas", JSON.stringify([...n])); } catch { /* sin almacenamiento */ } };
+  const alternar = (t: string) => { const n = new Set(cerrados); if (n.has(t)) n.delete(t); else n.add(t); guardar(n); };
+  const todoCerrado = titulos.length > 0 && titulos.every((t) => cerrados.has(t));
+  const tieneActivo = (g: GrupoNav) => g.items.some((i) => activo(i.href));
+
   const contenido = (
     <nav className="flex h-full flex-col">
       <div className="px-5 pb-3 pt-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/marca/logo-blanco.png" alt="Campo Fértil" className="mx-auto h-auto w-36" />
-        <p className="mt-2 text-center font-titulo text-[11px] uppercase tracking-[0.25em] text-acento-400">Sistema de gestión</p>
+        <p className="mt-2 text-center font-titulo text-xs uppercase tracking-[0.25em] text-acento-400">Sistema de gestión</p>
       </div>
+      {titulos.length > 1 && (
+        <div className="flex justify-end px-3 pb-1">
+          <button type="button" onClick={() => guardar(todoCerrado ? new Set() : new Set(titulos))} className="rounded px-1.5 py-0.5 text-xs text-marca-100/80 hover:bg-white/10 hover:text-white">
+            {todoCerrado ? "Expandir todo" : "Contraer todo"}
+          </button>
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto px-2 pb-4">
-        {grupos.map((g) => (
-          <div key={g.titulo || "inicio"} className="mb-3">
-            {g.titulo && <p className="px-3 pb-1 pt-2 font-titulo text-xs font-semibold uppercase tracking-widest text-marca-300">{g.titulo}</p>}
-            {g.items.map((i) => (
+        {grupos.map((g) => {
+          const abiertoGrupo = !g.titulo || !cerrados.has(g.titulo) || tieneActivo(g);
+          return (
+          <div key={g.titulo || "inicio"} className="mb-2">
+            {g.titulo && (
+              <button type="button" onClick={() => alternar(g.titulo)} aria-expanded={abiertoGrupo} className="flex w-full items-center justify-between rounded px-3 pb-1 pt-2 text-left font-titulo text-xs font-semibold uppercase tracking-widest text-marca-300 hover:text-white">
+                <span>{g.titulo}</span>
+                <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-3.5 w-3.5 transition-transform ${abiertoGrupo ? "rotate-90" : ""}`} fill="currentColor"><path d="M7 5l6 5-6 5V5z" /></svg>
+              </button>
+            )}
+            {abiertoGrupo && g.items.map((i) => (
               <Link
                 key={i.href}
                 href={i.href}
@@ -34,19 +59,20 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
               </Link>
             ))}
           </div>
-        ))}
-        <details className="mt-4 px-3 text-xs text-marca-100/60">
+          );
+        })}
+        <details className="mt-4 px-3 text-xs text-marca-100/80">
           <summary className="cursor-pointer">Próximas etapas</summary>
           <ul className="mt-2 list-disc space-y-1 pl-4">{proximamente.map((p) => <li key={p}>{p}</li>)}</ul>
         </details>
       </div>
-      <div className="border-t border-white/10 px-4 py-3 text-[11px] text-marca-100/70">{version}</div>
+      <div className="border-t border-white/10 px-4 py-3 text-xs text-marca-100/80">{version}</div>
     </nav>
   );
 
   return (
     <>
-      <button className="fixed left-3 top-3 z-40 rounded-md bg-marca-700 p-2 text-white shadow md:hidden" onClick={() => setAbierto(true)} aria-label="Abrir menú">☰</button>
+      <button className="fixed left-3 top-3 z-40 rounded-md bg-marca-700 p-2 text-white shadow md:hidden" onClick={() => setAbierto(true)} aria-label="Abrir menú"><svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor"><path d="M3 5h14v2H3zM3 9h14v2H3zM3 13h14v2H3z" /></svg></button>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 bg-marca-900 md:block">{contenido}</aside>
       {abierto && (
         <div className="fixed inset-0 z-50 md:hidden">

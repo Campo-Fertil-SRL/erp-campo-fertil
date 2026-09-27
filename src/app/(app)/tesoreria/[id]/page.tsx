@@ -42,7 +42,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th className="text-right">Importe</th><th className="text-right">Saldo</th><th></th></tr></thead>
             <tbody>
               {r.filas.map(({ m, saldo }) => (
-                <tr key={m.id} className={`align-top ${m.anulado ? "text-gray-400" : ""}`}>
+                <tr key={m.id} className={`align-top ${m.anulado ? "text-gray-500" : ""}`}>
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
                   <td>{TIPOS_MOVIMIENTO_TESORERIA[m.tipo] ?? m.tipo}{m.categoria && <div className="text-xs text-gray-500">{categoria(m.categoria)}</div>}</td>
                   <td className={m.anulado ? "line-through" : ""}>{m.cobranza ? <Link className="text-marca-700 hover:underline" href={`/cobranzas/${m.cobranza.id}`}>{numeroRecibo(m.cobranza.numero)}</Link> : m.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos/${m.pago.id}`}>{numeroOrdenPago(m.pago.numero)}</Link> : null} {m.descripcion}{m.referencia && <span className="text-gray-500"> · {m.referencia}</span>}{m.anulado && <div className="text-xs no-underline">Anulado: {m.motivoAnulacion}</div>}</td>

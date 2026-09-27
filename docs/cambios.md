@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v0.16.0 — Revisión visual, menú plegable, CTG / remito y viajes de ejemplo (FB-025, FB-026, FB-027) (2026-09-27)
+- **Letras un poco más grandes** en todo el sistema (todo escala en proporción; se revisaron las 49 pantallas en escritorio y celular sin desbordes).
+- **Logo del menú corregido**: la hoja verde se veía blanca y cortada; ahora se ve en color, como el original, con las letras en blanco.
+- **Menú izquierdo con secciones plegables**: tocando el título (Transporte, Agricultura…) se contrae o expande; arriba, «Contraer todo / Expandir todo». Se recuerda en ese navegador y la sección de la pantalla en la que estás siempre queda abierta.
+- **Revisión con la lista de control**: se ve dónde está parado el teclado (Tab), todo lo que se puede tocar muestra la mano, se respetan los equipos con animaciones desactivadas, textos grises más legibles y el botón del menú en celular con ícono propio. Los colores y la marca no cambian.
+- **CTG / N° de remito en el viaje**: campo nuevo para tipear el número de la carta de porte (CTG) o del remito. Se ve en la ficha y en el listado, se puede **buscar por ese número** y sale en la exportación.
+- **Viajes de ejemplo** (Configuración): ahora funcionan aunque no haya equipos (tractor + acoplado) armados —usan los tractores y acoplados cargados— y cada viaje trae un CTG de ejemplo. Sirven para probar las liquidaciones de choferes; se eliminan con el mismo botón.
+- Base de datos: migración **aditiva** (una columna opcional en viajes). No se pierde nada.
+
 ## v0.15.0 — Planilla de carga con lo ya cargado (FB-024) (2026-09-27)
 - La **planilla de carga** trae ahora en cada hoja **todo lo que ya está cargado** en el ERP (clientes, proveedores, choferes, tractores y acoplados, equipos, maquinaria, orígenes y destinos, artículos, depósitos, cajas y bancos, reglas de comisión y documentación), no solo los títulos.
 - Las celdas de datos **obligatorios o importantes que faltan** salen en **amarillo**, y la última columna **«Le falta»** resume lo pendiente de cada ficha (incluida la documentación de tractores y acoplados).

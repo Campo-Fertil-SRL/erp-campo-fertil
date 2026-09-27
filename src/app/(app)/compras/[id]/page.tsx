@@ -120,7 +120,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
             <h2 className="font-semibold">Facturas del proveedor</h2>
             {tienePermiso(u, "comprobantes_proveedores.crear") && oc.proveedorId && <Link href={`/facturas-proveedores/nueva?proveedor=${oc.proveedorId}&orden=${oc.id}`} className="btn-secundario">+ Cargar factura</Link>}
           </div>
-          {oc.comprobantes.length === 0 ? <p className="text-gray-500">Todavía no se cargó la factura.</p> : <ul className="space-y-1">{oc.comprobantes.map((c) => <li key={c.id} className={c.estado === "ANULADO" ? "text-gray-400 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link> · {fecha(c.fecha)} · {pesos(c.total)}</li>)}</ul>}
+          {oc.comprobantes.length === 0 ? <p className="text-gray-500">Todavía no se cargó la factura.</p> : <ul className="space-y-1">{oc.comprobantes.map((c) => <li key={c.id} className={c.estado === "ANULADO" ? "text-gray-500 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link> · {fecha(c.fecha)} · {pesos(c.total)}</li>)}</ul>}
         </section>
       )}
 

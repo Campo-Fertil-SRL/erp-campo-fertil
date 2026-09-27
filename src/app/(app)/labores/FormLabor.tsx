@@ -102,7 +102,7 @@ export function FormLabor(p: Props) {
                 </select>
                 <input name={`ins_dosis_${i}`} inputMode="decimal" placeholder={`Dosis/ha ${unidad}`} className="input" />
                 <input name={`ins_cant_${i}`} inputMode="decimal" placeholder={`o cantidad total ${unidad}`} className="input" />
-                <button type="button" className="btn-secundario" onClick={() => setLineas(lineas.filter((x) => x !== i))}>✕</button>
+                <button type="button" className="btn-secundario" aria-label="Quitar línea" onClick={() => setLineas(lineas.filter((x) => x !== i))}>✕</button>
                 {disp !== undefined && <p className="text-xs text-gray-500 sm:col-span-5">Disponible en ese depósito: {disp} {unidad}</p>}
                 {e[`insumo${lineas.indexOf(i)}`] && <p className="text-xs text-red-600 sm:col-span-5">{e[`insumo${lineas.indexOf(i)}`]}</p>}
               </div>

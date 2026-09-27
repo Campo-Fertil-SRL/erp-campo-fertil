@@ -25,7 +25,19 @@
   --font-titulo: "Barlow Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Letra un poco más grande en todo el sistema (FB-025): 17px de base en lugar de 16px; todo escala en proporción */
+html { font-size: 106.25%; }
 html, body { background: #f5f6f1; color: #26301f; }
+
+/* Lista de control de pantallas (FB-025) */
+/* Todo lo que se puede tocar muestra la "mano" */
+button:not(:disabled), [role="button"], summary, select, label:has(input[type="checkbox"]), label:has(input[type="radio"]), input[type="checkbox"], input[type="radio"], input[type="file"] { cursor: pointer; }
+/* Se ve dónde está parado el teclado (Tab) */
+:focus-visible { outline: 2px solid var(--color-acento-500); outline-offset: 2px; border-radius: 4px; }
+/* Quien desactiva las animaciones en su equipo no las ve */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 h1, h2, h3, .font-titulo { font-family: var(--font-titulo); letter-spacing: 0.01em; }
 
 @utility btn {

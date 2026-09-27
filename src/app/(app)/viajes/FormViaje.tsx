@@ -146,7 +146,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Sel({ k: "productoId", label: "Producto", lista: listas.productos, crear: crearCon("producto", "productos") })}
           {Sel({ k: "origenId", label: "Origen", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           {Sel({ k: "destinoId", label: "Destino", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
-          <div className="hidden lg:block" />
+          {Inp({ k: "cartaPorte", label: "CTG / N° de remito", ph: "N° de carta de porte o remito" })}
           {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,50 (hasta 4 decimales)" })}
           {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
           <div>

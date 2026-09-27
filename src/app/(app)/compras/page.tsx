@@ -87,7 +87,7 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
                   <tr key={o.id}>
                     <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link></td>
                     <td className="whitespace-nowrap">{fecha(o.fecha)}</td>
-                    <td>{o.proveedor?.razonSocial ?? <span className="text-gray-400">Sin proveedor</span>}</td>
+                    <td>{o.proveedor?.razonSocial ?? <span className="text-gray-500">Sin proveedor</span>}</td>
                     <td>{o.deposito.nombre}</td>
                     <td><Insignia color={info.color}>{info.nombre}</Insignia></td>
                     <td className="text-right">{pedido ? `${Math.round((recibido / pedido) * 100)} %` : "—"}</td>

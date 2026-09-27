@@ -58,7 +58,7 @@ export default async function Facturas({ searchParams }: { searchParams: Promise
                 const p = pendienteDe.get(c.id);
                 const vencida = p && p.gt(0) && c.vencimiento && c.vencimiento < hoy;
                 return (
-                  <tr key={c.id} className={c.estado === "ANULADO" ? "text-gray-400 line-through" : ""}>
+                  <tr key={c.id} className={c.estado === "ANULADO" ? "text-gray-500 line-through" : ""}>
                     <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/facturas/${c.id}`}>{nombreComprobante(c)}</Link>{c._count.viajes > 0 && <span className="ml-1 text-xs text-gray-500">({c._count.viajes} viajes)</span>}</td>
                     <td className="whitespace-nowrap">{fecha(c.fecha)}</td>
                     <td>{c.cliente.razonSocial}</td>

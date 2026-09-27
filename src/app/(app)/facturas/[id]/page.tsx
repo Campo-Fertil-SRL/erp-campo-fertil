@@ -56,7 +56,7 @@ export default async function DetalleComprobante({ params, searchParams }: { par
         <section className="tarjeta mb-5 p-4 text-sm">
           <h2 className="mb-2 font-semibold">Cobranzas imputadas {p && <span className="font-normal text-gray-500">· pendiente {pesos(p.pendiente.toString())}</span>}</h2>
           {c.imputaciones.length === 0 ? <p className="text-gray-500">Sin cobranzas.</p> : (
-            <ul className="space-y-1">{c.imputaciones.map((i) => <li key={i.id} className={i.cobranza.anulada ? "text-gray-400 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/cobranzas/${i.cobranzaId}`}>{numeroRecibo(i.cobranza.numero)}</Link> · {fecha(i.cobranza.fecha)} · {pesos(i.importe)}{i.cobranza.anulada ? " (anulada)" : ""}</li>)}</ul>
+            <ul className="space-y-1">{c.imputaciones.map((i) => <li key={i.id} className={i.cobranza.anulada ? "text-gray-500 line-through" : ""}><Link className="text-marca-700 hover:underline" href={`/cobranzas/${i.cobranzaId}`}>{numeroRecibo(i.cobranza.numero)}</Link> · {fecha(i.cobranza.fecha)} · {pesos(i.importe)}{i.cobranza.anulada ? " (anulada)" : ""}</li>)}</ul>
           )}
         </section>
       )}

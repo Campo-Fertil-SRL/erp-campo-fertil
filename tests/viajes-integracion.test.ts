@@ -68,6 +68,17 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).acopladoId).toBe(ctx.tolva);
   });
 
+  it("guarda el N° de CTG / remito (FB-026), lo limpia y se puede borrar", async () => {
+    const r = await guardarViaje(ida({ cartaPorte: "  10123456789  " }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).cartaPorte).toBe("10123456789");
+    expect(await prisma.viaje.count({ where: { cartaPorte: { contains: "0123456", mode: "insensitive" } } })).toBe(1);
+    await guardarViaje(ida({ cartaPorte: "R 0001-00004567" }), r.id, actor);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).cartaPorte).toBe("R 0001-00004567");
+    await guardarViaje(ida({ cartaPorte: "" }), r.id, actor);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).cartaPorte).toBeNull();
+  });
+
   it("chofer a % de la facturación y tarifa cliente por viaje", async () => {
     const r = await guardarViaje(ida({ tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "600.000", tarifaChoferModalidad: "FACTURACION", tarifaChoferValor: "10" }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
