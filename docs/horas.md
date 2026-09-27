@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 17 m | 0 h 37 m | **4 h 57 m** |
-| **Interactivo** | 0 h 53 m | 0 h 58 m | — | 0 h 25 m | **2 h 16 m** |
-| **Total trabajo** | | | | | **7 h 13 m** |
+| **Interactivo** | 0 h 51 m | 0 h 58 m | — | 0 h 25 m | **2 h 14 m** |
+| **Total trabajo** | | | | | **7 h 11 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -127,8 +127,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 16:02 | 18:15 | 2 h 13 m | Usuaria | Carga de datos | 10 | Adaptó su planilla de campos y lotes y la importó |
 | 2026-09-27 | 18:15 | 18:22 | 0 h 07 m | Interactivo | Desarrollo | 10 | FB-022: reportes de ocupación de campos y por lote (% sembrado, ganado, disponible, ingeniero), filtros fecha/ingeniero, recálculo de superficie al importar; pruebas (169) y navegador |
 | 2026-09-27 | 18:22 | 18:23 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.13.0 |
-| 2026-09-27 | 18:25 | 18:39 | 0 h 14 m | Interactivo | Desarrollo | 10 | FB-023: planilla de carga en Excel (una hoja por dato, desplegables, campos y lotes completados, fichas incompletas) e importación por hoja; 3 pruebas nuevas (172), validación del archivo y navegador |
-| 2026-09-27 | 18:39 | 18:41 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.14.0 |
+| 2026-09-27 | 18:25 | 18:37 | 0 h 12 m | Interactivo | Desarrollo | 10 | FB-023: planilla de carga en Excel (una hoja por dato, desplegables, campos y lotes completados, fichas incompletas) e importación por hoja; 3 pruebas nuevas (172), validación del archivo y navegador |
+| 2026-09-27 | 18:37 | 18:39 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Publicación v0.14.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
