@@ -65,6 +65,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "pagos", nombre: "Pagos a proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "cuentas_corrientes", nombre: "Cuentas corrientes (clientes y proveedores)", grupo: "Finanzas", acciones: ["ver", "exportar"] },
   { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
+  { codigo: "reportes", nombre: "Reportes (cada reporte exige además el permiso de su módulo)", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
@@ -118,6 +119,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["rendimientos", "stock", "comisiones_agricolas"], ["ver", "crear", "exportar"]),
         ...conAcciones(["compras", "recepciones"], ["ver", "crear"]),
         ...conAcciones(["clientes", "proveedores", "equipos", "articulos", "depositos"], ["ver"]),
+        "reportes.ver", "reportes.exportar",
       ];
     case "LOGISTICA":
       return [
@@ -127,7 +129,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["mantenimiento", "cubiertas"], ["ver"]),
         "viajes.anular",
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
-        "rentabilidad.ver",
+        "rentabilidad.ver", "reportes.ver", "reportes.exportar",
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
       ];
     case "MANTENIMIENTO":
@@ -138,6 +140,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         "stock.crear", "stock.editar",
         ...conAcciones(["compras", "recepciones"], ["ver", "crear"]),
         ...conAcciones(["proveedores", "choferes", "insumos", "stock", "articulos", "depositos"], ["ver"]),
+        "reportes.ver", "reportes.exportar",
       ];
     case "CHOFER":
       return ["chofer_app.ver", "chofer_app.editar"];

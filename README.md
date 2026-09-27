@@ -20,7 +20,8 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 | 6 | Compras y stock: órdenes de compra con aprobación y PDF, recepción parcial, cubiertas compradas individualizadas, depósitos, transferencias, bajas, qué comprar | ✅ v0.6.0 |
 | 7 | Finanzas: facturación (también desde viajes), cobranzas y pagos con imputación parcial, facturas de proveedores, cuentas corrientes, caja y bancos | ✅ v0.7.0 |
 | 8 | Costos y rentabilidad: por camión, chofer, cliente, circuito y viaje; estado de resultados sin duplicaciones; maquinaria en el costo agrícola; centros de costo | ✅ v0.8.0 |
-| 9–10 | Dashboard y reportes, optimización | Pendiente |
+| 9 | Dashboard ejecutivo con gráficos, centro de alertas y reportes con filtros y descarga CSV/PDF | ✅ v0.9.0 |
+| 10 | Optimización | Pendiente |
 
 ## Uso (Windows)
 

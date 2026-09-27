@@ -129,6 +129,13 @@
 - **Caja y bancos**: saldo = saldo inicial + movimientos no anulados. Movimientos automáticos (cobranzas, pagos), transferencias entre cuentas (las dos patas se anulan juntas) y gastos/ingresos directos con categoría (comisiones bancarias, impuestos, sueldos, aportes…). Los movimientos automáticos se anulan desde su cobranza o pago.
 - **ARCA**: la estructura queda preparada (origen, CAE, vencimiento del CAE, interfaz del emisor), sin conexión hasta definir certificado, CUIT y punto de venta web service.
 
+## Dashboard, alertas y reportes (Etapa 9)
+- **Mismos números en todos lados**: el dashboard y los reportes usan los mismos cálculos que las pantallas de cada módulo (rentabilidad, resultados agrícolas, cuentas corrientes, stock). No hay fórmulas paralelas.
+- **Variaciones**: el mes en curso (hasta hoy) se compara con el mes anterior completo; los indicadores de transporte, con el mes anterior hasta el mismo día. Si el valor anterior es 0 se muestra "sin datos".
+- **Alertas**: se calculan al momento (no se guardan) y desaparecen solas al resolverse lo que las origina. Cada categoría se muestra solo a quien tiene el permiso de ese módulo. Cubiertas: aviso al superar los km de revisión (parámetro CUBIERTA_KM_REVISION, 80.000 km) o si están en reparación o retiradas demasiado tiempo.
+- **Reportes**: exigen reportes.ver y el permiso del módulo del reporte; descargarlos exige reportes.exportar y queda en la auditoría (reporte, formato y filtros). En pantalla se muestran hasta 500 filas; la descarga incluye todas. El CSV usa ";" y coma decimal (Excel en español); el PDF es apaisado con los filtros aplicados, totales y número de página.
+- Los viajes cancelados y las órdenes de compra canceladas figuran en sus reportes con importe 0.
+
 ## Costos y rentabilidad (Etapa 8)
 - **Una operación, un solo registro**: la rentabilidad toma cada importe una sola vez desde el módulo que lo registra — viajes (tarifa, comisión, peajes, viáticos, otros gastos), combustible (cargas), mantenimiento (repuestos al costo del stock + mano de obra), cubiertas (costo de compra al instalarse por primera vez + reparaciones y recapados), gastos de flota, labores e insumos, gastos agrícolas.
 - **No son costo**: las compras de stock (hasta que se consumen), las facturas de proveedores (son deuda), los pagos y cobranzas (son dinero) y el pago de una liquidación de chofer (el costo ya está en sus viajes). Excepción: una factura de proveedor marcada como **gasto de estructura** (honorarios, alquileres, servicios) — nunca una de una orden de compra.

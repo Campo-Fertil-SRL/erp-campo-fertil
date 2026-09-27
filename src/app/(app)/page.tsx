@@ -1,195 +1,126 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
-import { alertasTransporte, parametroNumero } from "@/lib/viajes/consultas";
-import { ESTADOS_ACTIVOS } from "@/lib/viajes/calculos";
-import { resultadosCampania } from "@/lib/agro/resultados";
 import { prisma } from "@/lib/db";
-import { num, fecha, diasHasta, pesos } from "@/lib/formato";
-import { alertaVencimiento } from "@/lib/entidades/presentacion";
-import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
-import { vencimientos } from "@/lib/flota/vencimientos";
-import { consumosPorEquipo } from "@/lib/flota/consultas";
-import { COLOR_NIVEL } from "@/lib/flota/calculos";
-import { fichasIncompletas } from "@/lib/flota/ficha";
+import { num, pesosEnteros as pesos } from "@/lib/formato";
+import { NIVELES, obtenerAlertas } from "@/lib/alertas";
+import { indicadoresAgro, indicadoresFinanzas, indicadoresTransporte, serieMensual, variacion } from "@/lib/tablero";
 import { reposicion } from "@/lib/compras/ordenes";
-import { pendientesVenta } from "@/lib/finanzas/ventas";
-import { pendientesCompra } from "@/lib/finanzas/proveedores";
-import { saldosCuentas } from "@/lib/finanzas/tesoreria";
-import { nombreComprobante } from "@/lib/finanzas/calculos";
-import { estadoResultados } from "@/lib/costos/rentabilidad";
-import { numeroOrden } from "@/lib/compras/calculos";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
+import { COLOR_COSTOS, COLOR_INGRESOS, GraficoLineas, GraficoResultado } from "@/components/Graficos";
 
 export const metadata = { title: "Dashboard" };
+
+/** Variación contra el mes anterior: flecha + texto (nunca solo color). */
+function Delta({ actual, anterior, subeEsBueno = true, texto = "vs. mes anterior" }: { actual: number; anterior: number; subeEsBueno?: boolean; texto?: string }) {
+  const v = variacion(actual, anterior);
+  if (v === null) return <span>{texto}: sin datos</span>;
+  const bueno = v === 0 ? null : (v > 0) === subeEsBueno;
+  return <span className={bueno === null ? "" : bueno ? "text-green-700" : "text-red-700"}>{v > 0 ? "▲" : v < 0 ? "▼" : "="} {num(Math.abs(v))} % {texto}</span>;
+}
+const Seccion = ({ titulo, children, href }: { titulo: string; children: React.ReactNode; href?: string }) => (
+  <>
+    <h2 className="mb-2 flex items-baseline justify-between text-sm font-semibold uppercase tracking-wide text-gray-500">{titulo}{href && <Link href={href} className="text-xs font-normal normal-case text-marca-700 hover:underline">ver más</Link>}</h2>
+    <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3">{children}</div>
+  </>
+);
 
 export default async function Dashboard() {
   const u = await requerirUsuario();
   if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : "/sin-acceso");
-  const diasAlerta = await parametroNumero("DIAS_PARADO_ALERTA", 2);
-  const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
-  const campaniaCerrada = await prisma.campania.findFirst({ where: { activo: true, siembras: { some: { cosechas: { some: { activo: true } } } } }, orderBy: { nombre: "desc" } });
-  const agro = campaniaCerrada ? await resultadosCampania(campaniaCerrada.id) : [];
-  const agroTn = agro.reduce((a, r) => a + Number(r.toneladas), 0);
-  const agroHa = agro.reduce((a, r) => a + Number(r.hectareasBase), 0);
-  const agroMargen = agro.reduce((a, r) => a + Number(r.resultado.margen), 0);
-  const agroCosto = agro.reduce((a, r) => a + Number(r.resultado.costoTotal), 0);
-  // Etapa 6: qué comprar (stock + lo ya pedido por debajo del mínimo) y órdenes de compra pendientes
-  const hoyUtc = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
-  const [aComprar, insumosVencen, ocPorEstado, ocComprometido, ocAtrasadas] = await Promise.all([
-    reposicion(),
-    prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: new Date(Date.now() + 30 * 86400000) } }, include: { articulo: true }, take: 10 }),
-    prisma.ordenCompra.groupBy({ by: ["estado"], _count: true }),
-    prisma.ordenCompra.aggregate({ where: { estado: { in: ["APROBADA", "EMITIDA", "PARCIAL"] } }, _sum: { total: true } }),
-    prisma.ordenCompra.findMany({ where: { estado: { in: ["EMITIDA", "PARCIAL"] }, fechaEntrega: { lt: hoyUtc } }, include: { proveedor: true }, orderBy: { fechaEntrega: "asc" }, take: 10 }),
+  const puede = (p: string | string[]) => tienePermiso(u, p);
+  const verRent = puede("rentabilidad.ver"), verFin = puede(["cuentas_corrientes.ver", "tesoreria.ver"]), verTr = puede(["viajes.ver", "unidades.ver", "camiones.ver"]), verAgro = puede("rendimientos.ver");
+  const [serie, tr, fin, agro, alertas, ocs, aComprar] = await Promise.all([
+    verRent ? serieMensual(12) : null,
+    verTr ? indicadoresTransporte() : null,
+    verFin ? indicadoresFinanzas() : null,
+    verAgro ? indicadoresAgro() : null,
+    obtenerAlertas(u),
+    puede("compras.ver") ? prisma.ordenCompra.groupBy({ by: ["estado"], _count: true }) : null,
+    puede(["stock.ver", "compras.ver"]) ? reposicion() : null,
   ]);
-  // Etapa 7: cobrar, pagar y disponible
-  const [porCobrar, porPagar, cajas] = await Promise.all([pendientesVenta({}), pendientesCompra({}), saldosCuentas()]);
-  const suma = (xs: { pendiente: { toString(): string } }[]) => xs.reduce((t, x) => t + Number(x.pendiente.toString()), 0);
-  const vencidasCobrar = porCobrar.filter((p) => p.pendiente.gt(0) && p.comprobante.vencimiento && p.comprobante.vencimiento < hoyUtc);
-  const en7 = new Date(hoyUtc.getTime() + 7 * 86400000);
-  const pagarPronto = porPagar.filter((p) => p.pendiente.gt(0) && p.comprobante.vencimiento && p.comprobante.vencimiento <= en7);
-  const disponible = cajas.reduce((t, c) => t + Number(c.saldo), 0);
-  // Etapa 8: resultado del mes (solo para quien puede ver rentabilidad)
-  const er = tienePermiso(u, "rentabilidad.ver") ? await estadoResultados(inicioMes, hoyUtc) : null;
-  const camionesOrden = er ? er.transporte.camiones.filter((c) => c.viajes > 0) : [];
-  const ocs = (e: string) => ocPorEstado.find((x) => x.estado === e)?._count ?? 0;
-  const sinLiquidar = await prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true });
-  const choferesNom = await prisma.chofer.findMany({ where: { id: { in: sinLiquidar.map((x) => x.choferId!) } } });
-  const [unidades, descargados] = await Promise.all([
-    prisma.unidad.count({ where: { activo: true } }),
-    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" }, toneladas: { not: null }, toneladasDestino: { not: null } }, _sum: { toneladas: true, toneladasDestino: true } }),
-  ]);
-  const difMes = descargados._sum.toneladas && descargados._sum.toneladasDestino ? Number(descargados._sum.toneladasDestino) - Number(descargados._sum.toneladas) : null;
-  const [transporte, viajesActivos, viajesMes] = await Promise.all([
-    alertasTransporte(),
-    prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
-    prisma.viaje.aggregate({ where: { fecha: { gte: inicioMes }, estado: { not: "CANCELADO" } }, _count: true, _sum: { importe: true, toneladas: true } }),
-  ]);
-  const en30 = new Date(Date.now() + 30 * 86400000);
-  const [campos, lotes, campaniaActual, porEstado, choferes, clientes, proveedores, licencias, contratos, parados] = await Promise.all([
-    prisma.campo.aggregate({ where: { activo: true }, _count: true, _sum: { superficieTotal: true, superficieProductiva: true } }),
-    prisma.lote.count({ where: { activo: true } }),
-    prisma.campania.findFirst({ where: { activo: true, estado: "EN_CURSO" }, orderBy: { nombre: "desc" } }),
-    prisma.equipo.groupBy({ by: ["categoria", "estadoId"], where: { activo: true }, _count: true }),
-    prisma.chofer.count({ where: { activo: true, estado: "ACTIVO" } }),
-    prisma.cliente.count({ where: { activo: true } }),
-    prisma.proveedor.count({ where: { activo: true } }),
-    prisma.chofer.findMany({ where: { activo: true, licenciaVencimiento: { lte: en30 } }, orderBy: { licenciaVencimiento: "asc" } }),
-    prisma.campo.findMany({ where: { activo: true, tenencia: "ALQUILADO", vencimientoContrato: { lte: new Date(Date.now() + 90 * 86400000) } }, orderBy: { vencimientoContrato: "asc" } }),
-    prisma.historialEstadoEquipo.findMany({
-      where: { hasta: null, estado: { cuentaParado: true }, equipo: { activo: true } },
-      include: { equipo: true, estado: true },
-      orderBy: { desde: "asc" },
-    }),
-  ]);
-  const estados = await prisma.estadoEquipo.findMany({ orderBy: { orden: "asc" } });
-  // Etapa 5: documentos y services por vencer, y consumos de combustible anormales de los últimos 60 días
-  const [venc, consumos, combustibleMes, incompletas, ...revisar] = await Promise.all([
-    vencimientos(),
-    consumosPorEquipo(),
-    prisma.cargaCombustible.aggregate({ where: { activo: true, fecha: { gte: inicioMes } }, _sum: { litros: true, importe: true } }),
-    fichasIncompletas(),
-    prisma.cliente.count({ where: { revisar: true, activo: true } }),
-    prisma.productoCarga.count({ where: { revisar: true, activo: true } }),
-    prisma.lugar.count({ where: { revisar: true, activo: true } }),
-  ]);
-  const hace60 = Date.now() - 60 * 86400000;
-  const anormales = consumos.flatMap((c) => c.anormales.filter((a) => a.fecha.getTime() >= hace60).map((a) => ({ equipo: c.equipo, a })));
-  const camiones = porEstado.filter((p) => p.categoria === "CAMION");
-  const totalCamiones = camiones.reduce((a, p) => a + p._count, 0);
-  const nombreEstado = (id: number) => estados.find((e) => e.id === id);
-
-  const alertas: { texto: string; color: string; href: string }[] = [
-    ...licencias.map((c) => {
-      const a = alertaVencimiento(c.licenciaVencimiento);
-      return { texto: `Licencia de ${c.nombre} ${c.apellido}: ${a?.texto ?? "vence " + fecha(c.licenciaVencimiento)}`, color: a?.color ?? "amber", href: `/choferes/${c.id}` };
-    }),
-    ...contratos.map((c) => {
-      const d = diasHasta(c.vencimientoContrato);
-      return { texto: `Contrato del campo ${c.nombre} ${d! < 0 ? "vencido" : `vence en ${d} días`} (${fecha(c.vencimientoContrato)})`, color: d! < 0 ? "red" : d! <= 30 ? "orange" : "amber", href: `/campos/${c.id}` };
-    }),
-    ...sinLiquidar.filter((x) => x._count >= 3).map((x) => { const c = choferesNom.find((y) => y.id === x.choferId); return { texto: `${c?.nombre} ${c?.apellido} tiene ${x._count} viajes pendientes de liquidar`, color: "amber", href: `/liquidaciones/nueva` }; }),
-    ...aComprar.map((x) => ({ texto: `Comprar ${x.articulo.nombre}: stock ${num(x.stock.toString())}${x.pedido.gt(0) ? ` + pedido ${num(x.pedido.toString())}` : ""} de un mínimo de ${num(x.minimo.toString())} (sugerido ${num(x.sugerido.toString())} ${x.articulo.unidad.toLowerCase()})`, color: x.stock.lte(0) ? "red" : "orange", href: `/compras` })),
-    ...(ocs("SOLICITADA") && tienePermiso(u, "compras.aprobar") ? [{ texto: `${ocs("SOLICITADA")} orden(es) de compra esperando aprobación`, color: "amber", href: "/compras?estado=SOLICITADA" }] : []),
-    ...(vencidasCobrar.length ? [{ texto: `${vencidasCobrar.length} factura(s) de clientes vencidas sin cobrar por ${pesos(suma(vencidasCobrar))} (la más vieja: ${nombreComprobante(vencidasCobrar[0].comprobante)} de ${vencidasCobrar[0].comprobante.cliente.razonSocial})`, color: "orange", href: "/cuentas-corrientes" }] : []),
-    ...pagarPronto.slice(0, 5).map((p) => ({ texto: `Pagar ${nombreComprobante(p.comprobante)} de ${p.comprobante.proveedor.razonSocial}: ${pesos(p.pendiente.toString())} (vence ${fecha(p.comprobante.vencimiento)})`, color: p.comprobante.vencimiento! < hoyUtc ? "red" : "amber", href: `/facturas-proveedores/${p.comprobante.id}` })),
-    ...ocAtrasadas.map((o) => ({ texto: `${numeroOrden(o.numero)} de ${o.proveedor?.razonSocial ?? "—"}: entrega atrasada (prevista ${fecha(o.fechaEntrega)})`, color: "orange", href: `/compras/${o.id}` })),
-    ...insumosVencen.map((m) => ({ texto: `${m.articulo.nombre} (lote ${m.loteProveedor ?? "—"}) vence el ${fecha(m.vencimiento)}`, color: "amber", href: `/stock?articulo=${m.articuloId}` })),
-    ...transporte.sinRetorno.map((a) => ({ texto: a.texto, color: "orange", href: `/viajes/${a.id}` })),
-    ...venc.filter((v) => (v.origen === "Documentación" || v.origen === "Mantenimiento") && v.nivel !== "AVISO").map((v) => ({ texto: `${v.origen}: ${v.titulo} — ${v.detalle}`, color: COLOR_NIVEL[v.nivel!], href: v.href })),
-    ...([["clientes", "cliente(s)", "/clientes"], ["productos", "producto(s) transportado(s)", "/productos-carga"], ["lugares", "origen(es)/destino(s)", "/lugares"]] as const)
-      .map(([, txt, href], i) => ({ n: revisar[i] as number, txt, href })).filter((x) => x.n > 0)
-      .map((x) => ({ texto: `${x.n} ${x.txt} creado(s) desde un viaje con la ficha para completar`, color: "amber", href: x.href })),
-    ...(incompletas.size ? [{ texto: `${incompletas.size} tractor(es)/acoplado(s) con la ficha incompleta (chofer, km, equipo o documentos)`, color: "amber", href: "/flota?solapa=vehiculos" }] : []),
-    ...anormales.map(({ equipo, a }) => ({ texto: `Consumo anormal de ${equipo.interno}: ${num(a.litrosCada100.toString())} l/100 km (${num(a.desvioPorc.toString())} % sobre su promedio) entre ${num(a.desde)} y ${num(a.hasta)} km`, color: "orange", href: `/flota/combustible?equipo=${equipo.id}` })),
-    ...parados.filter((h) => (Date.now() - h.desde.getTime()) / 86400000 >= diasAlerta).map((h) => {
-      const dias = Math.floor((Date.now() - h.desde.getTime()) / 86400000);
-      return { texto: `${h.equipo.interno} lleva ${dias} día${dias === 1 ? "" : "s"} en estado “${h.estado.nombre}”`, color: dias >= 3 ? "orange" : "amber", href: `/${CATEGORIA_A_SLUG[h.equipo.categoria]}/${h.equipo.id}` };
-    }),
-  ];
-
+  const mes = serie?.at(-1), mesAnt = serie?.at(-2);
+  const oc = (e: string) => ocs?.find((x) => x.estado === e)?._count ?? 0;
+  const criticas = alertas.filter((a) => a.nivel === "critica" || a.nivel === "alta").length;
   return (
     <>
-      <Encabezado titulo={`Hola, ${u.nombre.split(" ")[0]}`} subtitulo="Resumen general de la operación" />
+      <Encabezado titulo={`Hola, ${u.nombre.split(" ")[0]}`} subtitulo={`Resumen al ${new Date().toLocaleDateString("es-AR", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Argentina/Buenos_Aires" })}`}>
+        <Link href="/alertas" className="btn-secundario">Alertas ({alertas.length}{criticas ? ` · ${criticas} importantes` : ""})</Link>
+        {puede("reportes.ver") && <Link href="/reportes" className="btn-secundario">Reportes</Link>}
+      </Encabezado>
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Agricultura</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Campos" valor={campos._count} href="/campos" detalle={`${lotes} lotes activos`} />
-        <Kpi titulo="Hectáreas totales" valor={num(campos._sum.superficieTotal ?? 0)} detalle={`${num(campos._sum.superficieProductiva ?? 0)} ha productivas`} />
-        <Kpi titulo="Campaña en curso" valor={campaniaActual?.nombre ?? "—"} href="/campanias" />
-        <Kpi titulo={`Producción ${campaniaCerrada?.nombre ?? ""}`} valor={`${num(agroTn)} t`} href="/rendimientos" detalle={agroHa ? `${num(Math.round((agroTn / agroHa) * 1000))} kg/ha promedio · costo ${pesos(agroTn ? agroCosto / agroTn : 0)}/t` : "Sin cosechas registradas"} />
-        <Kpi titulo="Margen agrícola" valor={pesos(agroMargen)} href="/rendimientos" detalle={agroHa ? `${pesos(agroMargen / agroHa)} por ha cosechada` : undefined} />
-      </div>
-
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Transporte y flota</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Tractores" valor={totalCamiones} href="/flota?solapa=vehiculos"
-          detalle={<div className="mt-1 flex flex-wrap gap-1">{camiones.map((c) => { const e = nombreEstado(c.estadoId); return <Insignia key={c.estadoId} color={e?.color}>{e?.nombre}: {c._count}</Insignia>; })}</div>} />
-        <Kpi titulo="Equipos (tractor + acoplado)" valor={unidades} href="/flota?solapa=unidades" detalle={`${porEstado.filter((p) => p.categoria === "ACOPLADO").reduce((a, p) => a + p._count, 0)} acoplados`} />
-        <Kpi titulo="Maquinaria" valor={porEstado.filter((p) => p.categoria === "OTRO").reduce((a, p) => a + p._count, 0)} href="/flota?solapa=equipos" />
-        <Kpi titulo="Choferes activos" valor={choferes} href="/choferes" />
-        <Kpi titulo="Viajes en curso" valor={viajesActivos} href="/viajes?estado=activos" />
-        <Kpi titulo="Combustible del mes" valor={pesos(combustibleMes._sum.importe ?? 0)} href="/flota/combustible" detalle={`${num(combustibleMes._sum.litros ?? 0)} litros`} />
-        <Kpi titulo="Vencimientos" valor={venc.filter((v) => v.nivel === "VENCIDO" || v.nivel === "URGENTE").length} href="/flota/vencimientos" detalle={`${venc.length} en total a ${venc.length ? "revisar" : "—"}`} />
-        <Kpi titulo="Viajes del mes" valor={viajesMes._count} href="/viajes" detalle={`${num(viajesMes._sum.toneladas ?? 0)} t transportadas`} />
-        <Kpi titulo="Facturación del mes" valor={pesos(viajesMes._sum.importe ?? 0)} detalle="según tarifas de los viajes" />
-        <Kpi titulo="Sin retorno cargado" valor={transporte.sinRetorno.length} href="/viajes" detalle={difMes !== null ? `Diferencia del mes destino − origen: ${num(difMes.toFixed(3))} t` : undefined} />
-      </div>
-
-      {er && (
+      {mes && mesAnt && serie && (
         <>
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Rentabilidad del mes</h2>
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi titulo="Resultado (todas las áreas)" valor={<span className={er.resultado.isNegative() ? "text-red-700" : ""}>{pesos(er.resultado.toString())}</span>} href="/rentabilidad" detalle={`ingresos ${pesos(er.ingresos.toString())}`} />
-            {er.secciones.slice(0, 2).map((s) => <Kpi key={s.titulo} titulo={`Resultado ${s.titulo.toLowerCase()}`} valor={<span className={s.resultado.isNegative() ? "text-red-700" : ""}>{pesos(s.resultado.toString())}</span>} href="/rentabilidad" />)}
-            <Kpi titulo="Camión más rentable" valor={camionesOrden[0] ? (camionesOrden[0].equipo.patente ?? camionesOrden[0].equipo.interno) : "—"} href="/rentabilidad?vista=camiones" detalle={camionesOrden[0] ? `margen ${pesos(camionesOrden[0].ind.margen.toString())}${camionesOrden.length > 1 ? ` · menos rentable: ${camionesOrden.at(-1)!.equipo.patente ?? camionesOrden.at(-1)!.equipo.interno}` : ""}` : "sin viajes en el mes"} />
-          </div>
+          <section className="mb-5 grid gap-3 lg:grid-cols-[1.3fr_1fr_1fr]">
+            <Link href="/rentabilidad" className="tarjeta block p-5 hover:border-marca-500">
+              <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Resultado del mes (todas las áreas)</p>
+              <p className={`mt-1 break-words text-4xl font-semibold sm:text-5xl ${mes.resultado < 0 ? "text-red-700" : "text-gray-900"}`}>{pesos(mes.resultado)}</p>
+              <p className="mt-1 text-xs text-gray-500">Mes anterior completo: {pesos(mesAnt.resultado)} · el mes en curso va hasta hoy</p>
+            </Link>
+            <Kpi titulo="Ingresos del mes" valor={pesos(mes.ingresos)} href="/rentabilidad" detalle={<Delta actual={mes.ingresos} anterior={mesAnt.ingresos} texto="vs. mes anterior completo" />} />
+            <Kpi titulo="Costos del mes" valor={pesos(mes.costos)} href="/rentabilidad" detalle={<Delta actual={mes.costos} anterior={mesAnt.costos} subeEsBueno={false} texto="vs. mes anterior completo" />} />
+          </section>
+          <section className="mb-2 grid gap-5 xl:grid-cols-2">
+            <GraficoLineas titulo="Ingresos y costos por mes (últimos 12 meses)" meses={serie.map((m) => m.etiqueta)} series={[{ nombre: "Ingresos", color: COLOR_INGRESOS, valores: serie.map((m) => m.ingresos) }, { nombre: "Costos", color: COLOR_COSTOS, valores: serie.map((m) => m.costos) }]} />
+            <GraficoResultado titulo="Resultado por mes" meses={serie.map((m) => m.etiqueta)} valores={serie.map((m) => m.resultado)} />
+          </section>
+          <details className="mb-6 text-sm">
+            <summary className="cursor-pointer text-marca-700">Ver los datos de los gráficos en una tabla</summary>
+            <div className="tarjeta mt-2 overflow-x-auto">
+              <table className="tabla"><thead><tr><th>Mes</th><th className="text-right">Ingresos</th><th className="text-right">Costos</th><th className="text-right">Resultado</th><th className="text-right">Resultado transporte</th></tr></thead>
+                <tbody>{serie.map((m) => <tr key={m.etiqueta}><td>{m.etiqueta}</td><td className="text-right">{pesos(m.ingresos)}</td><td className="text-right">{pesos(m.costos)}</td><td className={`text-right ${m.resultado < 0 ? "text-red-700" : ""}`}>{pesos(m.resultado)}</td><td className="text-right">{pesos(m.transporte)}</td></tr>)}</tbody></table>
+            </div>
+          </details>
         </>
       )}
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Compras y stock</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Compras para aprobar" valor={ocs("SOLICITADA")} href="/compras?estado=SOLICITADA" detalle={ocs("APROBADA") ? `${ocs("APROBADA")} aprobada(s) por emitir` : undefined} />
-        <Kpi titulo="Compras por recibir" valor={ocs("EMITIDA") + ocs("PARCIAL")} href="/compras?estado=PENDIENTES" detalle={ocAtrasadas.length ? `${ocAtrasadas.length} con entrega atrasada` : undefined} />
-        <Kpi titulo="Comprometido en compras" valor={pesos(ocComprometido._sum.total ?? 0)} detalle="aprobado y todavía sin recibir" />
-        <Kpi titulo="Artículos para comprar" valor={aComprar.length} href="/compras" detalle="debajo del mínimo, contando lo pedido" />
-      </div>
+      {tr && (
+        <Seccion titulo="Transporte" href="/viajes">
+          <Kpi titulo="Viajes del mes" valor={tr.viajes} href="/viajes" detalle={<Delta actual={tr.viajes} anterior={tr.viajesAnt} texto="vs. mismo día del mes anterior" />} />
+          <Kpi titulo="Facturación del mes" valor={pesos(tr.facturacion)} detalle={<Delta actual={tr.facturacion} anterior={tr.facturacionAnt} texto="vs. mismo día del mes anterior" />} />
+          <Kpi titulo="Toneladas del mes" valor={`${num(Math.round(tr.toneladas))} t`} detalle={`${tr.enCurso} viaje(s) en curso ahora`} />
+          <Kpi titulo="Camiones" valor={`${tr.camiones.viajando} viajando`} href="/flota?solapa=vehiculos" detalle={`${tr.camiones.disponibles} disponibles · ${tr.camiones.parados} parados · ${tr.camiones.mantenimiento} en mantenimiento (de ${tr.camiones.total})`} />
+          <Kpi titulo="Retornos pendientes" valor={tr.retornosPendientes} href="/alertas?categoria=RETORNOS" />
+          <Kpi titulo="Km del mes (odómetro)" valor={num(tr.kmMes)} href="/rentabilidad?vista=camiones" detalle={mes ? `margen transporte ${pesos(mes.transporte)}` : "km cargados/vacíos: los viajes no registran km"} />
+        </Seccion>
+      )}
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Comercial y finanzas</h2>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi titulo="Clientes" valor={clientes} href="/clientes" />
-        <Kpi titulo="Proveedores" valor={proveedores} href="/proveedores" />
-        <Kpi titulo="Cuentas por cobrar" valor={pesos(suma(porCobrar))} href="/cuentas-corrientes" detalle={vencidasCobrar.length ? `${pesos(suma(vencidasCobrar))} vencido` : "sin vencidos"} />
-        <Kpi titulo="Cuentas por pagar" valor={pesos(suma(porPagar))} href="/cuentas-corrientes?lado=proveedores" detalle={pagarPronto.length ? `${pesos(suma(pagarPronto))} vence en 7 días o antes` : undefined} />
-        <Kpi titulo="Caja y bancos" valor={pesos(disponible)} href="/tesoreria" detalle={`${cajas.length} cuenta(s)`} />
-      </div>
+      {agro && (
+        <Seccion titulo={`Agricultura · campaña ${agro.campania.nombre}`} href="/rendimientos">
+          <Kpi titulo="Hectáreas sembradas" valor={num(agro.ha)} href="/campos" />
+          <Kpi titulo="Producción" valor={`${num(Math.round(agro.toneladas))} t`} href="/rendimientos" />
+          <Kpi titulo="Rendimiento" valor={agro.kgHa ? `${num(agro.kgHa)} kg/ha` : "—"} />
+          <Kpi titulo="Costos" valor={pesos(agro.costo)} detalle={agro.ha ? `${pesos(agro.costo / agro.ha)} por ha` : undefined} />
+          <Kpi titulo="Ingreso" valor={pesos(agro.ingreso)} />
+          <Kpi titulo="Margen" valor={<span className={agro.margen < 0 ? "text-red-700" : ""}>{pesos(agro.margen)}</span>} detalle={agro.ha ? `${pesos(agro.margen / agro.ha)} por ha` : undefined} />
+        </Seccion>
+      )}
 
-      <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-gray-500">Alertas</h2>
+      {fin && (
+        <Seccion titulo="Finanzas" href="/cuentas-corrientes">
+          <Kpi titulo="Cuentas por cobrar" valor={pesos(fin.porCobrar)} href="/cuentas-corrientes" detalle={fin.vencidoCobrar ? `${pesos(fin.vencidoCobrar)} vencido` : "sin vencidos"} />
+          <Kpi titulo="Cuentas por pagar" valor={pesos(fin.porPagar)} href="/cuentas-corrientes?lado=proveedores" detalle={fin.pagarSemana ? `${pesos(fin.pagarSemana)} vence en 7 días o antes` : undefined} />
+          <Kpi titulo="Caja" valor={pesos(fin.caja)} href="/tesoreria" />
+          <Kpi titulo="Bancos" valor={pesos(fin.bancos)} href="/tesoreria" />
+          <Kpi titulo="Cobranzas del mes" valor={pesos(fin.cobranzas)} href="/cobranzas" detalle={<Delta actual={fin.cobranzas} anterior={fin.cobranzasAnt} texto="vs. mes anterior completo" />} />
+          <Kpi titulo="Pagos del mes" valor={pesos(fin.pagos)} href="/pagos" detalle={`mes anterior: ${pesos(fin.pagosAnt)}`} />
+        </Seccion>
+      )}
+
+      {(ocs || aComprar) && (
+        <Seccion titulo="Compras y stock" href="/compras">
+          <Kpi titulo="Compras para aprobar" valor={oc("SOLICITADA")} href="/compras?estado=SOLICITADA" />
+          <Kpi titulo="Compras por recibir" valor={oc("EMITIDA") + oc("PARCIAL")} href="/compras?estado=PENDIENTES" />
+          <Kpi titulo="Artículos para comprar" valor={aComprar?.length ?? 0} href="/compras" detalle="debajo del mínimo, contando lo pedido" />
+        </Seccion>
+      )}
+
+      <h2 className="mb-2 flex items-baseline justify-between text-sm font-semibold uppercase tracking-wide text-gray-500">Alertas <Link href="/alertas" className="text-xs font-normal normal-case text-marca-700 hover:underline">ver todas ({alertas.length})</Link></h2>
       <div className="tarjeta divide-y divide-gray-100">
-        {alertas.length === 0 ? <p className="p-4 text-sm text-gray-500">Sin alertas por ahora ✔</p> : alertas.map((a, i) => (
-          <Link key={i} href={a.href} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-gray-50">
-            <Insignia color={a.color}>!</Insignia> {a.texto}
+        {alertas.length === 0 ? <p className="p-4 text-sm text-gray-500">Sin alertas por ahora ✔</p> : alertas.slice(0, 10).map((a, i) => (
+          <Link key={i} href={a.href} className="flex items-start gap-3 px-4 py-2.5 text-sm hover:bg-gray-50">
+            <span className="w-20 shrink-0"><Insignia color={NIVELES[a.nivel].color}>{NIVELES[a.nivel].nombre}</Insignia></span>
+            <span>{a.texto}</span>
           </Link>
         ))}
       </div>

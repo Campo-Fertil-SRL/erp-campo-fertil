@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -50,6 +50,6 @@
     "vitest": "^5.0.2"
   },
   "erp": {
-    "etapa": 8, "etapaNombre": "Costos y rentabilidad"
+    "etapa": 9, "etapaNombre": "Dashboard y reportes"
   }
 }

@@ -1,0 +1,92 @@
+// Salida de los reportes: texto para pantalla/PDF, CSV para Excel y PDF apaisado genérico.
+import PDFDocument from "pdfkit";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { aCsv } from "../csv";
+import { fecha, num, pesos, tn } from "../formato";
+import type { Celda, Columna, ResultadoReporte } from "./catalogo";
+
+export const esNumerica = (c: Columna) => !!c.tipo && c.tipo !== "texto" && c.tipo !== "fecha";
+
+/** Texto de una celda según el tipo de su columna (pantalla y PDF). */
+export function textoCelda(v: Celda, c: Columna): string {
+  if (v === null || v === undefined || v === "") return "—";
+  if (v instanceof Date) return fecha(v);
+  if (typeof v === "string") return v;
+  switch (c.tipo) {
+    case "pesos": return pesos(v);
+    case "toneladas": return tn(v);
+    case "porcentaje": return `${num(v)} %`;
+    default: return num(v);
+  }
+}
+
+/** CSV (Excel en español): números con coma decimal y sin separador de miles; fechas AAAA-MM-DD. */
+export function reporteACsv(r: ResultadoReporte): string {
+  const valor = (v: Celda) => (v === null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v).replace(".", ",") : v);
+  const filas = r.filas.map((f) => f.map(valor));
+  if (r.totales) filas.push(r.totales.map(valor));
+  return aCsv(r.columnas.map((c) => c.titulo), filas);
+}
+
+/** PDF apaisado con encabezado de la empresa, filtros aplicados, tabla (con cortes de página) y totales. */
+export async function reporteAPdf(titulo: string, subtitulo: string, r: ResultadoReporte): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 30, bufferPages: true, info: { Title: titulo } });
+  const partes: Buffer[] = [];
+  doc.on("data", (c: Buffer) => partes.push(c));
+  const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
+  const verde = "#28381f", naranja = "#f07000";
+  // Helvetica (WinAnsi) no tiene algunos signos: se reemplazan por equivalentes.
+  const t = (v: string) => v.replace(/→/g, ">").replace(/[−–—]/g, "-").replace(/[“”]/g, '"').replace(/·/g, "-");
+  const W = doc.page.width, H = doc.page.height, izq = 30, der = W - 30, ancho = der - izq;
+
+  const encabezado = () => {
+    const logo = path.join(process.cwd(), "public", "marca", "logo.png");
+    if (existsSync(logo)) doc.image(logo, izq, 24, { width: 80 });
+    doc.fillColor(verde).font("Helvetica-Bold").fontSize(14).text(t(titulo), izq + 100, 26, { width: ancho - 100, align: "right" });
+    doc.fillColor("#444").font("Helvetica").fontSize(8.5).text(t(subtitulo), izq + 100, doc.y + 2, { width: ancho - 100, align: "right" });
+    doc.moveTo(izq, 66).lineTo(der, 66).strokeColor(naranja).lineWidth(1.2).stroke();
+    doc.y = 74;
+  };
+
+  // Anchos: proporcionales al contenido (con mínimo y máximo) y ajustados al ancho de la hoja.
+  const fs = r.columnas.length > 12 ? 6.5 : r.columnas.length > 9 ? 7.5 : 8.5;
+  doc.font("Helvetica").fontSize(fs);
+  const todas = [...r.filas, ...(r.totales ? [r.totales] : [])];
+  const pesosCol = r.columnas.map((c, i) => {
+    const largo = Math.max(doc.widthOfString(t(c.titulo)) * 0.7, ...todas.slice(0, 300).map((f) => doc.widthOfString(t(textoCelda(f[i], c)))));
+    return Math.min(Math.max(largo + 6, 30), 190);
+  });
+  const total = pesosCol.reduce((a, b) => a + b, 0);
+  const anchos = pesosCol.map((p) => (p / total) * ancho);
+  const xs = anchos.reduce<number[]>((a, w, i) => [...a, a[i] + w], [izq]);
+
+  const fila = (vals: string[], opts: { negrita?: boolean; fondo?: string } = {}) => {
+    doc.font(opts.negrita ? "Helvetica-Bold" : "Helvetica").fontSize(fs);
+    const alto = Math.max(...vals.map((v, i) => doc.heightOfString(v, { width: anchos[i] - 4 }))) + 3;
+    if (doc.y + alto > H - 36) { doc.addPage(); encabezado(); filaTitulos(); doc.font(opts.negrita ? "Helvetica-Bold" : "Helvetica").fontSize(fs); }
+    const y = doc.y;
+    if (opts.fondo) doc.rect(izq, y - 1, ancho, alto).fill(opts.fondo);
+    doc.fillColor("#111");
+    vals.forEach((v, i) => doc.text(v, xs[i] + 2, y + 1, { width: anchos[i] - 4, align: esNumerica(r.columnas[i]) ? "right" : "left", lineBreak: true }));
+    doc.y = y + alto;
+  };
+  const filaTitulos = () => fila(r.columnas.map((c) => t(c.titulo)), { negrita: true, fondo: "#eef3e6" });
+
+  encabezado();
+  filaTitulos();
+  if (!r.filas.length) doc.font("Helvetica").fontSize(9).fillColor("#666").text("Sin datos para los filtros elegidos.", izq, doc.y + 6);
+  r.filas.forEach((f, k) => fila(f.map((v, i) => t(textoCelda(v, r.columnas[i]))), { fondo: k % 2 ? "#f7f7f7" : undefined }));
+  if (r.totales) fila(r.totales.map((v, i) => (v === null ? "" : t(textoCelda(v, r.columnas[i])))), { negrita: true, fondo: "#eef3e6" });
+  if (r.notas?.length) doc.moveDown(0.6).font("Helvetica").fontSize(7.5).fillColor("#555").text(t(r.notas.join("  ")), izq, doc.y, { width: ancho });
+
+  // Pie con número de página
+  const rango = doc.bufferedPageRange();
+  for (let i = 0; i < rango.count; i++) {
+    doc.switchToPage(rango.start + i);
+    doc.page.margins.bottom = 0; // el pie va debajo del margen: sin esto pdfkit agregaría una hoja
+    doc.font("Helvetica").fontSize(7).fillColor("#888").text(`Campo Fértil - ${t(titulo)} - página ${i + 1} de ${rango.count}`, izq, H - 22, { width: ancho, align: "center", lineBreak: false });
+  }
+  doc.end();
+  return fin;
+}

@@ -13,9 +13,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 24 m | 0 h 11 m | 0 h 59 m | 0 h 32 m | **4 h 06 m** |
+| **Autónomo** | 2 h 39 m | 0 h 11 m | 1 h 04 m | 0 h 35 m | **4 h 29 m** |
 | **Interactivo** | 0 h 03 m | 0 h 48 m | — | 0 h 16 m | **1 h 07 m** |
-| **Total trabajo** | | | | | **5 h 13 m** |
+| **Total trabajo** | | | | | **5 h 36 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -98,6 +98,9 @@ La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se s
 | 2026-09-26 | 15:16 | 15:17 | 0 h 01 m | Autónomo | Pruebas automáticas | 8 | Control del CI de v0.8.0 (verde) |
 | 2026-09-27 | 00:49 | 00:53 | 0 h 04 m | Interactivo | Correcciones | 8 | FB-015: construcción con reintentos y sin depender de Docker Hub si la base ya está en la PC |
 | 2026-09-27 | 00:53 | 00:54 | 0 h 01 m | Interactivo | Despliegue/config. | 8 | Publicación v0.8.1 |
+| 2026-09-27 | 01:15 | 01:30 | 0 h 15 m | Autónomo | Desarrollo | 9 | Con el OK de la usuaria: centro de alertas, dashboard ejecutivo con gráficos y variaciones, 18 reportes con filtros y descarga CSV/PDF |
+| 2026-09-27 | 01:30 | 01:35 | 0 h 05 m | Autónomo | Pruebas automáticas | 9 | 10 pruebas nuevas (140 en total), los 18 reportes y descargas en navegador, celular, build |
+| 2026-09-27 | 01:35 | 01:38 | 0 h 03 m | Autónomo | Despliegue/config. | 9 | Documentación, versión 0.9.0, publicación |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

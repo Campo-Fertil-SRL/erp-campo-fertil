@@ -103,6 +103,7 @@ async function main() {
     ["ALERTA_VENCIMIENTO_DIAS", "Avisos de vencimiento (días)", "30,15,7", "Tres umbrales separados por coma: aviso, próximo y urgente (documentos, licencias, mantenimientos)"],
     ["CONSUMO_DESVIO_PORC", "Desvío de consumo para alertar (%)", "15", "Se alerta si un tramo de tanque lleno a tanque lleno consume más de este % sobre el promedio del equipo"],
     ["MANTENIMIENTO_AVISO_KM", "Aviso de mantenimiento (km antes)", "2000", "Se avisa cuando faltan estos km o menos para el próximo service"],
+    ["CUBIERTA_KM_REVISION", "Km para revisar una cubierta", "80000", "Se alerta cuando una cubierta instalada supera estos km recorridos en total"],
     ["PUNTO_VENTA", "Punto de venta de facturación", "1", "Punto de venta que se propone al emitir comprobantes de venta"],
     ["DIAS_VENCIMIENTO_FACTURA", "Vencimiento de facturas (días)", "30", "Días que se suman a la fecha de la factura para proponer su vencimiento"],
     ["IVA_FLETES", "Alícuota de IVA de fletes (%)", "21", "Alícuota que se propone al facturar viajes"],

@@ -32,7 +32,7 @@ export function Kpi({ titulo, valor, detalle, href }: { titulo: string; valor: R
   const cuerpo = (
     <div className="tarjeta h-full min-w-0 p-4 transition hover:border-marca-500">
       <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
-      <p className="mt-1 break-words text-lg font-semibold text-gray-900 sm:text-2xl">{valor}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900 break-words sm:text-2xl">{valor}</p>
       {detalle && <div className="mt-1 text-xs text-gray-500">{detalle}</div>}
     </div>
   );

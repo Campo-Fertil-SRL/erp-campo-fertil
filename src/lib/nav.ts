@@ -2,7 +2,7 @@ export interface ItemNav { href: string; etiqueta: string; permiso: string | str
 export interface GrupoNav { titulo: string; items: ItemNav[] }
 
 export const NAVEGACION: GrupoNav[] = [
-  { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }] },
+  { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }, { href: "/alertas", etiqueta: "Alertas", permiso: "dashboard.ver" }, { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver" }] },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
   {
     titulo: "Transporte",

@@ -18,6 +18,13 @@ export function pesos(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? money.format(n) : String(v);
 }
+const moneyEntero = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+/** Pesos sin centavos (tableros y reportes resumidos). */
+export function pesosEnteros(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? moneyEntero.format(n) : String(v);
+}
 /** Fechas: las columnas @db.Date vienen a medianoche UTC; se formatean en UTC para no correrse un día. */
 export function fecha(v: unknown): string {
   if (!v) return "—";

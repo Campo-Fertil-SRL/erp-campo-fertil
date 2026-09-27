@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.9.0 — Etapa 9: dashboard y reportes (2026-09-27)
+- **Dashboard ejecutivo**: resultado del mes de todas las áreas, ingresos y costos con variación contra el mes anterior, gráfico de ingresos y costos de los últimos 12 meses y gráfico de resultado por mes (con tabla de datos), y bloques de Transporte, Agricultura, Finanzas, Compras y stock y las alertas más importantes. Cada bloque se ve solo con el permiso de su módulo.
+- **Centro de alertas** (menú → Alertas): vencimientos y documentos, mantenimiento, cubiertas (por km o paradas demasiado tiempo), flota, retornos, liquidaciones, stock y compras, cobros vencidos por cliente, pagos que vencen, fichas incompletas; con nivel (crítica, alta, media, aviso), filtro por categoría y enlace a cada caso.
+- **Reportes** (menú → Reportes): 18 reportes con filtros (fechas, campaña, campo, lote, cultivo, cliente, proveedor, camión, chofer, viaje), vista en pantalla con totales y descarga en **Excel (CSV)** y **PDF**: viajes, rentabilidad por camión/cliente/chofer/circuito/fletero/viaje, comparativo mensual, resultados agrícolas por lote, comparativo entre campañas, combustible, mantenimientos, órdenes de compra, stock valorizado, cuentas corrientes y deuda por antigüedad de clientes y proveedores.
+- Permisos nuevos: **reportes.ver** y **reportes.exportar** (cada reporte exige además el permiso de su módulo). Parámetro nuevo: km de revisión de cubiertas (80.000).
+- Sin cambios en la base de datos (no hay migración).
+
 ## v0.8.1 — Actualización tolerante a cortes de Internet (FB-015) (2026-09-27)
 - ACTUALIZAR ERP e INICIAR ERP reintentan la construcción (hasta 3 veces, con espera) cuando falla la conexión con Docker Hub o npm.
 - Si Docker Hub sigue sin responder y la imagen base ya está en la PC, se construye con ella sin consultar Internet.
