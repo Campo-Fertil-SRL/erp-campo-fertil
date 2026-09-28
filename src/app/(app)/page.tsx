@@ -77,7 +77,7 @@ export default async function Dashboard() {
       {tr && (
         <Seccion titulo="Transporte" href="/viajes">
           <Kpi titulo="Viajes del mes" valor={tr.viajes} href="/viajes" detalle={<Delta actual={tr.viajes} anterior={tr.viajesAnt} texto="vs. mismo día del mes anterior" />} />
-          <Kpi titulo="Facturación del mes" valor={pesos(tr.facturacion)} detalle={<Delta actual={tr.facturacion} anterior={tr.facturacionAnt} texto="vs. mismo día del mes anterior" />} />
+          <Kpi titulo="Facturado en el mes (por fecha de factura, neto)" valor={pesos(tr.facturacion)} detalle={<Delta actual={tr.facturacion} anterior={tr.facturacionAnt} texto="vs. mismo día del mes anterior" />} />
           <Kpi titulo="Toneladas del mes" valor={`${num(Math.round(tr.toneladas))} t`} detalle={`${tr.enCurso} viaje(s) en curso ahora`} />
           <Kpi titulo="Camiones" valor={`${tr.camiones.viajando} viajando`} href="/flota?solapa=vehiculos" detalle={`${tr.camiones.disponibles} disponibles · ${tr.camiones.parados} parados · ${tr.camiones.mantenimiento} en mantenimiento (de ${tr.camiones.total})`} />
           <Kpi titulo="Retornos pendientes" valor={tr.retornosPendientes} href="/alertas?categoria=RETORNOS" />

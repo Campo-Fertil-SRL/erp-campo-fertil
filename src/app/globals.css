@@ -54,6 +54,8 @@ h1, h2, h3, .font-titulo { font-family: var(--font-titulo); letter-spacing: 0.01
   .btn-acento { @apply btn bg-acento-500 text-white hover:bg-acento-600; }
   .btn-peligro { @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50; }
   .tarjeta { @apply rounded-lg border border-gray-200 bg-white shadow-sm; }
+  /* Barra de guardar fija al pie de la pantalla mientras se completa el formulario (FB-037) */
+  .barra-guardar { @apply sticky bottom-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-2px_12px_rgba(0,0,0,0.08)] backdrop-blur; }
   .etiqueta { @apply mb-1 block text-xs font-medium text-gray-600; }
   .tabla { @apply w-full text-sm; }
   .tabla th { @apply whitespace-nowrap border-b-2 border-marca-100 bg-marca-50/70 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500; }

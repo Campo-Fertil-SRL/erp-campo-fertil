@@ -79,6 +79,22 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).cartaPorte).toBeNull();
   });
 
+  it("retorno previsto: se pregunta al guardar, origen por defecto el destino, y se usa al cargar el retorno (FB-036)", async () => {
+    const sinRespuesta = await guardarViaje(ida({ tieneRetorno: "" }), null, actor);
+    expect(sinRespuesta.ok === false && sinRespuesta.errores.tieneRetorno).toMatch(/retorno/);
+    const sinDestino = await guardarViaje(ida({ tieneRetorno: "SI" }), null, actor);
+    expect(sinDestino.ok === false && sinDestino.errores.retornoDestinoId).toBeTruthy();
+    const r = await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.base) }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
+    expect([v.retornoEstado, v.retornoOrigenId, v.retornoDestinoId]).toEqual(["PENDIENTE", ctx.puerto, ctx.base]);
+    // Sin retorno: queda así y sin origen/destino de retorno
+    const r2 = await guardarViaje(ida({ tieneRetorno: "NO", retornoDestinoId: String(ctx.base) }), r.id, actor);
+    expect(r2.ok).toBe(true);
+    const v2 = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
+    expect([v2.retornoEstado, v2.retornoOrigenId, v2.retornoDestinoId]).toEqual(["SIN_RETORNO", null, null]);
+  });
+
   it("tarifa del chofer por viaje (monto) y tarifa cliente por viaje (FB-033)", async () => {
     const r = await guardarViaje(ida({ tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "600.000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "550.000" }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));

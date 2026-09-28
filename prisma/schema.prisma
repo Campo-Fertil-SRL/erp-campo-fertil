@@ -484,10 +484,12 @@ model Lugar {
   activo        Boolean @default(true)
   esDemo        Boolean @default(false) @map("es_demo")
 
-  viajesOrigen   Viaje[]  @relation("ViajeOrigen")
-  viajesDestino  Viaje[]  @relation("ViajeDestino")
-  tarifasOrigen  Tarifa[] @relation("TarifaOrigen")
-  tarifasDestino Tarifa[] @relation("TarifaDestino")
+  viajesOrigen    Viaje[]  @relation("ViajeOrigen")
+  viajesDestino   Viaje[]  @relation("ViajeDestino")
+  retornosOrigen  Viaje[]  @relation("ViajeRetornoOrigen")
+  retornosDestino Viaje[]  @relation("ViajeRetornoDestino")
+  tarifasOrigen   Tarifa[] @relation("TarifaOrigen")
+  tarifasDestino  Tarifa[] @relation("TarifaDestino")
 
   @@map("lugares")
 }
@@ -595,11 +597,16 @@ model Viaje {
   factura            ComprobanteCliente?  @relation(fields: [facturaId], references: [id])
 
   // Retornos: el viaje de vuelta apunta a su ida.
-  viajeIdaId      Int?   @unique @map("viaje_ida_id")
-  viajeIda        Viaje? @relation("Retorno", fields: [viajeIdaId], references: [id])
-  viajeRetorno    Viaje? @relation("Retorno")
-  retornoEstado   String @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
-  kmVaciosRegreso Int?   @map("km_vacios_regreso") // km del regreso vacío (sin viaje de retorno)
+  viajeIdaId       Int?   @unique @map("viaje_ida_id")
+  viajeIda         Viaje? @relation("Retorno", fields: [viajeIdaId], references: [id])
+  viajeRetorno     Viaje? @relation("Retorno")
+  retornoEstado    String @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
+  kmVaciosRegreso  Int?   @map("km_vacios_regreso") // km del regreso vacío (sin viaje de retorno)
+  // Retorno previsto (FB-036): se pregunta al guardar el viaje; el origen por defecto es el destino del viaje
+  retornoOrigenId  Int?   @map("retorno_origen_id")
+  retornoOrigen    Lugar? @relation("ViajeRetornoOrigen", fields: [retornoOrigenId], references: [id])
+  retornoDestinoId Int?   @map("retorno_destino_id")
+  retornoDestino   Lugar? @relation("ViajeRetornoDestino", fields: [retornoDestinoId], references: [id])
 
   // Agro: cosecha transportada y modalidad (propio: ingreso por flete; contratado: costo del flete pagado a un tercero)
   mercaderiaPropia Boolean    @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale

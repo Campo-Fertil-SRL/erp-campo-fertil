@@ -54,7 +54,7 @@ export function FormularioEntidad({ def, valores, opciones, accion, modo, soloLe
         </fieldset>
       ))}
       {!soloLectura && (
-        <div className="flex gap-2">
+        <div className="barra-guardar">
           <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar"}</button>
           <Link href={cancelarHref} className="btn-secundario">Cancelar</Link>
         </div>

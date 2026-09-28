@@ -34,6 +34,9 @@ export interface EntradaViaje {
   campoId?: string;
   cosechaId?: string;
   cartaPorte?: string; // N° de CTG o de remito
+  tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
+  retornoOrigenId?: string;
+  retornoDestinoId?: string;
   observaciones?: string;
   viajeIdaId?: string;
 }
@@ -60,6 +63,9 @@ type Datos = {
   campoId: number | null;
   cosechaId: number | null;
   cartaPorte: string | null;
+  tieneRetorno: "SI" | "NO" | null;
+  retornoOrigenId: number | null;
+  retornoDestinoId: number | null;
   observaciones: string | null;
   viajeIdaId: number | null;
 };
@@ -119,6 +125,9 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     campoId: entero(x.campoId, "campoId", e),
     cosechaId: entero(x.cosechaId, "cosechaId", e),
     cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
+    tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
+    retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
+    retornoDestinoId: entero(x.retornoDestinoId, "retornoDestinoId", e),
     observaciones: (x.observaciones ?? "").trim().slice(0, 2000) || null,
     viajeIdaId: entero(x.viajeIdaId, "viajeIdaId", e),
   };
@@ -134,6 +143,13 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
   if (!datos.tarifaClienteValor) datos.tarifaClienteModalidad = null;
   if (!datos.tarifaFleteroValor) datos.tarifaFleteroModalidad = null;
   if (!datos.tarifaChoferValor) datos.tarifaChoferModalidad = null;
+  // Retorno previsto (FB-036): el formulario siempre pregunta; un viaje de retorno no lleva otro retorno
+  if (datos.viajeIdaId) { datos.tieneRetorno = null; datos.retornoOrigenId = null; datos.retornoDestinoId = null; }
+  else if (x.tieneRetorno !== undefined && !datos.tieneRetorno) e.tieneRetorno = "Indicá si el viaje tiene retorno";
+  if (datos.tieneRetorno === "SI") {
+    if (!datos.retornoOrigenId) datos.retornoOrigenId = datos.destinoId || null;
+    if (!datos.retornoDestinoId) e.retornoDestinoId = "Indicá el destino del retorno";
+  } else { datos.retornoOrigenId = null; datos.retornoDestinoId = null; }
   if (datos.mercaderiaPropia) {
     if (!datos.campoId) e.campoId = "Indicá de qué campo sale la mercadería";
   } else {
@@ -156,6 +172,8 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
   if (d.origenId && !origen) e.origenId = "Origen inválido o inactivo";
   if (d.destinoId && !destino) e.destinoId = "Destino inválido o inactivo";
   if (d.productoId && !(await tx.productoCarga.findFirst({ where: { id: d.productoId, activo: true } }))) e.productoId = "Producto inválido";
+  if (d.retornoOrigenId && !(await tx.lugar.findFirst({ where: { id: d.retornoOrigenId } }))) e.retornoOrigenId = "Origen del retorno inválido";
+  if (d.retornoDestinoId && !(await tx.lugar.findFirst({ where: { id: d.retornoDestinoId } }))) e.retornoDestinoId = "Destino del retorno inválido";
   const unidad = d.unidadId ? await tx.unidad.findFirst({ where: { id: d.unidadId }, include: { camion: true, acoplado: true } }) : null;
   if (d.unidadId && (!unidad || (!unidad.activo && !viajeId))) e.unidadId = "Equipo inválido o inactivo";
   const chofer = d.choferId ? await tx.chofer.findFirst({ where: { id: d.choferId, activo: true } }) : null;
@@ -293,7 +311,11 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const descargado = !!datos.toneladasDestino && Number(datos.toneladasDestino) > 0;
     if (descargado && asignado && !(datos.toneladas && Number(datos.toneladas) > 0)) return { ok: false as const, errores: { toneladas: "Para cerrar el viaje con la descarga, informá también las toneladas de origen" } };
     const estado = asignado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
-    const retornoEstado = datos.viajeIdaId ? "NO_APLICA" : actual?.retornoEstado ?? (destino?.zona?.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
+    if (datos.tieneRetorno === "NO" && actual?.retornoEstado === "CONFIRMADO") return { ok: false as const, errores: { tieneRetorno: "Este viaje ya tiene un viaje de retorno cargado" } };
+    const retornoEstado = datos.viajeIdaId ? "NO_APLICA"
+      : datos.tieneRetorno === "SI" ? (actual?.retornoEstado === "CONFIRMADO" ? "CONFIRMADO" : "PENDIENTE")
+      : datos.tieneRetorno === "NO" ? (actual?.retornoEstado === "VACIO" ? "VACIO" : "SIN_RETORNO")
+      : actual?.retornoEstado ?? (destino?.zona?.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
 
     const data = {
       fecha: datos.fecha, clienteId: datos.clienteId, origenId: datos.origenId, destinoId: datos.destinoId, productoId: datos.productoId,
@@ -304,6 +326,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comision.toString(),
       comisionPorcentaje: null,
       cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
+      ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, cosechaId: datos.cosechaId,
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };

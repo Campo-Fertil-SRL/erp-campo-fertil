@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.22.0 — Retorno previsto del viaje, botones de guardar fijos y facturación por fecha de factura (FB-036, FB-037, FB-038) (2026-09-28)
+- **Retorno al cargar el viaje**: antes de guardar, el viaje pregunta **¿tiene retorno?** (obligatorio). Si tiene, se indica el **origen** (por defecto el destino del viaje, se puede cambiar) y el **destino** del retorno. Al tocar «Cargar viaje de retorno», el nuevo viaje ya viene con ese origen y destino.
+- **Tablero de transporte**: el estado de los camiones muestra **Unidad (tractor + acoplado) / Estado / Viaje / Recorrido / Cliente / Chofer / Retorno (origen → destino)**.
+- **Botón de guardar siempre a mano**: en los formularios la barra con «Guardar» queda **fija al pie de la pantalla** mientras se completa (fichas, viajes, órdenes de compra, labores, gastos, facturas, cobranzas y pagos, usuarios, mantenimiento, recepciones y liquidaciones).
+- **Facturación por fecha de factura**: el indicador del Dashboard pasa a «Facturado en el mes»: neto de las facturas y notas de débito emitidas en el mes, menos las notas de crédito. En el tablero de transporte, «Facturados» cuenta los viajes cuya factura es del período, y «Pendientes de facturar» todos los finalizados sin factura hasta la fecha elegida.
+- Base de datos: migración **aditiva** (origen y destino del retorno en viajes).
+
 ## v0.21.0 — Cuenta corriente con liquidación, adelanto y pago; actualizaciones más rápidas (FB-034, FB-035) (2026-09-28)
 - **Liquidaciones revisadas en la cuenta corriente**: apenas se marca como revisada, la liquidación suma en la cuenta corriente del chofer y se puede pagar (al pagarla queda Pagada; no hace falta aprobarla antes).
 - **Todo en la misma pantalla** de la cuenta corriente del chofer: **1. Liquidación** (cuántos viajes finalizados faltan liquidar y la comisión estimada, botón **«Hacer la liquidación»** y las que están en borrador), **2. Adelanto** (se carga ahí mismo) y **3. Pago**.

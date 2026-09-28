@@ -60,7 +60,7 @@ export function FormGastoAgricola({ campanias, campos, categorias, proveedores, 
           )}
         </div>
       </fieldset>
-      <div className="flex gap-2">
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar gasto"}</button>
         <Link href="/gastos-agricolas" className="btn-secundario">Cancelar</Link>
       </div>

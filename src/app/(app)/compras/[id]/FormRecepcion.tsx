@@ -41,7 +41,7 @@ export function FormRecepcion({ accion, pendientes, depositos, depositoId }: { a
           ))}
         </tbody>
       </table>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="barra-guardar">
         <button type="button" className="btn-secundario" onClick={todo}>Completar con todo lo pendiente</button>
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Registrando…" : "Registrar recepción"}</button>
         {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}

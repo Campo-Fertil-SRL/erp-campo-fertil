@@ -129,7 +129,7 @@ export function FormComprobanteCliente({ accion, clientes, cargar, puntoVenta, d
         </div>
       </section>
       {datos && datos.pendientes.length > 0 && <p className="text-xs text-gray-500">Saldo pendiente del cliente: {pesos(datos.pendientes.reduce((t, p) => t + Number(p.pendiente), 0))} en {datos.pendientes.length} comprobante(s); el más viejo vence el {fmtFecha(datos.pendientes[0].vencimiento)}.</p>}
-      <button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : "Registrar comprobante"}</button>
+      <div className="barra-guardar"><button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : "Registrar comprobante"}</button></div>
     </form>
   );
 }

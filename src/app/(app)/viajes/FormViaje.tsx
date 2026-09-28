@@ -204,7 +204,30 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           <textarea id="observaciones" name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(e) => set("observaciones", e.target.value)} className="input" />
         </div>
       </fieldset>
-      <div className="flex gap-2">
+      {!v.viajeIdaId && (
+        <fieldset className={`tarjeta p-4 md:p-5 ${err.tieneRetorno ? "!border-red-400" : ""}`}>
+          <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Retorno <span className="text-red-500">*</span></legend>
+          <p className="mb-2 text-sm">¿El viaje tiene retorno?</p>
+          <div className="flex gap-5">
+            {[["SI", "Sí, tiene retorno"], ["NO", "No tiene retorno"]].map(([val, txt]) => (
+              <label key={val} className="flex items-center gap-2 text-sm">
+                <input type="radio" name="tieneRetorno" value={val} checked={v.tieneRetorno === val} className="h-4 w-4 accent-marca-600"
+                  onChange={() => { tocar("tieneRetorno", val); if (val === "SI" && !v.retornoOrigenId && v.destinoId) set("retornoOrigenId", v.destinoId); }} />
+                {txt}
+              </label>
+            ))}
+          </div>
+          {err.tieneRetorno && <p className="mt-1 text-xs text-red-600">{err.tieneRetorno}</p>}
+          {v.tieneRetorno === "SI" && (
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              {Sel({ k: "retornoOrigenId", label: "Origen del retorno (por defecto, el destino del viaje)", lista: listas.lugares, crear: crearCon("lugar", "lugares") })}
+              {Sel({ k: "retornoDestinoId", label: "Destino del retorno", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
+            </div>
+          )}
+          {v.tieneRetorno !== "SI" && <input type="hidden" name="retornoOrigenId" value="" />}
+        </fieldset>
+      )}
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar viaje"}</button>
         <Link href={cancelarHref} className="btn-secundario">Cancelar</Link>
       </div>

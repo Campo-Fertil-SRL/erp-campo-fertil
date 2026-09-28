@@ -17,7 +17,9 @@ export default async function NuevoViaje({ searchParams }: { searchParams: Promi
   if (ida) {
     Object.assign(valores, {
       viajeIdaId: String(ida.id),
-      origenId: String(ida.destinoId),
+      // Sale del origen de retorno previsto en la ida (por defecto su destino) hacia el destino previsto (FB-036)
+      origenId: String(ida.retornoOrigenId ?? ida.destinoId),
+      ...(ida.retornoDestinoId ? { destinoId: String(ida.retornoDestinoId) } : {}),
       tipoTransporte: ida.tipoTransporte,
       unidadId: ida.unidadId ? String(ida.unidadId) : "",
       choferId: ida.choferId ? String(ida.choferId) : "",

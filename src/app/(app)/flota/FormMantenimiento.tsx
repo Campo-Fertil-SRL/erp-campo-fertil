@@ -47,7 +47,7 @@ export function FormMantenimiento({ equipos, talleres, repuestos, depositos, ser
         <label className="block"><span className="etiqueta">Próximo service: km</span><input name="proximoKm" inputMode="numeric" defaultValue={v.proximoKm} className="input" /></label>
         <label className="block"><span className="etiqueta">Próximo service: horas</span><input name="proximasHoras" inputMode="decimal" defaultValue={v.proximasHoras} className="input" /></label>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Registrar mantenimiento"}</button>
         {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
       </div>

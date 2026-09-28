@@ -126,7 +126,7 @@ export function FormCobroPago({ modo, accion, entidades, cuentas, cargar, entida
         <p className="mt-2 text-sm text-gray-600">Imputado: {pesos(totalImputado)} · A cuenta: <span className={aCuenta < 0 ? "text-red-700" : ""}>{pesos(aCuenta)}</span>{aCuenta < 0 && " (lo imputado supera el total)"}</p>
       </section>
 
-      <button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : modo === "cobranza" ? "Registrar cobranza" : "Registrar pago"}</button>
+      <div className="barra-guardar"><button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : modo === "cobranza" ? "Registrar cobranza" : "Registrar pago"}</button></div>
     </form>
   );
 }

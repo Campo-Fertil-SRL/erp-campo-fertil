@@ -118,7 +118,7 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
         </dl>
       </section>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="barra-guardar">
         <button className="btn-secundario" value="0" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar borrador"}</button>
         {puedeEnviar && <button className="btn-primario" value="1" disabled={pendiente}>Guardar y enviar a aprobación</button>}
         <Link href={cancelarHref} className="btn-secundario">Cancelar</Link>

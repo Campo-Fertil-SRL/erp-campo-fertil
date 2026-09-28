@@ -116,7 +116,7 @@ export function FormLabor(p: Props) {
         <label className="etiqueta">Observaciones</label>
         <textarea name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(ev) => set("observaciones", ev.target.value)} className="input" />
       </div>
-      <div className="flex gap-2">
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar labor"}</button>
         <Link href="/labores" className="btn-secundario">Cancelar</Link>
       </div>

@@ -37,7 +37,7 @@ export function FormNueva({ choferes, desde, hasta }: { choferes: { valor: strin
           {prev.adelantos.length > 0 && <p className="mt-1 text-orange-700">El chofer tiene {prev.adelantos.length} adelanto(s) por {pesos(adelantos)}: no se descuentan acá, se descuentan en su cuenta corriente al pagarle.</p>}
         </div>
       )}
-      <div className="flex gap-2">
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pend || !prev || (!prev.viajes.length && !sueldo)}>{pend ? "Creando…" : "Crear liquidación (Borrador)"}</button>
         <Link href="/liquidaciones" className="btn-secundario">Cancelar</Link>
       </div>

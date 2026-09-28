@@ -40,18 +40,25 @@ export async function indicadoresTransporte() {
   const ini = inicioMes(hoy), iniAnt = inicioMes(hoy, -1);
   const mismoDiaAnt = new Date(Math.min(finMes(hoy, -1).getTime(), Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - 1, hoy.getUTCDate())));
   const agg = (desde: Date, hasta: Date) => prisma.viaje.aggregate({ where: { fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" } }, _count: true, _sum: { importe: true, toneladas: true, toneladasDestino: true } });
-  const [mes, ant, camiones, estados, activos, retornos, lecturas] = await Promise.all([
+  // Facturación por FECHA DE FACTURA (FB-038): neto (sin IVA) de facturas y notas de débito emitidas, menos notas de crédito
+  const facturado = async (desde: Date, hasta: Date) => {
+    const g = await prisma.comprobanteCliente.groupBy({ by: ["tipo"], where: { estado: { not: "ANULADO" }, fecha: { gte: desde, lte: hasta } }, _sum: { subtotal: true } });
+    return g.reduce((a, x) => a + (x.tipo === "NOTA_CREDITO" ? -1 : 1) * Number(x._sum.subtotal ?? 0), 0);
+  };
+  const [mes, ant, camiones, estados, activos, retornos, lecturas, factMes, factAnt] = await Promise.all([
     agg(ini, hoy), agg(iniAnt, mismoDiaAnt),
     prisma.equipo.groupBy({ by: ["estadoId"], where: { activo: true, categoria: "CAMION" }, _count: true }),
     prisma.estadoEquipo.findMany(),
     prisma.viaje.count({ where: { estado: { in: ESTADOS_ACTIVOS } } }),
     alertasTransporte(),
     prisma.cargaCombustible.groupBy({ by: ["equipoId"], where: { activo: true, fecha: { gte: ini, lte: hoy }, odometro: { not: null }, equipo: { categoria: "CAMION" } }, _max: { odometro: true }, _min: { odometro: true } }),
+    facturado(ini, hoy), facturado(iniAnt, mismoDiaAnt),
   ]);
   const cuenta = (f: (e: { nombre: string; cuentaParado: boolean }) => boolean) => camiones.filter((c) => { const e = estados.find((x) => x.id === c.estadoId); return e && f(e); }).reduce((a, c) => a + c._count, 0);
   return {
     viajes: mes._count, viajesAnt: ant._count,
-    facturacion: Number(mes._sum.importe ?? 0), facturacionAnt: Number(ant._sum.importe ?? 0),
+    facturacion: factMes, facturacionAnt: factAnt,
+    importeViajes: Number(mes._sum.importe ?? 0), // lo que suman los viajes del mes (por fecha de viaje), facturados o no
     toneladas: Number(mes._sum.toneladasDestino ?? mes._sum.toneladas ?? 0),
     enCurso: activos,
     camiones: {

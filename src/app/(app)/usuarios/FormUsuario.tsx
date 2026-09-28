@@ -37,7 +37,7 @@ export function FormUsuario({ accion, roles, valores }: Props) {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="activo" defaultChecked={v?.activo} className="h-4 w-4 accent-marca-600" /> Usuario activo<Err k="activo" /></label>
         )}
       </div>
-      <div className="flex gap-2">
+      <div className="barra-guardar">
         <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Guardar"}</button>
         <Link href="/usuarios" className="btn-secundario">Cancelar</Link>
       </div>

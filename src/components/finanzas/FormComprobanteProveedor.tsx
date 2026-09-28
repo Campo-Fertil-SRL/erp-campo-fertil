@@ -79,7 +79,7 @@ export function FormComprobanteProveedor({ accion, proveedores, cargar, centros,
         </label>
         <p className="text-xs text-gray-500 sm:col-span-4">Si no se marca, la factura solo genera la deuda con el proveedor: el costo ya queda registrado por la compra, el combustible, el mantenimiento o el gasto de flota/agrícola correspondiente (no se cuenta dos veces).</p>
       </section>
-      <button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : "Registrar comprobante"}</button>
+      <div className="barra-guardar"><button className="btn-primario" disabled={enviando}>{enviando ? "Guardando…" : "Registrar comprobante"}</button></div>
     </form>
   );
 }
