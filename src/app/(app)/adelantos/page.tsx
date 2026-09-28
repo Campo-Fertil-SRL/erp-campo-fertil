@@ -29,7 +29,7 @@ export default async function Adelantos() {
               {adelantos.map((a) => (
                 <tr key={a.id} className={a.anulado ? "opacity-50" : ""}>
                   <td className="whitespace-nowrap"><a className="text-marca-700 hover:underline" href={`/api/adelantos/${a.id}/pdf`} target="_blank" title="PDF para firmar">{numeroComprobante("ADELANTO", a.numero)}</a></td>
-                  <td>{fecha(a.fecha)}</td><td><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes/${a.choferId}`}>{a.chofer.apellido}, {a.chofer.nombre}</Link></td><td>{a.concepto}</td><td>{a.medio ?? "—"}</td><td className="text-right">{pesos(a.importe)}</td>
+                  <td>{fecha(a.fecha)}</td><td><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${a.choferId}`}>{a.chofer.apellido}, {a.chofer.nombre}</Link></td><td>{a.concepto}</td><td>{a.medio ?? "—"}</td><td className="text-right">{pesos(a.importe)}</td>
                   <td>{a.anulado ? <Insignia color="red">Anulado</Insignia> : a.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${a.pagoId}`}>Descontado en {numeroComprobante("PAGO_CHOFER", a.pago.numero)}</Link> : a.liquidacion ? <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${a.liquidacionId}`}>Descontado en {numeroLiquidacion(a.liquidacion.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>}</td>
                   <td className="text-right">{!a.anulado && !a.liquidacionId && !a.pagoId && tienePermiso(u, "adelantos.anular") && <form action={anularAdelantoAccion.bind(null, a.id)}><button className="text-xs text-red-700 hover:underline">Anular</button></form>}</td>
                 </tr>

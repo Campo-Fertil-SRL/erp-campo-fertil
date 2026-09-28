@@ -29,7 +29,7 @@ export default async function NuevoViaje({ searchParams }: { searchParams: Promi
   return (
     <>
       <Encabezado titulo={ida ? `Retorno de ${numeroViaje(ida.numero)}` : "Nuevo viaje"} volver={ida ? `/viajes/${ida.id}` : "/viajes"} />
-      {ida && <Aviso tipo="info">Viaje de retorno: es un viaje más (con su cliente, carga y tarifas) que queda vinculado al de origen. Sale desde el destino de la ida con el mismo equipo; el equipo debe estar libre (finalizá la ida primero si sigue en curso).</Aviso>}
+      {ida && <Aviso tipo="info">Viaje de retorno: es un viaje más (con su cliente, carga y tarifas) que queda vinculado al de origen. Sale con el mismo equipo y chofer aunque la ida todavía esté en viaje. El retorno queda <b>Pendiente</b> hasta que se cargan sus toneladas de origen; pasa a En viaje con esas toneladas y se finaliza recién con las de descarga (lo mismo la ida).</Aviso>}
       <FormViaje accion={guardarViajeAccion.bind(null, null)} opciones={opciones} valores={valores} cancelarHref="/viajes" />
     </>
   );

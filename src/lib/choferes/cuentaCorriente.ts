@@ -13,7 +13,8 @@ const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new 
 
 /** Liquidaciones que cuentan en la cuenta corriente y las que se pueden pagar (FB-034: también las revisadas). */
 export const LIQ_EN_CUENTA = ["REVISADA", "APROBADA", "PAGADA"];
-export const LIQ_A_PAGAR = ["REVISADA", "APROBADA"];
+// Solo se pagan las liquidaciones APROBADAS (FB-040); las revisadas ya figuran en la cuenta a la espera de aprobación.
+export const LIQ_A_PAGAR = ["APROBADA"];
 
 export const MEDIOS_PAGO_CHOFER = ["Transferencia", "Efectivo", "Cheque", "Otro"];
 
@@ -82,10 +83,12 @@ export async function resumenChoferes() {
 /** Viajes finalizados del chofer que todavía no están en ninguna liquidación (para «Hacer la liquidación»). */
 export async function pendienteDeLiquidar(choferId: number) {
   const viajes = await prisma.viaje.findMany({ where: { choferId, estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null }, orderBy: { fecha: "asc" }, select: { id: true, fecha: true, comisionImporte: true } });
-  const borradores = await prisma.liquidacion.findMany({ where: { choferId, estado: "BORRADOR" }, orderBy: { numero: "asc" } });
+  const enCurso = await prisma.liquidacion.findMany({ where: { choferId, estado: { in: ["BORRADOR", "REVISADA"] } }, orderBy: { numero: "asc" } });
   return {
     viajes: viajes.length, desde: viajes[0]?.fecha ?? null, hasta: viajes.at(-1)?.fecha ?? null,
-    comisionEstimada: viajes.reduce((a, v) => a.add(d(v.comisionImporte)), new Decimal(0)), borradores,
+    comisionEstimada: viajes.reduce((a, v) => a.add(d(v.comisionImporte)), new Decimal(0)),
+    borradores: enCurso.filter((l) => l.estado === "BORRADOR"),
+    revisadas: enCurso.filter((l) => l.estado === "REVISADA"), // esperan la aprobación para poder pagarse (FB-040)
   };
 }
 

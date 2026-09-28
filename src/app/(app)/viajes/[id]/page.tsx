@@ -65,6 +65,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos y tarifas ya no se editan (solo se pueden agregar gastos si no está cancelado). Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
+      {!cerrado && v.viajeIdaId && v.estado === "PENDIENTE" && <Aviso tipo="info">Viaje de retorno <b>pendiente</b>: pasa a <b>En viaje</b> cuando se cargan las toneladas de origen (Editar), y se finaliza con las toneladas de descarga.</Aviso>}
       {!cerrado && <Aviso tipo="info">El estado es automático: con el equipo y el chofer (o el fletero) completos el viaje queda <b>En viaje</b>; al cargar las toneladas de descarga en destino (Editar) queda <b>Finalizado</b> y el camión y el acoplado vuelven a <b>Disponible</b>.</Aviso>}
 
       <div className="grid gap-5">

@@ -1,5 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
+import { infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -26,7 +27,9 @@ export async function guardarViajeAccion(id: number | null, _p: EstadoAccion, f:
   const r = await guardarViaje(valores as unknown as EntradaViaje, id, u.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
   revalidatePath("/viajes");
-  redirect(`/viajes/${r.id}?ok=${id ? "editado" : "creado"}`);
+  // Al guardar se vuelve al listado de viajes (FB-039)
+  const v = await prisma.viaje.findUnique({ where: { id: r.id }, select: { numero: true, estado: true } });
+  redirect(`/viajes?ok=${encodeURIComponent(`Viaje ${v ? numeroViaje(v.numero) : ""} ${id ? "actualizado" : "creado"}${v ? ` · ${infoEstado(v.estado).nombre}` : ""}.`)}`);
 }
 
 /** Tarifas sugeridas para completar el formulario (no guarda nada). */

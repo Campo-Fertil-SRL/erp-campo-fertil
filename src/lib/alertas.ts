@@ -117,6 +117,9 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
       const c = nombres.find((y) => y.id === x.choferId);
       lista.push({ categoria: "LIQUIDACIONES", nivel: "media", texto: `${c?.nombre} ${c?.apellido} tiene ${x._count} viajes pendientes de liquidar`, href: "/liquidaciones/nueva" });
     }
+    // Revisadas que esperan la aprobación (FB-040): solo a quien puede aprobarlas
+    const revisadas = tienePermiso(u, "liquidaciones.aprobar") ? await prisma.liquidacion.count({ where: { estado: "REVISADA" } }) : 0;
+    if (revisadas) lista.push({ categoria: "LIQUIDACIONES", nivel: "media", texto: `${revisadas} liquidación(es) revisada(s) esperando aprobación`, href: "/liquidaciones?estado=REVISADA" });
   });
 
   // Stock y compras: qué comprar, órdenes para aprobar, entregas atrasadas

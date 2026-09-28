@@ -21,7 +21,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
 
   const [camiones, activos, viajes, unidades, facturadosPeriodo, pendientesTodos] = await Promise.all([
     prisma.equipo.findMany({ where: { activo: true, categoria: "CAMION" }, include: { estado: true, choferHabitual: true }, orderBy: [{ interno: "asc" }] }),
-    prisma.viaje.findMany({ where: { estado: { in: ESTADOS_ACTIVOS }, camionId: { not: null } }, include: { origen: true, destino: true, cliente: true, chofer: true, acoplado: true, retornoOrigen: true, retornoDestino: true }, orderBy: { fecha: "desc" } }),
+    prisma.viaje.findMany({ where: { camionId: { not: null }, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }] }, include: { origen: true, destino: true, cliente: true, chofer: true, acoplado: true, retornoOrigen: true, retornoDestino: true }, orderBy: { fecha: "desc" } }),
     prisma.viaje.findMany({ where: periodo, include: { cliente: true, origen: true, destino: true, viajeRetorno: { include: { destino: true, cliente: true } }, viajeIda: true } }),
     prisma.unidad.findMany({ where: { activo: true }, include: { acoplado: true } }),
     // Facturación por FECHA DE FACTURA (FB-038): viajes cuya factura se emitió en el período
@@ -74,12 +74,14 @@ export default async function TableroTransporte({ searchParams }: { searchParams
             <thead><tr><th>Unidad (tractor + acoplado)</th><th>Estado</th><th>Viaje</th><th>Recorrido</th><th>Cliente</th><th>Chofer</th><th>Retorno</th></tr></thead>
             <tbody>
               {camiones.map((c) => {
-                const v = activos.find((x) => x.camionId === c.id);
+                // Si la ida ya descargó y el retorno espera cargar, se muestra el retorno; si no, el viaje en curso
+                const deCamion = activos.filter((x) => x.camionId === c.id);
+                const v = deCamion.find((x) => x.estado !== "PENDIENTE") ?? deCamion[0];
                 const acoplado = v ? v.acoplado : unidades.find((u) => u.camionId === c.id)?.acoplado ?? null;
                 return (
                   <tr key={c.id}>
                     <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/camiones/${c.id}`}>{c.patente ?? c.interno}</Link>{acoplado && <> + {acoplado.patente ?? acoplado.interno}</>} <span className="block text-xs font-normal text-gray-500">{c.interno}</span></td>
-                    <td>{v ? <Insignia color="blue">En viaje</Insignia> : <Insignia color={c.estado.nombre === "Disponible" ? "green" : "amber"}>{c.estado.nombre}</Insignia>}</td>
+                    <td>{v ? (v.estado === "PENDIENTE" ? <Insignia color="amber">Retorno: esperando carga</Insignia> : <Insignia color="blue">En viaje</Insignia>) : <Insignia color={c.estado.nombre === "Disponible" ? "green" : "amber"}>{c.estado.nombre}</Insignia>}</td>
                     <td>{v ? <Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> : "—"}{v && <span className="block text-xs text-gray-500">desde {fecha(v.fecha)}</span>}</td>
                     <td>{v ? `${v.origen.nombre} → ${v.destino.nombre}` : "—"}</td>
                     <td>{v?.cliente.razonSocial ?? "—"}</td>

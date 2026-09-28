@@ -12,9 +12,9 @@ import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } fr
 
 const BASE: Record<string, string> = { PORCENTAJE_TARIFA: "% s/tarifa", FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
 const TIPO: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
-const BOTON: Record<string, { texto: string; permiso: string; clase: string }> = {
-  REVISADA: { texto: "Marcar como revisada", permiso: "liquidaciones.editar", clase: "btn-primario" },
-  BORRADOR: { texto: "Volver a borrador", permiso: "liquidaciones.editar", clase: "btn-secundario" },
+const BOTON: Record<string, { texto: string; permiso: string | string[]; clase: string }> = {
+  REVISADA: { texto: "Marcar como revisada", permiso: "liquidaciones.revisar", clase: "btn-primario" },
+  BORRADOR: { texto: "Volver a borrador", permiso: ["liquidaciones.revisar", "liquidaciones.aprobar"], clase: "btn-secundario" },
   APROBADA: { texto: "Aprobar", permiso: "liquidaciones.aprobar", clase: "btn-primario" },
   PAGADA: { texto: "Registrar pago", permiso: "liquidaciones.liquidar", clase: "btn-primario" },
   ANULADA: { texto: "Anular", permiso: "liquidaciones.anular", clase: "btn-peligro" },
@@ -41,8 +41,8 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
       {ok && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
       {l.estado === "BORRADOR" && !l.chofer.porcentajeComision && l.chofer.modalidadLiquidacion !== "SUELDO_FIJO" && <Aviso tipo="error">El chofer no tiene <b>% de comisión</b> en su ficha: la comisión de los viajes queda en $ 0. Cargalo en la ficha del chofer y tocá <b>Actualizar montos</b>.</Aviso>}
       {l.estado === "BORRADOR" && <Aviso tipo="info">Si cargaste o cambiaste el % de comisión o el sueldo fijo del chofer o viajes del período después de crear esta liquidación, tocá <b>Actualizar montos</b>. La comisión es el <b>% de la ficha del chofer</b> sobre la <b>tarifa del chofer</b> de cada viaje (neta, sin IVA).</Aviso>}
-      {l.estado === "REVISADA" && <Aviso tipo="info">Revisada: ya está en la <Link className="font-medium underline" href={`/cuenta-corriente-choferes/${l.choferId}`}>cuenta corriente del chofer</Link> y se puede pagar desde ahí. Para actualizar montos con datos cargados después, volvé la liquidación a Borrador.</Aviso>}
-      {l.estado === "APROBADA" && !l.pago && <Aviso tipo="info">Aprobada: queda en la <Link className="font-medium underline" href={`/cuenta-corriente-choferes/${l.choferId}`}>cuenta corriente del chofer</Link>, desde donde se paga (junto con ajustes y descontando adelantos) con una orden de pago.</Aviso>}
+      {l.estado === "REVISADA" && <Aviso tipo="info">Revisada: <b>espera la aprobación</b> de un usuario con permiso para aprobar liquidaciones. Ya figura en la <Link className="font-medium underline" href={`/cuenta-corriente-choferes?chofer=${l.choferId}`}>cuenta corriente del chofer</Link>, pero se puede pagar recién cuando esté aprobada. Para actualizar montos con datos cargados después, volvé la liquidación a Borrador.</Aviso>}
+      {l.estado === "APROBADA" && !l.pago && <Aviso tipo="info">Aprobada: queda en la <Link className="font-medium underline" href={`/cuenta-corriente-choferes?chofer=${l.choferId}`}>cuenta corriente del chofer</Link>, desde donde se paga (junto con ajustes y descontando adelantos) con una orden de pago.</Aviso>}
       {l.pago && <Aviso tipo="ok">Pagada con la orden de pago <Link className="font-medium underline" href={`/pagos-choferes/${l.pago.id}`}>{numeroComprobante("PAGO_CHOFER", l.pago.numero)}</Link> el {fecha(l.pago.fecha)}.</Aviso>}
       {["APROBADA", "PAGADA"].includes(l.estado) && <Aviso tipo="info">Liquidación {infoLiquidacion(l.estado).nombre.toLowerCase()}: sus valores quedan congelados.</Aviso>}
 

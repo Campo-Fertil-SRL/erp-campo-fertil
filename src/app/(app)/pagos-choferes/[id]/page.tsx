@@ -35,7 +35,7 @@ export default async function PagoChofer({ params, searchParams }: { params: Pro
           </tbody>
         </table>
         {p.observaciones && <p className="mt-2 text-sm text-gray-600">{p.observaciones}</p>}
-        <p className="mt-3 text-sm"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes/${p.choferId}`}>Ver la cuenta corriente del chofer</Link></p>
+        <p className="mt-3 text-sm"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${p.choferId}`}>Ver la cuenta corriente del chofer</Link></p>
       </section>
       {!p.anulado && tienePermiso(u, "pagos_choferes.anular") && (
         <section className="tarjeta mb-5 p-4">

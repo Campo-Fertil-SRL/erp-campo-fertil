@@ -200,6 +200,48 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     expect(otra.ok).toBe(false);
   });
 
+  it("el retorno sale con el mismo equipo aunque la ida siga en viaje; cada uno se finaliza con su descarga (FB-039)", async () => {
+    const r = await guardarViaje(ida(), null, actor);
+    if (!r.ok) throw new Error();
+    const vuelta = await guardarViaje(ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id), toneladas: "28" }), null, actor);
+    if (!vuelta.ok) throw new Error(JSON.stringify(vuelta.errores));
+    const estados = async () => (await prisma.viaje.findMany({ where: { id: { in: [r.id, vuelta.id] } }, orderBy: { id: "asc" } })).map((v) => v.estado);
+    expect(await estados()).toEqual(["EN_VIAJE", "EN_VIAJE"]);
+    // Un tercer viaje con el mismo equipo sigue sin permitirse
+    expect((await guardarViaje(ida({ destinoId: String(ctx.sinZona) }), null, actor)).ok).toBe(false);
+    // Descarga de la ida: se finaliza la ida, el retorno sigue y el equipo queda En viaje
+    expect((await guardarViaje(ida({ toneladasDestino: "29.5" }), r.id, actor)).ok).toBe(true);
+    expect(await estados()).toEqual(["FINALIZADO", "EN_VIAJE"]);
+    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
+    // Descarga del retorno: recién ahí el equipo queda Disponible
+    expect((await guardarViaje(ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id), toneladas: "28", toneladasDestino: "27.8" }), vuelta.id, actor)).ok).toBe(true);
+    expect(await estados()).toEqual(["FINALIZADO", "FINALIZADO"]);
+    expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
+    expect(await estadoEquipo(ctx.tolva)).toBe("Disponible");
+  });
+
+  it("el retorno queda Pendiente hasta tener las toneladas de origen; el equipo sigue ocupado mientras tanto (FB-041)", async () => {
+    const r = await guardarViaje(ida(), null, actor);
+    if (!r.ok) throw new Error();
+    const datosVuelta = (o: Partial<EntradaViaje> = {}) => ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id), toneladas: "", ...o });
+    const vuelta = await guardarViaje(datosVuelta(), null, actor);
+    if (!vuelta.ok) throw new Error(JSON.stringify(vuelta.errores));
+    const estado = async (id: number) => (await prisma.viaje.findUniqueOrThrow({ where: { id } })).estado;
+    expect(await estado(vuelta.id)).toBe("PENDIENTE");
+    // La ida descarga: el camión no queda Disponible porque lo espera el retorno
+    expect((await guardarViaje(ida({ toneladasDestino: "29.5" }), r.id, actor)).ok).toBe(true);
+    expect(await estado(r.id)).toBe("FINALIZADO");
+    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
+    // Y otro viaje no puede tomar ese equipo
+    expect((await guardarViaje(ida({ destinoId: String(ctx.sinZona) }), null, actor)).ok).toBe(false);
+    // Con las toneladas de origen pasa a En viaje; con la descarga, Finalizado y el equipo libre
+    expect((await guardarViaje(datosVuelta({ toneladas: "28" }), vuelta.id, actor)).ok).toBe(true);
+    expect(await estado(vuelta.id)).toBe("EN_VIAJE");
+    expect((await guardarViaje(datosVuelta({ toneladas: "28", toneladasDestino: "27.9" }), vuelta.id, actor)).ok).toBe(true);
+    expect(await estado(vuelta.id)).toBe("FINALIZADO");
+    expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
+  });
+
   it("vuelve sin carga y cancelar un retorno deja la ida pendiente otra vez", async () => {
     const r = await guardarViaje(ida(), null, actor);
     if (!r.ok) throw new Error();

@@ -36,6 +36,9 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `cuenta-corriente-choferes.test.ts` (FB-030) | Liquidación sin adelantos; adelantos y ajustes en la cuenta corriente; orden de pago eligiendo qué pagar (no negativa, sin pagar dos veces, con salida de banco y PDF); anulación que devuelve todo a pendiente; liquidación pagada antes cuenta su pago; filtro con saldo anterior; talonarios (numeración propia, próximo número solo hacia adelante, liquidación desde el talonario) |
 | `cuenta-corriente-choferes.test.ts` (FB-034) | Pendiente de liquidar (viajes, comisión estimada, borradores); la liquidación en borrador no cuenta, la revisada sí y se paga |
 | `viajes-integracion.test.ts` (FB-036) | Retorno previsto: obligatorio responder, destino obligatorio, origen por defecto el destino; «sin retorno» limpia origen y destino |
+| `viajes-integracion.test.ts` (FB-039) | El retorno sale con el mismo equipo con la ida en viaje; un tercer viaje no; cada uno se finaliza con su descarga y el equipo queda libre recién al terminar el último |
+| `viajes-integracion.test.ts` (FB-041) | Retorno sin toneladas de origen = Pendiente; la ida descarga y el equipo sigue En viaje y bloqueado; con toneladas de origen En viaje; con descarga Finalizado y equipo Disponible |
+| `cuenta-corriente-choferes.test.ts` (FB-040) | La revisada figura en la cuenta pero no se puede pagar; aprobada, sí. Revisar y aprobar son permisos distintos (Logística revisa, no aprueba) |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

@@ -3,7 +3,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ESTADOS_VIAJE, diferenciaToneladas, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { tn, fecha, num, pesos } from "@/lib/formato";
-import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 
 export const metadata = { title: "Viajes" };
 const POR_PAGINA = 50;
@@ -32,7 +32,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
     prisma.viaje.aggregate({ where: { ...where, estado: where.estado ?? { not: "CANCELADO" } }, _sum: { importe: true, toneladas: true } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
-  const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina")) as Record<string, string>, pagina: String(p) })}`;
+  const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "ok")) as Record<string, string>, pagina: String(p) })}`;
 
   return (
     <>
@@ -40,6 +40,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.exportar") && <a className="btn-secundario" href={`/api/exportar-viajes${qs(1)}`}>Exportar CSV</a>}
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" />
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">

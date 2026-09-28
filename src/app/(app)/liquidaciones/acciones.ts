@@ -69,7 +69,9 @@ export async function actualizarAccion(id: number) {
   volver(id, msg);
 }
 
-const PERMISO_ESTADO: Record<string, string> = { REVISADA: "liquidaciones.editar", BORRADOR: "liquidaciones.editar", APROBADA: "liquidaciones.aprobar", PAGADA: "liquidaciones.liquidar", ANULADA: "liquidaciones.anular" };
+// Revisar y aprobar son permisos distintos (FB-040): unos usuarios revisan y otros aprueban.
+// Volver a borrador (rechazar una revisada) lo puede hacer quien revisa o quien aprueba.
+const PERMISO_ESTADO: Record<string, string | string[]> = { REVISADA: "liquidaciones.revisar", BORRADOR: ["liquidaciones.revisar", "liquidaciones.aprobar"], APROBADA: "liquidaciones.aprobar", PAGADA: "liquidaciones.liquidar", ANULADA: "liquidaciones.anular" };
 
 export async function estadoAccion(id: number, f: FormData) {
   const nuevo = String(f.get("estado"));

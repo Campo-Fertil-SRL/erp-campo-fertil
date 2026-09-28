@@ -111,7 +111,7 @@ describe("cuenta corriente de choferes y talonarios (FB-030)", () => {
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq } })).numero).toBe(500);
   });
 
-  it("la liquidación revisada ya está en la cuenta corriente y se puede pagar; pendiente de liquidar (FB-034)", async () => {
+  it("la revisada ya está en la cuenta corriente, pero se paga recién aprobada; pendiente de liquidar (FB-034/FB-040)", async () => {
     const antes = await pendienteDeLiquidar(ctx.ch);
     expect([antes.viajes, antes.comisionEstimada.toString(), antes.borradores.length]).toEqual([2, "200000", 0]);
     const liq = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
@@ -120,10 +120,24 @@ describe("cuenta corriente de choferes y talonarios (FB-030)", () => {
     expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("0"); // en borrador todavía no cuenta
     await cambiarEstadoLiquidacion(liq, "REVISADA", actor);
     expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("200000");
+    // Revisada: figura en la cuenta, espera la aprobación y todavía no se puede pagar
+    expect((await pendienteDeLiquidar(ctx.ch)).revisadas.map((l) => l.id)).toEqual([liq]);
+    expect((await pendientesDePago(ctx.ch)).liquidaciones).toHaveLength(0);
+    await expect(crearPagoChofer({ choferId: ctx.ch, fecha: d("2026-10-01"), medio: "Efectivo", liquidacionIds: [liq], ajusteIds: [], adelantoIds: [] }, actor)).rejects.toThrow();
+    await cambiarEstadoLiquidacion(liq, "APROBADA", actor);
     expect((await pendientesDePago(ctx.ch)).liquidaciones.map((l) => l.id)).toEqual([liq]);
     const pago = await crearPagoChofer({ choferId: ctx.ch, fecha: d("2026-10-01"), medio: "Efectivo", liquidacionIds: [liq], ajusteIds: [], adelantoIds: [] }, actor);
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq } })).estado).toBe("PAGADA");
     expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("0");
     expect(pago).toBeGreaterThan(0);
+  });
+
+  it("revisar y aprobar son permisos distintos: Logística revisa, la aprobación queda para otro rol (FB-040)", async () => {
+    const { MODULOS, permisosInicialesDeRol } = await import("@/lib/permisos-catalogo");
+    expect(MODULOS.find((m) => m.codigo === "liquidaciones")?.acciones).toEqual(expect.arrayContaining(["revisar", "aprobar"]));
+    const logistica = permisosInicialesDeRol("LOGISTICA");
+    expect(logistica).toContain("liquidaciones.revisar");
+    expect(logistica).not.toContain("liquidaciones.aprobar");
+    expect(permisosInicialesDeRol("ADMINISTRACION")).toEqual(expect.arrayContaining(["liquidaciones.revisar", "liquidaciones.aprobar"]));
   });
 });

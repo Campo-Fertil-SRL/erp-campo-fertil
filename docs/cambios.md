@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.23.0 — Revisar y aprobar liquidaciones, retornos y cuenta corriente en una sola pantalla (FB-039 a FB-042) (2026-09-28)
+- **Guardar un viaje vuelve a la lista de Viajes**, con un aviso del número y el estado en que quedó.
+- **Viaje de retorno**: sale con el mismo equipo y chofer aunque la ida todavía esté en viaje. Queda **Pendiente hasta que se cargan sus toneladas de origen**, pasa a **En viaje** con ellas y se **finaliza recién con sus toneladas de descarga**. La ida también se finaliza solo con su descarga. El camión y el acoplado siguen **En viaje** hasta que termina el último de los dos; el tablero de transporte muestra «Retorno: esperando carga».
+- **Liquidaciones: revisar y aprobar son permisos distintos**. Permiso nuevo **«Revisar»**. Logística puede revisar; aprobar queda para quien tenga «Aprobar» (Administración y el Administrador). **Solo las liquidaciones aprobadas se pueden pagar**: las revisadas ya figuran en la cuenta corriente, esperando la aprobación. Quien puede aprobar ve una alerta con las revisadas pendientes.
+- **Cuenta corriente de choferes en una sola pantalla**: a la izquierda la lista de choferes con su saldo; al tildar uno, su cuenta corriente aparece al costado, con los botones **Liquidación, Adelanto, Pago y Ajuste**. Los enlaces anteriores a la cuenta de un chofer siguen funcionando.
+- Base de datos: **sin migración**. El permiso nuevo se agrega solo al actualizar.
+
 ## v0.22.0 — Retorno previsto del viaje, botones de guardar fijos y facturación por fecha de factura (FB-036, FB-037, FB-038) (2026-09-28)
 - **Retorno al cargar el viaje**: antes de guardar, el viaje pregunta **¿tiene retorno?** (obligatorio). Si tiene, se indica el **origen** (por defecto el destino del viaje, se puede cambiar) y el **destino** del retorno. Al tocar «Cargar viaje de retorno», el nuevo viaje ya viene con ese origen y destino.
 - **Tablero de transporte**: el estado de los camiones muestra **Unidad (tractor + acoplado) / Estado / Viaje / Recorrido / Cliente / Chofer / Retorno (origen → destino)**.

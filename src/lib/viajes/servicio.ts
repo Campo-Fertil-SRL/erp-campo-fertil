@@ -180,10 +180,12 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
   if (d.choferId && !chofer) e.choferId = "Chofer inválido o inactivo";
   else if (chofer && chofer.estado !== "ACTIVO") e.choferId = "El chofer no está en estado Activo";
 
-  // Un equipo, camión, acoplado o chofer no puede estar en dos viajes en curso a la vez.
+  // Un equipo, camión, acoplado o chofer no puede estar en dos viajes en curso a la vez, salvo la ida y su
+  // retorno (FB-039): el retorno se carga con el mismo equipo aunque la ida todavía no tenga la descarga.
+  const excluir = [...(viajeId ? [{ id: viajeId }, { viajeIdaId: viajeId }] : []), ...(d.viajeIdaId ? [{ id: d.viajeIdaId }] : [])];
   const ocupado = async (campo: "unidadId" | "camionId" | "acopladoId" | "choferId", id: number | null | undefined, clave: string) => {
     if (!id || e[clave]) return;
-    const otro = await tx.viaje.findFirst({ where: { [campo]: id, estado: { in: ESTADOS_ACTIVOS }, ...(viajeId ? { id: { not: viajeId } } : {}) } });
+    const otro = await tx.viaje.findFirst({ where: { [campo]: id, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }], ...(excluir.length ? { NOT: excluir } : {}) } });
     if (otro) e[clave] = `${campo === "choferId" ? "El chofer" : campo === "unidadId" ? "El equipo" : campo === "camionId" ? `El camión ${unidad?.camion.patente ?? unidad?.camion.interno ?? ""}` : `El acoplado ${unidad?.acoplado?.patente ?? unidad?.acoplado?.interno ?? ""}`} ya está en el viaje ${numeroViaje(otro.numero)} en curso`;
   };
   await ocupado("unidadId", d.unidadId, "unidadId");
@@ -310,7 +312,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const asignado = datos.tipoTransporte === "CONTRATADO" ? !!datos.transportistaId : !!(datos.unidadId && datos.choferId);
     const descargado = !!datos.toneladasDestino && Number(datos.toneladasDestino) > 0;
     if (descargado && asignado && !(datos.toneladas && Number(datos.toneladas) > 0)) return { ok: false as const, errores: { toneladas: "Para cerrar el viaje con la descarga, informá también las toneladas de origen" } };
-    const estado = asignado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
+    // El viaje de retorno queda Pendiente hasta que se informan las toneladas de origen (FB-041)
+    const cargado = !datos.viajeIdaId || (!!datos.toneladas && Number(datos.toneladas) > 0);
+    const estado = asignado && cargado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
     if (datos.tieneRetorno === "NO" && actual?.retornoEstado === "CONFIRMADO") return { ok: false as const, errores: { tieneRetorno: "Este viaje ya tiene un viaje de retorno cargado" } };
     const retornoEstado = datos.viajeIdaId ? "NO_APLICA"
       : datos.tieneRetorno === "SI" ? (actual?.retornoEstado === "CONFIRMADO" ? "CONFIRMADO" : "PENDIENTE")
@@ -333,7 +337,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
 
-    if (actual && actual.estado !== estado) await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: estado === "FINALIZADO" ? "Descarga informada: viaje finalizado" : estado === "EN_VIAJE" ? "Equipo completo: en viaje" : "Sin equipo completo" } });
+    if (actual && actual.estado !== estado) await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: estado === "FINALIZADO" ? "Descarga informada: viaje finalizado" : estado === "EN_VIAJE" ? (datos.viajeIdaId ? "Toneladas de origen cargadas: en viaje" : "Equipo completo: en viaje") : asignado ? "Retorno a la espera de las toneladas de origen" : "Sin equipo completo" } });
     if (!actual) {
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: datos.viajeIdaId ? "Alta del viaje de retorno" : "Alta del viaje" } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: viaje.id, despues: viaje }, tx);
@@ -348,14 +352,31 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     // Estado de los equipos acorde al viaje
     const nombreEq = infoEstado(estado).estadoEquipo;
     if (nombreEq && (!actual || !mismoEquipo || actual.estado !== estado)) {
-      for (const eq of [viaje.camionId, viaje.acopladoId]) if (eq) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(viaje.numero)}: ${infoEstado(estado).nombre}`, usuarioId);
+      for (const eq of [viaje.camionId, viaje.acopladoId]) {
+        // Al terminar la ida, el equipo no queda Disponible si sigue en su viaje de retorno (FB-039)
+        if (eq && (nombreEq !== "Disponible" || !(await enOtroViajeActivo(tx, eq, viaje.id)))) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(viaje.numero)}: ${infoEstado(estado).nombre}`, usuarioId);
+      }
     }
     // Si se cambió el equipo, el anterior queda libre
     if (actual && !mismoEquipo && ESTADOS_ACTIVOS.includes(actual.estado as EstadoViaje)) {
-      for (const eq of [actual.camionId, actual.acopladoId]) if (eq && eq !== viaje.camionId && eq !== viaje.acopladoId) await sincronizarEstadoEquipo(tx, eq, "Disponible", `Viaje ${numeroViaje(viaje.numero)}: se cambió el equipo`, usuarioId);
+      for (const eq of [actual.camionId, actual.acopladoId]) if (eq && eq !== viaje.camionId && eq !== viaje.acopladoId && !(await enOtroViajeActivo(tx, eq, viaje.id))) await sincronizarEstadoEquipo(tx, eq, "Disponible", `Viaje ${numeroViaje(viaje.numero)}: se cambió el equipo`, usuarioId);
     }
     return { ok: true as const, id: viaje.id };
   });
+}
+
+/** ¿El tractor o acoplado está en otro viaje en curso, o en un retorno que espera cargar (por ejemplo, el retorno de este)? */
+async function enOtroViajeActivo(tx: Tx, equipoId: number, viajeId: number) {
+  return !!(await tx.viaje.findFirst({
+    where: {
+      id: { not: viajeId },
+      AND: [
+        { OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }] },
+        { OR: [{ camionId: equipoId }, { acopladoId: equipoId }] },
+      ],
+    },
+    select: { id: true },
+  }));
 }
 
 export interface DatosCambioEstado {
@@ -403,7 +424,7 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
 
     const nombreEq = infoEstado(nuevo).estadoEquipo;
     if (nombreEq) {
-      for (const eq of [v.camionId, v.acopladoId]) if (eq) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(v.numero)}: ${infoEstado(nuevo).nombre}`, usuarioId);
+      for (const eq of [v.camionId, v.acopladoId]) if (eq && (nombreEq !== "Disponible" || !(await enOtroViajeActivo(tx, eq, id)))) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(v.numero)}: ${infoEstado(nuevo).nombre}`, usuarioId);
     }
     // Un retorno cancelado deja a la ida nuevamente con retorno pendiente.
     if (nuevo === "CANCELADO" && v.viajeIdaId) {

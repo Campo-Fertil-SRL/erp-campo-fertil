@@ -7,7 +7,7 @@ import { anularAjuste, anularPagoChofer, crearAjuste, crearPagoChofer, pendiente
 import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
-const volver = (choferId: number, msg: string) => redirect(`/cuenta-corriente-choferes/${choferId}?ok=${encodeURIComponent(msg)}`);
+const volver = (choferId: number, msg: string, accion?: string) => redirect(`/cuenta-corriente-choferes?chofer=${choferId}${accion ? `&accion=${accion}` : ""}&ok=${encodeURIComponent(msg)}`);
 const ids = (f: FormData, k: string) => f.getAll(k).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
 
 export async function ajusteAccion(choferId: number, f: FormData) {
@@ -20,16 +20,16 @@ export async function ajusteAccion(choferId: number, f: FormData) {
     if (!imp || imp === "NaN") throw new Error("Importe inválido");
     await crearAjuste({ choferId, fecha, tipo: String(f.get("tipo") ?? ""), concepto: String(f.get("concepto") ?? ""), importe: imp }, u.id);
   } catch (e) { msg = `Error: ${(e as Error).message}`; }
-  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
-  volver(choferId, msg);
+  revalidatePath("/cuenta-corriente-choferes");
+  volver(choferId, msg, "ajuste");
 }
 
 export async function anularAjusteAccion(choferId: number, ajusteId: number, f: FormData) {
   const u = await requerirPermiso("cuenta_corriente_choferes.anular");
   let msg = "Ajuste anulado.";
   try { await anularAjuste(ajusteId, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
-  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
-  volver(choferId, msg);
+  revalidatePath("/cuenta-corriente-choferes");
+  volver(choferId, msg, "ajuste");
 }
 
 export async function pagarAccion(choferId: number, f: FormData) {
@@ -42,8 +42,8 @@ export async function pagarAccion(choferId: number, f: FormData) {
       choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
       liquidacionIds: ids(f, "liquidacion"), ajusteIds: ids(f, "ajuste"), adelantoIds: ids(f, "adelanto"),
     }, u.id);
-  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`); }
-  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`, "pago"); }
+  revalidatePath("/cuenta-corriente-choferes");
   revalidatePath("/pagos-choferes");
   redirect(`/pagos-choferes/${id}?ok=${encodeURIComponent("Orden de pago registrada.")}`);
 }
@@ -65,9 +65,9 @@ export async function liquidarAccion(choferId: number) {
     const hoy = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
     const desde = p.desde ?? new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
     id = await crearLiquidacion({ choferId, desde, hasta: hoy }, u.id);
-  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`); }
-  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
-  redirect(`/liquidaciones/${id}?ok=${encodeURIComponent("Liquidación creada en Borrador: revisala y marcala como revisada para que pase a la cuenta corriente.")}`);
+  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`, "liquidacion"); }
+  revalidatePath("/cuenta-corriente-choferes");
+  redirect(`/liquidaciones/${id}?ok=${encodeURIComponent("Liquidación creada en Borrador: revisala y marcala como revisada; después la aprueba quien tenga ese permiso y queda lista para pagar.")}`);
 }
 
 /** Adelanto cargado desde la cuenta corriente del chofer (FB-034). */
@@ -81,6 +81,6 @@ export async function adelantoAccion(choferId: number, f: FormData) {
     if (!imp || imp === "NaN") throw new Error("Importe inválido");
     await crearAdelanto({ choferId, fecha, importe: imp, concepto: String(f.get("concepto") ?? ""), medio: String(f.get("medio") ?? "") || null }, u.id);
   } catch (e) { msg = `Error: ${(e as Error).message}`; }
-  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
-  volver(choferId, msg);
+  revalidatePath("/cuenta-corriente-choferes");
+  volver(choferId, msg, "adelanto");
 }
