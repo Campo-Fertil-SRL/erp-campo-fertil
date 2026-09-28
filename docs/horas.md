@@ -9,7 +9,7 @@ Se separa en dos modos (FB-005):
 Dentro de cada modo se indica la categoría (FB-003): Desarrollo · Correcciones · Pruebas automáticas · Despliegue/configuración.
 La **espera** (Claude sin trabajar, esperando una acción de la usuaria) no se suma.
 
-Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo de **carga y adaptación de datos** (modo **Usuaria**): es tiempo del proyecto, pero no de Claude. Se toma desde que avisa que empieza hasta que avisa que importó (reloj real).
+Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo de **carga y adaptación de datos** (modo **Usuaria**): es tiempo del proyecto, pero no de Claude. Se toma desde que avisa que empieza hasta que avisa que importó (reloj real). Desde el 28/09 00:24 UTC también se registra su tiempo de **pruebas y consultas** del sistema, hasta que avise que terminó.
 
 ## Resumen acumulado
 
@@ -19,6 +19,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | **Interactivo** | 1 h 51 m | 1 h 22 m | — | 0 h 33 m | **3 h 46 m** |
 | **Total trabajo** | | | | | **8 h 52 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
+| **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
 ## Detalle
@@ -157,6 +158,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-28 | 00:10 | 00:15 | 0 h 05 m | Interactivo | Desarrollo | 10 | FB-036 retorno previsto en el viaje y tablero; FB-037 barra de guardar fija; FB-038 facturación por fecha de factura; prueba nueva (180) y navegador |
 | 2026-09-28 | 00:15 | 00:16 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.22.0 |
 | 2026-09-28 | 00:23 | 00:24 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.22.0 (verde) |
+| 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.
