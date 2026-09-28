@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 24 m | 0 h 37 m | **5 h 04 m** |
-| **Interactivo** | 1 h 37 m | 1 h 15 m | — | 0 h 31 m | **3 h 23 m** |
-| **Total trabajo** | | | | | **8 h 27 m** |
+| **Interactivo** | 1 h 46 m | 1 h 22 m | — | 0 h 32 m | **3 h 40 m** |
+| **Total trabajo** | | | | | **8 h 44 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -150,6 +150,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-27 | 23:26 | 23:39 | 0 h 13 m | Interactivo | Desarrollo | 10 | FB-030 cuenta corriente de choferes, ajustes, órdenes de pago con PDF, adelantos fuera de la liquidación y talonarios de todos los comprobantes internos (migración aditiva); 3 pruebas nuevas (178) y circuito completo en navegador |
 | 2026-09-27 | 23:39 | 23:40 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.20.0 |
 | 2026-09-27 | 23:48 | 23:49 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.19.0 y v0.20.0 (verdes) |
+| 2026-09-27 | 23:49 | 23:58 | 0 h 09 m | Interactivo | Desarrollo | 10 | FB-035: medición de la construcción con Docker y cachés de compilación/paquetes, construcción de respaldo sin cachés |
+| 2026-09-27 | 23:58 | 00:05 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-034: liquidaciones revisadas en la cuenta corriente; liquidación, adelanto y pago en la misma pantalla; pruebas (179) y navegador |
+| 2026-09-28 | 00:05 | 00:06 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.21.0 |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
 > Etapa 3: en pausa 00:08–00:28 a pedido de la usuaria; retomada con su indicación e incluyendo FB-007.

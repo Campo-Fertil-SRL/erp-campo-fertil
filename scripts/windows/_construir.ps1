@@ -1,7 +1,7 @@
 ﻿# Construcción de la imagen del ERP tolerante a cortes de Internet (se carga con ". _construir.ps1" después de _comun.ps1).
 # 1) Reintenta cuando el error es de conexión (Docker Hub o npm no responden).
 # 2) Si Docker Hub sigue sin responder y la imagen base ya está en la PC, construye con el constructor clásico,
-#    que la usa sin consultar Internet. La variable DOCKER_BUILDKIT se cambia solo para este proceso.
+#    que la usa sin consultar Internet (con una copia del Dockerfile sin las cachés de compilación). La variable DOCKER_BUILDKIT se cambia solo para este proceso.
 
 $script:ImagenBase = 'node:22-alpine'
 
@@ -27,9 +27,13 @@ function Construir-App {
     }
     if ((Ejecutar 'docker' @('image', 'inspect', $script:ImagenBase)).Codigo -eq 0) {
         Info 'Docker Hub no responde: se construye con la imagen base que ya está en esta PC...'
+        # El constructor clásico no admite las cachés de compilación (--mount): se usa una copia del Dockerfile sin ellas.
+        $raiz = $script:Raiz
+        $clasico = Join-Path $raiz 'Dockerfile.clasico'
+        (Get-Content (Join-Path $raiz 'Dockerfile') -Raw) -replace '--mount=type=cache,target=\S+\s+', '' | Set-Content -Path $clasico -Encoding UTF8
         $antes = $env:DOCKER_BUILDKIT
         $env:DOCKER_BUILDKIT = '0'
-        try { $r = Compose @('build') -Mostrar } finally { $env:DOCKER_BUILDKIT = $antes }
+        try { $r = Ejecutar 'docker' @('build', '-f', $clasico, '-t', 'erp-app:latest', $raiz) -Mostrar } finally { $env:DOCKER_BUILDKIT = $antes; Remove-Item $clasico -ErrorAction SilentlyContinue }
         if ($r.Codigo -eq 0) { return $r }
         $ultimo = $r
     }

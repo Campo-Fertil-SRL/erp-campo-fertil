@@ -5,11 +5,11 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { numeroLiquidacion } from "@/lib/liquidaciones";
 import { numeroComprobante } from "@/lib/talonarios";
-import { extractoChofer, pendientesDePago, MEDIOS_PAGO_CHOFER } from "@/lib/choferes/cuentaCorriente";
+import { extractoChofer, pendientesDePago, pendienteDeLiquidar, MEDIOS_PAGO_CHOFER } from "@/lib/choferes/cuentaCorriente";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
-import { ajusteAccion, anularAjusteAccion, pagarAccion } from "../acciones";
+import { adelantoAccion, ajusteAccion, anularAjusteAccion, liquidarAccion, pagarAccion } from "../acciones";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -22,11 +22,11 @@ export default async function CuentaCorrienteChofer({ params, searchParams }: { 
   if (!chofer) notFound();
   const sp = await searchParams;
   const desde = aFecha(sp.desde), hasta = aFecha(sp.hasta);
-  const [cc, pend, ajustes] = await Promise.all([extractoChofer(id, desde, hasta), pendientesDePago(id), prisma.ajusteChofer.findMany({ where: { choferId: id }, orderBy: { fecha: "desc" }, take: 50, include: { pago: true } })]);
+  const [cc, pend, porLiquidar, ajustes] = await Promise.all([extractoChofer(id, desde, hasta), pendientesDePago(id), pendienteDeLiquidar(id), prisma.ajusteChofer.findMany({ where: { choferId: id }, orderBy: { fecha: "desc" }, take: 50, include: { pago: true } })]);
   const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const qs = new URLSearchParams(Object.entries({ desde: sp.desde ?? "", hasta: sp.hasta ?? "" }).filter(([, v]) => v)).toString();
   const items = [
-    ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})`, importe: Number(l.total) })),
+    ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})${l.estado === "REVISADA" ? " · revisada" : ""}`, importe: Number(l.total) })),
     ...pend.ajustes.map((j) => ({ id: j.id, tipo: "ajuste" as const, texto: `Ajuste ${numeroComprobante("AJUSTE_CHOFER", j.numero)} ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? Number(j.importe) : -Number(j.importe) })),
     ...pend.adelantos.map((a) => ({ id: a.id, tipo: "adelanto" as const, texto: `Adelanto ${numeroComprobante("ADELANTO", a.numero)} del ${fecha(a.fecha)}: ${a.concepto}`, importe: -Number(a.importe) })),
   ];
@@ -37,10 +37,35 @@ export default async function CuentaCorrienteChofer({ params, searchParams }: { 
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
 
+      <div className="mb-5 grid gap-5 lg:grid-cols-2">
+        <section className="tarjeta p-4">
+          <h2 className="mb-2 text-sm font-semibold">1. Liquidación</h2>
+          {porLiquidar.viajes > 0 ? (
+            <p className="text-sm">Hay <b>{porLiquidar.viajes} viaje(s) finalizado(s) sin liquidar</b> (desde el {fecha(porLiquidar.desde)}) · comisión estimada <b>{pesos(porLiquidar.comisionEstimada)}</b>.</p>
+          ) : <p className="text-sm text-gray-600">No hay viajes finalizados pendientes de liquidar.</p>}
+          {porLiquidar.borradores.length > 0 && <p className="mt-1 text-sm text-orange-700">En preparación (borrador): {porLiquidar.borradores.map((b, i) => <span key={b.id}>{i ? ", " : ""}<Link className="underline" href={`/liquidaciones/${b.id}`}>{numeroLiquidacion(b.numero)} ({pesos(b.total)})</Link></span>)}. Marcala como revisada para que pase a esta cuenta.</p>}
+          {porLiquidar.viajes > 0 && tienePermiso(u, "liquidaciones.crear") && <form action={liquidarAccion.bind(null, id)} className="mt-3"><button className="btn-primario">Hacer la liquidación</button></form>}
+          <p className="mt-2 text-xs text-gray-500">La liquidación aparece en esta cuenta cuando está <b>revisada</b> (o aprobada) y se paga desde acá abajo.</p>
+        </section>
+        {tienePermiso(u, "adelantos.crear") && (
+          <section className="tarjeta p-4">
+            <h2 className="mb-2 text-sm font-semibold">2. Adelanto</h2>
+            <form action={adelantoAccion.bind(null, id)} className="grid gap-2 sm:grid-cols-2">
+              <input type="date" name="fecha" defaultValue={iso(new Date())} className="input" aria-label="Fecha" required />
+              <input name="importe" inputMode="decimal" placeholder="Importe $" className="input" required />
+              <input name="concepto" placeholder="Concepto (ej. anticipo, combustible)" className="input sm:col-span-2" required maxLength={200} />
+              <select name="medio" className="input" aria-label="Medio"><option>Efectivo</option><option>Transferencia</option><option>Otro</option></select>
+              <button className="btn-secundario">Registrar adelanto</button>
+            </form>
+            <p className="mt-2 text-xs text-gray-500">Resta del saldo del chofer y se descuenta al pagarle.</p>
+          </section>
+        )}
+      </div>
+
       {tienePermiso(u, "pagos_choferes.crear") && (
         <section className="tarjeta mb-5 overflow-x-auto p-4">
-          <h2 className="mb-2 text-sm font-semibold">Pagar: elegí qué liquidaciones y ajustes pagar y qué adelantos descontar</h2>
-          {items.length === 0 ? <Vacio>No hay nada pendiente de pago. Las liquidaciones aparecen acá cuando están Aprobadas.</Vacio> : <FormPagar accion={pagarAccion.bind(null, id)} items={items} cuentas={cuentas} medios={MEDIOS_PAGO_CHOFER} hoy={iso(new Date())} />}
+          <h2 className="mb-2 text-sm font-semibold">3. Pago: elegí qué liquidaciones y ajustes pagar y qué adelantos descontar</h2>
+          {items.length === 0 ? <Vacio>No hay nada pendiente de pago. Las liquidaciones aparecen acá cuando están revisadas o aprobadas.</Vacio> : <FormPagar accion={pagarAccion.bind(null, id)} items={items} cuentas={cuentas} medios={MEDIOS_PAGO_CHOFER} hoy={iso(new Date())} />}
         </section>
       )}
 

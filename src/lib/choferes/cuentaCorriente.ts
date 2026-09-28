@@ -1,5 +1,5 @@
 // Cuenta corriente de choferes (FB-030). Saldo = lo que se le debe al chofer:
-//   + liquidaciones aprobadas (o pagadas) y ajustes a favor
+//   + liquidaciones revisadas, aprobadas o pagadas (FB-034) y ajustes a favor
 //   − adelantos, ajustes en contra y pagos.
 // Se paga eligiendo qué liquidaciones y ajustes pagar y qué adelantos descontar: queda una orden de pago numerada
 // (talonario PAGO_CHOFER) con su PDF. Nada se borra: ajustes y órdenes de pago se anulan con motivo.
@@ -10,6 +10,10 @@ import { siguienteNumero, numeroComprobante } from "../talonarios";
 import { numeroLiquidacion } from "../liquidaciones";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
+
+/** Liquidaciones que cuentan en la cuenta corriente y las que se pueden pagar (FB-034: también las revisadas). */
+export const LIQ_EN_CUENTA = ["REVISADA", "APROBADA", "PAGADA"];
+export const LIQ_A_PAGAR = ["REVISADA", "APROBADA"];
 
 export const MEDIOS_PAGO_CHOFER = ["Transferencia", "Efectivo", "Cheque", "Otro"];
 
@@ -28,7 +32,7 @@ export interface MovimientoCC {
 /** Extracto de la cuenta corriente con saldo acumulado (y el saldo anterior al período, si se filtra). */
 export async function extractoChofer(choferId: number, desde?: Date | null, hasta?: Date | null) {
   const [liqs, adelantos, ajustes, pagos] = await Promise.all([
-    prisma.liquidacion.findMany({ where: { choferId, estado: { in: ["APROBADA", "PAGADA"] } } }),
+    prisma.liquidacion.findMany({ where: { choferId, estado: { in: LIQ_EN_CUENTA } } }),
     prisma.adelantoChofer.findMany({ where: { choferId, anulado: false, liquidacionId: null } }),
     prisma.ajusteChofer.findMany({ where: { choferId, anulado: false } }),
     prisma.pagoChofer.findMany({ where: { choferId, anulado: false } }),
@@ -56,10 +60,10 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
 
 const fmt = (x: Date) => x.toISOString().slice(0, 10).split("-").reverse().join("/");
 
-/** Lo que se puede elegir para pagar: liquidaciones aprobadas sin pagar, ajustes y adelantos sin orden de pago. */
+/** Lo que se puede elegir para pagar: liquidaciones revisadas o aprobadas sin pagar, ajustes y adelantos sin orden de pago. */
 export async function pendientesDePago(choferId: number, db: Tx | typeof prisma = prisma) {
   const [liquidaciones, ajustes, adelantos] = await Promise.all([
-    db.liquidacion.findMany({ where: { choferId, estado: "APROBADA", pagoId: null }, orderBy: { hasta: "asc" } }),
+    db.liquidacion.findMany({ where: { choferId, estado: { in: LIQ_A_PAGAR }, pagoId: null }, orderBy: { hasta: "asc" } }),
     db.ajusteChofer.findMany({ where: { choferId, anulado: false, pagoId: null }, orderBy: { fecha: "asc" } }),
     db.adelantoChofer.findMany({ where: { choferId, anulado: false, liquidacionId: null, pagoId: null }, orderBy: { fecha: "asc" } }),
   ]);
@@ -73,6 +77,16 @@ export async function resumenChoferes() {
     const [e, p] = await Promise.all([extractoChofer(c.id), pendientesDePago(c.id)]);
     return { chofer: c, saldo: e.saldo, liquidacionesAPagar: p.liquidaciones.length, adelantosSinDescontar: p.adelantos.length };
   }));
+}
+
+/** Viajes finalizados del chofer que todavía no están en ninguna liquidación (para «Hacer la liquidación»). */
+export async function pendienteDeLiquidar(choferId: number) {
+  const viajes = await prisma.viaje.findMany({ where: { choferId, estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null }, orderBy: { fecha: "asc" }, select: { id: true, fecha: true, comisionImporte: true } });
+  const borradores = await prisma.liquidacion.findMany({ where: { choferId, estado: "BORRADOR" }, orderBy: { numero: "asc" } });
+  return {
+    viajes: viajes.length, desde: viajes[0]?.fecha ?? null, hasta: viajes.at(-1)?.fecha ?? null,
+    comisionEstimada: viajes.reduce((a, v) => a.add(d(v.comisionImporte)), new Decimal(0)), borradores,
+  };
 }
 
 export async function crearAjuste(a: { choferId: number; fecha: Date; tipo: string; concepto: string; importe: string; esDemo?: boolean }, usuarioId: number) {
@@ -116,7 +130,7 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
     const chofer = await tx.chofer.findUnique({ where: { id: e.choferId } });
     if (!chofer) throw new Error("Chofer inexistente");
     const [liqs, ajs, ads] = await Promise.all([
-      tx.liquidacion.findMany({ where: { id: { in: liqIds }, choferId: e.choferId, estado: "APROBADA", pagoId: null } }),
+      tx.liquidacion.findMany({ where: { id: { in: liqIds }, choferId: e.choferId, estado: { in: LIQ_A_PAGAR }, pagoId: null } }),
       tx.ajusteChofer.findMany({ where: { id: { in: ajIds }, choferId: e.choferId, anulado: false, pagoId: null } }),
       tx.adelantoChofer.findMany({ where: { id: { in: adIds }, choferId: e.choferId, anulado: false, liquidacionId: null, pagoId: null } }),
     ]);
@@ -143,7 +157,7 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
     });
     for (const l of liqs) {
       await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "PAGADA", pagoId: pago.id, fechaPago: e.fecha, medioPago: e.medio } });
-      await tx.historialLiquidacion.create({ data: { liquidacionId: l.id, estado: "PAGADA", usuarioId, observacion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)}` } });
+      await tx.historialLiquidacion.create({ data: { liquidacionId: l.id, estado: "PAGADA", usuarioId, observacion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)}${l.estado === "REVISADA" ? " (estaba revisada: se da por aprobada al pagarla)" : ""}` } });
     }
     if (ajs.length) await tx.ajusteChofer.updateMany({ where: { id: { in: ajs.map((x) => x.id) } }, data: { pagoId: pago.id } });
     if (ads.length) await tx.adelantoChofer.updateMany({ where: { id: { in: ads.map((x) => x.id) } }, data: { pagoId: pago.id } });

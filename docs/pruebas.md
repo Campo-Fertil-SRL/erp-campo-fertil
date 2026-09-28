@@ -34,6 +34,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `viajes-integracion.test.ts` (FB-031) | Estado automático: Pendiente → En viaje con el equipo → Finalizado con la descarga (pide origen), equipos Disponibles y viaje cerrado |
 | `liquidaciones.test.ts` (FB-033) | El viaje guarda la tarifa del chofer (monto) y la liquidación aplica el % de la ficha vigente al liquidar; una vez liquidada no cambia; sin % = 0 |
 | `cuenta-corriente-choferes.test.ts` (FB-030) | Liquidación sin adelantos; adelantos y ajustes en la cuenta corriente; orden de pago eligiendo qué pagar (no negativa, sin pagar dos veces, con salida de banco y PDF); anulación que devuelve todo a pendiente; liquidación pagada antes cuenta su pago; filtro con saldo anterior; talonarios (numeración propia, próximo número solo hacia adelante, liquidación desde el talonario) |
+| `cuenta-corriente-choferes.test.ts` (FB-034) | Pendiente de liquidar (viajes, comisión estimada, borradores); la liquidación en borrador no cuenta, la revisada sí y se paga |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { parsearNumero } from "@/lib/validaciones";
-import { anularAjuste, anularPagoChofer, crearAjuste, crearPagoChofer } from "@/lib/choferes/cuentaCorriente";
+import { anularAjuste, anularPagoChofer, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
+import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
 const volver = (choferId: number, msg: string) => redirect(`/cuenta-corriente-choferes/${choferId}?ok=${encodeURIComponent(msg)}`);
@@ -53,4 +54,33 @@ export async function anularPagoAccion(id: number, f: FormData) {
   try { await anularPagoChofer(id, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/pagos-choferes");
   redirect(`/pagos-choferes/${id}?ok=${encodeURIComponent(msg)}`);
+}
+
+/** «Hacer la liquidación» desde la cuenta corriente: todos los viajes finalizados sin liquidar, hasta hoy (FB-034). */
+export async function liquidarAccion(choferId: number) {
+  const u = await requerirPermiso("liquidaciones.crear");
+  let id = 0;
+  try {
+    const p = await pendienteDeLiquidar(choferId);
+    const hoy = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    const desde = p.desde ?? new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1));
+    id = await crearLiquidacion({ choferId, desde, hasta: hoy }, u.id);
+  } catch (e) { volver(choferId, `Error: ${(e as Error).message}`); }
+  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  redirect(`/liquidaciones/${id}?ok=${encodeURIComponent("Liquidación creada en Borrador: revisala y marcala como revisada para que pase a la cuenta corriente.")}`);
+}
+
+/** Adelanto cargado desde la cuenta corriente del chofer (FB-034). */
+export async function adelantoAccion(choferId: number, f: FormData) {
+  const u = await requerirPermiso("adelantos.crear");
+  let msg = "Adelanto registrado.";
+  try {
+    const fecha = fechaDe(String(f.get("fecha") ?? ""));
+    const imp = parsearNumero(String(f.get("importe") ?? ""));
+    if (!fecha) throw new Error("Fecha inválida");
+    if (!imp || imp === "NaN") throw new Error("Importe inválido");
+    await crearAdelanto({ choferId, fecha, importe: imp, concepto: String(f.get("concepto") ?? ""), medio: String(f.get("medio") ?? "") || null }, u.id);
+  } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath(`/cuenta-corriente-choferes/${choferId}`);
+  volver(choferId, msg);
 }

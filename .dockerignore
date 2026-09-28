@@ -10,3 +10,12 @@ src/generated
 coverage
 *.tsbuildinfo
 docker-data
+# No forman parte de la aplicación: si una versión solo cambia esto, no hace falta recompilar
+docs
+tests
+*.md
+*.bat
+.github
+scripts/windows
+vitest.config.mts
+Dockerfile.clasico

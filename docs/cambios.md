@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.21.0 — Cuenta corriente con liquidación, adelanto y pago; actualizaciones más rápidas (FB-034, FB-035) (2026-09-28)
+- **Liquidaciones revisadas en la cuenta corriente**: apenas se marca como revisada, la liquidación suma en la cuenta corriente del chofer y se puede pagar (al pagarla queda Pagada; no hace falta aprobarla antes).
+- **Todo en la misma pantalla** de la cuenta corriente del chofer: **1. Liquidación** (cuántos viajes finalizados faltan liquidar y la comisión estimada, botón **«Hacer la liquidación»** y las que están en borrador), **2. Adelanto** (se carga ahí mismo) y **3. Pago**.
+- **Actualizar el ERP es más rápido**: la construcción guarda la caché de compilación y de paquetes entre una versión y otra, y si una versión solo cambia documentación no se vuelve a compilar. En la máquina de pruebas: con cambios de código, de 62 a 27 segundos; solo documentación, de 62 a 1 segundo. La primera actualización con esta versión tarda lo de siempre (arma la caché).
+
 ## v0.20.0 — Cuenta corriente de choferes, órdenes de pago y talonarios (FB-030) (2026-09-27)
 - **Sección Choferes** en el menú: Choferes, **Cuenta corriente**, Liquidaciones, Adelantos y **Órdenes de pago**.
 - **Cuenta corriente de cada chofer**: extracto con saldo acumulado — suman las **liquidaciones aprobadas** y los **ajustes a favor**; restan los **adelantos**, los **ajustes en contra** y los **pagos**. Filtro por fechas (con saldo anterior) y descarga en **PDF**. El listado muestra el saldo de todos los choferes.

@@ -7,11 +7,13 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 FROM base AS build
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Los paquetes solo se vuelven a instalar si cambió package-lock.json (y la descarga queda en caché).
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY . .
 # URL ficticia: la compilación no se conecta a ninguna base.
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
-RUN npx prisma generate && npx next build && npm prune --omit=dev --no-audit --no-fund
+# La caché de compilación de Next.js se conserva entre actualizaciones: solo se recompila lo que cambió.
+RUN --mount=type=cache,target=/app/.next/cache npx prisma generate && npx next build && npm prune --omit=dev --no-audit --no-fund
 
 FROM base AS runner
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 STORAGE_DIR=/app/storage

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarViaje, type EntradaViaje } from "@/lib/viajes/servicio";
 import { crearLiquidacion, cambiarEstadoLiquidacion, crearAdelanto, anularAdelanto } from "@/lib/liquidaciones";
-import { extractoChofer, pendientesDePago, crearAjuste, anularAjuste, crearPagoChofer, anularPagoChofer } from "@/lib/choferes/cuentaCorriente";
+import { extractoChofer, pendientesDePago, pendienteDeLiquidar, crearAjuste, anularAjuste, crearPagoChofer, anularPagoChofer } from "@/lib/choferes/cuentaCorriente";
 import { fijarProximo, listarTalonarios, numeroComprobante } from "@/lib/talonarios";
 import { pdfPagoChofer } from "@/lib/choferes/pdf";
 import { limpiar, adminId } from "./helpers";
@@ -109,5 +109,21 @@ describe("cuenta corriente de choferes y talonarios (FB-030)", () => {
     await fijarProximo("LIQUIDACION", 500, actor);
     const liq = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq } })).numero).toBe(500);
+  });
+
+  it("la liquidación revisada ya está en la cuenta corriente y se puede pagar; pendiente de liquidar (FB-034)", async () => {
+    const antes = await pendienteDeLiquidar(ctx.ch);
+    expect([antes.viajes, antes.comisionEstimada.toString(), antes.borradores.length]).toEqual([2, "200000", 0]);
+    const liq = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
+    const p1 = await pendienteDeLiquidar(ctx.ch);
+    expect([p1.viajes, p1.borradores.map((b) => b.id)]).toEqual([0, [liq]]);
+    expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("0"); // en borrador todavía no cuenta
+    await cambiarEstadoLiquidacion(liq, "REVISADA", actor);
+    expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("200000");
+    expect((await pendientesDePago(ctx.ch)).liquidaciones.map((l) => l.id)).toEqual([liq]);
+    const pago = await crearPagoChofer({ choferId: ctx.ch, fecha: d("2026-10-01"), medio: "Efectivo", liquidacionIds: [liq], ajusteIds: [], adelantoIds: [] }, actor);
+    expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: liq } })).estado).toBe("PAGADA");
+    expect((await extractoChofer(ctx.ch)).saldo.toString()).toBe("0");
+    expect(pago).toBeGreaterThan(0);
   });
 });

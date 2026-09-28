@@ -107,6 +107,10 @@ nunca rutas de Windows. Local: volumen `erp_archivos`. En un VPS: mismo volumen 
 con `docker run --rm -v erp_archivos:/d -v $PWD/backups:/b alpine tar czf /b/archivos.tgz -C /d .`)
 o un servicio compatible S3 cambiando `STORAGE_DRIVER`.
 
+## 8 bis. Velocidad de las actualizaciones (FB-035)
+
+La imagen se construye con BuildKit guardando la caché de paquetes (`/root/.npm`) y de compilación de Next.js (`.next/cache`) entre versiones; `.dockerignore` excluye documentación, pruebas y scripts de Windows, así que una versión que solo cambia esos archivos no recompila. Si Docker Hub no responde, la construcción de respaldo (constructor clásico) usa una copia temporal del Dockerfile sin las cachés.
+
 ## 9. Verificación continua
 
 GitHub Actions (`.github/workflows/ci.yml`) en cada push: tipos, pruebas automáticas, build, sintaxis de

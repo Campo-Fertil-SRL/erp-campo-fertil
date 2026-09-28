@@ -14,3 +14,4 @@ docker-data/
 storage/
 .docker-reinstalar
 .actualizacion-pendiente
+Dockerfile.clasico
