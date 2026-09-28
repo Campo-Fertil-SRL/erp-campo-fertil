@@ -87,12 +87,42 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     const r = await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.base) }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
-    expect([v.retornoEstado, v.retornoOrigenId, v.retornoDestinoId]).toEqual(["PENDIENTE", ctx.puerto, ctx.base]);
-    // Sin retorno: queda así y sin origen/destino de retorno
-    const r2 = await guardarViaje(ida({ tieneRetorno: "NO", retornoDestinoId: String(ctx.base) }), r.id, actor);
-    expect(r2.ok).toBe(true);
-    const v2 = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
-    expect([v2.retornoEstado, v2.retornoOrigenId, v2.retornoDestinoId]).toEqual(["SIN_RETORNO", null, null]);
+    expect([v.retornoEstado, v.retornoOrigenId, v.retornoDestinoId]).toEqual(["CONFIRMADO", ctx.puerto, ctx.base]);
+    // Sin retorno: queda así y sin origen/destino de retorno (viaje sin retorno automático)
+    const otro = await guardarViaje(ida({ unidadId: String(ctx.u2), choferId: String(ctx.chofer2), tieneRetorno: "NO", retornoDestinoId: String(ctx.base) }), null, actor);
+    if (!otro.ok) throw new Error(JSON.stringify(otro.errores));
+    const v2 = await prisma.viaje.findUniqueOrThrow({ where: { id: otro.id }, include: { viajeRetorno: true } });
+    expect([v2.retornoEstado, v2.retornoOrigenId, v2.retornoDestinoId, v2.viajeRetorno]).toEqual(["SIN_RETORNO", null, null, null]);
+    // Con retorno cargado ya no se puede decir que no tiene
+    const r3 = await guardarViaje(ida({ tieneRetorno: "NO" }), r.id, actor);
+    expect(r3.ok === false && r3.errores.tieneRetorno).toMatch(/ya tiene un viaje de retorno/);
+  });
+
+  it("con retorno se crea solo el viaje de retorno: Pendiente → En viaje con t de origen → Finalizado; cancelado = Retorno anulado (FB-047)", async () => {
+    const r = await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.sinZona) }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const ret = await prisma.viaje.findFirstOrThrow({ where: { viajeIdaId: r.id } });
+    expect([ret.origenId, ret.destinoId, ret.unidadId, ret.choferId, ret.estado, ret.clienteId]).toEqual([ctx.puerto, ctx.sinZona, ctx.u1, ctx.chofer, "PENDIENTE", ctx.cli]);
+    // Guardar la ida otra vez no duplica el retorno; si cambia el destino del retorno, lo acompaña (sigue pendiente)
+    expect((await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.base) }), r.id, actor)).ok).toBe(true);
+    expect((await prisma.viaje.findMany({ where: { viajeIdaId: r.id } })).map((x) => x.destinoId)).toEqual([ctx.base]);
+    const datosRet = (o: Partial<EntradaViaje> = {}) => ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id), toneladas: "", ...o });
+    expect((await guardarViaje(datosRet({ toneladas: "27" }), ret.id, actor)).ok).toBe(true);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: ret.id } })).estado).toBe("EN_VIAJE");
+    // Cancelar el retorno: la ida queda con «Retorno anulado» y editarla no lo vuelve a crear
+    await cambiarEstadoViaje(ret.id, "CANCELADO", actor, { observacion: "no se cargó" });
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).retornoEstado).toBe("ANULADO");
+    expect((await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.base) }), r.id, actor)).ok).toBe(true);
+    expect([(await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).retornoEstado, await prisma.viaje.count({ where: { viajeIdaId: r.id } })]).toEqual(["ANULADO", 0]);
+  });
+
+  it("la tarifa del chofer no puede superar la del cliente (FB-048)", async () => {
+    const mayor = await guardarViaje(ida({ tarifaChoferValor: "18500" }), null, actor);
+    expect(mayor.ok === false && mayor.errores.tarifaChoferValor).toMatch(/no puede ser mayor/);
+    expect((await guardarViaje(ida({ tarifaChoferValor: "18000" }), null, actor)).ok).toBe(true); // igual, sí
+    // Modalidades distintas: se comparan los importes (30 t × 18.000 = 540.000)
+    const porViaje = await guardarViaje(ida({ unidadId: String(ctx.u2), choferId: String(ctx.chofer2), tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "600000" }), null, actor);
+    expect(porViaje.ok).toBe(false);
   });
 
   it("tarifa del chofer por viaje (monto) y tarifa cliente por viaje (FB-033)", async () => {
@@ -117,11 +147,45 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
   it("mercadería propia exige el campo de origen", async () => {
     const r = await guardarViaje(ida({ mercaderiaPropia: "1" }), null, actor);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errores.campoId).toBeTruthy();
+    if (!r.ok) expect(r.errores.loteId).toBeTruthy();
     const ok = await guardarViaje(ida({ mercaderiaPropia: "1", campoId: String(ctx.campo) }), null, actor);
     if (!ok.ok) throw new Error(JSON.stringify(ok.errores));
     const v = await prisma.viaje.findUniqueOrThrow({ where: { id: ok.id } });
     expect([v.mercaderiaPropia, v.campoId]).toEqual([true, ctx.campo]);
+  });
+
+  it("mercadería propia por campo · lote, con la cosecha de ese lote (FB-052)", async () => {
+    const lote = await prisma.lote.create({ data: { campoId: ctx.campo, nombre: "3", superficie: "100" } });
+    const otroLote = await prisma.lote.create({ data: { campoId: ctx.campo, nombre: "4", superficie: "50" } });
+    const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
+    const camp = await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027" } });
+    const s1 = await prisma.siembra.create({ data: { nombre: "t3", campaniaId: camp.id, loteId: lote.id, cultivoId: trigo.id, superficieSembrada: "100", estado: "COSECHADA" } });
+    const s2 = await prisma.siembra.create({ data: { nombre: "t4", campaniaId: camp.id, loteId: otroLote.id, cultivoId: trigo.id, superficieSembrada: "50", estado: "COSECHADA" } });
+    const c1 = await prisma.cosecha.create({ data: { siembraId: s1.id, fecha: new Date("2026-09-10T00:00:00Z"), toneladas: "300" } });
+    const c2 = await prisma.cosecha.create({ data: { siembraId: s2.id, fecha: new Date("2026-09-10T00:00:00Z"), toneladas: "150" } });
+    // La cosecha tiene que ser de ese lote
+    const mal = await guardarViaje(ida({ mercaderiaPropia: "1", loteId: String(lote.id), cosechaId: String(c2.id) }), null, actor);
+    expect(mal.ok === false && mal.errores.cosechaId).toMatch(/otro lote/);
+    const ok = await guardarViaje(ida({ mercaderiaPropia: "1", loteId: String(lote.id), cosechaId: String(c1.id) }), null, actor);
+    if (!ok.ok) throw new Error(JSON.stringify(ok.errores));
+    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: ok.id } });
+    expect([v.campoId, v.loteId, v.cosechaId]).toEqual([ctx.campo, lote.id, c1.id]); // el campo sale del lote
+    // Las opciones traen la cosecha activa de cada lote
+    const { opcionesViaje } = await import("@/lib/viajes/consultas");
+    const op = await opcionesViaje();
+    expect(op.cosechas.filter((c) => c.lote === String(lote.id)).map((c) => c.valor)).toEqual([String(c1.id)]);
+    expect(op.lotes.find((l) => l.valor === String(lote.id))?.etiqueta).toBe("La Esperanza · 3");
+  });
+
+  it("los viajes de la propia empresa no se facturan (FB-053)", async () => {
+    const { viajesFacturables, emitirComprobanteCliente } = await import("@/lib/finanzas/ventas");
+    const propia = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil SRL", interno: true } });
+    const r = await guardarViaje(ida({ clienteId: String(propia.id), toneladasDestino: "29" }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("FINALIZADO");
+    expect(await viajesFacturables(propia.id)).toHaveLength(0);
+    const f = await emitirComprobanteCliente({ tipo: "FACTURA", letra: "A", puntoVenta: "1", numero: "", fecha: "2026-09-28", vencimiento: "", clienteId: String(propia.id), concepto: "", otrosImpuestos: "", comprobanteAsociadoId: "", viajeIds: [String(r.id)], alicuotaViajes: "21", lineas: [] }, actor);
+    expect(f.ok).toBe(false);
   });
 
   it("no permite el mismo equipo, tractor o chofer en dos viajes en curso, ni origen = destino", async () => {
@@ -242,7 +306,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
   });
 
-  it("vuelve sin carga y cancelar un retorno deja la ida pendiente otra vez", async () => {
+  it("vuelve sin carga y cancelar un retorno deja la ida con retorno anulado", async () => {
     const r = await guardarViaje(ida(), null, actor);
     if (!r.ok) throw new Error();
     await marcarRetorno(r.id, "SIN_RETORNO", actor);
@@ -252,7 +316,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     const vuelta = await guardarViaje(ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id) }), null, actor);
     if (!vuelta.ok) throw new Error(JSON.stringify(vuelta.errores));
     await cambiarEstadoViaje(vuelta.id, "CANCELADO", actor, { observacion: "se cayó la carga" });
-    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).retornoEstado).toBe("PENDIENTE");
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).retornoEstado).toBe("ANULADO"); // FB-047
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
   });
 });

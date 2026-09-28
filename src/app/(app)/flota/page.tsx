@@ -26,7 +26,7 @@ export default async function Flota({ searchParams }: { searchParams: Promise<Fi
     return (
       <>
         <SolapasFlota permisos={u.permisos} actual={actual.href} />
-        <ListadoEntidad def={def} u={u} sp={sp} fijos={{ solapa: actual.solapa }} titulo={`Flota · ${actual.etiqueta}`} />
+        <ListadoEntidad def={def} u={u} sp={sp} ruta="/flota" fijos={{ solapa: actual.solapa }} titulo={`Flota · ${actual.etiqueta}`} />
       </>
     );
   }
@@ -41,7 +41,7 @@ export default async function Flota({ searchParams }: { searchParams: Promise<Fi
       {propias > 0 && (
         <Aviso tipo="info">⚠ Hay {propias} tractor(es)/acoplado(s) con la ficha incompleta. Se pueden usar igual; completalos cuando tengas los datos (ver columna “Ficha”).</Aviso>
       )}
-      <ListadoEntidad def={defVehiculos(categorias)} u={u} sp={sp} fijos={{ solapa: "vehiculos" }} titulo="Flota · Tractores y acoplados" avisos={incompletas} hrefFila={hrefVehiculo} sinBotonesBase
+      <ListadoEntidad def={defVehiculos(categorias)} u={u} sp={sp} ruta="/flota" fijos={{ solapa: "vehiculos" }} titulo="Flota · Tractores y acoplados" avisos={incompletas} hrefFila={hrefVehiculo} sinBotonesBase
         acciones={
           <>
             {puede("camiones.exportar") && <a href="/api/exportar/camiones" className="btn-secundario">Exportar tractores</a>}

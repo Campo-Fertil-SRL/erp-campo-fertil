@@ -32,8 +32,11 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const titulo = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : s).trim();
 export const esGanado = (t: string) => /ganad|hacienda|vacun|vaca|novill|terner|cria|invernad|recria|tambo|pastoreo|potrero/.test(norm(t));
 
-type Columna = "campo" | "lote" | "hectareas" | "ubicacion" | "tenencia" | "propietario" | "vencimiento" | "actividad" | "haGanado" | "haCultivo" | "agronomo" | "campania" | "desde" | "observaciones";
+type Columna = "campo" | "lote" | "haCampo" | "hectareas" | "ubicacion" | "tenencia" | "propietario" | "vencimiento" | "actividad" | "haGanado" | "haCultivo" | "agronomo" | "campania" | "desde" | "observaciones";
 const SINONIMOS: [Columna, RegExp][] = [
+  // Superficie total del campo y del lote en columnas propias (FB-043)
+  ["haCampo", /^(ha|has|hectareas?|superficie|sup) (total )?(del )?campo/],
+  ["hectareas", /^(ha|has|hectareas?|superficie|sup) (del )?lote/],
   ["haGanado", /^(ha|has|hectareas?) (con )?(ganad|hacienda)/],
   ["haCultivo", /^(ha|has|hectareas?) (con )?(cultiv|sembrad|agric)/],
   ["campo", /^(campo( lote)?|campo\/lote|establecimiento|campo \/ lote)$/],
@@ -55,7 +58,9 @@ export interface FilaCampo {
   n: number;
   campo: string;
   lote: string;
-  hectareas: string | null;
+  hectareas: string | null; // del lote
+  haCampo?: string | null; // superficie total del campo (FB-043)
+  haRepetidas?: boolean; // la columna «Hectáreas» repetía el total del campo en cada lote: se tomó como del campo
   ubicacion: string | null;
   tenencia?: string | null; // PROPIO | ALQUILADO (arrendado)
   propietario?: string | null;
@@ -73,7 +78,7 @@ export interface FilaCampo {
 }
 export interface PreviaCampos { columnas: { titulo: string; uso: string }[]; filas: FilaCampo[]; resumen: string[] }
 
-const NOMBRE_USO: Record<Columna, string> = { campo: "Campo (o campo + lote)", lote: "Lote", hectareas: "Hectáreas", ubicacion: "Ubicación", tenencia: "Propio / arrendado", propietario: "Propietario", vencimiento: "Vencimiento del contrato", actividad: "Cultivo / ganado", haGanado: "Ganado", haCultivo: "Ha de cultivo", agronomo: "Ingeniero agrónomo", campania: "Campaña", desde: "Ganado desde", observaciones: "Observaciones" };
+const NOMBRE_USO: Record<Columna, string> = { campo: "Campo (o campo + lote)", lote: "Lote", haCampo: "Hectáreas del campo", hectareas: "Hectáreas del lote", ubicacion: "Ubicación", tenencia: "Propio / arrendado", propietario: "Propietario", vencimiento: "Vencimiento del contrato", actividad: "Cultivo / ganado", haGanado: "Ganado", haCultivo: "Ha de cultivo", agronomo: "Ingeniero agrónomo", campania: "Campaña", desde: "Ganado desde", observaciones: "Observaciones" };
 
 /** Ciclo agrícola vigente: desde junio, el que empieza ese año (ej. septiembre 2026 → 2026/2027). */
 export function cicloActual(hoy = new Date()) {
@@ -139,7 +144,7 @@ export async function prepararImportacionCampos(matriz: string[][]): Promise<Pre
     const actividad = val(f, "actividad");
     const ganadoTxt = val(f, "haGanado");
     const fila: FilaCampo = {
-      n, campo, lote, hectareas: val(f, "hectareas"), ubicacion: val(f, "ubicacion"), tenencia: tenenciaDe(val(f, "tenencia")), propietario: val(f, "propietario"), vencimiento: val(f, "vencimiento"), cultivo: null, haCultivo: val(f, "haCultivo"), haGanado: null,
+      n, campo, lote, hectareas: val(f, "hectareas"), haCampo: val(f, "haCampo"), ubicacion: val(f, "ubicacion"), tenencia: tenenciaDe(val(f, "tenencia")), propietario: val(f, "propietario"), vencimiento: val(f, "vencimiento"), cultivo: null, haCultivo: val(f, "haCultivo"), haGanado: null,
       agronomo: val(f, "agronomo") ? titulo(val(f, "agronomo")!) : null, campania: val(f, "campania"), desde: val(f, "desde"), observaciones: val(f, "observaciones"), errores: [], avisos: [],
     };
     // Actividad: cultivo, ganado o ambos (columna de ganado con hectáreas o con la palabra "ganado")
@@ -150,9 +155,33 @@ export async function prepararImportacionCampos(matriz: string[][]): Promise<Pre
     if (ganadoTxt && !parsearNumero(ganadoTxt) && fila.cultivo) fila.avisos.push("tiene cultivo y ganado: indicá las ha de ganado en una columna “Ha ganado” (por ahora todo se toma como cultivo)");
     return fila;
   });
+  if (!cols.includes("haCampo")) detectarHaDelCampo(filas);
   await analizar(filas);
   const usos = enc.f.map((t, j) => ({ titulo: t.trim() || "(sin título)", uso: cols[j] ? NOMBRE_USO[cols[j]!] : "no se usa" }));
   return { columnas: usos, filas, resumen: resumen(filas) };
+}
+
+/**
+ * FB-043: si en una sola columna «Hectáreas» cada lote de un campo repite el mismo número (ej. 717 en los 7 lotes de
+ * El Rincón) y lo sembrado + ganado del campo no lo supera, ese número es la superficie TOTAL del campo, no la de
+ * cada lote: se pasa al campo y la superficie de los lotes queda para completar (nunca se suma 7 × 717).
+ */
+function detectarHaDelCampo(filas: FilaCampo[]) {
+  const porCampo = new Map<string, FilaCampo[]>();
+  for (const f of filas) if (f.campo && f.lote) porCampo.set(norm(f.campo), [...(porCampo.get(norm(f.campo)) ?? []), f]);
+  const n = (t: string | null | undefined) => { const p = t ? parsearNumero(t) : null; return p && p !== "NaN" ? Number(p) : null; };
+  for (const grupo of porCampo.values()) {
+    const lotes = new Set(grupo.map((f) => norm(f.lote)));
+    const conHa = grupo.filter((f) => n(f.hectareas) !== null);
+    if (lotes.size < 2 || !conHa.length) continue;
+    const v = n(conHa[0].hectareas)!;
+    // Cada lote tiene que traer ese mismo número (las filas extra de otro cultivo del mismo lote pueden venir vacías)
+    const lotesConV = new Set(conHa.filter((f) => Math.abs(n(f.hectareas)! - v) < 0.005).map((f) => norm(f.lote)));
+    if (conHa.some((f) => Math.abs(n(f.hectareas)! - v) >= 0.005) || lotesConV.size !== lotes.size) continue;
+    const usos = grupo.reduce((a, f) => a + (n(f.haCultivo) ?? 0) + (n(f.haGanado) ?? 0), 0);
+    if (usos > 0 ? usos > v + 0.01 : lotes.size < 3) continue;
+    for (const f of grupo) { f.haCampo = String(v); f.hectareas = null; f.haRepetidas = true; }
+  }
 }
 
 type Num = { ok: true; v: Decimal | null } | { ok: false };
@@ -184,7 +213,9 @@ async function analizar(filas: FilaCampo[]) {
     if (!hg.ok) f.errores.push(`hectáreas de ganado inválidas “${f.haGanado}”`);
     if (!hc.ok) f.errores.push(`hectáreas de cultivo inválidas “${f.haCultivo}”`);
     if (ha.ok && hg.ok && ha.v && hg.v && hg.v.gt(ha.v)) f.errores.push("las ha de ganado superan las hectáreas del lote");
-    if (ha.ok && !ha.v && f.lote && !conHectareas.has(`${norm(f.campo)}|${norm(f.lote)}`)) f.avisos.push("sin hectáreas: el lote queda para completar");
+    if (f.haRepetidas) f.avisos.push(`las hectáreas (${f.haCampo}) se repiten en todos los lotes de ${f.campo}: se toman como superficie TOTAL del campo; la superficie de cada lote queda para completar`);
+    else if (ha.ok && !ha.v && f.lote && !conHectareas.has(`${norm(f.campo)}|${norm(f.lote)}`)) f.avisos.push("sin hectáreas: el lote queda para completar");
+    if (!numero(f.haCampo ?? null).ok) f.errores.push(`hectáreas del campo inválidas “${f.haCampo}”`);
     if (f.tenencia?.startsWith("?")) f.errores.push(`“${f.tenencia.slice(1)}” no es una tenencia válida (Propio o Arrendado)`);
     if (f.vencimiento && !fechaImport(f.vencimiento)) f.errores.push(`vencimiento del contrato “${f.vencimiento}” inválido (usá dd/mm/aaaa)`);
     if (f.tenencia === "ALQUILADO" && !f.vencimiento) f.avisos.push("arrendado sin vencimiento del contrato: completalo en la ficha del campo");
@@ -359,6 +390,20 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: total?.toString() ?? null, revisar: incompleto } });
         if (incompleto) r.incompletos++;
       }
+      // Hectáreas del campo informadas en su columna (o repetidas en cada lote): es un dato explícito del archivo,
+      // así que si difiere de lo cargado se actualiza (y queda auditado), como la tenencia (FB-043)
+      const haCampoTxt = grupo.find((f) => f.haCampo && parsearNumero(f.haCampo) && parsearNumero(f.haCampo) !== "NaN")?.haCampo;
+      if (haCampoTxt) {
+        const nueva = new Decimal(parsearNumero(haCampoTxt)!);
+        const actual = await tx.campo.findUniqueOrThrow({ where: { id: campo.id } });
+        // Solo si el archivo trae un valor distinto al que tenía el campo ANTES de importar (un archivo exportado
+        // y reimportado con lotes nuevos no deshace el recálculo por la suma de los lotes)
+        const antes = campo.superficieTotal === null ? null : new Decimal(campo.superficieTotal.toString());
+        if (nueva.gt(0) && (antes === null || !nueva.eq(antes)) && (actual.superficieTotal === null || !nueva.eq(actual.superficieTotal.toString()))) {
+          await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: nueva.toString() } });
+          await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: campo.id, antes: { superficieTotal: actual.superficieTotal }, despues: { superficieTotal: nueva.toString() } }, tx);
+        }
+      }
     }
   }, { timeout: 120000 });
   return { ok: true, r };
@@ -369,7 +414,7 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
  * vigente, con el ganado de hoy. Se completa en Excel (agregando filas de lotes) y se vuelve a importar: lo que ya
  * existe no se duplica y solo se completan los datos vacíos.
  */
-export const COLUMNAS_EXPORTACION = ["Campo", "Lote", "Hectáreas", "Ubicación", "Propio / arrendado", "Propietario", "Vencimiento contrato", "Cultivo", "Ha cultivo", "Campaña", "Ha ganado", "Ganado desde", "Ing. agrónomo", "Observaciones"];
+export const COLUMNAS_EXPORTACION = ["Campo", "Lote", "Ha campo", "Ha lote", "Ubicación", "Propio / arrendado", "Propietario", "Vencimiento contrato", "Cultivo", "Ha cultivo", "Campaña", "Ha ganado", "Ganado desde", "Ing. agrónomo", "Observaciones"];
 export async function exportarCamposLotes(hoy = new Date()): Promise<string[][]> {
   const ciclo = cicloActual(hoy);
   const dia = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), hoy.getUTCDate()));
@@ -393,13 +438,13 @@ export async function exportarCamposLotes(hoy = new Date()): Promise<string[][]>
     const base = (lote: string) => [c.nombre, lote];
     const fin = [c.agronomo?.nombre ?? ""];
     const tenencia = [c.tenencia === "ALQUILADO" ? "Arrendado" : "Propio", c.propietario ?? "", f(c.vencimientoContrato)];
-    if (!c.lotes.length) { filas.push([...base(""), "", c.ubicacion ?? "", ...tenencia, "", "", "", "", "", ...fin, c.observaciones ?? ""]); continue; }
+    if (!c.lotes.length) { filas.push([...base(""), n(c.superficieTotal), "", c.ubicacion ?? "", ...tenencia, "", "", "", "", "", ...fin, c.observaciones ?? ""]); continue; }
     for (const l of c.lotes) {
       const ganado = l.usosGanaderos.reduce((a, u) => a + Number(u.hectareas), 0);
       const desde = l.usosGanaderos[0]?.desde ?? null;
       const siembras = l.siembras.length ? l.siembras : [null];
       siembras.forEach((s, i) => filas.push([
-        ...base(l.nombre), i === 0 ? n(l.superficie) : "", c.ubicacion ?? "", ...tenencia,
+        ...base(l.nombre), n(c.superficieTotal), i === 0 ? n(l.superficie) : "", c.ubicacion ?? "", ...tenencia,
         s?.cultivo.nombre ?? "", s ? n(s.superficieSembrada) : "", s?.campania.ciclo ?? (s ? s.campania.nombre : ""),
         i === 0 && ganado ? String(ganado).replace(".", ",") : "", i === 0 && ganado ? f(desde) : "", ...fin, i === 0 ? l.observaciones ?? "" : "",
       ]));

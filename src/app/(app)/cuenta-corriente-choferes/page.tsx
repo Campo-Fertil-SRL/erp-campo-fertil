@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { requerirPermisoPagina } from "@/lib/auth";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { pesos } from "@/lib/formato";
 import { resumenChoferes } from "@/lib/choferes/cuentaCorriente";
-import { Aviso, Encabezado, Kpi, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Vacio } from "@/components/ui";
 import { PanelChofer, type AccionPanel } from "./PanelChofer";
 
 export const metadata = { title: "Cuenta corriente de choferes" };
@@ -18,16 +18,15 @@ export default async function CuentasChoferes({ searchParams }: { searchParams: 
   const filas = await resumenChoferes();
   const elegido = Number(sp.chofer) || null;
   const accion = ACCIONES.includes(sp.accion as AccionPanel) ? (sp.accion as AccionPanel) : null;
-  const aPagar = filas.filter((f) => f.saldo.gt(0)).reduce((a, f) => a + Number(f.saldo), 0);
   return (
     <>
-      <Encabezado titulo="Cuenta corriente de choferes" subtitulo="Tildá un chofer para ver su cuenta corriente y liquidar, dar un adelanto o pagarle" />
+      <Encabezado titulo="Cuenta corriente de choferes" subtitulo="Tildá un chofer para ver su cuenta corriente y liquidar, dar un adelanto o pagarle">
+        {/* Listados completos (ya no están en el menú, FB-051) */}
+        {tienePermiso(u, "liquidaciones.ver") && <Link href="/liquidaciones" className="btn-secundario">Todas las liquidaciones</Link>}
+        {tienePermiso(u, "adelantos.ver") && <Link href="/adelantos" className="btn-secundario">Adelantos</Link>}
+        {tienePermiso(u, "pagos_choferes.ver") && <Link href="/pagos-choferes" className="btn-secundario">Órdenes de pago</Link>}
+      </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
-      <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi titulo="Saldo a pagar a choferes" valor={pesos(aPagar)} />
-        <Kpi titulo="Liquidaciones aprobadas sin pagar" valor={filas.reduce((a, f) => a + f.liquidacionesAPagar, 0)} />
-        <Kpi titulo="Adelantos sin descontar" valor={filas.reduce((a, f) => a + f.adelantosSinDescontar, 0)} href="/adelantos" />
-      </section>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(15rem,20rem)_1fr]">
         <nav className="tarjeta overflow-hidden" aria-label="Choferes">
           {filas.length === 0 ? <Vacio>No hay choferes activos.</Vacio> : (

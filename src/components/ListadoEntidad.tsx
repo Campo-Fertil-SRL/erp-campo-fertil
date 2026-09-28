@@ -5,15 +5,19 @@ import { permisoDe } from "@/lib/entidades/catalogo";
 import type { EntidadDef } from "@/lib/entidades/tipos";
 import { faltantesFicha, listar } from "@/lib/entidades/servicio";
 import { formatearCelda } from "@/lib/entidades/presentacion";
+import { camposConSuperficieRepetida } from "@/lib/agro/superficies";
+import { vistasPantalla } from "@/lib/vistas";
+import type { CeldaTV, ColumnaTV } from "@/lib/tabla";
+import { TablaVistas } from "@/components/TablaVistas";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 
-export type FiltrosPagina = { q?: string; estado?: string; pagina?: string };
+export type FiltrosPagina = { q?: string; estado?: string; pagina?: string; vista?: string };
 
 /**
  * Listado genérico de un maestro (buscador, filtro de activos, paginado, exportar, importar y alta).
  * `fijos` son parámetros que se conservan en filtros y paginado (ej. la solapa de Flota).
  */
-export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, acciones, hrefFila, sinBotonesBase }: {
+export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, acciones, hrefFila, sinBotonesBase, ruta }: {
   def: EntidadDef; u: UsuarioSesion; sp: FiltrosPagina; fijos?: Record<string, string>; titulo?: string;
   /** Avisos por registro (ej. ficha incompleta): se muestran en una columna, no bloquean nada. */
   avisos?: Map<number, string[]>;
@@ -22,15 +26,27 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
   hrefFila?: (f: Record<string, unknown>) => string;
   /** Oculta Exportar/Importar/Nuevo genéricos (listados combinados que traen sus propios botones). */
   sinBotonesBase?: boolean;
+  /** Dirección de la pantalla (para abrir la vista preferida); por defecto /{slug}. */
+  ruta?: string;
 }) {
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
-  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1 });
+  // Columnas y vistas guardadas (FB-046)
+  const vistas = await vistasPantalla(u, `entidad:${def.slug}`, sp, ruta ?? `/${def.slug}`, fijos);
+  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1, porPagina: 200 });
+  // FB-043: campos importados con el total del campo repetido en cada lote
+  const superficiesRepetidas = def.slug === "campos" ? (await camposConSuperficieRepetida()).length : 0;
   // Fichas incompletas definidas en el catálogo (ej. clientes creados rápido desde un viaje)
   if (!avisos && def.completitud) {
     avisos = new Map();
     for (const f of filas) { const x = faltantesFicha(def, f); if (x.length) avisos.set(f.id as number, x); }
   }
-  const cols = def.columnas.map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));
+  // Columnas: las del catálogo se ven de entrada; el resto de los datos de la ficha se pueden agregar desde «Columnas»
+  const cols = [...def.columnas, ...def.campos.map((c) => c.nombre).filter((n) => !def.columnas.includes(n))].map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));
+  const columnas: ColumnaTV[] = [
+    ...cols.map((c, i) => ({ clave: c.nombre, titulo: c.campo?.etiqueta ?? c.nombre, fija: i === 0, oculta: !def.columnas.includes(c.nombre), numerica: ["decimal", "entero", "dinero", "porcentaje"].includes(c.campo?.tipo ?? "") && !c.campo?.relacion })),
+    ...(avisos ? [{ clave: "_ficha", titulo: "Ficha" }] : []),
+    { clave: "_estado", titulo: "Estado" },
+  ];
   const qs = (extra: Record<string, string | number>) => {
     const p = new URLSearchParams({ ...fijos, ...(sp.q ? { q: sp.q } : {}), estado, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
     return `?${p}`;
@@ -42,6 +58,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
         {acciones}
         {def.slug === "campos" && tienePermiso(u, "reportes.ver") && <Link href="/reportes/ocupacion-campos" className="btn-secundario">Ocupación de campos</Link>}
+        {def.slug === "campos" && superficiesRepetidas > 0 && <Link href="/campos/superficies" className="btn-secundario !border-amber-400 !text-amber-800">Corregir superficies ({superficiesRepetidas})</Link>}
         {!sinBotonesBase && tienePermiso(u, permisoDe(def, "exportar")) && (
           <a href={`/api/exportar/${def.slug}?${exportar}`} className="btn-secundario">Exportar CSV</a>
         )}
@@ -55,6 +72,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
 
       <form className="mb-4 flex flex-wrap gap-2">
         {Object.entries(fijos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <input name="q" defaultValue={sp.q} placeholder="Buscar…" className="input max-w-xs" />
         <select name="estado" defaultValue={estado} className="input w-auto">
           <option value="activos">Activos</option>
@@ -64,40 +82,26 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
         <button className="btn-secundario">Filtrar</button>
       </form>
 
-      <div className="tarjeta overflow-x-auto">
-        {filas.length === 0 ? (
-          <Vacio>No hay registros{sp.q ? " que coincidan con la búsqueda" : ""}.</Vacio>
-        ) : (
-          <table className="tabla">
-            <thead>
-              <tr>
-                {cols.map((c) => <th key={c.nombre}>{c.campo?.etiqueta ?? c.nombre}</th>)}
-                {avisos && <th>Ficha</th>}
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={String(f.id)} className={f.activo === false ? "opacity-60" : ""}>
-                  {cols.map((c, i) => {
-                    const cel = formatearCelda(c.campo, f, c.nombre);
-                    const cont = cel.color ? <Insignia color={cel.color}>{cel.texto}</Insignia> : cel.texto;
-                    return (
-                      <td key={c.nombre} className={i === 0 ? "font-medium" : ""}>
-                        {i === 0 ? <Link href={hrefFila ? hrefFila(f) : `/${def.slug}/${f.id}`} className="text-marca-700 hover:underline">{cont}</Link> : cont}
-                      </td>
-                    );
-                  })}
-                  {avisos && (
-                    <td>{avisos.get(f.id as number) ? <span title={`Falta: ${avisos.get(f.id as number)!.join(", ")}`}><Insignia color="amber">Incompleta</Insignia><span className="block text-[11px] text-gray-500">Falta: {avisos.get(f.id as number)!.join(", ")}</span></span> : <Insignia color="green">Completa</Insignia>}</td>
-                  )}
-                  <td className="text-right">{f.activo === false && <Insignia>Inactivo</Insignia>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={columnas}
+        filas={filas.map((f) => ({
+          id: String(f.id), clase: f.activo === false ? "opacity-60" : undefined,
+          celdas: Object.fromEntries([
+            ...cols.map((c, i): [string, CeldaTV] => {
+              const cel = formatearCelda(c.campo, f, c.nombre);
+              const cont = cel.color ? <Insignia color={cel.color}>{cel.texto}</Insignia> : cel.texto;
+              const bruto = f[c.nombre];
+              const orden = c.campo?.relacion ? cel.texto : bruto instanceof Date ? bruto.getTime() : typeof bruto === "number" ? bruto : bruto != null && ["decimal", "entero", "dinero", "porcentaje"].includes(c.campo?.tipo ?? "") ? Number(String(bruto)) : cel.texto === "—" ? null : cel.texto;
+              return [c.nombre, { v: i === 0 ? <Link href={hrefFila ? hrefFila(f) : `/${def.slug}/${f.id}`} className="font-medium text-marca-700 hover:underline">{cont}</Link> : cont, o: orden }];
+            }),
+            ...(avisos ? [["_ficha", { o: avisos.get(f.id as number) ? 0 : 1, v: avisos.get(f.id as number) ? <span title={`Falta: ${avisos.get(f.id as number)!.join(", ")}`}><Insignia color="amber">Incompleta</Insignia><span className="block text-[11px] text-gray-500">Falta: {avisos.get(f.id as number)!.join(", ")}</span></span> : <Insignia color="green">Completa</Insignia> }] as [string, CeldaTV]] : []),
+            ["_estado", { o: f.activo === false ? 0 : 1, v: f.activo === false ? <Insignia>Inactivo</Insignia> : "" }] as [string, CeldaTV],
+          ]),
+        }))}
+        vacio={<Vacio>No hay registros{sp.q ? " que coincidan con la búsqueda" : ""}.</Vacio>}
+        pie={paginas > 1 ? `Se muestran ${filas.length} de ${total}: el orden por columna se aplica a esta página.` : undefined}
+      />
 
       {paginas > 1 && (
         <div className="mt-3 flex items-center justify-end gap-2 text-sm">

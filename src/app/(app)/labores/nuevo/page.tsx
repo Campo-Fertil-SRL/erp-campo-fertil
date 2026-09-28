@@ -2,6 +2,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Encabezado } from "@/components/ui";
 import { FormLabor } from "../FormLabor";
+import { GuiaLabores } from "../GuiaLabores";
 
 export const metadata = { title: "Nueva labor" };
 
@@ -23,7 +24,8 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
   const s = sp.siembra ? siembras.find((x) => x.id === Number(sp.siembra)) : undefined;
   return (
     <>
-      <Encabezado titulo="Nueva labor" volver="/labores" />
+      <Encabezado titulo="Nueva labor" subtitulo="Cada trabajo hecho en un lote: siembra, pulverización, fertilización, cosecha, labranza…" volver="/labores" />
+      <GuiaLabores />
       <FormLabor
         campanias={campanias.map((c) => o(c.id, c.nombre))}
         lotes={lotes.map((l) => ({ ...o(l.id, `${l.campo.nombre} · ${l.nombre}`), superficie: l.superficie?.toString() ?? "" }))}

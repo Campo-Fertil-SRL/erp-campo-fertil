@@ -52,7 +52,11 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
       // Equipo y chofer relacionados: el equipo trae su chofer; el chofer trae su equipo si todavía no hay uno elegido.
       if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
       if (k === "choferId" && !prev.unidadId) nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || "";
-      if (k === "campoId" && prev.cosechaId && opciones.cosechas.find((c) => c.valor === prev.cosechaId)?.campo !== val) nv.cosechaId = "";
+      // Campo · lote (FB-052): fija el campo y trae la cosecha activa de ese lote (la más reciente)
+      if (k === "loteId") {
+        nv.campoId = opciones.lotes.find((l) => l.valor === val)?.campo ?? "";
+        if (!opciones.cosechas.some((c) => c.valor === prev.cosechaId && c.lote === val)) nv.cosechaId = opciones.cosechas.find((c) => c.lote === val && c.activa)?.valor ?? "";
+      }
       return nv;
     });
   const tocar = (k: string, val: string) => {
@@ -103,7 +107,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const impCliente = calc(v.tarifaClienteModalidad || "POR_TONELADA", v.tarifaClienteValor, null);
   const impFletero = calc(v.tarifaFleteroModalidad || "POR_TONELADA", v.tarifaFleteroValor, null);
   const impChofer = calc(v.tarifaChoferModalidad || "POR_TONELADA", v.tarifaChoferValor, null);
-  const cosechas = opciones.cosechas.filter((c) => !v.campoId || c.campo === v.campoId);
+  const cosechas = opciones.cosechas.filter((c) => (v.loteId ? c.lote === v.loteId : !v.campoId || c.campo === v.campoId));
 
   const Sel = ({ k, label, lista, req, crear }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean; crear?: (t: string) => ReturnType<ReturnType<typeof crearCon>> }) => (
     <Combo id={k} name={k} label={label} opciones={lista} valor={v[k] ?? ""} onChange={(val) => tocar(k, val)} requerido={req} error={err[k]} onCrear={crear} />
@@ -159,8 +163,10 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           </label>
           {propia && (
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              {Sel({ k: "campoId", label: "Campo de donde sale", lista: opciones.campos, req: true })}
-              {Sel({ k: "cosechaId", label: "Cosecha (opcional)", lista: cosechas })}
+              {Sel({ k: "loteId", label: "Campo · lote de donde sale", lista: opciones.lotes, req: true })}
+              <input type="hidden" name="campoId" value={v.campoId ?? ""} />
+              {Sel({ k: "cosechaId", label: "Cosecha (se trae la activa del lote)", lista: cosechas })}
+              {v.loteId && !cosechas.some((c) => c.activa) && <p className="text-xs text-gray-500 sm:col-span-2">Ese lote no tiene una cosecha activa (de una siembra abierta){cosechas.length ? ": podés elegir una de campañas cerradas" : ""}; se puede guardar igual y vincularla después.</p>}
             </div>
           )}
         </div>
@@ -224,6 +230,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
               {Sel({ k: "retornoDestinoId", label: "Destino del retorno", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
             </div>
           )}
+          {v.tieneRetorno === "SI" && <p className="mt-2 text-xs text-gray-500">Al guardar se crea el viaje de retorno con ese origen y destino, el mismo equipo y chofer, en <b>Pendiente</b>: pasa a <b>En viaje</b> al cargarle las toneladas de origen y se finaliza con las de descarga. Completale el cliente, la carga y las tarifas.</p>}
           {v.tieneRetorno !== "SI" && <input type="hidden" name="retornoOrigenId" value="" />}
         </fieldset>
       )}

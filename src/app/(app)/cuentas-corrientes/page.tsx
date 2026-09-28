@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { fecha, pesos } from "@/lib/formato";
 import { TRAMOS, type TramoVencimiento } from "@/lib/finanzas/calculos";
@@ -7,9 +10,11 @@ import { Encabezado, Kpi, Vacio } from "@/components/ui";
 
 export const metadata = { title: "Cuentas corrientes" };
 
-export default async function CuentasCorrientes({ searchParams }: { searchParams: Promise<{ lado?: string }> }) {
-  await requerirPermisoPagina("cuentas_corrientes.ver");
-  const lado = (await searchParams).lado === "proveedores" ? "proveedores" : "clientes";
+export default async function CuentasCorrientes({ searchParams }: { searchParams: Promise<{ lado?: string; vista?: string }> }) {
+  const u = await requerirPermisoPagina("cuentas_corrientes.ver");
+  const sp = await searchParams;
+  const lado = sp.lado === "proveedores" ? "proveedores" : "clientes";
+  const vistas = await vistasPantalla(u, `cuentas-corrientes-${lado}`, sp, "/cuentas-corrientes", { lado });
   const filas = lado === "clientes" ? await deudaClientes() : await deudaProveedores();
   const total = filas.reduce((t, f) => t + Number(f.saldo), 0), vencido = filas.reduce((t, f) => t + Number(f.vencido), 0);
   const tramos = Object.keys(TRAMOS) as TramoVencimiento[];
@@ -25,24 +30,25 @@ export default async function CuentasCorrientes({ searchParams }: { searchParams
         <Kpi titulo="A vencer" valor={pesos(porTramo[0])} />
         <Kpi titulo="Vencido hace más de 60 días" valor={pesos(porTramo[3] + porTramo[4])} />
       </div>
-      <section className="tarjeta overflow-x-auto">
-        {filas.length === 0 ? <Vacio>No hay saldos pendientes.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>{lado === "clientes" ? "Cliente" : "Proveedor"}</th><th className="text-right">Saldo</th>{tramos.map((t) => <th key={t} className="text-right">{TRAMOS[t]}</th>)}<th>Próximo vto.</th></tr></thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={f.id}>
-                  <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/cuentas-corrientes/${lado}/${f.id}`}>{f.nombre}</Link></td>
-                  <td className={`text-right font-semibold ${f.saldo.lt(0) ? "text-green-700" : ""}`}>{pesos(f.saldo.toString())}{f.saldo.lt(0) && <div className="text-xs font-normal">a favor {lado === "clientes" ? "del cliente" : "nuestro"}</div>}</td>
-                  {tramos.map((t, i) => <td key={t} className={`text-right ${i > 0 && f.porTramo[t].gt(0) ? "text-red-700" : ""}`}>{f.porTramo[t].gt(0) ? pesos(f.porTramo[t].toString()) : "—"}</td>)}
-                  <td className="whitespace-nowrap">{fecha(f.proximoVencimiento)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr className="font-semibold"><td>Total</td><td className="text-right">{pesos(total)}</td>{porTramo.map((x, i) => <td key={i} className="text-right">{pesos(x)}</td>)}<td></td></tr></tfoot>
-          </table>
-        )}
-      </section>
+      <TablaVistas
+        datos={vistas}
+        columnas={[
+          { clave: "nombre", titulo: lado === "clientes" ? "Cliente" : "Proveedor", fija: true }, { clave: "saldo", titulo: "Saldo", numerica: true },
+          ...tramos.map((t) => ({ clave: t, titulo: TRAMOS[t], numerica: true })), { clave: "vencido", titulo: "Vencido", numerica: true, oculta: true }, { clave: "vto", titulo: "Próximo vto." },
+        ] satisfies ColumnaTV[]}
+        vacio={<Vacio>No hay saldos pendientes.</Vacio>}
+        totales={{ nombre: "Total", saldo: pesos(total), vencido: pesos(vencido), ...Object.fromEntries(tramos.map((t, i) => [t, pesos(porTramo[i])])) }}
+        filas={filas.map((f) => ({
+          id: f.id,
+          celdas: {
+            nombre: cel(<Link className="font-medium text-marca-700 hover:underline" href={`/cuentas-corrientes/${lado}/${f.id}`}>{f.nombre}</Link>, f.nombre),
+            saldo: cel(<span className={`font-semibold ${f.saldo.lt(0) ? "text-green-700" : ""}`}>{pesos(f.saldo.toString())}{f.saldo.lt(0) && <span className="block text-xs font-normal">a favor {lado === "clientes" ? "del cliente" : "nuestro"}</span>}</span>, Number(f.saldo)),
+            ...Object.fromEntries(tramos.map((t, i) => [t, cel(<span className={i > 0 && f.porTramo[t].gt(0) ? "text-red-700" : ""}>{f.porTramo[t].gt(0) ? pesos(f.porTramo[t].toString()) : "—"}</span>, Number(f.porTramo[t]))])),
+            vencido: cel(pesos(f.vencido.toString()), Number(f.vencido)),
+            vto: cel(<span className="whitespace-nowrap">{fecha(f.proximoVencimiento)}</span>, f.proximoVencimiento),
+          },
+        }))}
+      />
       <p className="mt-2 text-xs text-gray-500">El saldo incluye pagos o cobranzas a cuenta (sin imputar); los tramos muestran solo los comprobantes pendientes según su vencimiento.</p>
     </>
   );

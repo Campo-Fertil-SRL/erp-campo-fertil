@@ -5,12 +5,21 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { ESTADOS_OC, ESTADOS_PENDIENTES, infoEstadoOC, numeroOrden } from "@/lib/compras/calculos";
 import { reposicion } from "@/lib/compras/ordenes";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Compras" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "numero", titulo: "N.º", fija: true }, { clave: "fecha", titulo: "Fecha" }, { clave: "proveedor", titulo: "Proveedor" }, { clave: "destino", titulo: "Destino" },
+  { clave: "entrega", titulo: "Entrega prevista", oculta: true }, { clave: "estado", titulo: "Estado" }, { clave: "items", titulo: "Artículos", numerica: true, oculta: true },
+  { clave: "recibido", titulo: "Recibido", numerica: true }, { clave: "total", titulo: "Total", numerica: true },
+];
 
-export default async function Compras({ searchParams }: { searchParams: Promise<{ estado?: string; proveedor?: string; q?: string }> }) {
+export default async function Compras({ searchParams }: { searchParams: Promise<{ estado?: string; proveedor?: string; q?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("compras.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "compras", sp, "/compras");
   const where: Record<string, unknown> = {};
   if (sp.estado === "PENDIENTES") where.estado = { in: ESTADOS_PENDIENTES };
   else if (sp.estado) where.estado = sp.estado;
@@ -66,6 +75,7 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
       )}
 
       <form className="mb-3 flex flex-wrap gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <input name="q" defaultValue={sp.q} placeholder="N.º de orden" className="input w-36" />
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
           <option value="">Todos los estados</option>
@@ -75,30 +85,30 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
         <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <section className="tarjeta overflow-x-auto">
-        {ordenes.length === 0 ? <Vacio>No hay órdenes de compra{Object.keys(where).length ? " con estos filtros" : ""}.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>N.º</th><th>Fecha</th><th>Proveedor</th><th>Destino</th><th>Estado</th><th className="text-right">Recibido</th><th className="text-right">Total</th></tr></thead>
-            <tbody>
-              {ordenes.map((o) => {
-                const info = infoEstadoOC(o.estado);
-                const pedido = o.items.reduce((t, i) => t + Number(i.cantidad), 0), recibido = o.items.reduce((t, i) => t + Math.min(Number(i.cantidadRecibida), Number(i.cantidad)), 0);
-                return (
-                  <tr key={o.id}>
-                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link></td>
-                    <td className="whitespace-nowrap">{fecha(o.fecha)}</td>
-                    <td>{o.proveedor?.razonSocial ?? <span className="text-gray-500">Sin proveedor</span>}</td>
-                    <td>{o.deposito.nombre}</td>
-                    <td><Insignia color={info.color}>{info.nombre}</Insignia></td>
-                    <td className="text-right">{pedido ? `${Math.round((recibido / pedido) * 100)} %` : "—"}</td>
-                    <td className="text-right">{pesos(o.total)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay órdenes de compra{Object.keys(where).length ? " con estos filtros" : ""}.</Vacio>}
+        filas={ordenes.map((o) => {
+          const info = infoEstadoOC(o.estado);
+          const pedido = o.items.reduce((t, i) => t + Number(i.cantidad), 0), recibido = o.items.reduce((t, i) => t + Math.min(Number(i.cantidadRecibida), Number(i.cantidad)), 0);
+          const pct = pedido ? Math.round((recibido / pedido) * 100) : null;
+          return {
+            id: o.id,
+            celdas: {
+              numero: cel(<Link className="font-medium text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link>, o.numero),
+              fecha: cel(<span className="whitespace-nowrap">{fecha(o.fecha)}</span>, o.fecha),
+              proveedor: cel(o.proveedor?.razonSocial ?? <span className="text-gray-500">Sin proveedor</span>, o.proveedor?.razonSocial ?? null),
+              destino: cel(o.deposito.nombre),
+              entrega: cel(<span className="whitespace-nowrap">{fecha(o.fechaEntrega)}</span>, o.fechaEntrega),
+              estado: cel(<Insignia color={info.color}>{info.nombre}</Insignia>, info.nombre),
+              items: cel(o.items.length),
+              recibido: cel(pct === null ? "—" : `${pct} %`, pct),
+              total: cel(pesos(o.total), o.total),
+            },
+          };
+        })}
+      />
     </>
   );
 }

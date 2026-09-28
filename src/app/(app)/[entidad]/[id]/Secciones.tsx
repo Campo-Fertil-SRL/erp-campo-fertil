@@ -67,7 +67,7 @@ export async function SeccionProveedor({ proveedorId, puedeVer }: { proveedorId:
 export async function SeccionCliente({ clienteId, permisos }: { clienteId: number; permisos: string[] }) {
   if (!permisos.includes("cuentas_corrientes.ver")) return null;
   const { cuentaCorrienteCliente } = await import("@/lib/finanzas/cuentaCorriente");
-  const [r, sinFacturar] = await Promise.all([cuentaCorrienteCliente(clienteId, null, null), prisma.viaje.aggregate({ where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 } }, _count: true, _sum: { importe: true } })]);
+  const [r, sinFacturar] = await Promise.all([cuentaCorrienteCliente(clienteId, null, null), prisma.viaje.aggregate({ where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, cliente: { interno: false } }, _count: true, _sum: { importe: true } })]);
   return (
     <section className="tarjeta mb-5 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
       <div>

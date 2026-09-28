@@ -28,11 +28,27 @@ export interface EntradaComprobanteCliente {
 /** Viajes que se pueden facturar a un cliente: finalizados, con importe y todavía sin factura. */
 export function viajesFacturables(clienteId: number, tx: Tx | typeof prisma = prisma) {
   return tx.viaje.findMany({
-    where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 } },
+    where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, cliente: { interno: false } }, // los de la propia empresa no se facturan (FB-053)
     include: { origen: true, destino: true, producto: true },
     orderBy: [{ fecha: "asc" }, { numero: "asc" }],
   });
 }
+
+type ViajeFact = { numero: number; fecha: Date; cartaPorte?: string | null; origen: { nombre: string }; destino: { nombre: string }; producto?: { nombre: string } | null; toneladasDestino?: { toString(): string } | null; toneladas?: { toString(): string } | null; tarifaModalidad?: string | null; tarifaValor?: { toString(): string } | null; importe: { toString(): string } };
+const fmtN = (x: { toString(): string } | null | undefined) => (x == null ? "" : Number(x.toString()).toLocaleString("es-AR", { maximumFractionDigits: 2 }));
+/** Tarifa del cliente como texto: «$ 18.000/t» o «$ 600.000/viaje». */
+export const tarifaTexto = (v: Pick<ViajeFact, "tarifaModalidad" | "tarifaValor">) =>
+  v.tarifaValor == null ? "" : `$ ${fmtN(v.tarifaValor)}${v.tarifaModalidad === "POR_TONELADA" ? "/t" : v.tarifaModalidad === "POR_VIAJE" ? "/viaje" : v.tarifaModalidad === "POR_KM" ? "/km" : ""}`;
+/** Columnas del viaje al facturar (FB-049): CTG/RTO · Origen/Destino · Cant. descarga · Tarifa · Importe sin IVA. */
+export const detalleViajeFactura = (v: ViajeFact) => ({
+  ctg: v.cartaPorte ?? "", recorrido: `${v.origen.nombre} → ${v.destino.nombre}`,
+  descarga: fmtN(v.toneladasDestino ?? v.toneladas), tarifa: tarifaTexto(v), importe: v.importe.toString(),
+});
+
+export const descripcionViajeFactura = (v: ViajeFact) => {
+  const d = detalleViajeFactura(v);
+  return [`Flete ${numeroViaje(v.numero)}`, d.ctg && `CTG/RTO ${d.ctg}`, d.recorrido, d.descarga && `${d.descarga} t`, d.tarifa && `tarifa ${d.tarifa}`].filter(Boolean).join(" · ");
+};
 
 export const descripcionViaje = (v: { numero: number; fecha: Date; origen: { nombre: string }; destino: { nombre: string }; producto?: { nombre: string } | null; toneladasDestino?: { toString(): string } | null; toneladas?: { toString(): string } | null }) => {
   const tn = v.toneladasDestino ?? v.toneladas;
@@ -94,7 +110,8 @@ export async function emitirComprobanteCliente(e: EntradaComprobanteCliente, usu
     const id = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_VENTAS);
       // Viajes: se revalidan dentro de la transacción (un viaje se factura una sola vez).
-      const viajes = viajeIds.length ? await tx.viaje.findMany({ where: { id: { in: viajeIds } }, include: { origen: true, destino: true, producto: true } }) : [];
+      const viajes = viajeIds.length ? await tx.viaje.findMany({ where: { id: { in: viajeIds } }, include: { origen: true, destino: true, producto: true, cliente: { select: { interno: true } } } }) : [];
+      if (viajes.some((v) => v.cliente.interno)) throw new ErrorFinanzas({ viajes: "Los viajes de la propia empresa (movimiento interno) no se facturan" });
       const ev: Errores = {};
       for (const vid of viajeIds) {
         const v = viajes.find((x) => x.id === vid);
@@ -106,7 +123,7 @@ export async function emitirComprobanteCliente(e: EntradaComprobanteCliente, usu
       }
       if (Object.keys(ev).length) throw new ErrorFinanzas(ev);
       const items = [
-        ...viajes.sort((a, b) => a.numero - b.numero).map((v) => ({ descripcion: descripcionViaje(v), cantidad: "1", precioUnitario: v.importe.toString(), alicuotaIva: alicViajes!, viajeId: v.id })),
+        ...viajes.sort((a, b) => a.numero - b.numero).map((v) => ({ descripcion: descripcionViajeFactura(v), cantidad: "1", precioUnitario: v.importe.toString(), alicuotaIva: alicViajes!, viajeId: v.id })),
         ...lineas,
       ];
       const t = totalesComprobante(items, otros!);

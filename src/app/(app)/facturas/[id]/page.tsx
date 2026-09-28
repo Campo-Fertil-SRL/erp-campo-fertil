@@ -6,6 +6,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { TIPOS_COMPROBANTE, nombreComprobante, numeroRecibo, type TipoComprobante } from "@/lib/finanzas/calculos";
 import { pendientesVenta } from "@/lib/finanzas/ventas";
 import { numeroViaje } from "@/lib/viajes/calculos";
+import { detalleViajeFactura } from "@/lib/finanzas/ventas";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { AnularConMotivo } from "@/components/finanzas/Acciones";
 import { anularComprobanteClienteAccion } from "../../finanzas-acciones";
@@ -18,7 +19,7 @@ export default async function DetalleComprobante({ params, searchParams }: { par
   const sp = await searchParams;
   const c = Number.isInteger(id) ? await prisma.comprobanteCliente.findUnique({
     where: { id },
-    include: { cliente: true, items: { orderBy: { id: "asc" } }, viajes: { orderBy: { numero: "asc" } }, comprobanteAsociado: true, asociados: true, imputaciones: { include: { cobranza: true } } },
+    include: { cliente: true, items: { orderBy: { id: "asc" } }, viajes: { orderBy: { numero: "asc" }, include: { origen: true, destino: true } }, comprobanteAsociado: true, asociados: true, imputaciones: { include: { cobranza: true } } },
   }) : null;
   if (!c) notFound();
   const [p] = c.tipo !== "NOTA_CREDITO" && c.estado === "EMITIDO" ? await pendientesVenta({ ids: [c.id] }) : [];
@@ -51,7 +52,18 @@ export default async function DetalleComprobante({ params, searchParams }: { par
           </tfoot>
         </table>
       </section>
-      {c.viajes.length > 0 && <section className="tarjeta mb-5 p-4 text-sm"><h2 className="mb-2 font-semibold">Viajes facturados</h2>{c.viajes.map((v) => <Link key={v.id} className="mr-3 text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>)}</section>}
+      {c.viajes.length > 0 && (
+        <section className="tarjeta mb-5 overflow-x-auto p-4 text-sm">
+          <h2 className="mb-2 font-semibold">Viajes facturados</h2>
+          <table className="tabla">
+            <thead><tr><th>Viaje</th><th>CTG / RTO</th><th>Origen / destino</th><th className="text-right">Cant. descarga</th><th className="text-right">Tarifa</th><th className="text-right">Importe sin IVA</th></tr></thead>
+            <tbody>{c.viajes.map((v) => { const d = detalleViajeFactura(v); return (
+              <tr key={v.id}><td><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link></td><td>{d.ctg || "—"}</td><td>{d.recorrido}</td>
+                <td className="text-right">{d.descarga ? `${d.descarga} t` : "—"}</td><td className="text-right">{d.tarifa || "—"}</td><td className="text-right">{pesos(d.importe)}</td></tr>
+            ); })}</tbody>
+          </table>
+        </section>
+      )}
       {c.tipo !== "NOTA_CREDITO" && (
         <section className="tarjeta mb-5 p-4 text-sm">
           <h2 className="mb-2 font-semibold">Cobranzas imputadas {p && <span className="font-normal text-gray-500">· pendiente {pesos(p.pendiente.toString())}</span>}</h2>

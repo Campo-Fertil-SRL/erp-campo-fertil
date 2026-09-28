@@ -32,6 +32,7 @@ export interface EntradaViaje {
   tarifaChoferValor?: string;
   mercaderiaPropia?: string; // "1" si es grano propio
   campoId?: string;
+  loteId?: string;
   cosechaId?: string;
   cartaPorte?: string; // N° de CTG o de remito
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
@@ -61,6 +62,7 @@ type Datos = {
   tarifaChoferValor: string | null;
   mercaderiaPropia: boolean;
   campoId: number | null;
+  loteId: number | null;
   cosechaId: number | null;
   cartaPorte: string | null;
   tieneRetorno: "SI" | "NO" | null;
@@ -123,6 +125,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     tarifaChoferValor: decimal(x.tarifaChoferValor, "tarifaChoferValor", e),
     mercaderiaPropia: x.mercaderiaPropia === "1" || x.mercaderiaPropia === "on" || x.mercaderiaPropia === "true",
     campoId: entero(x.campoId, "campoId", e),
+    loteId: entero(x.loteId, "loteId", e),
     cosechaId: entero(x.cosechaId, "cosechaId", e),
     cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
@@ -151,9 +154,10 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     if (!datos.retornoDestinoId) e.retornoDestinoId = "Indicá el destino del retorno";
   } else { datos.retornoOrigenId = null; datos.retornoDestinoId = null; }
   if (datos.mercaderiaPropia) {
-    if (!datos.campoId) e.campoId = "Indicá de qué campo sale la mercadería";
+    if (!datos.campoId && !datos.loteId) e.loteId = "Indicá de qué campo y lote sale la mercadería";
   } else {
     datos.campoId = null;
+    datos.loteId = null;
     datos.cosechaId = null;
   }
   if (datos.origenId && datos.origenId === datos.destinoId) e.destinoId = "El destino debe ser distinto del origen";
@@ -193,10 +197,16 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
   await ocupado("acopladoId", unidad?.acopladoId, "unidadId");
   await ocupado("choferId", d.choferId, "choferId");
 
+  // El lote manda: fija el campo (FB-052)
+  if (d.loteId) {
+    const l = await tx.lote.findFirst({ where: { id: d.loteId } });
+    if (!l) e.loteId = "Lote inválido"; else d.campoId = l.campoId;
+  }
   if (d.campoId && !(await tx.campo.findFirst({ where: { id: d.campoId } }))) e.campoId = "Campo inválido";
   if (d.cosechaId) {
     const c = await tx.cosecha.findFirst({ where: { id: d.cosechaId, activo: true }, include: { siembra: { include: { lote: true } } } });
     if (!c) e.cosechaId = "Cosecha inválida";
+    else if (d.loteId && c.siembra.loteId !== d.loteId) e.cosechaId = "La cosecha es de otro lote";
     else if (d.campoId && c.siembra.lote.campoId !== d.campoId) e.cosechaId = "La cosecha es de otro campo";
   }
   if (d.transportistaId && !(await tx.proveedor.findFirst({ where: { id: d.transportistaId, activo: true } }))) e.transportistaId = "Fletero inválido";
@@ -302,6 +312,16 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       fleteroModalidad: datos.tarifaFleteroModalidad, fleteroValor: datos.tarifaFleteroValor,
       choferModalidad: null, choferValor: null,
     });
+    // La tarifa del chofer nunca puede superar la del cliente (FB-048): con la misma modalidad se comparan los
+    // valores; con modalidades distintas, los importes (si hay toneladas para calcularlos)
+    if (datos.tipoTransporte === "PROPIO" && datos.tarifaChoferValor && datos.tarifaClienteValor) {
+      const ch = new Decimal(datos.tarifaChoferValor), cl = new Decimal(datos.tarifaClienteValor);
+      const tnT = toneladasLiquidables(datos.toneladas, datos.toneladasDestino);
+      const icl = calcularImporte(datos.tarifaClienteModalidad, datos.tarifaClienteValor, { toneladas: tnT });
+      const ich = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: tnT });
+      const mayor = datos.tarifaChoferModalidad === datos.tarifaClienteModalidad ? ch.gt(cl) : icl.gt(0) && ich.gt(icl);
+      if (mayor) return { ok: false as const, errores: { tarifaChoferValor: "La tarifa del chofer no puede ser mayor que la tarifa del cliente" } };
+    }
     // Monto del chofer por el viaje y comisión ESTIMADA con el % de hoy de su ficha (la definitiva, en la liquidación)
     const importeChofer = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: toneladasLiquidables(datos.toneladas, datos.toneladasDestino) });
     const pct = datos.choferId && datos.tarifaChoferModalidad ? await porcentajeChofer(tx, datos.choferId) : null;
@@ -317,7 +337,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const estado = asignado && cargado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
     if (datos.tieneRetorno === "NO" && actual?.retornoEstado === "CONFIRMADO") return { ok: false as const, errores: { tieneRetorno: "Este viaje ya tiene un viaje de retorno cargado" } };
     const retornoEstado = datos.viajeIdaId ? "NO_APLICA"
-      : datos.tieneRetorno === "SI" ? (actual?.retornoEstado === "CONFIRMADO" ? "CONFIRMADO" : "PENDIENTE")
+      : datos.tieneRetorno === "SI" ? (actual?.retornoEstado === "CONFIRMADO" || actual?.retornoEstado === "ANULADO" ? actual.retornoEstado : "PENDIENTE")
       : datos.tieneRetorno === "NO" ? (actual?.retornoEstado === "VACIO" ? "VACIO" : "SIN_RETORNO")
       : actual?.retornoEstado ?? (destino?.zona?.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
 
@@ -331,7 +351,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       comisionPorcentaje: null,
       cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
-      mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, cosechaId: datos.cosechaId,
+      mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, loteId: datos.loteId, cosechaId: datos.cosechaId,
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
 
@@ -347,6 +367,28 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     }
     // Retorno: la ida queda con retorno confirmado; si se desvinculó, vuelve a pendiente.
     if (datos.viajeIdaId) await tx.viaje.update({ where: { id: datos.viajeIdaId }, data: { retornoEstado: "CONFIRMADO" } });
+    // FB-047: con «¿tiene retorno? Sí» se crea solo el viaje de retorno (origen: el del retorno o el destino; destino: el
+    // elegido), con el mismo equipo y chofer, en Pendiente hasta que se carguen sus toneladas de origen. Mientras siga
+    // pendiente y sin toneladas, acompaña los cambios de origen/destino del retorno en la ida.
+    if (datos.tieneRetorno === "SI" && !datos.viajeIdaId && datos.retornoDestinoId && retornoEstado !== "ANULADO") {
+      const origenRet = datos.retornoOrigenId ?? datos.destinoId;
+      const existente = await tx.viaje.findUnique({ where: { viajeIdaId: viaje.id } });
+      if (!existente) {
+        const ret = await tx.viaje.create({ data: {
+          fecha: datos.fecha, clienteId: datos.clienteId, origenId: origenRet, destinoId: datos.retornoDestinoId, productoId: null,
+          unidadId: datos.unidadId, camionId, acopladoId, choferId: datos.choferId, tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
+          importe: "0", fleteroImporte: "0", importeChofer: "0", comisionImporte: "0",
+          viajeIdaId: viaje.id, retornoEstado: "NO_APLICA", estado: "PENDIENTE",
+          observaciones: "Retorno creado automáticamente: completá cliente, carga, tarifas y las toneladas de origen.",
+        } });
+        await tx.historialEstadoViaje.create({ data: { viajeId: ret.id, estado: "PENDIENTE", usuarioId, observacion: `Retorno de ${numeroViaje(viaje.numero)} creado automáticamente` } });
+        await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: ret.id, despues: ret }, tx);
+        await tx.viaje.update({ where: { id: viaje.id }, data: { retornoEstado: "CONFIRMADO" } });
+      } else if (existente.estado === "PENDIENTE" && !existente.toneladas && (existente.origenId !== origenRet || existente.destinoId !== datos.retornoDestinoId)) {
+        await tx.viaje.update({ where: { id: existente.id }, data: { origenId: origenRet, destinoId: datos.retornoDestinoId } });
+        await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: existente.id, antes: { origenId: existente.origenId, destinoId: existente.destinoId }, despues: { origenId: origenRet, destinoId: datos.retornoDestinoId } }, tx);
+      }
+    }
     if (actual?.viajeIdaId && actual.viajeIdaId !== datos.viajeIdaId) await tx.viaje.update({ where: { id: actual.viajeIdaId }, data: { retornoEstado: "PENDIENTE" } });
 
     // Estado de los equipos acorde al viaje
@@ -426,9 +468,9 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
     if (nombreEq) {
       for (const eq of [v.camionId, v.acopladoId]) if (eq && (nombreEq !== "Disponible" || !(await enOtroViajeActivo(tx, eq, id)))) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(v.numero)}: ${infoEstado(nuevo).nombre}`, usuarioId);
     }
-    // Un retorno cancelado deja a la ida nuevamente con retorno pendiente.
+    // Un retorno cancelado deja a la ida con «Retorno anulado» (FB-047); se puede cargar otro retorno o marcarla de nuevo.
     if (nuevo === "CANCELADO" && v.viajeIdaId) {
-      await tx.viaje.update({ where: { id: v.viajeIdaId }, data: { retornoEstado: "PENDIENTE" } });
+      await tx.viaje.update({ where: { id: v.viajeIdaId }, data: { retornoEstado: "ANULADO" } });
       await tx.viaje.update({ where: { id }, data: { viajeIdaId: null } });
     }
   });

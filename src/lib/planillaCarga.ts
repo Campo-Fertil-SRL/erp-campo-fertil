@@ -127,7 +127,7 @@ export async function planillaDeCarga(hoy = new Date()): Promise<Buffer> {
     nombre: "Campos y lotes", titulos: true, ayuda: true, anchos: COLUMNAS_EXPORTACION.map((t) => Math.max(14, t.length + 4)),
     filas: [
       COLUMNAS_EXPORTACION,
-      COLUMNAS_EXPORTACION.map((t) => `(${({ Campo: "Nombre del campo", Lote: "Número o nombre", "Hectáreas": "Ha del lote", "Propio / arrendado": "Propio o Arrendado", "Vencimiento contrato": "dd/mm/aaaa", Cultivo: "Ej. Trigo", "Ha cultivo": "Si no es todo el lote", "Campaña": "Ej. 2026/2027", "Ha ganado": "Ha con ganado", "Ganado desde": "dd/mm/aaaa" } as Record<string, string>)[t] ?? "texto"}) — borrar esta fila`),
+      COLUMNAS_EXPORTACION.map((t) => `(${({ Campo: "Nombre del campo", Lote: "Número o nombre", "Ha campo": "Total del campo (se repite en cada lote)", "Ha lote": "Solo las de ese lote", "Propio / arrendado": "Propio o Arrendado", "Vencimiento contrato": "dd/mm/aaaa", Cultivo: "Ej. Trigo", "Ha cultivo": "Si no es todo el lote", "Campaña": "Ej. 2026/2027", "Ha ganado": "Ha con ganado", "Ganado desde": "dd/mm/aaaa" } as Record<string, string>)[t] ?? "texto"}) — borrar esta fila`),
       ...(await exportarCamposLotes(hoy)),
     ],
     listas: [

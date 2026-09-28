@@ -39,6 +39,10 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `viajes-integracion.test.ts` (FB-039) | El retorno sale con el mismo equipo con la ida en viaje; un tercer viaje no; cada uno se finaliza con su descarga y el equipo queda libre recién al terminar el último |
 | `viajes-integracion.test.ts` (FB-041) | Retorno sin toneladas de origen = Pendiente; la ida descarga y el equipo sigue En viaje y bloqueado; con toneladas de origen En viaje; con descarga Finalizado y equipo Disponible |
 | `cuenta-corriente-choferes.test.ts` (FB-040) | La revisada figura en la cuenta pero no se puede pagar; aprobada, sí. Revisar y aprobar son permisos distintos (Logística revisa, no aprueba) |
+| `campos-fb017.test.ts` (FB-043) | 717 ha repetidas en 7 lotes = superficie del campo (no 5.019); lotes distintos o iguales que suman lo sembrado se respetan; columnas «Ha campo»/«Ha lote»; corrección de lo ya importado solo en los elegidos, idempotente, sin tocar un campo legítimo |
+| `vistas-fb046.test.ts` | Configuración validada; vistas por usuario, preferida al entrar (con filtros), nombre único, compartir con permiso y auditado, cascada al borrar, parámetros fijos de Flota |
+| `viajes-integracion.test.ts` (FB-047/048) | Retorno automático Pendiente con mismo equipo, sin duplicar, acompaña el destino; En viaje con t de origen; cancelado → Retorno anulado y no se recrea; tarifa del chofer mayor rechazada (misma y distinta modalidad) |
+| `viajes-integracion.test.ts` (FB-052/053) | Mercadería propia por lote: el campo sale del lote, cosecha de otro lote rechazada, la activa se propone; viajes de la propia empresa no aparecen para facturar y no se pueden facturar |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
 
 ## Prueba de humo en navegador

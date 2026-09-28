@@ -27,9 +27,9 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
     // Tarifa del chofer como monto (FB-033); en viajes anteriores con $/t o $/viaje se toma ese valor
     tarifaChoferModalidad: v.tarifaChoferModalidad ?? ({ TONELADA: "POR_TONELADA", VIAJE: "POR_VIAJE" } as Record<string, string>)[v.comisionBase ?? ""] ?? "",
     tarifaChoferValor: v.tarifaChoferValor?.toString() ?? (v.comisionBase === "TONELADA" || v.comisionBase === "VIAJE" ? v.comisionValor?.toString() ?? "" : ""),
-    mercaderiaPropia: v.mercaderiaPropia ? "1" : "", campoId: s(v.campoId), cosechaId: s(v.cosechaId),
+    mercaderiaPropia: v.mercaderiaPropia ? "1" : "", campoId: s(v.campoId), loteId: s(v.loteId), cosechaId: s(v.cosechaId),
     cartaPorte: v.cartaPorte ?? "",
-    tieneRetorno: v.viajeIdaId ? "" : ["PENDIENTE", "CONFIRMADO"].includes(v.retornoEstado) ? "SI" : "NO", retornoOrigenId: s(v.retornoOrigenId), retornoDestinoId: s(v.retornoDestinoId), observaciones: v.observaciones ?? "", viajeIdaId: s(v.viajeIdaId),
+    tieneRetorno: v.viajeIdaId ? "" : ["PENDIENTE", "CONFIRMADO", "ANULADO"].includes(v.retornoEstado) ? "SI" : "NO", retornoOrigenId: s(v.retornoOrigenId), retornoDestinoId: s(v.retornoDestinoId), observaciones: v.observaciones ?? "", viajeIdaId: s(v.viajeIdaId),
   };
   const legado = v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM";
   return (

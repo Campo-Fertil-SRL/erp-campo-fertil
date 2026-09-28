@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { letraSegunCondicion, nombreComprobante } from "@/lib/finanzas/calculos";
-import { emitirComprobanteCliente, anularComprobanteCliente, registrarCobranza, anularCobranza, imputarCobranza, pendientesVenta, viajesFacturables, descripcionViaje } from "@/lib/finanzas/ventas";
+import { emitirComprobanteCliente, anularComprobanteCliente, registrarCobranza, anularCobranza, imputarCobranza, pendientesVenta, viajesFacturables, descripcionViaje, detalleViajeFactura } from "@/lib/finanzas/ventas";
 import { registrarComprobanteProveedor, anularComprobanteProveedor, registrarPago, anularPago, imputarPago, pendientesCompra } from "@/lib/finanzas/proveedores";
 import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento } from "@/lib/finanzas/tesoreria";
 import type { ImputacionEntrada, MedioEntrada } from "@/lib/finanzas/comun";
@@ -52,7 +52,7 @@ export async function datosClienteAccion(clienteId: number) {
   const [cliente, viajes, pend] = await Promise.all([prisma.cliente.findUnique({ where: { id: clienteId } }), viajesFacturables(clienteId), pendientesVenta({ clienteId })]);
   return {
     letra: letraSegunCondicion(cliente?.condicionFiscal),
-    viajes: viajes.map((v) => ({ id: v.id, numero: numeroViaje(v.numero), descripcion: descripcionViaje(v), importe: v.importe.toString(), fecha: fecha(v.fecha)! })),
+    viajes: viajes.map((v) => ({ id: v.id, numero: numeroViaje(v.numero), descripcion: descripcionViaje(v), fecha: fecha(v.fecha)!, ...detalleViajeFactura(v) })),
     pendientes: pend.filter((p) => p.pendiente.gt(0)).map(pendienteJson),
   };
 }

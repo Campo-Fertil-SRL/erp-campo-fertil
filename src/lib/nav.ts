@@ -1,4 +1,5 @@
-export interface ItemNav { href: string; etiqueta: string; permiso: string | string[] }
+/** tambien: otras pantallas que marcan este ítem como activo (ej. liquidaciones dentro de la cuenta corriente). */
+export interface ItemNav { href: string; etiqueta: string; permiso: string | string[]; tambien?: string[] }
 export interface GrupoNav { titulo: string; items: ItemNav[] }
 
 export const NAVEGACION: GrupoNav[] = [
@@ -16,10 +17,8 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Choferes",
     items: [
       { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
-      { href: "/cuenta-corriente-choferes", etiqueta: "Cuenta corriente", permiso: "cuenta_corriente_choferes.ver" },
-      { href: "/liquidaciones", etiqueta: "Liquidaciones", permiso: "liquidaciones.ver" },
-      { href: "/adelantos", etiqueta: "Adelantos", permiso: "adelantos.ver" },
-      { href: "/pagos-choferes", etiqueta: "Órdenes de pago", permiso: "pagos_choferes.ver" },
+      // Liquidaciones, adelantos y órdenes de pago se manejan desde la cuenta corriente (FB-051)
+      { href: "/cuenta-corriente-choferes", etiqueta: "Cuenta corriente", permiso: "cuenta_corriente_choferes.ver", tambien: ["/liquidaciones", "/adelantos", "/pagos-choferes"] },
     ],
   },
   {

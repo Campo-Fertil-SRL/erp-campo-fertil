@@ -4,13 +4,28 @@ import { prisma } from "@/lib/db";
 import { ESTADOS_VIAJE, diferenciaToneladas, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { tn, fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Viajes" };
-const POR_PAGINA = 50;
+// Columnas del listado (FB-046): las ocultas se agregan desde «Columnas»
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "numero", titulo: "N°", fija: true }, { clave: "fecha", titulo: "Fecha" }, { clave: "cliente", titulo: "Cliente" },
+  { clave: "recorrido", titulo: "Recorrido" }, { clave: "origen", titulo: "Origen", oculta: true }, { clave: "destino", titulo: "Destino", oculta: true },
+  { clave: "producto", titulo: "Producto", oculta: true }, { clave: "equipo", titulo: "Equipo" }, { clave: "chofer", titulo: "Chofer / fletero" },
+  { clave: "cartaPorte", titulo: "CTG / remito", oculta: true },
+  { clave: "toneladas", titulo: "t origen", numerica: true }, { clave: "toneladasDestino", titulo: "t destino", numerica: true }, { clave: "diferencia", titulo: "Dif.", numerica: true },
+  { clave: "importe", titulo: "Facturación neta", numerica: true }, { clave: "importeChofer", titulo: "Tarifa chofer", numerica: true, oculta: true },
+  { clave: "comision", titulo: "Comisión estimada", numerica: true, oculta: true }, { clave: "fletero", titulo: "Importe fletero", numerica: true, oculta: true },
+  { clave: "estado", titulo: "Estado" }, { clave: "retorno", titulo: "Retorno" },
+];
+const POR_PAGINA = 200;
 
 export default async function Viajes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("viajes.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "viajes", sp, "/viajes");
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const where: Record<string, unknown> = {};
   if (sp.estado === "activos") where.estado = { in: ["PENDIENTE", "ASIGNADO", "CARGANDO", "EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO"] };
@@ -24,7 +39,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
 
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
-    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, campo: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
+    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, campo: true, producto: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     prisma.viaje.count({ where }),
     prisma.unidad.findMany({ orderBy: { nombre: "asc" } }),
     prisma.chofer.findMany({ orderBy: { apellido: "asc" } }),
@@ -32,7 +47,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
     prisma.viaje.aggregate({ where: { ...where, estado: where.estado ?? { not: "CANCELADO" } }, _sum: { importe: true, toneladas: true } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
-  const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "ok")) as Record<string, string>, pagina: String(p) })}`;
+  const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "ok" && k !== "vista")) as Record<string, string>, pagina: String(p) })}`;
 
   return (
     <>
@@ -42,6 +57,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
       </Encabezado>
       {sp.ok && <Aviso>{sp.ok}</Aviso>}
       <form className="mb-4 flex flex-wrap gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" />
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
           <option value="">Todos los estados</option>
@@ -64,39 +80,45 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" title="Hasta" />
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <div className="tarjeta overflow-x-auto">
-        {viajes.length === 0 ? <Vacio>No hay viajes con estos filtros.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th>Equipo</th><th>Chofer / fletero</th><th className="text-right">t origen</th><th className="text-right">t destino</th><th className="text-right">Dif.</th><th className="text-right">Facturación neta</th><th>Estado</th><th>Retorno</th></tr></thead>
-            <tbody>
-              {viajes.map((v) => {
-                const e = infoEstado(v.estado);
-                const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
-                return (
-                  <tr key={v.id} className={v.estado === "CANCELADO" ? "opacity-60" : ""}>
-                    <td className="font-medium whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</td>
-                    <td className="whitespace-nowrap">{fecha(v.fecha)}</td>
-                    <td>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</td>
-                    <td>{v.origen.nombre} → {v.destino.nombre}</td>
-                    <td className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.patente ?? v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.patente ?? v.acoplado.interno}` : ""}</div></> : v.camion?.patente ?? v.camion?.interno ?? "—"}</td>
-                    <td>{v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? "—" : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "—"}</td>
-                    <td className="text-right">{tn(v.toneladas)}</td>
-                    <td className="text-right">{tn(v.toneladasDestino)}</td>
-                    <td className={`text-right whitespace-nowrap ${dif && dif.diferencia.isNegative() ? "text-red-700" : ""}`}>{dif ? tn(dif.diferencia.toString()) : "—"}</td>
-                    <td className="text-right whitespace-nowrap">{pesos(v.importe)}</td>
-                    <td><Insignia color={e.color}>{e.nombre}</Insignia></td>
-                    <td className="whitespace-nowrap text-xs">
-                      {v.viajeIda && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeIda.id}`}>↩ retorno de {numeroViaje(v.viajeIda.numero)}</Link>}
-                      {v.viajeRetorno && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeRetorno.id}`}>↪ vuelta {numeroViaje(v.viajeRetorno.numero)}</Link>}
-                      {!v.viajeIda && !v.viajeRetorno && v.retornoEstado === "PENDIENTE" && <Insignia color="amber">Sin retorno</Insignia>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay viajes con estos filtros.</Vacio>}
+        pie={paginas > 1 ? `Se muestran ${viajes.length} de ${total}: el orden por columna se aplica a esta página.` : undefined}
+        filas={viajes.map((v) => {
+          const e = infoEstado(v.estado);
+          const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
+          const equipo = v.tipoTransporte === "CONTRATADO" ? "Tercero" : v.unidad?.nombre ?? v.camion?.patente ?? v.camion?.interno ?? null;
+          const chofer = v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? null : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : null;
+          return {
+            id: v.id, clase: v.estado === "CANCELADO" ? "opacity-60" : undefined,
+            celdas: {
+              numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</span>, v.numero),
+              fecha: cel(<span className="whitespace-nowrap">{fecha(v.fecha)}</span>, v.fecha),
+              cliente: cel(<>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</>, v.cliente.razonSocial),
+              recorrido: cel(`${v.origen.nombre} → ${v.destino.nombre}`),
+              origen: cel(v.origen.nombre), destino: cel(v.destino.nombre),
+              producto: cel(v.producto?.nombre ?? "—", v.producto?.nombre ?? null),
+              equipo: cel(<span className="whitespace-nowrap">{v.tipoTransporte === "CONTRATADO" ? <span className="text-gray-500">Tercero</span> : v.unidad ? <>{v.unidad.nombre}<div className="text-xs text-gray-500">{v.camion?.patente ?? v.camion?.interno}{v.acoplado ? ` + ${v.acoplado.patente ?? v.acoplado.interno}` : ""}</div></> : v.camion?.patente ?? v.camion?.interno ?? "—"}</span>, equipo),
+              chofer: cel(chofer ?? "—", chofer),
+              cartaPorte: cel(v.cartaPorte ?? "—", v.cartaPorte),
+              toneladas: cel(tn(v.toneladas), v.toneladas),
+              toneladasDestino: cel(tn(v.toneladasDestino), v.toneladasDestino),
+              diferencia: cel(<span className={dif && dif.diferencia.isNegative() ? "text-red-700" : ""}>{dif ? tn(dif.diferencia.toString()) : "—"}</span>, dif ? Number(dif.diferencia) : null),
+              importe: cel(pesos(v.importe), v.importe),
+              importeChofer: cel(pesos(v.importeChofer), v.importeChofer),
+              comision: cel(pesos(v.comisionImporte), v.comisionImporte),
+              fletero: cel(pesos(v.fleteroImporte), v.fleteroImporte),
+              estado: cel(<Insignia color={e.color}>{e.nombre}</Insignia>, e.nombre),
+              retorno: cel(<span className="whitespace-nowrap text-xs">
+                {v.viajeIda && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeIda.id}`}>↩ retorno de {numeroViaje(v.viajeIda.numero)}</Link>}
+                {v.viajeRetorno && <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeRetorno.id}`}>↪ vuelta {numeroViaje(v.viajeRetorno.numero)}</Link>}
+                {!v.viajeIda && !v.viajeRetorno && v.retornoEstado === "PENDIENTE" && <Insignia color="amber">Sin retorno</Insignia>}
+              </span>, v.viajeIda ? "retorno" : v.viajeRetorno ? "vuelta" : v.retornoEstado),
+            },
+          };
+        })}
+      />
       {paginas > 1 && (
         <div className="mt-3 flex items-center justify-end gap-2 text-sm">
           {pagina > 1 && <Link className="btn-secundario" href={qs(pagina - 1)}>← Anterior</Link>}

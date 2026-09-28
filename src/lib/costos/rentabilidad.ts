@@ -196,14 +196,16 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   const suma = <T,>(xs: T[], f: (x: T) => Decimal.Value | { toString(): string } | null | undefined) => xs.reduce((a, x) => a.add(dec(f(x))), cero());
 
   // Transporte
-  const internos = t.viajes.filter((x) => x.v.mercaderiaPropia && !x.v.facturaId);
+  // Internos: cosecha propia sin facturar y los viajes de la propia empresa (Campo Fértil SRL, FB-053): no son ingreso;
+  // su costo (camión, chofer, combustible) queda como gasto de movimiento interno dentro de Transporte.
+  const internos = t.viajes.filter((x) => (x.v.mercaderiaPropia || x.v.cliente.interno) && !x.v.facturaId);
   const ingresosFletes = suma(t.viajes, (x) => x.r.ingreso).sub(suma(internos, (x) => x.r.ingreso));
   const contratados = t.viajes.filter((x) => x.v.tipoTransporte === "CONTRATADO");
   const costoCamiones = t.camiones.reduce((a, c) => a.add(c.ind.costo), cero());
   const sueldosSinViajes = t.sinAsignar.sueldos.reduce((a, s) => a.add(s.importe), cero());
   const transporte: SeccionResultado = {
     titulo: "Transporte",
-    ingresos: [{ nombre: "Fletes a clientes", importe: ingresosFletes, href: `/rentabilidad?vista=clientes&${qs}`, detalle: internos.length ? `No incluye ${internos.length} flete(s) de cosecha propia sin facturar (internos)` : undefined }],
+    ingresos: [{ nombre: "Fletes a clientes", importe: ingresosFletes, href: `/rentabilidad?vista=clientes&${qs}`, detalle: internos.length ? `No incluye ${internos.length} flete(s) internos (cosecha propia o de la propia empresa): su costo queda como gasto de movimiento interno` : undefined }],
     costos: [
       { nombre: "Camiones propios (chofer, combustible, peajes, mantenimiento, cubiertas, seguros…)", importe: costoCamiones, href: `/rentabilidad?vista=camiones&${qs}` },
       { nombre: "Fleteros (equipos de terceros) y gastos de sus viajes", importe: suma(contratados, (x) => x.r.costoTotal), href: `/rentabilidad?vista=fleteros&${qs}` },

@@ -6,12 +6,21 @@ import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { pendientesCompra } from "@/lib/finanzas/proveedores";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Facturas de proveedores" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "comprobante", titulo: "Comprobante", fija: true }, { clave: "fecha", titulo: "Fecha" }, { clave: "proveedor", titulo: "Proveedor" }, { clave: "orden", titulo: "Orden" },
+  { clave: "vence", titulo: "Vence" }, { clave: "subtotal", titulo: "Neto", numerica: true, oculta: true }, { clave: "iva", titulo: "IVA", numerica: true, oculta: true }, { clave: "otros", titulo: "Otros impuestos", numerica: true, oculta: true },
+  { clave: "total", titulo: "Total", numerica: true }, { clave: "pendiente", titulo: "Pendiente", numerica: true }, { clave: "situacion", titulo: "Situación" },
+];
 
-export default async function FacturasProveedores({ searchParams }: { searchParams: Promise<{ proveedor?: string; estado?: string }> }) {
+export default async function FacturasProveedores({ searchParams }: { searchParams: Promise<{ proveedor?: string; estado?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("comprobantes_proveedores.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "facturas-proveedores", sp, "/facturas-proveedores");
   const where: Record<string, unknown> = {};
   if (sp.proveedor) where.proveedorId = Number(sp.proveedor);
   if (sp.estado === "ANULADO") where.estado = "ANULADO";
@@ -38,34 +47,38 @@ export default async function FacturasProveedores({ searchParams }: { searchPara
         <Kpi titulo="Vence en 7 días" valor={pesos(semana)} />
       </div>
       <form className="mb-3 flex flex-wrap gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
         <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select>
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <section className="tarjeta overflow-x-auto">
-        {lista.length === 0 ? <Vacio>No hay comprobantes de proveedores.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Comprobante</th><th>Fecha</th><th>Proveedor</th><th>Orden</th><th>Vence</th><th className="text-right">Total</th><th className="text-right">Pendiente</th><th></th></tr></thead>
-            <tbody>
-              {lista.map((c) => {
-                const p = pendienteDe.get(c.id);
-                const vencida = p && p.gt(0) && c.vencimiento && c.vencimiento < hoy;
-                return (
-                  <tr key={c.id} className={c.estado === "ANULADO" ? "text-gray-500 line-through" : ""}>
-                    <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link></td>
-                    <td className="whitespace-nowrap">{fecha(c.fecha)}</td><td>{c.proveedor.razonSocial}</td>
-                    <td>{c.ordenCompra ? <Link className="text-marca-700 hover:underline" href={`/compras/${c.ordenCompra.id}`}>{numeroOrden(c.ordenCompra.numero)}</Link> : "—"}</td>
-                    <td className={`whitespace-nowrap ${vencida ? "text-red-700" : ""}`}>{fecha(c.vencimiento)}</td>
-                    <td className="text-right">{c.tipo === "NOTA_CREDITO" ? "−" : ""}{pesos(c.total)}</td>
-                    <td className="text-right">{p ? pesos(p.toString()) : "—"}</td>
-                    <td>{c.estado === "ANULADO" ? <Insignia color="red">Anulado</Insignia> : vencida ? <Insignia color="orange">Vencida</Insignia> : p && p.lte(0) ? <Insignia color="green">Pagada</Insignia> : null}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay comprobantes de proveedores.</Vacio>}
+        filas={lista.map((c) => {
+          const p = pendienteDe.get(c.id);
+          const vencida = !!(p && p.gt(0) && c.vencimiento && c.vencimiento < hoy);
+          const signo = c.tipo === "NOTA_CREDITO" ? -1 : 1;
+          const sit = c.estado === "ANULADO" ? "Anulado" : vencida ? "Vencida" : p && p.lte(0) ? "Pagada" : p ? "Pendiente" : "";
+          return {
+            id: c.id, clase: c.estado === "ANULADO" ? "text-gray-500 line-through" : undefined,
+            celdas: {
+              comprobante: cel(<Link className="whitespace-nowrap font-medium text-marca-700 hover:underline" href={`/facturas-proveedores/${c.id}`}>{nombreComprobante(c)}</Link>, nombreComprobante(c)),
+              fecha: cel(<span className="whitespace-nowrap">{fecha(c.fecha)}</span>, c.fecha),
+              proveedor: cel(c.proveedor.razonSocial),
+              orden: cel(c.ordenCompra ? <Link className="text-marca-700 hover:underline" href={`/compras/${c.ordenCompra.id}`}>{numeroOrden(c.ordenCompra.numero)}</Link> : "—", c.ordenCompra?.numero ?? null),
+              vence: cel(<span className={`whitespace-nowrap ${vencida ? "text-red-700" : ""}`}>{fecha(c.vencimiento)}</span>, c.vencimiento),
+              subtotal: cel(pesos(signo * Number(c.neto)), signo * Number(c.neto)),
+              otros: cel(pesos(signo * Number(c.otrosImpuestos)), signo * Number(c.otrosImpuestos)),
+              iva: cel(pesos(signo * Number(c.iva)), signo * Number(c.iva)),
+              total: cel(`${signo < 0 ? "−" : ""}${pesos(c.total)}`, signo * Number(c.total)),
+              pendiente: cel(p ? pesos(p.toString()) : "—", p ? Number(p) : null),
+              situacion: cel(c.estado === "ANULADO" ? <Insignia color="red">Anulado</Insignia> : vencida ? <Insignia color="orange">Vencida</Insignia> : p && p.lte(0) ? <Insignia color="green">Pagada</Insignia> : null, sit),
+            },
+          };
+        })}
+      />
     </>
   );
 }

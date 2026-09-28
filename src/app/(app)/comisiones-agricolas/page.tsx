@@ -4,12 +4,21 @@ import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { calcularAgronomosAccion } from "./acciones";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Comisiones agrícolas" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "fecha", titulo: "Fecha" }, { clave: "siembra", titulo: "Siembra", fija: true }, { clave: "beneficiario", titulo: "Beneficiario" },
+  { clave: "kgHa", titulo: "kg/ha", numerica: true }, { clave: "base", titulo: "Base", numerica: true }, { clave: "porcentaje", titulo: "%", numerica: true },
+  { clave: "importe", titulo: "Importe", numerica: true }, { clave: "estado", titulo: "Estado" },
+];
 
-export default async function Comisiones({ searchParams }: { searchParams: Promise<{ msg?: string; agronomo?: string }> }) {
+export default async function Comisiones({ searchParams }: { searchParams: Promise<{ msg?: string; agronomo?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("comisiones_agricolas.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "comisiones-agricolas", sp, "/comisiones-agricolas");
   const agronomoId = Number(sp.agronomo) || undefined;
   const [comisiones, agronomos, camposSinAgronomo] = await Promise.all([
     prisma.comisionAgricola.findMany({ where: agronomoId ? { agronomoId } : {}, include: { siembra: true, agronomo: true }, orderBy: { fecha: "desc" }, take: 300 }),
@@ -50,22 +59,22 @@ export default async function Comisiones({ searchParams }: { searchParams: Promi
       </section>
 
       {agronomoId && <p className="mb-2 text-sm">Mostrando solo las comisiones de {agronomos.find((a) => a.id === agronomoId)?.nombre ?? "este agrónomo"} · <Link className="text-marca-700 hover:underline" href="/comisiones-agricolas">ver todas</Link></p>}
-      <div className="tarjeta overflow-x-auto">
-        {comisiones.length === 0 ? <Vacio>Todavía no hay comisiones calculadas.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Siembra</th><th>Beneficiario</th><th className="text-right">kg/ha</th><th className="text-right">Base</th><th className="text-right">%</th><th className="text-right">Importe</th><th>Estado</th></tr></thead>
-            <tbody>
-              {comisiones.map((c) => (
-                <tr key={c.id} className={c.estado === "ANULADA" ? "opacity-50" : ""}>
-                  <td>{fecha(c.fecha)}</td><td><Link className="text-marca-700 hover:underline" href={`/siembras/${c.siembraId}#comisiones`}>{c.siembra.nombre}</Link></td><td>{c.agronomo?.nombre ?? c.beneficiario}</td>
-                  <td className="text-right">{num(c.rendimientoKgHa)}</td><td className="text-right">{pesos(c.baseImporte)}</td><td className="text-right">{num(c.porcentaje)}</td><td className="text-right font-medium">{pesos(c.importe)}</td>
-                  <td><Insignia color={c.estado === "APROBADA" ? "green" : c.estado === "ANULADA" ? "red" : "blue"}>{c.estado}</Insignia></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>Todavía no hay comisiones calculadas.</Vacio>}
+        filas={comisiones.map((c) => ({
+          id: c.id, clase: c.estado === "ANULADA" ? "opacity-50" : undefined,
+          celdas: {
+            fecha: cel(fecha(c.fecha), c.fecha),
+            siembra: cel(<Link className="text-marca-700 hover:underline" href={`/siembras/${c.siembraId}#comisiones`}>{c.siembra.nombre}</Link>, c.siembra.nombre),
+            beneficiario: cel(c.agronomo?.nombre ?? c.beneficiario ?? "—", c.agronomo?.nombre ?? c.beneficiario),
+            kgHa: cel(num(c.rendimientoKgHa), c.rendimientoKgHa), base: cel(pesos(c.baseImporte), c.baseImporte), porcentaje: cel(num(c.porcentaje), c.porcentaje),
+            importe: cel(<span className="font-medium">{pesos(c.importe)}</span>, c.importe),
+            estado: cel(<Insignia color={c.estado === "APROBADA" ? "green" : c.estado === "ANULADA" ? "red" : "blue"}>{c.estado}</Insignia>, c.estado),
+          },
+        }))}
+      />
     </>
   );
 }

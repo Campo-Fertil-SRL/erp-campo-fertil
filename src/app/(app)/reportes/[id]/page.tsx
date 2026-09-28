@@ -5,8 +5,8 @@ import { periodoDe, periodosRapidos } from "@/lib/costos/periodo";
 import { fecha } from "@/lib/formato";
 import { NOMBRES_FILTRO, faltantes, filtrosDe, reportePorId, type FiltroId } from "@/lib/reportes/catalogo";
 import { opcionesFiltros } from "@/lib/reportes/opciones";
-import { esNumerica, textoCelda } from "@/lib/reportes/salida";
 import { Aviso, Encabezado, Vacio } from "@/components/ui";
+import { TablaReporte } from "./TablaReporte";
 
 const MAX_PANTALLA = 500;
 
@@ -67,16 +67,12 @@ export default async function Reporte({ params, searchParams }: { params: Promis
       {res && (
         <>
           <p className="mb-2 text-sm text-gray-600">
-            {r.filtros.includes("periodo") ? `Del ${fecha(p.desde)} al ${fecha(p.hasta)} · ` : ""}{res.filas.length} fila(s)
+            {r.filtros.includes("periodo") ? `Del ${fecha(p.desde)} al ${fecha(p.hasta)} · ` : ""}{res.filas.length} fila(s) · tocá el título de una columna para ordenarla
             {res.filas.length > MAX_PANTALLA && ` · en pantalla se muestran las primeras ${MAX_PANTALLA}; la descarga incluye todas`}
           </p>
-          <section className="tarjeta overflow-x-auto">
+          <section className="tarjeta overflow-hidden">
             {res.filas.length === 0 ? <Vacio>Sin datos para los filtros elegidos.</Vacio> : (
-              <table className="tabla">
-                <thead><tr>{res.columnas.map((c) => <th key={c.titulo} className={esNumerica(c) ? "text-right" : ""}>{c.titulo}</th>)}</tr></thead>
-                <tbody>{res.filas.slice(0, MAX_PANTALLA).map((fila, i) => <tr key={i}>{fila.map((v, j) => <td key={j} className={`${esNumerica(res.columnas[j]) ? "whitespace-nowrap text-right tabular-nums" : ""} ${typeof v === "number" && v < 0 && res.columnas[j].tipo === "pesos" ? "text-red-700" : ""}`}>{textoCelda(v, res.columnas[j])}</td>)}</tr>)}</tbody>
-                {res.totales && <tfoot><tr className="border-t-2 font-semibold">{res.totales.map((v, j) => <td key={j} className={esNumerica(res.columnas[j]) ? "whitespace-nowrap text-right tabular-nums" : ""}>{v === null ? "" : textoCelda(v, res.columnas[j])}</td>)}</tr></tfoot>}
-              </table>
+              <TablaReporte columnas={res.columnas} filas={res.filas.slice(0, MAX_PANTALLA)} totales={res.totales} />
             )}
           </section>
           {res.notas?.map((nota) => <p key={nota} className="mt-2 text-xs text-gray-500">{nota}</p>)}

@@ -24,6 +24,7 @@ export const RETORNO = {
   CONFIRMADO: { nombre: "Retorno confirmado", color: "green" },
   VACIO: { nombre: "Regreso vacío", color: "orange" },
   SIN_RETORNO: { nombre: "Sin retorno", color: "gray" },
+  ANULADO: { nombre: "Retorno anulado", color: "red" }, // se canceló el viaje de retorno (FB-047)
   NO_APLICA: { nombre: "—", color: "gray" },
 } as const;
 

@@ -61,6 +61,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
       { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
       ...datosContacto,
+      { nombre: "interno", etiqueta: "Es la propia empresa (movimiento interno: sus viajes no se facturan)", tipo: "booleano", seccion: "Otros", ayuda: "Marcalo para Campo Fértil SRL: sus viajes no aparecen para facturar y no suman como ingreso; su costo queda como gasto de movimiento interno." },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
     ],
   },

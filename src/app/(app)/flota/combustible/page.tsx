@@ -6,12 +6,21 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormCarga } from "../FormCarga";
 import { anularCargaAccion } from "../acciones";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Combustible" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "equipo", titulo: "Equipo" }, { clave: "patente", titulo: "Patente", oculta: true }, { clave: "chofer", titulo: "Chofer" },
+  { clave: "proveedor", titulo: "Proveedor" }, { clave: "litros", titulo: "Litros", numerica: true }, { clave: "precio", titulo: "$/l", numerica: true }, { clave: "importe", titulo: "Importe", numerica: true },
+  { clave: "kmHoras", titulo: "Km / horas", numerica: true }, { clave: "lleno", titulo: "Lleno" }, { clave: "imputado", titulo: "Imputado a" }, { clave: "acciones", titulo: "Anular" },
+];
 
-export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string }> }) {
+export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "combustible", sp, "/flota/combustible");
   const where: Record<string, unknown> = { activo: true };
   if (sp.equipo) where.equipoId = Number(sp.equipo);
   if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
@@ -53,35 +62,32 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
       </section>
 
       <form className="mb-3 flex flex-wrap gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos los equipos</option>{opciones.equipos.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}</select>
         <input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" />
         <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" />
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <div className="tarjeta overflow-x-auto">
-        {cargas.length === 0 ? <Vacio>No hay cargas con estos filtros.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Equipo</th><th>Chofer</th><th>Proveedor</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Km / horas</th><th>Lleno</th><th>Imputado a</th><th></th></tr></thead>
-            <tbody>
-              {cargas.map((c) => (
-                <tr key={c.id}>
-                  <td className="whitespace-nowrap">{fecha(c.fecha)}</td>
-                  <td className="font-medium">{c.equipo.interno}</td>
-                  <td>{c.chofer ? `${c.chofer.apellido}, ${c.chofer.nombre}` : "—"}</td>
-                  <td>{c.proveedor?.razonSocial ?? "—"}</td>
-                  <td className="text-right">{num(c.litros)}</td>
-                  <td className="text-right">{pesos(c.precioLitro)}</td>
-                  <td className="text-right whitespace-nowrap">{pesos(c.importe)}</td>
-                  <td className="text-right">{c.odometro != null ? num(c.odometro) : c.horometro != null ? `${num(c.horometro)} h` : "—"}</td>
-                  <td>{c.tanqueLleno ? "Sí" : "No"}</td>
-                  <td className="text-xs">{c.viaje ? <a className="text-marca-700 hover:underline" href={`/viajes/${c.viaje.id}`}>{numeroViaje(c.viaje.numero)}</a> : c.labor ? <a className="text-marca-700 hover:underline" href={`/labores/${c.labor.id}`}>{c.labor.tipoLabor.nombre}</a> : "Equipo"}</td>
-                  <td className="text-right">{puedeAnular && <form action={anularCargaAccion.bind(null, c.id)}><button className="text-xs text-red-700 hover:underline">Anular</button></form>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay cargas con estos filtros.</Vacio>}
+        filas={cargas.map((c) => ({
+          id: c.id,
+          celdas: {
+            fecha: cel(<span className="whitespace-nowrap">{fecha(c.fecha)}</span>, c.fecha),
+            equipo: cel(<span className="font-medium">{c.equipo.interno}</span>, c.equipo.interno),
+            patente: cel(c.equipo.patente ?? "—", c.equipo.patente),
+            chofer: cel(c.chofer ? `${c.chofer.apellido}, ${c.chofer.nombre}` : "—", c.chofer ? `${c.chofer.apellido}, ${c.chofer.nombre}` : null),
+            proveedor: cel(c.proveedor?.razonSocial ?? "—", c.proveedor?.razonSocial ?? null),
+            litros: cel(num(c.litros), c.litros), precio: cel(pesos(c.precioLitro), c.precioLitro), importe: cel(pesos(c.importe), c.importe),
+            kmHoras: cel(c.odometro != null ? num(c.odometro) : c.horometro != null ? `${num(c.horometro)} h` : "—", c.odometro ?? c.horometro ?? null),
+            lleno: cel(c.tanqueLleno ? "Sí" : "No"),
+            imputado: cel(<span className="text-xs">{c.viaje ? <a className="text-marca-700 hover:underline" href={`/viajes/${c.viaje.id}`}>{numeroViaje(c.viaje.numero)}</a> : c.labor ? <a className="text-marca-700 hover:underline" href={`/labores/${c.labor.id}`}>{c.labor.tipoLabor.nombre}</a> : "Equipo"}</span>, c.viaje ? "viaje" : c.labor ? "labor" : "equipo"),
+            acciones: cel(puedeAnular ? <form action={anularCargaAccion.bind(null, c.id)} className="text-right"><button className="text-xs text-red-700 hover:underline">Anular</button></form> : "", null),
+          },
+        }))}
+      />
     </>
   );
 }

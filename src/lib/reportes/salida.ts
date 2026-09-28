@@ -6,20 +6,8 @@ import { aCsv } from "../csv";
 import { fecha, num, pesos, tn } from "../formato";
 import type { Celda, Columna, ResultadoReporte } from "./catalogo";
 
-export const esNumerica = (c: Columna) => !!c.tipo && c.tipo !== "texto" && c.tipo !== "fecha";
-
-/** Texto de una celda según el tipo de su columna (pantalla y PDF). */
-export function textoCelda(v: Celda, c: Columna): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (v instanceof Date) return fecha(v);
-  if (typeof v === "string") return v;
-  switch (c.tipo) {
-    case "pesos": return pesos(v);
-    case "toneladas": return tn(v);
-    case "porcentaje": return `${num(v)} %`;
-    default: return num(v);
-  }
-}
+import { esNumerica, textoCelda } from "./celdas";
+export { esNumerica, textoCelda };
 
 /** CSV (Excel en español): números con coma decimal y sin separador de miles; fechas AAAA-MM-DD. */
 export function reporteACsv(r: ResultadoReporte): string {

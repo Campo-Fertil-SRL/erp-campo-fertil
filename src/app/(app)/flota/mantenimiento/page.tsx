@@ -8,12 +8,21 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormMantenimiento } from "../FormMantenimiento";
 import { anularMantenimientoAccion } from "../acciones";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Mantenimiento" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "equipo", titulo: "Equipo" }, { clave: "tipo", titulo: "Tipo" }, { clave: "servicio", titulo: "Servicio" },
+  { clave: "taller", titulo: "Taller" }, { clave: "repuestos", titulo: "Repuestos" }, { clave: "manoObra", titulo: "Mano de obra", numerica: true },
+  { clave: "costoRepuestos", titulo: "Costo repuestos", numerica: true }, { clave: "total", titulo: "Total", numerica: true }, { clave: "acciones", titulo: "Anular" },
+];
 
-export default async function Mantenimiento({ searchParams }: { searchParams: Promise<{ equipo?: string }> }) {
+export default async function Mantenimiento({ searchParams }: { searchParams: Promise<{ equipo?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("mantenimiento.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "mantenimiento", sp, "/flota/mantenimiento");
   const [lista, ultimos, equipos, talleres, repuestos, depositos, avisoKm, umbrales] = await Promise.all([
     prisma.mantenimiento.findMany({ where: sp.equipo ? { equipoId: Number(sp.equipo) } : {}, include: { equipo: true, taller: true, repuestos: { include: { articulo: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 200 }),
     ultimosPorServicio(),
@@ -60,31 +69,28 @@ export default async function Mantenimiento({ searchParams }: { searchParams: Pr
           </table>
         )}
       </section>
-      <div className="tarjeta overflow-x-auto">
-        {lista.length === 0 ? <Vacio>Todavía no hay mantenimientos.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Equipo</th><th>Tipo</th><th>Servicio</th><th>Taller</th><th>Repuestos</th><th className="text-right">Mano de obra</th><th className="text-right">Repuestos</th><th className="text-right">Total</th><th></th></tr></thead>
-            <tbody>
-              {lista.map((m) => (
-                <tr key={m.id} className={m.anulado ? "line-through opacity-50" : ""}>
-                  <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
-                  <td className="font-medium">{m.equipo.interno}</td>
-                  <td><Insignia color={m.tipo === "PREVENTIVO" ? "blue" : "orange"}>{m.tipo === "PREVENTIVO" ? "Preventivo" : "Correctivo"}</Insignia></td>
-                  <td>{m.servicio}{m.descripcion ? <div className="text-xs text-gray-500">{m.descripcion}</div> : null}</td>
-                  <td>{m.taller?.razonSocial ?? "Propio"}</td>
-                  <td className="text-xs">{m.repuestos.filter((r) => r.tipo === "CONSUMO").map((r) => `${r.articulo.nombre} × ${num(r.cantidad.abs())}`).join(", ") || "—"}</td>
-                  <td className="text-right">{pesos(m.manoObra)}</td>
-                  <td className="text-right">{pesos(m.costoRepuestos)}</td>
-                  <td className="text-right font-medium">{pesos(m.costoTotal)}</td>
-                  <td className="text-right">{!m.anulado && tienePermiso(u, "mantenimiento.anular") && (
-                    <form action={anularMantenimientoAccion.bind(null, m.id)} className="flex gap-1"><input name="motivo" placeholder="Motivo" className="input !w-28 !py-1 text-xs" required /><button className="text-xs text-red-700 hover:underline">Anular</button></form>
-                  )}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>Todavía no hay mantenimientos.</Vacio>}
+        filas={lista.map((m) => {
+          const reps = m.repuestos.filter((r) => r.tipo === "CONSUMO").map((r) => `${r.articulo.nombre} × ${num(r.cantidad.abs())}`).join(", ");
+          return {
+            id: m.id, clase: m.anulado ? "line-through opacity-50" : undefined,
+            celdas: {
+              fecha: cel(<span className="whitespace-nowrap">{fecha(m.fecha)}</span>, m.fecha),
+              equipo: cel(<span className="font-medium">{m.equipo.interno}</span>, m.equipo.interno),
+              tipo: cel(<Insignia color={m.tipo === "PREVENTIVO" ? "blue" : "orange"}>{m.tipo === "PREVENTIVO" ? "Preventivo" : "Correctivo"}</Insignia>, m.tipo),
+              servicio: cel(<>{m.servicio}{m.descripcion ? <div className="text-xs text-gray-500">{m.descripcion}</div> : null}</>, m.servicio),
+              taller: cel(m.taller?.razonSocial ?? "Propio"),
+              repuestos: cel(<span className="text-xs">{reps || "—"}</span>, reps || null),
+              manoObra: cel(pesos(m.manoObra), m.manoObra), costoRepuestos: cel(pesos(m.costoRepuestos), m.costoRepuestos),
+              total: cel(<span className="font-medium">{pesos(m.costoTotal)}</span>, m.costoTotal),
+              acciones: cel(!m.anulado && tienePermiso(u, "mantenimiento.anular") ? <form action={anularMantenimientoAccion.bind(null, m.id)} className="flex gap-1"><input name="motivo" placeholder="Motivo" className="input !w-28 !py-1 text-xs" required /><button className="text-xs text-red-700 hover:underline">Anular</button></form> : "", null),
+            },
+          };
+        })}
+      />
     </>
   );
 }

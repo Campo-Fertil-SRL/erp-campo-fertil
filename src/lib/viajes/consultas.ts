@@ -2,15 +2,17 @@ import { prisma } from "../db";
 import { ESTADOS_ACTIVOS, numeroViaje } from "./calculos";
 
 export async function opcionesViaje() {
-  const [clientes, lugares, productos, unidades, choferes, cosechas, proveedores, campos] = await Promise.all([
+  const [clientes, lugares, productos, unidades, choferes, cosechas, proveedores, campos, lotes] = await Promise.all([
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { camion: { include: { estado: true } }, acoplado: true } }),
     prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: { apellido: "asc" } }),
-    prisma.cosecha.findMany({ where: { activo: true, fecha: { gte: new Date(Date.now() - 365 * 86400000) } }, include: { siembra: { include: { lote: true, cultivo: true } } }, orderBy: { fecha: "desc" } }),
+    // Cosechas del último año; la activa (siembra no cerrada) es la que se propone para el lote (FB-052)
+    prisma.cosecha.findMany({ where: { activo: true, siembra: { activo: true }, fecha: { gte: new Date(Date.now() - 365 * 86400000) } }, include: { siembra: { include: { lote: true, cultivo: true, campania: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }] }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
+    prisma.lote.findMany({ where: { activo: true, campo: { activo: true } }, include: { campo: true }, orderBy: [{ campo: { nombre: "asc" } }, { nombre: "asc" }] }),
   ]);
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   return {
@@ -26,7 +28,9 @@ export async function opcionesViaje() {
       ...o(c.id, `${c.apellido}, ${c.nombre}`),
       unidad: String(unidades.find((u) => u.choferId === c.id)?.id ?? unidades.find((u) => !u.choferId && u.camion.choferHabitualId === c.id)?.id ?? ""),
     })),
-    cosechas: cosechas.map((c) => ({ ...o(c.id, `${c.fecha.toISOString().slice(0, 10)} · ${c.siembra.lote.nombre} · ${c.siembra.cultivo.nombre} · ${c.toneladas.toString()} t`), campo: String(c.siembra.lote.campoId) })),
+    cosechas: cosechas.map((c) => ({ ...o(c.id, `${c.siembra.cultivo.nombre} ${c.siembra.campania.ciclo ?? c.siembra.campania.nombre} · cosecha del ${c.fecha.toISOString().slice(0, 10).split("-").reverse().join("/")} · ${Number(c.toneladas).toLocaleString("es-AR")} t${c.siembra.estado === "CERRADA" ? " (campaña cerrada)" : ""}`), campo: String(c.siembra.lote.campoId), lote: String(c.siembra.loteId), activa: c.siembra.estado !== "CERRADA" })),
+    // Campo · lote de donde sale la mercadería propia (FB-052)
+    lotes: lotes.map((l) => ({ ...o(l.id, `${l.campo.nombre} · ${l.nombre}`), campo: String(l.campoId) })),
     campos: campos.map((c) => o(c.id, c.nombre)),
     transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),
   };

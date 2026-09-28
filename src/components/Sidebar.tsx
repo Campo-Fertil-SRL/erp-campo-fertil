@@ -9,10 +9,13 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
   const [abierto, setAbierto] = useState(false);
   const coincide = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
   // Se marca solo el ítem más específico (ej. /flota/combustible y no también /flota).
-  const masLargo = grupos.flatMap((g) => g.items.map((i) => i.href)).filter(coincide).sort((a, b) => b.length - a.length)[0];
+  const items = grupos.flatMap((g) => g.items);
+  const masLargo = items.map((i) => i.href).filter(coincide).sort((a, b) => b.length - a.length)[0]
+    ?? items.find((i) => i.tambien?.some(coincide))?.href;
   const activo = (href: string) => href === masLargo;
 
-  // Secciones plegables (FB-025): se recuerdan en este navegador; la sección de la pantalla actual siempre se ve.
+  // Secciones plegables (FB-025): se recuerdan en este navegador. «Contraer todo» también pliega la sección de la
+  // pantalla actual (FB-050); si queda plegada, su título se resalta para saber dónde se está.
   const titulos = grupos.map((g) => g.titulo).filter(Boolean);
   const [cerrados, setCerrados] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -39,11 +42,11 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
       )}
       <div className="flex-1 overflow-y-auto px-2 pb-4">
         {grupos.map((g) => {
-          const abiertoGrupo = !g.titulo || !cerrados.has(g.titulo) || tieneActivo(g);
+          const abiertoGrupo = !g.titulo || !cerrados.has(g.titulo);
           return (
           <div key={g.titulo || "inicio"} className="mb-2">
             {g.titulo && (
-              <button type="button" onClick={() => alternar(g.titulo)} aria-expanded={abiertoGrupo} className="flex w-full items-center justify-between rounded px-3 pb-1 pt-2 text-left font-titulo text-xs font-semibold uppercase tracking-widest text-marca-300 hover:text-white">
+              <button type="button" onClick={() => alternar(g.titulo)} aria-expanded={abiertoGrupo} className={`flex w-full items-center justify-between rounded px-3 pb-1 pt-2 text-left font-titulo text-xs font-semibold uppercase tracking-widest hover:text-white ${!abiertoGrupo && tieneActivo(g) ? "text-acento-400" : "text-marca-300"}`}>
                 <span>{g.titulo}</span>
                 <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-3.5 w-3.5 transition-transform ${abiertoGrupo ? "rotate-90" : ""}`} fill="currentColor"><path d="M7 5l6 5-6 5V5z" /></svg>
               </button>

@@ -5,14 +5,22 @@ import { fechaHora } from "@/lib/formato";
 import { nombreOperacion, whereAuditoria, type FiltroAuditoria } from "@/lib/auditoria-consulta";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { Cambios } from "@/components/HistorialAuditoria";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Auditoría" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "usuario", titulo: "Usuario" }, { clave: "operacion", titulo: "Operación" }, { clave: "modulo", titulo: "Módulo" },
+  { clave: "registro", titulo: "Registro" }, { clave: "cambios", titulo: "Cambios" },
+];
 const POR_PAGINA = 50;
 const COLOR: Record<string, string> = { LOGIN_FALLIDO: "orange", BLOQUEO: "red", ANULAR: "red", DESCARGAR_BACKUP: "purple", PERMISOS: "purple", CAMBIO_CLAVE: "purple" };
 
-export default async function Auditoria({ searchParams }: { searchParams: Promise<FiltroAuditoria & { pagina?: string }> }) {
+export default async function Auditoria({ searchParams }: { searchParams: Promise<FiltroAuditoria & { pagina?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("auditoria.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "auditoria", sp as Record<string, string | undefined>, "/auditoria");
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const where = whereAuditoria(sp);
   const [filas, total, modulos, operaciones, usuarios] = await Promise.all([
@@ -23,7 +31,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
     prisma.usuario.findMany({ select: { id: true, nombre: true }, orderBy: { nombre: "asc" } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
-  const filtros = Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina")) as Record<string, string>;
+  const filtros = Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "vista")) as Record<string, string>;
   const qs = (extra: Record<string, string>) => `?${new URLSearchParams({ ...filtros, ...extra })}`;
   return (
     <>
@@ -31,6 +39,7 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
         {tienePermiso(u, "auditoria.exportar") && <a className="btn-secundario" href={`/api/exportar-auditoria${qs({})}`}>Exportar CSV</a>}
       </Encabezado>
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde ?? ""} className="input" /></label>
         <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta ?? ""} className="input" /></label>
         <label className="block"><span className="etiqueta">Usuario</span>
@@ -44,25 +53,21 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
         <button className="btn-primario">Filtrar</button>
         <Link href="/auditoria" className="self-center text-sm text-marca-700 hover:underline">Limpiar</Link>
       </form>
-      <div className="tarjeta overflow-x-auto">
-        {filas.length === 0 ? <Vacio>No hay operaciones con esos filtros.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Usuario</th><th>Operación</th><th>Módulo</th><th>Registro</th><th>Cambios</th></tr></thead>
-            <tbody>
-              {filas.map((f) => (
-                <tr key={f.id}>
-                  <td className="whitespace-nowrap">{fechaHora(f.fecha)}</td>
-                  <td>{f.usuario?.nombre ?? "—"}</td>
-                  <td><Insignia color={COLOR[f.operacion] ?? "gray"}>{nombreOperacion(f.operacion)}</Insignia></td>
-                  <td>{f.modulo}</td>
-                  <td>{f.registroId ?? "—"}</td>
-                  <td className="text-xs text-gray-600"><Cambios antes={f.antes} despues={f.despues} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay operaciones con esos filtros.</Vacio>}
+        filas={filas.map((f) => ({
+          id: f.id,
+          celdas: {
+            fecha: cel(<span className="whitespace-nowrap">{fechaHora(f.fecha)}</span>, f.fecha),
+            usuario: cel(f.usuario?.nombre ?? "—", f.usuario?.nombre ?? null),
+            operacion: cel(<Insignia color={COLOR[f.operacion] ?? "gray"}>{nombreOperacion(f.operacion)}</Insignia>, nombreOperacion(f.operacion)),
+            modulo: cel(f.modulo), registro: cel(f.registroId ?? "—", f.registroId ? Number(f.registroId) || f.registroId : null),
+            cambios: cel(<span className="text-xs text-gray-600"><Cambios antes={f.antes} despues={f.despues} /></span>, null),
+          },
+        }))}
+      />
       {paginas > 1 && (
         <div className="mt-3 flex items-center justify-end gap-2 text-sm">
           {pagina > 1 && <Link className="btn-secundario" href={qs({ pagina: String(pagina - 1) })}>← Anterior</Link>}

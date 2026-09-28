@@ -1,5 +1,19 @@
 # Registro de cambios
 
+## v0.24.0 — Columnas y vistas en todas las pantallas, retorno automático y corrección de hectáreas de campos (FB-043 a FB-051) (2026-09-28)
+- **Columnas y vistas (en todas las pantallas de listado)**: botón **«Columnas»** para mostrar, ocultar y reordenar columnas (hay columnas nuevas para agregar, por ejemplo producto, CTG/remito, tarifa del chofer, comisión); tocando el título se **ordena** de mayor a menor o de menor a mayor; los **títulos quedan fijos** al bajar. **«Guardar vista»** guarda columnas, orden y filtros con un nombre; se puede elegir **«Abrir siempre con esta vista»**; el administrador puede **compartir** una vista con todos. Cada usuario tiene las suyas.
+- **Reportes** (ej. Ocupación del campo): títulos fijos y orden por cualquier columna.
+- **Hectáreas de los campos**: al importar, si cada lote repite el mismo número (el total del campo), se toma como **superficie del campo** y no se suma lote por lote. Columnas **«Ha campo»** y **«Ha lote»** en el archivo de campos. En Campos y lotes aparece **«Corregir superficies»** para arreglar lo que ya se importó con ese error.
+- **Labores**: guía «¿Qué se carga en una labor?» con ejemplo y ayudas en cada campo.
+- **Viaje con retorno**: al guardar con «tiene retorno: Sí» se **crea solo el viaje de retorno** (origen: el destino de la ida o el elegido; destino: el elegido; mismo equipo y chofer) en **Pendiente**; pasa a **En viaje** al cargarle las toneladas de origen y se **finaliza** con las de descarga. Hay que completarle cliente, carga y tarifas. Si se cancela, la ida queda con **«Retorno anulado»** (en el tablero y en la ficha).
+- **Tarifa del chofer**: no puede ser mayor que la del cliente (no se guarda el viaje).
+- **Facturación**: al elegir los viajes y en la factura se ve **CTG/RTO, Origen/Destino, Cant. descarga, Tarifa e Importe sin IVA**.
+- **Menú**: «Contraer todo» también pliega la sección actual. Liquidaciones, Adelantos y Órdenes de pago salen del menú: se abren desde la **Cuenta corriente de choferes**.
+- **Mercadería propia**: en el viaje se elige **Campo · lote** y se trae la **cosecha activa** de ese lote.
+- **Campo Fértil SRL (propia empresa)**: sus viajes **no se facturan**: no aparecen para facturar ni como pendientes, no suman como ingreso y su costo queda como gasto de **movimiento interno**. En la ficha del cliente está la marca «Es la propia empresa»; Campo Fértil SRL queda marcado solo al actualizar.
+- **Cuenta corriente de choferes**: sin los indicadores de arriba.
+- Base de datos: migraciones **aditivas** (tablas de vistas; lote en el viaje; marca de propia empresa en clientes). No se pierde nada.
+
 ## v0.23.0 — Revisar y aprobar liquidaciones, retornos y cuenta corriente en una sola pantalla (FB-039 a FB-042) (2026-09-28)
 - **Guardar un viaje vuelve a la lista de Viajes**, con un aviso del número y el estado en que quedó.
 - **Viaje de retorno**: sale con el mismo equipo y chofer aunque la ida todavía esté en viaje. Queda **Pendiente hasta que se cargan sus toneladas de origen**, pasa a **En viaje** con ellas y se **finaliza recién con sus toneladas de descarga**. La ida también se finaliza solo con su descarga. El camión y el acoplado siguen **En viaje** hasta que termina el último de los dos; el tablero de transporte muestra «Retorno: esperando carga».

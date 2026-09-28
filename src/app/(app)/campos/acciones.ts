@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { corregirSuperficieRepetida } from "@/lib/agro/superficies";
 import { requerirPermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
@@ -74,4 +76,13 @@ export async function terminarGanadoAccion(campoId: number, usoId: number, _p: E
   } catch (e) { return { mensaje: (e as Error).message }; }
   revalidatePath(`/campos/${campoId}`);
   return { ok: true, mensaje: t(f, "anular") === "SI" ? "Período de ganado anulado." : "Listo: el lote queda libre desde esa fecha." };
+}
+
+/** FB-043: corrige los campos tildados (total del campo repetido como superficie de cada lote). */
+export async function corregirSuperficiesAccion(f: FormData) {
+  const u = await requerirPermiso("campos.editar");
+  const ids = f.getAll("campo").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const n = ids.length ? await corregirSuperficieRepetida(ids, u.id) : 0;
+  revalidatePath("/campos");
+  redirect(`/campos/superficies?ok=${encodeURIComponent(n ? `Se corrigieron ${n} campo(s): la superficie de cada lote quedó para completar en su ficha.` : "No se tildó ningún campo.")}`);
 }

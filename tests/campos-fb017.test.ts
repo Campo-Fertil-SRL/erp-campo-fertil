@@ -39,7 +39,7 @@ describe("importación de campos y lotes (FB-017)", () => {
   it("la planilla real: un campo con 8 lotes, 7 de trigo y 1 con ganado, y su agrónomo", async () => {
     const p = await prepararImportacionCampos(PLANILLA);
     expect(p.filas.every((f) => !f.errores.length)).toBe(true);
-    expect(p.columnas.map((c) => c.uso)).toEqual(["Campo (o campo + lote)", "Hectáreas", "Ubicación", "Cultivo / ganado", "Ganado", "Ingeniero agrónomo"]);
+    expect(p.columnas.map((c) => c.uso)).toEqual(["Campo (o campo + lote)", "Hectáreas del lote", "Ubicación", "Cultivo / ganado", "Ganado", "Ingeniero agrónomo"]);
     expect(p.filas[7]).toMatchObject({ campo: "El Rincon", lote: "8", cultivo: null, haGanado: "400", agronomo: "Facundo" });
     const r = await confirmarImportacionCampos(p.filas, actor, HOY);
     if (!r.ok) throw new Error(r.errores.join());
@@ -145,7 +145,7 @@ describe("exportar campos y lotes para completarlos y volver a importarlos (FB-0
     const sr = filas.find((f) => f[0] === "Santa Rosa")!;
     expect([col(sr, "Lote"), col(sr, "Ubicación"), col(sr, "Propio / arrendado")]).toEqual(["", "Villaguay", "Propio"]);
     const l8 = filas.find((f) => f[0] === "El Rincon" && f[1] === "8")!;
-    expect([col(l8, "Hectáreas"), col(l8, "Cultivo"), col(l8, "Ha ganado"), col(l8, "Ganado desde")]).toEqual(["400", "", "400", "27/09/2026"]);
+    expect([col(l8, "Ha lote"), col(l8, "Cultivo"), col(l8, "Ha ganado"), col(l8, "Ganado desde")]).toEqual(["400", "", "400", "27/09/2026"]);
     const l1 = filas.find((f) => f[0] === "El Rincon" && f[1] === "1")!;
     expect([col(l1, "Cultivo"), col(l1, "Ha cultivo"), col(l1, "Campaña")]).toEqual(["Trigo", "37", "2026/2027"]);
     // Volver a subirlo tal cual no cambia nada
@@ -156,9 +156,9 @@ describe("exportar campos y lotes para completarlos y volver a importarlos (FB-0
     // Completar: lotes para Santa Rosa y un lote nuevo en El Rincon
     const fila = (v: Record<string, string>) => COLUMNAS_EXPORTACION.map((t) => v[t] ?? "");
     const completado = [COLUMNAS_EXPORTACION, ...filas,
-      fila({ Campo: "Santa Rosa", Lote: "1", Hectáreas: "80", Cultivo: "Soja", "Ing. agrónomo": "Facundo", "Propio / arrendado": "Arrendado", "Vencimiento contrato": "31/05/2028", Propietario: "Juan Pérez" }),
-      fila({ Campo: "Santa Rosa", Lote: "2", Hectáreas: "60", "Ha ganado": "60" }),
-      fila({ Campo: "El Rincon", Lote: "9", Hectáreas: "25", Cultivo: "Maíz" })];
+      fila({ Campo: "Santa Rosa", Lote: "1", "Ha lote": "80", Cultivo: "Soja", "Ing. agrónomo": "Facundo", "Propio / arrendado": "Arrendado", "Vencimiento contrato": "31/05/2028", Propietario: "Juan Pérez" }),
+      fila({ Campo: "Santa Rosa", Lote: "2", "Ha lote": "60", "Ha ganado": "60" }),
+      fila({ Campo: "El Rincon", Lote: "9", "Ha lote": "25", Cultivo: "Maíz" })];
     const p = await prepararImportacionCampos(completado);
     expect(p.filas.filter((f) => f.errores.length)).toEqual([]);
     const r2 = await confirmarImportacionCampos(p.filas, actor, HOY);
@@ -171,6 +171,7 @@ describe("exportar campos y lotes para completarlos y volver a importarlos (FB-0
     expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" } })).tenencia).toBe("PROPIO");
     // El Rincon tenía 671 ha = suma de sus lotes: con el lote 9 (25 ha) pasa a 696
     expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" } })).superficieTotal?.toString()).toBe("696");
+    expect(col(l8, "Ha campo")).toBe("671");
     const mal = await prepararImportacionCampos([["Campo", "Lote", "Propio / arrendado"], ["X", "1", "comodato"]]);
     expect(mal.filas[0].errores.join()).toMatch(/tenencia válida/);
   });
@@ -190,5 +191,60 @@ describe("reimportar no duplica cultivos cargados en una campaña general del ci
     if (!r.ok) throw new Error(r.errores.join());
     expect(r.r).toMatchObject({ siembras: 0, campanias: 0 });
     expect(await prisma.siembra.count({ where: { cultivoId: soja.id } })).toBe(1);
+  });
+});
+
+describe("hectáreas del campo repetidas en cada lote (FB-043)", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  const ARCHIVO = [
+    ["Campo", "Lote", "Hectáreas", "Ubicación", "Propio / arrendado", "Cultivo", "Ha cultivo", "Campaña", "Ing. agrónomo"],
+    ...[["1", "37"], ["2", "50"], ["3", "48"], ["4", "29"], ["5", "22"], ["6", "55"], ["7", "30"]].map(([l, ha]) => ["EL RINCON", l, "717", "VILLAGUAY", "ARRENDADO", "TRIGO", ha, "TRIGO 2026/2027", "FACUNDO"]),
+  ];
+
+  it("717 en los 7 lotes es la superficie del campo, no 7 × 717", async () => {
+    const p = await prepararImportacionCampos(ARCHIVO);
+    expect(p.filas[0].avisos.join()).toMatch(/superficie TOTAL del campo/);
+    const r = await confirmarImportacionCampos(p.filas, actor, HOY);
+    if (!r.ok) throw new Error(r.errores.join());
+    const c = await prisma.campo.findFirstOrThrow({ where: { nombre: "El Rincon" }, include: { lotes: true, } });
+    expect(c.superficieTotal?.toString()).toBe("717");
+    expect(c.lotes.map((l) => l.superficie)).toEqual(Array(7).fill(null));
+    expect(await prisma.siembra.aggregate({ _sum: { superficieSembrada: true } }).then((x) => x._sum.superficieSembrada?.toString())).toBe("271");
+  });
+
+  it("lotes de distinta superficie, o iguales que suman lo sembrado, se toman como del lote", async () => {
+    const p = await prepararImportacionCampos([["Campo", "Lote", "Hectáreas", "Cultivo"], ["La Loma", "1", "100", "Soja"], ["La Loma", "2", "100", "Soja"], ["San Juan", "1", "80", "Maíz"], ["San Juan", "2", "60", "Maíz"]]);
+    expect(p.filas.every((f) => !f.haRepetidas)).toBe(true);
+  });
+
+  it("columnas «Ha campo» y «Ha lote» explícitas", async () => {
+    const p = await prepararImportacionCampos([["Campo", "Lote", "Ha campo", "Ha lote"], ["La Loma", "1", "300", "120"], ["La Loma", "2", "300", "150"]]);
+    expect(p.columnas.map((c) => c.uso)).toEqual(["Campo (o campo + lote)", "Lote", "Hectáreas del campo", "Hectáreas del lote"]);
+    const r = await confirmarImportacionCampos(p.filas, actor, HOY);
+    if (!r.ok) throw new Error(r.errores.join());
+    const c = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Loma" }, include: { lotes: { orderBy: { nombre: "asc" } } } });
+    expect([c.superficieTotal?.toString(), c.lotes.map((l) => l.superficie?.toString())]).toEqual(["300", ["120", "150"]]);
+  });
+
+  it("corrige los campos ya importados con el error, solo los elegidos y una sola vez", async () => {
+    const campo = await prisma.campo.create({ data: { nombre: "El Rincon", superficieTotal: "2151" } });
+    const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
+    const camp = await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027" } });
+    for (const [l, ha] of [["1", "37"], ["2", "50"], ["3", "48"]]) {
+      const lote = await prisma.lote.create({ data: { campoId: campo.id, nombre: l, superficie: "717" } });
+      await prisma.siembra.create({ data: { nombre: l, campaniaId: camp.id, loteId: lote.id, cultivoId: trigo.id, superficieSembrada: ha, estado: "SEMBRADA" } });
+    }
+    const otro = await prisma.campo.create({ data: { nombre: "Parejo", superficieTotal: "200" } });
+    for (const l of ["1", "2"]) await prisma.lote.create({ data: { campoId: otro.id, nombre: l, superficie: "100" } }); // legítimo: 2 × 100 = 200, sin uso
+    const { camposConSuperficieRepetida, corregirSuperficieRepetida } = await import("@/lib/agro/superficies");
+    const lista = await camposConSuperficieRepetida();
+    expect(lista.map((c) => [c.nombre, c.haPorLote, c.seguro])).toEqual([["El Rincon", 717, true]]);
+    expect(await corregirSuperficieRepetida([campo.id, otro.id], actor)).toBe(1);
+    const c = await prisma.campo.findUniqueOrThrow({ where: { id: campo.id }, include: { lotes: true } });
+    expect([c.superficieTotal?.toString(), c.lotes.every((l) => l.superficie === null && l.revisar)]).toEqual(["717", true]);
+    expect(await prisma.siembra.count({ where: { lote: { campoId: campo.id } } })).toBe(3);
+    expect(await corregirSuperficieRepetida([campo.id], actor)).toBe(0); // idempotente
+    expect((await prisma.lote.findMany({ where: { campoId: otro.id } })).map((l) => l.superficie?.toString())).toEqual(["100", "100"]);
   });
 });

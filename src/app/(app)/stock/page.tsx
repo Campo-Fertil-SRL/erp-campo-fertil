@@ -6,14 +6,24 @@ import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormAjuste, FormBaja, FormIngreso, FormTransferencia } from "./Formularios";
 import { pedidoPendientePorArticulo } from "@/lib/compras/ordenes";
 import { numeroOrden } from "@/lib/compras/calculos";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Stock" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "articulo", titulo: "Artículo", fija: true }, { clave: "tipo", titulo: "Tipo" }, { clave: "categoria", titulo: "Categoría", oculta: true }, { clave: "depositos", titulo: "Por depósito" },
+  { clave: "cantidad", titulo: "Total", numerica: true }, { clave: "unidad", titulo: "Unidad", oculta: true }, { clave: "pedido", titulo: "Pedido", numerica: true },
+  { clave: "minimo", titulo: "Mínimo", numerica: true }, { clave: "costo", titulo: "Costo promedio", numerica: true, oculta: true }, { clave: "valor", titulo: "Valorizado", numerica: true },
+  { clave: "alerta", titulo: "Alerta" },
+];
 const TIPO_ARTICULO: Record<string, string> = { INSUMO_AGRO: "Insumo", REPUESTO: "Repuesto", CUBIERTA: "Cubierta", COMBUSTIBLE: "Combustible", OTRO: "Otro" };
 const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", DEVOLUCION: "Devolución", AJUSTE: "Ajuste", TRANSFERENCIA: "Transferencia", BAJA: "Baja" };
 
-export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string }> }) {
+export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("stock.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "stock", sp, "/stock");
   const whereMov: Record<string, unknown> = {};
   if (sp.articulo) whereMov.articuloId = Number(sp.articulo);
   if (sp.tipo) whereMov.tipo = sp.tipo;
@@ -52,27 +62,29 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <p className="mt-2 text-xs text-gray-500">Lo habitual es comprar con una <Link href="/compras" className="text-marca-700 hover:underline">orden de compra</Link>: el stock sube solo al registrar la recepción. Usá el ingreso directo para compras de mostrador o stock inicial. Las cubiertas se dan de alta en Cubiertas.</p>
         </details>
       )}
-      <section className="tarjeta mb-5 overflow-x-auto">
-        {porArticulo.length === 0 ? <Vacio>Todavía no hay artículos cargados.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Artículo</th><th>Tipo</th><th>Por depósito</th><th className="text-right">Total</th><th className="text-right">Pedido</th><th className="text-right">Mínimo</th><th className="text-right">Valorizado</th><th></th></tr></thead>
-            <tbody>
-              {porArticulo.map(({ a, s, cantidad, valor, pedido: ped, bajoMinimo }) => (
-                <tr key={a.id}>
-                  <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/stock?articulo=${a.id}`}>{a.nombre}</Link></td>
-                  <td>{TIPO_ARTICULO[a.tipo] ?? a.tipo}{a.categoria && <div className="text-xs text-gray-500">{a.categoria}</div>}</td>
-                  <td className="text-xs">{a.tipo === "CUBIERTA" ? <Link className="text-marca-700 hover:underline" href="/flota/cubiertas?estado=STOCK">ver cubiertas en stock</Link> : s.filter((x) => Number(x.cantidad) !== 0).map((x) => `${x.deposito.nombre}: ${num(x.cantidad)}`).join(" · ") || "—"}</td>
-                  <td className="text-right">{num(cantidad)} {a.unidad.toLowerCase()}</td>
-                  <td className="text-right">{ped > 0 ? <Link className="text-marca-700 hover:underline" href="/compras?estado=PENDIENTES">{num(ped)}</Link> : "—"}</td>
-                  <td className="text-right">{num(a.stockMinimo)}</td>
-                  <td className="text-right">{pesos(valor)}</td>
-                  <td>{bajoMinimo && <Insignia color="orange">Bajo mínimo</Insignia>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+      <div className="mb-5">
+        <TablaVistas
+          datos={vistas}
+          columnas={COLUMNAS}
+          vacio={<Vacio>Todavía no hay artículos cargados.</Vacio>}
+          filas={porArticulo.map(({ a, s, cantidad, valor, pedido: ped, bajoMinimo }) => ({
+            id: a.id,
+            celdas: {
+              articulo: cel(<Link className="font-medium text-marca-700 hover:underline" href={`/stock?articulo=${a.id}`}>{a.nombre}</Link>, a.nombre),
+              tipo: cel(<>{TIPO_ARTICULO[a.tipo] ?? a.tipo}{a.categoria && <div className="text-xs text-gray-500">{a.categoria}</div>}</>, TIPO_ARTICULO[a.tipo] ?? a.tipo),
+              categoria: cel(a.categoria ?? "—", a.categoria),
+              depositos: cel(<span className="text-xs">{a.tipo === "CUBIERTA" ? <Link className="text-marca-700 hover:underline" href="/flota/cubiertas?estado=STOCK">ver cubiertas en stock</Link> : s.filter((x) => Number(x.cantidad) !== 0).map((x) => `${x.deposito.nombre}: ${num(x.cantidad)}`).join(" · ") || "—"}</span>, null),
+              cantidad: cel(`${num(cantidad)} ${a.unidad.toLowerCase()}`, cantidad),
+              unidad: cel(a.unidad.toLowerCase()),
+              pedido: cel(ped > 0 ? <Link className="text-marca-700 hover:underline" href="/compras?estado=PENDIENTES">{num(ped)}</Link> : "—", ped),
+              minimo: cel(num(a.stockMinimo), a.stockMinimo),
+              costo: cel(cantidad ? pesos(valor / cantidad) : "—", cantidad ? valor / cantidad : null),
+              valor: cel(pesos(valor), valor),
+              alerta: cel(bajoMinimo ? <Insignia color="orange">Bajo mínimo</Insignia> : "", bajoMinimo ? 0 : 1),
+            },
+          }))}
+        />
+      </div>
       {vencimientos.length > 0 && (
         <section className="tarjeta mb-5 p-4 text-sm">
           <h2 className="mb-2 font-semibold">Vencimientos próximos (60 días)</h2>
@@ -103,6 +115,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <h2 className="text-sm font-semibold">Movimientos {sp.articulo ? `de ${articulos.find((a) => a.id === Number(sp.articulo))?.nombre ?? ""}` : "recientes"} {(sp.articulo || sp.tipo) && <Link href="/stock" className="ml-2 text-xs text-marca-700">ver todos</Link>}</h2>
           <form className="flex flex-wrap gap-2">
             {sp.articulo && <input type="hidden" name="articulo" value={sp.articulo} />}
+            {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
             <select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto !py-1 text-sm" aria-label="Tipo de movimiento"><option value="">Todos los tipos</option>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
             <button className="btn-secundario !py-1 text-sm">Filtrar</button>
           </form>

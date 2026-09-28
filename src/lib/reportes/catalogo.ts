@@ -11,6 +11,7 @@ import { infoEstado, numeroViaje } from "../viajes/calculos";
 import { infoEstadoOC, numeroOrden } from "../compras/calculos";
 import { pedidoPendientePorArticulo } from "../compras/ordenes";
 import { ocupacionLotes } from "../agro/ocupacion";
+import { camposConSuperficieRepetida } from "../agro/superficies";
 
 export type TipoColumna = "texto" | "numero" | "pesos" | "fecha" | "toneladas" | "porcentaje";
 export interface Columna { titulo: string; tipo?: TipoColumna }
@@ -160,6 +161,7 @@ export const REPORTES: ReporteDef[] = [
       return { columnas, filas, totales, notas: [
         `Situación al ${fechaTexto(fecha)}: cada cultivo ocupa el lote desde la siembra hasta que lo libera (fin de cosecha o fecha estimada) y el ganado según sus fechas. La superficie es la del campo o la suma de sus lotes (la mayor). Los lotes sin superficie cargada no suman.`,
         ...(difieren.length ? [`⚠ La superficie del campo no coincide con la suma de sus lotes en: ${difieren.join("; ")}. Revisá la ficha del campo.`] : []),
+        ...((await camposConSuperficieRepetida()).length ? ["⚠ Hay campos donde cada lote tiene cargado el total del campo (error de una importación anterior): corregilos en Campos y lotes → «Corregir superficies»."] : []),
       ] };
     },
   },

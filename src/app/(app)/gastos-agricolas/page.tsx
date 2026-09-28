@@ -4,12 +4,21 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { METODOS_PRORRATEO } from "@/lib/agro/calculos";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Gastos agrícolas" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "fecha", titulo: "Fecha" }, { clave: "descripcion", titulo: "Descripción", fija: true }, { clave: "categoria", titulo: "Categoría" }, { clave: "clase", titulo: "Clase" },
+  { clave: "distribucion", titulo: "Distribución" }, { clave: "campo", titulo: "Campo", oculta: true }, { clave: "proveedor", titulo: "Proveedor" },
+  { clave: "importe", titulo: "Importe", numerica: true }, { clave: "estado", titulo: "Estado" },
+];
 
-export default async function Gastos({ searchParams }: { searchParams: Promise<{ campania?: string }> }) {
+export default async function Gastos({ searchParams }: { searchParams: Promise<{ campania?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("gastos_agricolas.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "gastos-agricolas", sp, "/gastos-agricolas");
   const campanias = await prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } });
   const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
   const gastos = await prisma.gastoAgricola.findMany({ where: campaniaId ? { campaniaId } : {}, include: { categoria: true, proveedor: true, campo: true, _count: { select: { distribucion: true } } }, orderBy: { fecha: "desc" } });
@@ -20,29 +29,28 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
         {tienePermiso(u, "gastos_agricolas.crear") && <Link href="/gastos-agricolas/nuevo" className="btn-primario">+ Nuevo gasto</Link>}
       </Encabezado>
       <form className="mb-4 flex flex-wrap gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <div className="tarjeta overflow-x-auto">
-        {gastos.length === 0 ? <Vacio>No hay gastos en esta campaña.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Clase</th><th>Distribución</th><th>Proveedor</th><th className="text-right">Importe</th><th></th></tr></thead>
-            <tbody>
-              {gastos.map((g) => (
-                <tr key={g.id} className={g.anulado ? "opacity-50" : ""}>
-                  <td>{fecha(g.fecha)}</td>
-                  <td><Link className="text-marca-700 hover:underline" href={`/gastos-agricolas/${g.id}`}>{g.descripcion}</Link></td>
-                  <td>{g.categoria.nombre}</td><td>{g.clase}</td>
-                  <td>{METODOS_PRORRATEO.find((m) => m.valor === g.metodo)?.etiqueta} · {g._count.distribucion} siembra(s){g.campo ? ` · ${g.campo.nombre}` : ""}</td>
-                  <td>{g.proveedor?.razonSocial ?? "—"}</td>
-                  <td className="text-right">{pesos(g.importe)}</td>
-                  <td>{g.anulado && <Insignia color="red">Anulado</Insignia>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay gastos en esta campaña.</Vacio>}
+        filas={gastos.map((g) => ({
+          id: g.id, clase: g.anulado ? "opacity-50" : undefined,
+          celdas: {
+            fecha: cel(fecha(g.fecha), g.fecha),
+            descripcion: cel(<Link className="text-marca-700 hover:underline" href={`/gastos-agricolas/${g.id}`}>{g.descripcion}</Link>, g.descripcion),
+            categoria: cel(g.categoria.nombre), clase: cel(g.clase),
+            distribucion: cel(`${METODOS_PRORRATEO.find((m) => m.valor === g.metodo)?.etiqueta} · ${g._count.distribucion} siembra(s)${g.campo ? ` · ${g.campo.nombre}` : ""}`),
+            campo: cel(g.campo?.nombre ?? "—", g.campo?.nombre ?? null),
+            proveedor: cel(g.proveedor?.razonSocial ?? "—", g.proveedor?.razonSocial ?? null),
+            importe: cel(pesos(g.importe), g.importe),
+            estado: cel(g.anulado ? <Insignia color="red">Anulado</Insignia> : "", g.anulado ? 0 : 1),
+          },
+        }))}
+      />
     </>
   );
 }

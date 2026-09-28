@@ -3,13 +3,20 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { umbralesAviso, vencimientos } from "@/lib/flota/vencimientos";
 import { COLOR_NIVEL } from "@/lib/flota/calculos";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Vencimientos" };
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "situacion", titulo: "Situación" }, { clave: "tipo", titulo: "Tipo" }, { clave: "que", titulo: "Qué vence", fija: true }, { clave: "detalle", titulo: "Detalle" }, { clave: "dias", titulo: "Días", numerica: true },
+];
 const NIVEL: Record<string, string> = { VENCIDO: "Vencido", URGENTE: "Urgente", PROXIMO: "Próximo", AVISO: "Aviso" };
 
-export default async function Vencimientos({ searchParams }: { searchParams: Promise<{ origen?: string }> }) {
+export default async function Vencimientos({ searchParams }: { searchParams: Promise<{ origen?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("documentacion.ver");
   const sp = await searchParams;
+  const vistas = await vistasPantalla(u, "vencimientos", sp, "/flota/vencimientos");
   const [todos, umbrales] = await Promise.all([vencimientos(), umbralesAviso()]);
   const origenes = [...new Set(todos.map((v) => v.origen))];
   const lista = sp.origen ? todos.filter((v) => v.origen === sp.origen) : todos;
@@ -28,24 +35,21 @@ export default async function Vencimientos({ searchParams }: { searchParams: Pro
         <Link href="/flota/vencimientos" className={`rounded-full px-2.5 py-0.5 ${!sp.origen ? "bg-marca-600 text-white" : "bg-gray-100"}`}>Todos ({todos.length})</Link>
         {origenes.map((o) => <Link key={o} href={`/flota/vencimientos?origen=${encodeURIComponent(o)}`} className={`rounded-full px-2.5 py-0.5 ${sp.origen === o ? "bg-marca-600 text-white" : "bg-gray-100"}`}>{o} ({todos.filter((v) => v.origen === o).length})</Link>)}
       </div>
-      <div className="tarjeta overflow-x-auto">
-        {lista.length === 0 ? <Vacio>No hay nada vencido ni por vencer.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Situación</th><th>Tipo</th><th>Qué vence</th><th>Detalle</th><th className="text-right">Días</th></tr></thead>
-            <tbody>
-              {lista.map((v, i) => (
-                <tr key={i}>
-                  <td><Insignia color={COLOR_NIVEL[v.nivel!]}>{NIVEL[v.nivel!]}</Insignia></td>
-                  <td>{v.origen}</td>
-                  <td className="font-medium"><Link className="text-marca-700 hover:underline" href={v.href}>{v.titulo}</Link></td>
-                  <td className="text-sm text-gray-600">{v.detalle}</td>
-                  <td className={`text-right ${v.dias !== null && v.dias < 0 ? "text-red-700" : ""}`}>{v.dias ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay nada vencido ni por vencer.</Vacio>}
+        filas={lista.map((v, i) => ({
+          id: i,
+          celdas: {
+            situacion: cel(<Insignia color={COLOR_NIVEL[v.nivel!]}>{NIVEL[v.nivel!]}</Insignia>, v.dias),
+            tipo: cel(v.origen),
+            que: cel(<Link className="font-medium text-marca-700 hover:underline" href={v.href}>{v.titulo}</Link>, v.titulo),
+            detalle: cel(<span className="text-sm text-gray-600">{v.detalle}</span>, v.detalle),
+            dias: cel(<span className={v.dias !== null && v.dias < 0 ? "text-red-700" : ""}>{v.dias ?? "—"}</span>, v.dias),
+          },
+        }))}
+      />
     </>
   );
 }

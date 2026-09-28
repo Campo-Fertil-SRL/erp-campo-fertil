@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 27 m | 0 h 37 m | **5 h 07 m** |
-| **Interactivo** | 2 h 07 m | 1 h 22 m | — | 0 h 34 m | **4 h 03 m** |
-| **Total trabajo** | | | | | **9 h 10 m** |
+| **Interactivo** | 2 h 59 m | 1 h 22 m | — | 0 h 35 m | **4 h 56 m** |
+| **Total trabajo** | | | | | **10 h 03 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -162,6 +162,10 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-28 | 00:55 | 01:06 | 0 h 11 m | Interactivo | Desarrollo | 10 | FB-040 revisar/aprobar liquidaciones por permiso; FB-041 retorno pendiente hasta toneladas de origen; FB-042 cuenta corriente en lista + panel; pruebas (183), construcción y navegador |
 | 2026-09-28 | 01:06 | 01:07 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.23.0 |
 | 2026-09-28 | 01:14 | 01:15 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.23.0 (verde) |
+| 2026-09-28 | 01:24 | 02:01 | 0 h 37 m | Interactivo | Desarrollo | 10 | FB-043 hectáreas del campo repetidas en la importación + «Corregir superficies»; FB-044 reportes ordenables con títulos fijos; FB-045 guía de labores; FB-046 columnas y vistas en todas las pantallas (migración aditiva); FB-047 retorno automático / anulado; FB-048 tope de tarifa del chofer; FB-049 detalle de viajes en la factura; FB-050 contraer todo; FB-051 menú de choferes; pruebas (193) y navegador |
+| 2026-09-28 | 02:07 | 02:12 | 0 h 05 m | Interactivo | Desarrollo | 10 | FB-052/FB-053: análisis y migración aditiva (lote del viaje, cliente propia empresa) — la sesión se cortó |
+| 2026-09-28 | 16:36 | 16:46 | 0 h 10 m | Interactivo | Desarrollo | 10 | FB-052 campo · lote y cosecha activa; FB-053 viajes de Campo Fértil SRL sin facturar (movimiento interno); FB-054 sin indicadores en la cuenta corriente; pruebas (195) y navegador |
+| 2026-09-28 | 17:13 | 17:14 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.24.0 |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.

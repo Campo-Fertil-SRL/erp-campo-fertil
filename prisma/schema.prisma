@@ -35,6 +35,8 @@ model Usuario {
   cambiosEstado    HistorialEstadoEquipo[]
   cambiosViaje     HistorialEstadoViaje[]
   permisosPropios  UsuarioPermiso[]
+  vistas           Vista[]
+  vistasPreferidas VistaPreferida[]
   movimientosStock MovimientoStock[]
 
   @@map("usuarios")
@@ -120,6 +122,7 @@ model Auditoria {
 model Cliente {
   id              Int      @id @default(autoincrement())
   razonSocial     String   @map("razon_social")
+  interno         Boolean  @default(false) // la propia empresa (Campo Fértil SRL): sus viajes no se facturan, son movimiento interno (FB-053)
   cuit            String?  @unique
   contacto        String?
   direccion       String?
@@ -267,6 +270,7 @@ model Lote {
   siembras      Siembra[]
   labores       Labor[]
   usosGanaderos UsoGanadero[]
+  viajes        Viaje[]
 
   @@unique([campoId, nombre])
   @@map("lotes")
@@ -600,7 +604,7 @@ model Viaje {
   viajeIdaId       Int?   @unique @map("viaje_ida_id")
   viajeIda         Viaje? @relation("Retorno", fields: [viajeIdaId], references: [id])
   viajeRetorno     Viaje? @relation("Retorno")
-  retornoEstado    String @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA
+  retornoEstado    String @default("PENDIENTE") @map("retorno_estado") // PENDIENTE | CONFIRMADO | VACIO | SIN_RETORNO | NO_APLICA | ANULADO
   kmVaciosRegreso  Int?   @map("km_vacios_regreso") // km del regreso vacío (sin viaje de retorno)
   // Retorno previsto (FB-036): se pregunta al guardar el viaje; el origen por defecto es el destino del viaje
   retornoOrigenId  Int?   @map("retorno_origen_id")
@@ -612,6 +616,8 @@ model Viaje {
   mercaderiaPropia Boolean    @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale
   campoId          Int?       @map("campo_id")
   campo            Campo?     @relation(fields: [campoId], references: [id])
+  loteId           Int?       @map("lote_id") // lote de donde sale la mercadería propia (FB-052)
+  lote             Lote?      @relation(fields: [loteId], references: [id])
   cosechaId        Int?       @map("cosecha_id")
   cosecha          Cosecha?   @relation(fields: [cosechaId], references: [id])
   tipoTransporte   String     @default("PROPIO") @map("tipo_transporte") // PROPIO | CONTRATADO
@@ -1708,3 +1714,38 @@ model PagoChoferItem {
   @@index([pagoId])
   @@map("pagos_chofer_items")
 }
+
+/**
+ * Vistas guardadas de los listados (FB-046): columnas visibles y su orden, orden de las filas y filtros.
+ * Son de cada usuario; el administrador puede compartirlas con todos.
+ */
+model Vista {
+  id            Int      @id @default(autoincrement())
+  usuarioId     Int      @map("usuario_id")
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  pantalla      String   // ej. "viajes", "entidad:clientes"
+  nombre        String
+  config        Json     // { columnas: string[], orden: { col, dir } | null, filtros: Record<string, string> }
+  compartida    Boolean  @default(false)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  preferidaPor VistaPreferida[]
+
+  @@unique([usuarioId, pantalla, nombre])
+  @@index([pantalla])
+  @@map("vistas")
+}
+
+/** La vista con la que cada usuario abre cada pantalla. */
+model VistaPreferida {
+  usuarioId Int     @map("usuario_id")
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  pantalla  String
+  vistaId   Int     @map("vista_id")
+  vista     Vista   @relation(fields: [vistaId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, pantalla])
+  @@map("vistas_preferidas")
+}
+

@@ -6,7 +6,7 @@ import { pesos, fecha as fmtFecha } from "@/lib/formato";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
 import type { Pendiente } from "./FormCobroPago";
 
-type ViajeFacturable = { id: number; numero: string; descripcion: string; importe: string; fecha: string };
+type ViajeFacturable = { id: number; numero: string; descripcion: string; importe: string; fecha: string; ctg: string; recorrido: string; descarga: string; tarifa: string };
 type Datos = { letra: string; viajes: ViajeFacturable[]; pendientes: Pendiente[] };
 type Linea = { clave: number; descripcion: string; cantidad: string; precio: string; iva: string };
 const n = (s: string) => { const p = parsearNumero(s ?? ""); return p && p !== "NaN" ? Number(p) : 0; };
@@ -91,11 +91,14 @@ export function FormComprobanteCliente({ accion, clientes, cargar, puntoVenta, d
             : !datos ? <p className="text-sm text-gray-500">Cargando…</p>
             : datos.viajes.length === 0 ? <p className="text-sm text-gray-500">No tiene viajes finalizados pendientes de facturar.</p> : (
               <table className="tabla">
-                <thead><tr><th></th><th>Viaje</th><th className="text-right">Importe (sin IVA)</th></tr></thead>
+                <thead><tr><th></th><th>Viaje</th><th>CTG / RTO</th><th>Origen / destino</th><th className="text-right">Cant. descarga</th><th className="text-right">Tarifa</th><th className="text-right">Importe sin IVA</th></tr></thead>
                 <tbody>{datos.viajes.map((v) => (
                   <tr key={v.id}>
                     <td><input type="checkbox" name="viajeId" value={v.id} checked={elegidos.includes(v.id)} onChange={(e) => setElegidos((x) => (e.target.checked ? [...x, v.id] : x.filter((y) => y !== v.id)))} aria-label={`Facturar ${v.numero}`} /></td>
-                    <td className="text-sm">{v.descripcion}</td><td className="text-right">{pesos(v.importe)}</td>
+                    <td className="whitespace-nowrap text-sm">{v.numero}<span className="block text-xs text-gray-500">{v.fecha}</span></td>
+                    <td className="text-sm">{v.ctg || "—"}</td><td className="text-sm">{v.recorrido}</td>
+                    <td className="whitespace-nowrap text-right">{v.descarga ? `${v.descarga} t` : "—"}</td><td className="whitespace-nowrap text-right">{v.tarifa || "—"}</td>
+                    <td className="whitespace-nowrap text-right">{pesos(v.importe)}</td>
                   </tr>
                 ))}</tbody>
               </table>

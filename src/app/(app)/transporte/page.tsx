@@ -27,7 +27,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
     // Facturación por FECHA DE FACTURA (FB-038): viajes cuya factura se emitió en el período
     prisma.viaje.findMany({ where: { factura: { fecha: { gte: desde, lte: hasta }, estado: { not: "ANULADO" } } }, select: { importe: true } }),
     // Pendientes de facturar: todos los finalizados sin factura hasta la fecha elegida
-    prisma.viaje.findMany({ where: { estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, fecha: { lte: hasta } }, include: { cliente: true, origen: true, destino: true }, orderBy: { fecha: "asc" } }),
+    prisma.viaje.findMany({ where: { estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, fecha: { lte: hasta }, cliente: { interno: false } }, include: { cliente: true, origen: true, destino: true }, orderBy: { fecha: "asc" } }),
   ]);
 
   // Clientes a los que más se viaja en el período
@@ -86,7 +86,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                     <td>{v ? `${v.origen.nombre} → ${v.destino.nombre}` : "—"}</td>
                     <td>{v?.cliente.razonSocial ?? "—"}</td>
                     <td>{v?.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : c.choferHabitual ? <span className="text-gray-500">{c.choferHabitual.apellido}, {c.choferHabitual.nombre}</span> : "—"}</td>
-                    <td>{!v ? "—" : v.retornoDestino ? `${(v.retornoOrigen ?? v.destino).nombre} → ${v.retornoDestino.nombre}` : v.retornoEstado === "SIN_RETORNO" ? <span className="text-gray-500">Sin retorno</span> : v.retornoEstado === "PENDIENTE" ? <span className="text-amber-700">A definir</span> : "—"}</td>
+                    <td>{!v ? "—" : v.retornoEstado === "ANULADO" ? <Insignia color="red">Retorno anulado</Insignia> : v.retornoDestino ? `${(v.retornoOrigen ?? v.destino).nombre} → ${v.retornoDestino.nombre}` : v.retornoEstado === "SIN_RETORNO" ? <span className="text-gray-500">Sin retorno</span> : v.retornoEstado === "PENDIENTE" ? <span className="text-amber-700">A definir</span> : "—"}</td>
                   </tr>
                 );
               })}
@@ -116,7 +116,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                   <tr key={v.id}>
                     <td><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> <span className="text-xs text-gray-500">{fecha(v.fecha)}</span></td>
                     <td>{v.destino.nombre}</td>
-                    <td>{v.viajeRetorno ? <><Insignia color="green">Con retorno</Insignia> <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeRetorno.id}`}>{numeroViaje(v.viajeRetorno.numero)}</Link> <span className="text-xs text-gray-500">{v.viajeRetorno.cliente.razonSocial} → {v.viajeRetorno.destino.nombre}</span></> : <Insignia color={v.retornoEstado === "VACIO" ? "orange" : v.retornoEstado === "PENDIENTE" ? "amber" : "gray"}>{v.retornoEstado === "VACIO" ? "Regresó vacío" : v.retornoEstado === "PENDIENTE" ? "Retorno pendiente" : "Sin retorno"}</Insignia>}</td>
+                    <td>{v.viajeRetorno ? <><Insignia color="green">Con retorno</Insignia> <Link className="text-marca-700 hover:underline" href={`/viajes/${v.viajeRetorno.id}`}>{numeroViaje(v.viajeRetorno.numero)}</Link> <span className="text-xs text-gray-500">{v.viajeRetorno.cliente.razonSocial} → {v.viajeRetorno.destino.nombre}</span></> : <Insignia color={v.retornoEstado === "ANULADO" ? "red" : v.retornoEstado === "VACIO" ? "orange" : v.retornoEstado === "PENDIENTE" ? "amber" : "gray"}>{v.retornoEstado === "ANULADO" ? "Retorno anulado" : v.retornoEstado === "VACIO" ? "Regresó vacío" : v.retornoEstado === "PENDIENTE" ? "Retorno pendiente" : "Sin retorno"}</Insignia>}</td>
                   </tr>
                 ))}
               </tbody>

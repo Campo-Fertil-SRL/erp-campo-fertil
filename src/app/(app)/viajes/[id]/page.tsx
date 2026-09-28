@@ -31,6 +31,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
     ? await prisma.viaje.findUnique({
         where: { id },
         include: {
+          lote: true,
           ...includeViaje, tarifa: true, factura: { select: { id: true, tipo: true, letra: true, puntoVenta: true, numero: true } },
           gastos: { orderBy: { fecha: "asc" } },
           cargasCombustible: { where: { activo: true }, orderBy: { fecha: "asc" } },
@@ -63,6 +64,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
+      {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos y tarifas ya no se editan (solo se pueden agregar gastos si no está cancelado). Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
       {!cerrado && v.viajeIdaId && v.estado === "PENDIENTE" && <Aviso tipo="info">Viaje de retorno <b>pendiente</b>: pasa a <b>En viaje</b> cuando se cargan las toneladas de origen (Editar), y se finaliza con las toneladas de descarga.</Aviso>}
@@ -89,7 +91,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               </>
             )}
             <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>
-            <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}</> : "De terceros"}</Dato>
+            <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}{v.lote ? ` · lote ${v.lote.nombre}` : ""}</> : "De terceros"}</Dato>
             <Dato t="Facturación al cliente">{pesos(v.importe)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">Con IVA {num(ivaCliente.alicuota)} %: <b>{pesos(ivaCliente.total)}</b></span></Dato>
             {v.tipoTransporte === "CONTRATADO" ? (
               <Dato t="A pagar al fletero">{pesos(v.fleteroImporte)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">{ivaFletero.alicuota ? <>Con IVA {num(ivaFletero.alicuota)} %: <b>{pesos(ivaFletero.total)}</b></> : "No factura IVA"}</span></Dato>
@@ -138,7 +140,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
                 {v.retornoEstado === "PENDIENTE" && (
                   <form action={marcarRetornoAccion.bind(null, id)}><input type="hidden" name="retorno" value="SIN_RETORNO" /><button className="btn-secundario">Vuelve sin carga</button></form>
                 )}
-                {["VACIO", "SIN_RETORNO"].includes(v.retornoEstado) && (
+                {["VACIO", "SIN_RETORNO", "ANULADO"].includes(v.retornoEstado) && (
                   <form action={marcarRetornoAccion.bind(null, id)}><input type="hidden" name="retorno" value="PENDIENTE" /><button className="btn-secundario">Volver a pendiente</button></form>
                 )}
               </div>

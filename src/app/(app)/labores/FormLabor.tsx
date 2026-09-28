@@ -34,21 +34,22 @@ export function FormLabor(p: Props) {
       return n;
     });
   const siembrasFiltradas = useMemo(() => p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.loteId === v.loteId), [p.siembras, v.campaniaId, v.loteId]);
-  const Sel = ({ k, label, lista, req }: { k: string; label: string; lista: Op[]; req?: boolean }) => (
+  const Sel = ({ k, label, lista, req, ayuda }: { k: string; label: string; lista: Op[]; req?: boolean; ayuda?: string }) => (
     <div>
       <label className="etiqueta">{label} {req && <span className="text-red-500">*</span>}</label>
       <select name={k} value={v[k] ?? ""} onChange={(ev) => set(k, ev.target.value)} className={`input ${e[k] ? "!border-red-400" : ""}`}>
         <option value="">{req ? "Seleccionar…" : "— Ninguno —"}</option>
         {lista.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
       </select>
-      {e[k] && <p className="mt-1 text-xs text-red-600">{e[k]}</p>}
+      {e[k] ? <p className="mt-1 text-xs text-red-600">{e[k]}</p> : <Ayuda t={ayuda} />}
     </div>
   );
-  const Inp = ({ k, label, req, tipo = "text", modo }: { k: string; label: string; req?: boolean; tipo?: string; modo?: "decimal" }) => (
+  const Ayuda = ({ t }: { t?: string }) => (t ? <p className="mt-1 text-xs text-gray-500">{t}</p> : null);
+  const Inp = ({ k, label, req, tipo = "text", modo, ayuda }: { k: string; label: string; req?: boolean; tipo?: string; modo?: "decimal"; ayuda?: string }) => (
     <div>
       <label className="etiqueta">{label} {req && <span className="text-red-500">*</span>}</label>
       <input name={k} type={tipo} inputMode={modo} value={v[k] ?? ""} onChange={(ev) => set(k, ev.target.value)} className={`input ${e[k] ? "!border-red-400" : ""}`} />
-      {e[k] && <p className="mt-1 text-xs text-red-600">{e[k]}</p>}
+      {e[k] ? <p className="mt-1 text-xs text-red-600">{e[k]}</p> : <Ayuda t={ayuda} />}
     </div>
   );
   return (
@@ -68,18 +69,18 @@ export function FormLabor(p: Props) {
             </select>
             <p className="mt-1 text-xs text-gray-500">Sin siembra, el costo queda en el lote/campaña (se puede prorratear como gasto).</p>
           </div>
-          {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal" })}
+          {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
+          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se propone la superficie sembrada o del lote." })}
         </div>
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Quién y con qué</legend>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Sel({ k: "equipoId", label: "Equipo propio", lista: p.equipos })}
+          {Sel({ k: "equipoId", label: "Equipo propio", lista: p.equipos, ayuda: "Si la hizo la empresa: tractor, pulverizadora, sembradora…" })}
           {Inp({ k: "operador", label: "Operador" })}
-          {Sel({ k: "contratistaId", label: "Contratista", lista: p.contratistas })}
+          {Sel({ k: "contratistaId", label: "Contratista", lista: p.contratistas, ayuda: "Si la hizo un tercero." })}
           {Inp({ k: "horas", label: "Horas", modo: "decimal" })}
-          {Inp({ k: "costoServicio", label: "Costo del servicio / labor ($)", modo: "decimal" })}
+          {Inp({ k: "costoServicio", label: "Costo del servicio / labor ($)", modo: "decimal", ayuda: "Lo que cobró el contratista o el costo propio (sin los insumos)." })}
           {Inp({ k: "combustibleLitros", label: "Combustible (litros)", modo: "decimal" })}
         </div>
         <p className="mt-2 text-xs text-gray-500">El costo del combustible se integra desde el módulo de Combustible (Etapa 5); acá se registran los litros.</p>
