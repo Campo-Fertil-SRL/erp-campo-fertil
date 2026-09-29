@@ -9,8 +9,9 @@ export async function accionDemo(_p: { mensaje?: string; error?: boolean } | und
   const u = await requerirPermiso("configuracion.configurar");
   const op = String(f.get("op"));
   try {
-    const mensaje = op === "borrar" ? await borrarDemo() : await cargarDemo();
-    await auditar({ usuarioId: u.id, operacion: op === "borrar" ? "DEMO_BORRAR" : "DEMO_CARGAR", modulo: "configuracion", despues: { mensaje } });
+    // Regenerar = borrar SOLO lo marcado como demo y volver a cargarlo (los datos reales no se tocan)
+    const mensaje = op === "borrar" ? await borrarDemo() : op === "regenerar" ? `${await borrarDemo()} ${await cargarDemo()}` : await cargarDemo();
+    await auditar({ usuarioId: u.id, operacion: op === "borrar" ? "DEMO_BORRAR" : op === "regenerar" ? "DEMO_REGENERAR" : "DEMO_CARGAR", modulo: "configuracion", despues: { mensaje } });
     revalidatePath("/", "layout");
     return { mensaje };
   } catch (e) {

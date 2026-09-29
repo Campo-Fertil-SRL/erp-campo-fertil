@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
   // Importación de planillas: archivos de hasta 5 MB por acción de servidor.
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
   poweredByHeader: false,
+  // En entornos serverless (pruebas online) las funciones solo llevan los archivos que usan: se incluyen el logo de
+  // los PDF y los datos de fuentes de pdfkit. En Docker/VPS no cambia nada.
+  outputFileTracingIncludes: { "/**": ["./public/marca/logo.png", "./node_modules/pdfkit/js/data/**"] },
   async headers() {
     return [
       {
@@ -34,6 +37,8 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: CSP },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
           { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          // Un ERP nunca debe aparecer en buscadores (en ningún entorno)
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
     ];

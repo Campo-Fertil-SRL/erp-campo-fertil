@@ -3,6 +3,9 @@ node_modules/
 out/
 .env
 .env.local
+.env.pruebas
+.env.*.local
+.netlify/
 *.tsbuildinfo
 next-env.d.ts
 src/generated/

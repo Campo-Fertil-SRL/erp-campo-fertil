@@ -1,6 +1,7 @@
 // Datos DEMO ficticios y coherentes (marcados es_demo = true), cargables y borrables desde
 // Configuración o por consola (npm run db:seed:demo / db:demo:borrar).
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 import { prisma } from "./db";
 import { guardarViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto } from "./viajes/servicio";
 import { ingresarStock } from "./agro/stock";
@@ -22,6 +23,34 @@ const fecha = (s: string) => new Date(`${s}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const EMAIL_CHOFER_DEMO = "chofer.demo@erp.local";
 const CUITS_DEMO = ["30-70123456-8", "30-71234567-1", "30-68765432-9", "30-70998877-4", "30-71122334-3", "30-69988776-1"];
+
+/** Usuarios DEMO, uno por rol, para probar permisos en las pruebas online (FB-055). Dominio ficticio @demo.erp. */
+export const USUARIOS_DEMO = [
+  { rol: "ADMINISTRADOR", email: "administrador@demo.erp", nombre: "Demo · Administrador" },
+  { rol: "ADMINISTRACION", email: "administracion@demo.erp", nombre: "Demo · Administración" },
+  { rol: "LOGISTICA", email: "logistica@demo.erp", nombre: "Demo · Logística" },
+  { rol: "CAMPO", email: "campo@demo.erp", nombre: "Demo · Campo" },
+  { rol: "CONSULTA", email: "consulta@demo.erp", nombre: "Demo · Consulta" },
+] as const;
+
+/** Crea (o reactiva) los usuarios demo. Clave: DEMO_PASSWORD, o la inicial del administrador; si no hay ninguna, una al azar. */
+export async function crearUsuariosDemo(): Promise<string> {
+  const clave = process.env.DEMO_PASSWORD || process.env.SEED_ADMIN_PASSWORD || randomBytes(9).toString("base64url");
+  const hash = await bcrypt.hash(clave, 11);
+  for (const d of USUARIOS_DEMO) {
+    const rol = await prisma.rol.findUnique({ where: { codigo: d.rol } });
+    if (!rol) continue;
+    await prisma.usuario.upsert({ where: { email: d.email }, update: { activo: true }, create: { nombre: d.nombre, email: d.email, rolId: rol.id, passwordHash: hash } });
+  }
+  const origen = process.env.DEMO_PASSWORD ? "la clave demo configurada" : process.env.SEED_ADMIN_PASSWORD ? "la misma clave inicial que el administrador" : `la clave ${clave}`;
+  return `Usuarios demo (uno por rol): ${USUARIOS_DEMO.map((d) => d.email).join(", ")}, con ${origen}.`;
+}
+
+/** true si la base no tiene NINGÚN dato de negocio (ni real ni demo): solo ahí se puede cargar demo automáticamente. */
+export async function baseSinDatos() {
+  const [c, p, ca, ch, e, v] = await Promise.all([prisma.cliente.count(), prisma.proveedor.count(), prisma.campo.count(), prisma.chofer.count(), prisma.equipo.count(), prisma.viaje.count()]);
+  return c + p + ca + ch + e + v === 0;
+}
 
 export async function hayDemo() {
   return (await prisma.equipo.count({ where: { esDemo: true } })) > 0;
@@ -94,6 +123,9 @@ export async function borrarDemo(): Promise<string> {
       await tx.proveedor.deleteMany({ where: { esDemo: true } });
       await tx.sesion.deleteMany({ where: { usuario: { email: EMAIL_CHOFER_DEMO } } });
       await tx.usuario.updateMany({ where: { email: EMAIL_CHOFER_DEMO }, data: { activo: false } });
+      // Usuarios demo por rol: se desactivan (no se borran: pueden tener auditoría asociada)
+      await tx.sesion.deleteMany({ where: { usuario: { email: { endsWith: "@demo.erp" } } } });
+      await tx.usuario.updateMany({ where: { email: { endsWith: "@demo.erp" } }, data: { activo: false } });
     });
   } catch (e) {
     if ((e as { code?: string }).code === "P2003")
@@ -251,11 +283,8 @@ export async function cargarDemo(): Promise<string> {
     creados++;
     if (km > 100) await agregarGasto(r.id, { tipo: "PEAJE", descripcion: "Peajes ruta", importe: String(Math.round(km * 45)), fecha: iso(dias(p.dia)) }, admin.id);
     if (km > 300) await agregarGasto(r.id, { tipo: "VIATICO", descripcion: "Comidas y descanso", importe: "38000", fecha: iso(dias(p.dia)) }, admin.id);
-    if (!p.fin) {
-      await cambiarEstadoViaje(r.id, p.cam % 2 ? "EN_VIAJE" : "CARGANDO", admin.id);
-      continue;
-    }
-    await cambiarEstadoViaje(r.id, "EN_VIAJE", admin.id);
+    // Con equipo y chofer (o fletero) el viaje ya queda En viaje al guardarlo (estado automático, FB-031)
+    if (!p.fin) continue;
     // Merma de descarga entre 0,1 % y 0,6 % (a veces algo más, para ver la diferencia)
     const merma = (n % 7 === 3 ? 1.4 : 0.1 + (n % 6) * 0.1) / 100;
     await cambiarEstadoViaje(r.id, "FINALIZADO", admin.id, { toneladasDestino: (tnO * (1 - merma)).toFixed(3) });
@@ -298,7 +327,8 @@ export async function cargarDemo(): Promise<string> {
   const flota = await cargarDemoFlota(admin.id, camiones, choferes);
   const compras = await cargarDemoCompras(admin.id, camiones);
   const finanzas = await cargarDemoFinanzas(admin.id);
-  return `Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro}, flota (${flota}), ${compras} y ${finanzas}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
+  const usuariosDemo = await crearUsuariosDemo();
+  return `${usuariosDemo} Datos demo cargados: 3 campos, 9 lotes, 6 clientes, 7 proveedores, 6 choferes, 5 equipos (tractor + acoplado), 6 máquinas, 8 lugares, 3 reglas de comisión, ${creados} viajes, ${nLiq} liquidaciones, ${agro}, flota (${flota}), ${compras} y ${finanzas}. Usuario de chofer demo: ${EMAIL_CHOFER_DEMO} (misma clave inicial que el administrador).`;
 }
 
 /** Agricultura demo: siembras 2025/2026 (cosechadas) y 2026/2027 (en curso), insumos, labores, gastos, cosechas y comisiones. */

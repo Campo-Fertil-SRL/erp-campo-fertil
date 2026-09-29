@@ -43,7 +43,16 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `vistas-fb046.test.ts` | Configuración validada; vistas por usuario, preferida al entrar (con filtros), nombre único, compartir con permiso y auditado, cascada al borrar, parámetros fijos de Flota |
 | `viajes-integracion.test.ts` (FB-047/048) | Retorno automático Pendiente con mismo equipo, sin duplicar, acompaña el destino; En viaje con t de origen; cancelado → Retorno anulado y no se recrea; tarifa del chofer mayor rechazada (misma y distinta modalidad) |
 | `viajes-integracion.test.ts` (FB-052/053) | Mercadería propia por lote: el campo sale del lote, cosecha de otro lote rechazada, la activa se propone; viajes de la propia empresa no aparecen para facturar y no se pueden facturar |
+| `demo-fb055.test.ts` | Un usuario demo por rol (claves hasheadas, idempotente, se desactivan al borrar la demo); la carga automática solo procede con la base vacía |
 | `integracion.test.ts` | Login, sesiones, bloqueo, usuario inactivo; último administrador; permisos por rol; ABM con auditoría de diferencias; duplicados; relaciones filtradas; historial de estados |
+
+## Verificación del entorno de pruebas online (FB-055)
+
+Antes de publicar, en una base PostgreSQL **vacía** (como Neon la primera vez) se corre `scripts/netlify/preparar-base.mjs`:
+migraciones + catálogos + datos demo (30 viajes, 5 usuarios demo); una segunda corrida no carga nada (la base ya tiene datos);
+en una vista previa sin base propia no migra. Se prueba `backup-db.sh` → `restore-db.sh` en otra base (mismo contenido) y que
+un archivo incompleto se rechace. Las reglas de ahorro de `ignorar-build.sh` se prueban con un repositorio de juguete
+(docs → no construye; código en producción sin versión → no; versión nueva → sí; `[online]` → sí; vista previa → sí).
 
 ## Prueba de humo en navegador
 

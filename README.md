@@ -28,9 +28,16 @@ Versión actual: ver `package.json` (se muestra en la app como `ERP vX.Y.Z · Et
 1. Descargar el proyecto (GitHub → Code → Download ZIP) y descomprimirlo, o clonarlo con Git.
 2. Doble clic en **`INICIAR ERP.bat`**. La primera vez instala lo necesario (Git y Docker Desktop),
    crea la configuración con contraseñas aleatorias y abre el ERP en el navegador.
-3. Menú completo: **`ERP.bat`** (iniciar, detener, actualizar, backup, restaurar, diagnosticar).
+3. Menú completo: **`ERP.bat`** (iniciar, detener, actualizar, backup, restaurar, diagnosticar, y backup/restauración de las pruebas online).
 
-Detalle en [docs/despliegue.md](docs/despliegue.md).
+## Entornos
+
+- **LOCAL** (Docker + PostgreSQL): desarrollo y respaldo de portabilidad.
+- **PRUEBAS ONLINE** (Netlify + Neon, `*.netlify.app`, datos demo): para probar desde cualquier lugar.
+- **Producción futura**: VPS con Docker (Hostinger u otro), sin reescribir nada.
+
+Una sola base de código; cambian solo las variables de entorno. Detalle en [docs/despliegue.md](docs/despliegue.md)
+y consumo de Netlify en [docs/netlify-consumo.md](docs/netlify-consumo.md).
 
 ## Desarrollo sin Docker (programadores)
 

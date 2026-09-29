@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## v0.25.0 — Dos entornos: LOCAL y PRUEBAS ONLINE (Netlify + Neon), sin depender de proveedores (FB-055, FB-056) (2026-09-29)
+- **Pruebas online preparadas** con la misma aplicación (una sola base de código): Netlify compila y publica el ERP en una dirección `*.netlify.app`, con la base PostgreSQL en Neon. Al publicar se aplican las migraciones (nunca se resetea) y, si la base está vacía, se cargan datos demo.
+- **Ahorro de créditos de Netlify**: no se publica si solo cambió documentación o lanzadores; la versión online "oficial" solo se publica con una versión nueva; los cambios se prueban antes en vistas previas. Registro en `docs/netlify-consumo.md`.
+- **Usuarios demo por rol** (administrador, administración, logística, campo y consulta, `@demo.erp`) y botón **«Regenerar datos demo»** en Configuración (borra solo lo demo y lo vuelve a cargar; lo real no se toca).
+- **Corrección**: «Cargar datos demo» fallaba desde que el estado del viaje es automático.
+- **Backups de las pruebas online** desde la PC: `ERP.bat` → **10** (backup) y **11** (restaurar, con backup previo y confirmación). La dirección de la base online se pide una sola vez y queda solo en esta PC.
+- **Backups portables** para cualquier PostgreSQL (`scripts/db/backup-db.sh` y `restore-db.sh`), para el futuro VPS.
+- El entorno local se muestra como **LOCAL**; el online, como **PRUEBAS ONLINE**.
+- En las pruebas online no se guardan archivos adjuntos (se habilitarán con almacenamiento externo).
+- Base de datos: **sin migración**.
+
 ## v0.24.0 — Columnas y vistas en todas las pantallas, retorno automático y corrección de hectáreas de campos (FB-043 a FB-051) (2026-09-28)
 - **Columnas y vistas (en todas las pantallas de listado)**: botón **«Columnas»** para mostrar, ocultar y reordenar columnas (hay columnas nuevas para agregar, por ejemplo producto, CTG/remito, tarifa del chofer, comisión); tocando el título se **ordena** de mayor a menor o de menor a mayor; los **títulos quedan fijos** al bajar. **«Guardar vista»** guarda columnas, orden y filtros con un nombre; se puede elegir **«Abrir siempre con esta vista»**; el administrador puede **compartir** una vista con todos. Cada usuario tiene las suyas.
 - **Reportes** (ej. Ocupación del campo): títulos fijos y orden por cualquier columna.
