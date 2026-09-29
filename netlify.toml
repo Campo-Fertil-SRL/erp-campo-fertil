@@ -24,19 +24,19 @@
   APP_ENV = "PRUEBAS ONLINE"
   STORAGE_DRIVER = "ninguno"
   COOKIE_SECURE = "1"
-  DB_POOL_MAX = "3"
+  DB_POOL_MAX = "8"
 
 [context.deploy-preview.environment]
   APP_ENV = "PRUEBAS ONLINE (vista previa)"
   STORAGE_DRIVER = "ninguno"
   COOKIE_SECURE = "1"
-  DB_POOL_MAX = "2"
+  DB_POOL_MAX = "5"
 
 [context.branch-deploy.environment]
   APP_ENV = "PRUEBAS ONLINE (rama)"
   STORAGE_DRIVER = "ninguno"
   COOKIE_SECURE = "1"
-  DB_POOL_MAX = "2"
+  DB_POOL_MAX = "5"
 
 # Archivos estáticos con nombre versionado: caché larga (menos requests y bandwidth)
 [[headers]]

@@ -54,8 +54,7 @@ export async function resultadosCampania(campaniaId: number, filtros: { campoId?
     orderBy: { nombre: "asc" },
     select: { id: true },
   });
-  const res = [];
+  // Todas las siembras a la vez (en el mismo orden): el caché de máquinas solo guarda valores ya calculados.
   const cache = new Map<string, Decimal>();
-  for (const s of siembras) res.push(await resultadoDeSiembra(s.id, cache));
-  return res;
+  return Promise.all(siembras.map((s) => resultadoDeSiembra(s.id, cache)));
 }

@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.25.2 — Pruebas online: etiqueta del entorno y Dashboard (FB-058) (2026-09-29)
+- En las pruebas online la etiqueta decía «Desarrollo»: ahora dice **PRUEBAS ONLINE** (y los archivos adjuntos quedan deshabilitados ahí, como estaba previsto).
+- El Dashboard fallaba en las pruebas online por demora: los 12 meses del gráfico y los resultados de agricultura ahora se calculan a la vez, y la base online debe estar en la misma región que Netlify. En la PC también carga más rápido.
+
 ## v0.25.1 — Corrección de la primera publicación online (FB-057) (2026-09-29)
 - La publicación en Netlify fallaba al compilar si la base todavía no estaba configurada: ahora la conexión se abre recién al usarse. Sin cambios para el uso local.
 

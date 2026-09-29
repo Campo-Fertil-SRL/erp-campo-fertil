@@ -17,7 +17,7 @@ export async function login(_prev: { error?: string; email?: string } | undefine
   (await cookies()).set(COOKIE_SESION, r.token, {
     httpOnly: true,
     // Secure solo cuando la conexión es HTTPS (VPS detrás de Caddy). En la red local se accede por http.
-    secure: h.get("x-forwarded-proto") === "https" || process.env.COOKIE_SECURE === "true",
+    secure: h.get("x-forwarded-proto") === "https" || ["1", "true"].includes(process.env.COOKIE_SECURE ?? ""),
     sameSite: "lax",
     path: "/",
     expires: r.expiraEn,
