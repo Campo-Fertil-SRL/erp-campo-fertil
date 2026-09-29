@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.25.1 — Corrección de la primera publicación online (FB-057) (2026-09-29)
+- La publicación en Netlify fallaba al compilar si la base todavía no estaba configurada: ahora la conexión se abre recién al usarse. Sin cambios para el uso local.
+
 ## v0.25.0 — Dos entornos: LOCAL y PRUEBAS ONLINE (Netlify + Neon), sin depender de proveedores (FB-055, FB-056) (2026-09-29)
 - **Pruebas online preparadas** con la misma aplicación (una sola base de código): Netlify compila y publica el ERP en una dirección `*.netlify.app`, con la base PostgreSQL en Neon. Al publicar se aplican las migraciones (nunca se resetea) y, si la base está vacía, se cargan datos demo.
 - **Ahorro de créditos de Netlify**: no se publica si solo cambió documentación o lanzadores; la versión online "oficial" solo se publica con una versión nueva; los cambios se prueban antes en vistas previas. Registro en `docs/netlify-consumo.md`.

@@ -14,4 +14,4 @@ Si se detecta consumo alto de bandwidth, requests o cómputo, se anota acá con 
 
 | Fecha | Versión | Deploy | Tipo | Motivo | Producción |
 |---|---|---|---|---|---|
-| — | — | — | — | Netlify todavía no conectado (esperando que la usuaria cree el sitio) | — |
+| 2026-09-29 | v0.25.0 | primer deploy | Production | Conexión inicial del sitio: **falló** al compilar (faltaba `DATABASE_URL`); corregido en v0.25.1 | Sí (fallido) |
