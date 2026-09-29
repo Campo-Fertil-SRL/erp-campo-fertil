@@ -17,6 +17,10 @@ echo   7 - Abrir ERP en el navegador
 echo   8 - Salir
 echo   9 - Preparar esta PC (primera vez)
 echo.
+echo   PRUEBAS ONLINE (Netlify + Neon)
+echo  10 - Backup de la base de pruebas online
+echo  11 - Restaurar un backup en las pruebas online
+echo.
 set "op="
 set /p op="Elegi una opcion: "
 set "S="
@@ -28,6 +32,8 @@ if "%op%"=="5" set "S=restaurar"
 if "%op%"=="6" set "S=diagnosticar"
 if "%op%"=="7" set "S=abrir"
 if "%op%"=="9" set "S=preparar"
+if "%op%"=="10" set "S=backup-online"
+if "%op%"=="11" set "S=restaurar-online"
 if "%op%"=="8" exit /b 0
 if not defined S goto menu
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\%S%-erp.ps1"

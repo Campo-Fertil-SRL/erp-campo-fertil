@@ -15,9 +15,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
-| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 28 m | 0 h 37 m | **5 h 08 m** |
-| **Interactivo** | 2 h 59 m | 1 h 22 m | — | 0 h 35 m | **4 h 56 m** |
-| **Total trabajo** | | | | | **10 h 04 m** |
+| **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 35 m | 0 h 37 m | **5 h 15 m** |
+| **Interactivo** | 2 h 59 m | 1 h 22 m | — | 1 h 02 m | **5 h 23 m** |
+| **Total trabajo** | | | | | **10 h 38 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -167,6 +167,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-09-28 | 16:36 | 16:46 | 0 h 10 m | Interactivo | Desarrollo | 10 | FB-052 campo · lote y cosecha activa; FB-053 viajes de Campo Fértil SRL sin facturar (movimiento interno); FB-054 sin indicadores en la cuenta corriente; pruebas (195) y navegador |
 | 2026-09-28 | 17:13 | 17:14 | 0 h 01 m | Interactivo | Despliegue/config. | 10 | Publicación v0.24.0 |
 | 2026-09-28 | 17:20 | 17:21 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | Control del CI de v0.24.0 (verde) |
+| 2026-09-29 | 01:20 | 01:45 | 0 h 25 m | Interactivo | Despliegue/config. | 10 | FB-055 cambio de estrategia: análisis del proyecto, Netlify (`netlify.toml`, build con migraciones seguras, reglas de ahorro de créditos), Neon, usuarios demo por rol y «Regenerar», backups/restore portables y lanzadores 10/11, etiqueta LOCAL, documentación; FB-056 corrección de la carga demo |
+| 2026-09-29 | 01:45 | 01:52 | 0 h 07 m | Autónomo | Pruebas automáticas | 10 | Construcción real con la herramienta oficial de Netlify contra una base vacía (migraciones + demo + compilación + funciones), pruebas (197) y build |
+| 2026-09-29 | 01:52 | 01:54 | 0 h 02 m | Interactivo | Despliegue/config. | 10 | Rama `pruebas-online`, PR y publicación v0.25.0 |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.

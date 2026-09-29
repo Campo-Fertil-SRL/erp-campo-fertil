@@ -127,6 +127,8 @@ function Asegurar-Env {
     if (Test-Path $script:ArchivoEnv) {
         $e = Leer-Env
         if (-not $e['POSTGRES_PASSWORD'] -or -not $e['SEED_ADMIN_PASSWORD']) { ERR 'El archivo .env existe pero le faltan POSTGRES_PASSWORD o SEED_ADMIN_PASSWORD.'; return $false }
+        # FB-055: el entorno local se muestra como LOCAL (antes "Entorno local de pruebas")
+        if ($e['APP_ENV'] -eq 'Entorno local de pruebas') { Escribir-Env-Valor 'APP_ENV' 'LOCAL' }
         OK 'Configuración (.env) presente'
         return $true
     }

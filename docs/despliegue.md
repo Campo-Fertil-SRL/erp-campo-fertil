@@ -1,8 +1,16 @@
 # Entornos, despliegue, backups y migración
 
-> **Estrategia vigente (FB-002):** el ERP se desarrolla, ejecuta y prueba en **entorno local con Docker**.
-> No se usa Netlify, Neon ni hosting pago por ahora. Todo queda preparado para mover el mismo
-> sistema a un VPS (Hostinger, DigitalOcean, AWS, Azure u otro con Docker) **sin reescribir nada**.
+> **Estrategia vigente (FB-055, reemplaza FB-002):** dos entornos con **una sola base de código**.
+>
+> | Entorno | Para qué | Aplicación | Base | Archivos adjuntos | Etiqueta en el ERP |
+> |---|---|---|---|---|---|
+> | **LOCAL** | desarrollo, pruebas internas, migraciones, diagnóstico, respaldo de portabilidad | Docker (`docker-compose.yml`) | PostgreSQL en Docker (volumen `erp_pgdata`) | disco (volumen `erp_archivos`) | `LOCAL` |
+> | **PRUEBAS ONLINE** | que la usuaria y otras personas prueben desde cualquier lugar | Netlify (`netlify.toml`), URL `*.netlify.app` | Neon (PostgreSQL estándar) | no se guardan (`STORAGE_DRIVER=ninguno`) | `PRUEBAS ONLINE` |
+> | **PRODUCCIÓN (futuro)** | uso real | Docker en un VPS (Hostinger u otro) con `docker-compose.production.yml` | PostgreSQL en Docker o gestionado | disco o S3 | `Producción` |
+>
+> Entre entornos cambian **solo variables de entorno** (`DATABASE_URL`, `APP_ENV`, `STORAGE_DRIVER`, `COOKIE_SECURE`, `DB_POOL_MAX`…).
+> No se usa ninguna función propietaria de Netlify ni de Neon (sin Netlify Functions/Blobs/Identity propias ni APIs de Neon):
+> Netlify solo compila y sirve la misma app Next.js; Neon es un PostgreSQL al que se llega con una URL estándar.
 
 ## 1. Cómo funciona localmente
 
@@ -72,6 +80,76 @@ docker compose restart app
 2. En el destino: instalar el proyecto (sección 5), copiar el `.sql` a su carpeta `backups/`.
 3. Restaurar (sección 3). Las migraciones pendientes se aplican solas al iniciar la app.
 
+## 4 bis. PRUEBAS ONLINE: Netlify + Neon (FB-055)
+
+### Cómo funciona
+```
+GitHub (main + ramas) ──► Netlify (compila la misma app Next.js) ──► https://<sitio>.netlify.app
+                                   │ build: prisma generate → migraciones → catálogos → (demo si la base está vacía) → next build
+                                   ▼
+                              Neon (PostgreSQL 17 estándar)   ←  backups a la PC con «ERP.bat → 10»
+```
+- `netlify.toml` define el build (`npm run build:netlify`) y las variables **no secretas** por contexto
+  (`APP_ENV=PRUEBAS ONLINE`, `STORAGE_DRIVER=ninguno`, `COOKIE_SECURE=1`, `DB_POOL_MAX`). Las secretas se cargan
+  en Netlify (Site configuration → Environment variables), nunca en Git:
+  `DATABASE_URL` (Neon, conexión *pooled*), `DATABASE_URL_MIGRACIONES` (opcional, conexión directa),
+  `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `DEMO_PASSWORD`, `ERP_DEMO_AUTO=1`.
+- `scripts/netlify/preparar-base.mjs` hace en el build lo mismo que `docker/entrypoint.sh` en Docker:
+  `prisma migrate deploy` (nunca resetea, con reintentos por si la base "despierta"), sincroniza permisos/catálogos y,
+  con `ERP_DEMO_AUTO=1`, carga **datos demo solo si la base no tiene ningún dato** (nunca toca una base con datos).
+- Las **Deploy Previews** (un PR a `main`) no migran la base de pruebas salvo que tengan una base propia y
+  `MIGRAR_EN_PREVIEW=1` para ese contexto (evita que código no aprobado cambie la base que usan los demás).
+
+### Flujo de trabajo y ahorro de créditos
+1. Se desarrolla en una **rama** y se abre un **PR a `main`** → Netlify arma una **Deploy Preview** (URL propia) para probar.
+2. Correcciones = más commits en la misma rama (misma Preview).
+3. Versión estable → merge a `main` con **versión nueva** en `package.json` → **Production Deploy**.
+- `scripts/netlify/ignorar-build.sh` (comando `ignore`) evita construir cuando solo cambió documentación, pruebas,
+  lanzadores o archivos de Docker, y en **producción** solo construye si cambió la versión o el commit dice `[online]`
+  (`[sin-online]` lo evita siempre). Cada deploy se anota en `docs/netlify-consumo.md`.
+- Sin middleware ni funciones de borde (nada corre en cada request estático); sin sondeos periódicos desde el
+  navegador; estáticos con caché larga; PDFs y reportes se generan solo a pedido.
+- En Netlify conviene dejar **Branch deploys: ninguno** (solo `main` y Deploy Previews).
+
+### Neon (PostgreSQL de pruebas)
+- Un proyecto Neon; la base `neondb` es la de **PRUEBAS ONLINE** (solo datos DEMO, identificados con `[DEMO]`
+  y los usuarios `@demo.erp`; nada real de la empresa por ahora).
+- Opcional: una segunda base o *branch* para las Deploy Previews (en ese contexto `DATABASE_URL` distinta y `MIGRAR_EN_PREVIEW=1`).
+- El desarrollo diario usa el PostgreSQL local; Neon no se usa como base de desarrollo.
+- Neon suspende la base cuando no se usa: el primer ingreso después de un rato tarda unos segundos más.
+
+### Usuarios demo (clave: `DEMO_PASSWORD`)
+`administrador@demo.erp`, `administracion@demo.erp`, `logistica@demo.erp`, `campo@demo.erp`, `consulta@demo.erp`
+(y `chofer.demo@erp.local` para la app del chofer). Se crean con los datos demo, se **regeneran** o **eliminan**
+desde Configuración (solo lo marcado como demo; los datos reales nunca se tocan).
+
+### Datos demo
+Configuración → Datos de demostración: **Cargar**, **Regenerar** (borra solo lo demo y lo vuelve a cargar) y
+**Eliminar**. Automático solo en una base vacía (`ERP_DEMO_AUTO=1`).
+
+## 4 ter. Backups portables (`backup-db` / `restore-db`)
+
+- **Windows (doble clic):** `ERP.bat` → **4/5** base local; **10/11** base de pruebas online. La dirección de Neon se
+  pide una vez (sin mostrarse) y queda en `.env.pruebas` (fuera de Git). Los backups online quedan en `backups\online`.
+  Se usa `pg_dump`/`psql` de la imagen oficial `postgres:17-alpine` (solo hace falta Docker).
+- **Linux / VPS / cualquier equipo:** `scripts/db/backup-db.sh` y `scripts/db/restore-db.sh`
+  (sin `DB_URL` = base local de Docker Compose; con `DB_URL=postgresql://…` = base remota autorizada).
+- Restaurar siempre: **backup previo verificado de la base destino → confirmación escribiendo RESTAURAR → restauración
+  en una sola transacción** (si falla, no se aplica nada).
+- Los backups **nunca** van a Git (`/backups/` en `.gitignore`); para tenerlos fuera de la PC, `BACKUP_COPIA_DIR` (OneDrive/Drive).
+- No se depende solo de la recuperación propia de Neon.
+
+## 4 quater. Migración de Netlify + Neon a un VPS (Hostinger u otro)
+1. **Exportar:** `ERP.bat → 10` (backup de la base online).
+2. **Crear PostgreSQL destino:** en el VPS con `docker compose -f docker-compose.yml -f docker-compose.production.yml up -d` (sección 5).
+3. **Restaurar:** copiar el `.sql` a `backups/` del VPS y `scripts/db/restore-db.sh backups/archivo.sql`.
+4. **Variables:** `.env` del VPS (`POSTGRES_PASSWORD`, `SEED_ADMIN_PASSWORD`, `APP_ENV=Producción`, `ERP_DOMINIO`).
+5. **Contenedor:** el mismo `Dockerfile` de siempre.
+6. **Almacenamiento:** `STORAGE_DRIVER=local` (volumen) o S3 cuando se implemente.
+7. **HTTPS:** Caddy lo obtiene solo (sección 7).
+8. **Dominio:** registro A a la IP del VPS (sección 6).
+Sin cambios de código.
+
 ## 5. Despliegue en un VPS (Hostinger, DigitalOcean, AWS, Azure…)
 
 Requisitos: Linux (Ubuntu 24.04 recomendado), 2 GB de RAM mínimo, Docker Engine con Compose.
@@ -120,3 +198,7 @@ persistencia tras reinicio + backup**.
 ## Historial de decisiones
 
 - 2026-09-25: se evaluaron Netlify + Neon para pruebas en la nube; **descartado** por decisión de la usuaria (FB-002) a favor de entorno local con Docker y migración futura a VPS.
+- 2026-09-29: **cambio de estrategia (FB-055):** LOCAL (Docker) para desarrollo + PRUEBAS ONLINE en Netlify + Neon con datos demo, sin dependencias propietarias; producción futura en VPS (Hostinger u otro) con Docker.
+
+### Hostinger (preparado, sin contratar)
+Plan sugerido: VPS KVM 2 (2 vCPU, 8 GB, 100 GB NVMe), Ubuntu 24.04, ubicación São Paulo. Pasos: sección 5 + 4 quater.

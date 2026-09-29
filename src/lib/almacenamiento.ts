@@ -47,11 +47,21 @@ export class AlmacenamientoLocal implements Almacenamiento {
   }
 }
 
+/** Entorno sin almacenamiento de archivos: lo informa con un mensaje claro en vez de guardar en un disco efímero. */
+export class SinAlmacenamiento implements Almacenamiento {
+  private error(): never { throw new Error("En este entorno de pruebas no se guardan archivos adjuntos (se habilitan en la instalación local o con almacenamiento externo)"); }
+  async guardar(): Promise<string> { this.error(); }
+  async leer(): Promise<Buffer> { this.error(); }
+  async eliminar(): Promise<void> { this.error(); }
+}
+
 let instancia: Almacenamiento | null = null;
 export function almacenamiento(): Almacenamiento {
   if (instancia) return instancia;
   const driver = process.env.STORAGE_DRIVER ?? "local";
   if (driver === "local") return (instancia = new AlmacenamientoLocal(process.env.STORAGE_DIR ?? path.join(process.cwd(), "storage")));
+  // "ninguno": entornos sin disco persistente (pruebas online en Netlify): no se guardan archivos pesados ahí.
+  if (driver === "ninguno") return (instancia = new SinAlmacenamiento());
   // "s3": se implementará con un cliente compatible S3 (AWS, DigitalOcean Spaces, MinIO) cuando se migre a VPS.
   throw new Error(`STORAGE_DRIVER no soportado todavía: ${driver}`);
 }

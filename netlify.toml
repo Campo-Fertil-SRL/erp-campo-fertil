@@ -1,0 +1,49 @@
+# Netlify = SOLO entorno de PRUEBAS ONLINE (FB-055). La misma aplicación corre en Docker (local / VPS):
+# acá cambian únicamente las variables de entorno. Ninguna URL ni clave va en este archivo.
+#
+# Variables que se cargan en Netlify (Site configuration → Environment variables), nunca en Git:
+#   DATABASE_URL              PostgreSQL de pruebas (Neon, conexión "pooled"). Valor distinto para Deploy Previews.
+#   DATABASE_URL_MIGRACIONES  (opcional) la conexión directa (sin pooler) para aplicar migraciones.
+#   SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD   administrador inicial (solo se usa al crearlo).
+#   DEMO_PASSWORD             clave de los usuarios demo (admin.demo@…, logistica.demo@…, etc.).
+#   ERP_DEMO_AUTO=1           carga datos demo SOLO si la base no tiene ningún dato cargado.
+#   MIGRAR_EN_PREVIEW=1       solo si las Deploy Previews tienen su PROPIA base (si no, no se migra desde previews).
+
+[build]
+  command = "npm run build:netlify"
+  publish = ".next"
+  # Ahorro de créditos: no se construye si solo cambió documentación/lanzadores, y producción solo con versión nueva.
+  ignore = "bash scripts/netlify/ignorar-build.sh"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+  NPM_FLAGS = "--no-audit --no-fund"
+
+[context.production.environment]
+  APP_ENV = "PRUEBAS ONLINE"
+  STORAGE_DRIVER = "ninguno"
+  COOKIE_SECURE = "1"
+  DB_POOL_MAX = "3"
+
+[context.deploy-preview.environment]
+  APP_ENV = "PRUEBAS ONLINE (vista previa)"
+  STORAGE_DRIVER = "ninguno"
+  COOKIE_SECURE = "1"
+  DB_POOL_MAX = "2"
+
+[context.branch-deploy.environment]
+  APP_ENV = "PRUEBAS ONLINE (rama)"
+  STORAGE_DRIVER = "ninguno"
+  COOKIE_SECURE = "1"
+  DB_POOL_MAX = "2"
+
+# Archivos estáticos con nombre versionado: caché larga (menos requests y bandwidth)
+[[headers]]
+  for = "/_next/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/marca/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
