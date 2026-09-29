@@ -14,7 +14,18 @@ function crearCliente() {
   return new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max }) });
 }
 
-export const prisma: PrismaClient = globalThis.__prisma ?? crearCliente();
-if (process.env.NODE_ENV !== "production") globalThis.__prisma = prisma;
+/** El cliente se crea recién en el primer uso (no al importar): así compilar sin base configurada no falla. */
+function cliente(): PrismaClient {
+  if (!globalThis.__prisma) globalThis.__prisma = crearCliente();
+  return globalThis.__prisma;
+}
+
+export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
+  get(_, prop) {
+    const c = cliente();
+    const v = Reflect.get(c, prop, c);
+    return typeof v === "function" ? v.bind(c) : v;
+  },
+});
 
 export type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
