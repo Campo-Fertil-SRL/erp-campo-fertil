@@ -117,8 +117,11 @@ GitHub (main + ramas) ──► Netlify (compila la misma app Next.js) ──►
 - En Netlify conviene dejar **Branch deploys: ninguno** (solo `main` y Deploy Previews).
 
 ### Neon (PostgreSQL de pruebas)
-- Un proyecto Neon; la base `neondb` es la de **PRUEBAS ONLINE** (solo datos DEMO, identificados con `[DEMO]`
-  y los usuarios `@demo.erp`; nada real de la empresa por ahora).
+- Un proyecto Neon; la base `neondb` es la de **PRUEBAS ONLINE**. Arrancó con datos DEMO; desde el 30/09 (FB-059) la
+  usuaria decidió cargarle los **datos reales** de la PC: `ERP.bat → 4` (backup local) y `ERP.bat → 11` (restaurar ese
+  backup en la base online: backup previo de la online, confirmación RESTAURAR, todo o nada). Probado restaurando un
+  backup local en una base con un usuario **sin permisos de superusuario** (como Neon). Con datos reales: backups con
+  `ERP.bat → 10`, claves fuertes, un usuario propio por persona (no compartir los `@demo.erp`).
 - Opcional: una segunda base o *branch* para las Deploy Previews (en ese contexto `DATABASE_URL` distinta y `MIGRAR_EN_PREVIEW=1`).
 - El desarrollo diario usa el PostgreSQL local; Neon no se usa como base de desarrollo.
 - Neon suspende la base cuando no se usa: el primer ingreso después de un rato tarda unos segundos más.
