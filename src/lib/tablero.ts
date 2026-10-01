@@ -26,12 +26,12 @@ export function variacion(actual: number, anterior: number): number | null {
 export async function serieMensual(n = 12) {
   const hoy = hoyUtc();
   const meses = Array.from({ length: n }, (_, i) => n - 1 - i).map((k) => ({ desde: inicioMes(hoy, -k), hasta: k === 0 ? hoy : finMes(hoy, -k) }));
-  const res = [];
-  for (const m of meses) {
+  // Los meses se calculan a la vez (las conexiones a la base limitan cuántas consultas corren juntas): con una base
+  // lejana (pruebas online) uno por uno tardaba demasiado.
+  return Promise.all(meses.map(async (m) => {
     const er = await estadoResultados(m.desde, m.hasta);
-    res.push({ etiqueta: `${MESES[m.desde.getUTCMonth()]} ${String(m.desde.getUTCFullYear()).slice(2)}`, desde: m.desde, ingresos: Number(er.ingresos), costos: Number(er.costos), resultado: Number(er.resultado), transporte: Number(er.secciones[0].resultado) });
-  }
-  return res;
+    return { etiqueta: `${MESES[m.desde.getUTCMonth()]} ${String(m.desde.getUTCFullYear()).slice(2)}`, desde: m.desde, ingresos: Number(er.ingresos), costos: Number(er.costos), resultado: Number(er.resultado), transporte: Number(er.secciones[0].resultado) };
+  }));
 }
 
 /** Indicadores de transporte del mes, con los del mes anterior al mismo día para comparar. */

@@ -17,8 +17,14 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+// Netlify solo entrega las variables de netlify.toml al COMPILAR, no a las funciones que atienden las pantallas:
+// en ese caso se fijan al compilar las de entorno (etiqueta, almacenamiento, cookies, conexiones). Nunca secretos.
+// En Docker/VPS se siguen leyendo al ejecutar, como siempre.
+const DE_NETLIFY = ["APP_ENV", "STORAGE_DRIVER", "COOKIE_SECURE", "DB_POOL_MAX"] as const;
+const envNetlify = process.env.NETLIFY === "true" ? Object.fromEntries(DE_NETLIFY.filter((k) => process.env[k]).map((k) => [k, process.env[k]!])) : {};
+
 const nextConfig: NextConfig = {
-  env: { NEXT_PUBLIC_APP_VERSION: pkg.version, NEXT_PUBLIC_APP_ETAPA: String(pkg.erp.etapa) },
+  env: { NEXT_PUBLIC_APP_VERSION: pkg.version, NEXT_PUBLIC_APP_ETAPA: String(pkg.erp.etapa), ...envNetlify },
   serverExternalPackages: ["pg", "@prisma/adapter-pg", "pdfkit", "read-excel-file"],
   // Importación de planillas: archivos de hasta 5 MB por acción de servidor.
   experimental: { serverActions: { bodySizeLimit: "6mb" } },

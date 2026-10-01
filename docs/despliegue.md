@@ -94,6 +94,11 @@ GitHub (main + ramas) ──► Netlify (compila la misma app Next.js) ──►
   en Netlify (Site configuration → Environment variables), nunca en Git:
   `DATABASE_URL` (Neon, conexión *pooled*), `DATABASE_URL_MIGRACIONES` (opcional, conexión directa),
   `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `DEMO_PASSWORD`, `ERP_DEMO_AUTO=1`.
+- Netlify entrega las variables de `netlify.toml` **solo al compilar**, no a las funciones que atienden las pantallas:
+  por eso `next.config.ts` fija al compilar (solo cuando compila Netlify) `APP_ENV`, `STORAGE_DRIVER`, `COOKIE_SECURE`
+  y `DB_POOL_MAX`. Nunca secretos. En Docker/VPS se siguen leyendo al ejecutar.
+- **Acceso de visitantes**: Netlify crea los proyectos nuevos como *privados* (solo cuentas invitadas). El ERP tiene su
+  propio login, así que se deja público: Project configuration → Access & security → Visitor access → sin protección.
 - `scripts/netlify/preparar-base.mjs` hace en el build lo mismo que `docker/entrypoint.sh` en Docker:
   `prisma migrate deploy` (nunca resetea, con reintentos por si la base "despierta"), sincroniza permisos/catálogos y,
   con `ERP_DEMO_AUTO=1`, carga **datos demo solo si la base no tiene ningún dato** (nunca toca una base con datos).
@@ -112,11 +117,17 @@ GitHub (main + ramas) ──► Netlify (compila la misma app Next.js) ──►
 - En Netlify conviene dejar **Branch deploys: ninguno** (solo `main` y Deploy Previews).
 
 ### Neon (PostgreSQL de pruebas)
-- Un proyecto Neon; la base `neondb` es la de **PRUEBAS ONLINE** (solo datos DEMO, identificados con `[DEMO]`
-  y los usuarios `@demo.erp`; nada real de la empresa por ahora).
+- Un proyecto Neon; la base `neondb` es la de **PRUEBAS ONLINE**. Arrancó con datos DEMO; desde el 30/09 (FB-059) la
+  usuaria decidió cargarle los **datos reales** de la PC: `ERP.bat → 4` (backup local) y `ERP.bat → 11` (restaurar ese
+  backup en la base online: backup previo de la online, confirmación RESTAURAR, todo o nada). Probado restaurando un
+  backup local en una base con un usuario **sin permisos de superusuario** (como Neon). Con datos reales: backups con
+  `ERP.bat → 10`, claves fuertes, un usuario propio por persona (no compartir los `@demo.erp`).
 - Opcional: una segunda base o *branch* para las Deploy Previews (en ese contexto `DATABASE_URL` distinta y `MIGRAR_EN_PREVIEW=1`).
 - El desarrollo diario usa el PostgreSQL local; Neon no se usa como base de desarrollo.
 - Neon suspende la base cuando no se usa: el primer ingreso después de un rato tarda unos segundos más.
+- **Región**: las funciones de Netlify corren en **AWS us-east-2 (Ohio)** (cambiarla requiere plan pago). La base Neon
+  tiene que estar en la **misma región** (*AWS US East 2 (Ohio)*): el Dashboard hace cientos de consultas y con la base
+  en San Pablo (~140 ms por consulta) tardaba más de 30 s y fallaba; en la misma región tarda ~1 s.
 
 ### Usuarios demo (clave: `DEMO_PASSWORD`)
 `administrador@demo.erp`, `administracion@demo.erp`, `logistica@demo.erp`, `campo@demo.erp`, `consulta@demo.erp`
