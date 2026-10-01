@@ -21,12 +21,14 @@ Write-Host ''
 $c = Read-Host "Esto REEMPLAZA los datos de las pruebas online con '$($archivo.Name)'. Escribí RESTAURAR para continuar"
 if ($c -cne 'RESTAURAR') { Info 'Cancelado: no se modificó nada.'; Terminar-Log; Pausa; exit 0 }
 Paso '2/3 Restaurando (todo o nada)'
+$imagen = Imagen-Pg $url
+if (-not $imagen) { [void](Mostrar-Resumen); Terminar-Log; Pausa; exit 1 }
 $env:DB_URL = $url
 $dir = Split-Path $archivo.FullName -Parent
-$r = Ejecutar 'docker' @('run', '--rm', '-e', 'DB_URL', '-v', "$($dir):/entrada:ro", 'postgres:17-alpine', 'sh', '-c', "set -f; { echo 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'; cat '/entrada/$($archivo.Name)'; } | psql `$DB_URL -v ON_ERROR_STOP=1 -q -1")
-if ($r.Codigo -ne 0) { ERR 'La restauración falló y NO se aplicó (la base online quedó como estaba).' } else {
+$r = Ejecutar 'docker' @('run', '--rm', '-e', 'DB_URL', '-v', "$($dir):/entrada:ro", $imagen, 'sh', '-c', "set -f; { echo 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'; cat '/entrada/$($archivo.Name)'; } | psql `$DB_URL -v ON_ERROR_STOP=1 -q -1")
+if ($r.Codigo -ne 0) { ERR 'La restauración falló y NO se aplicó (la base online quedó como estaba).'; Mostrar-Error-Online $r.Salida $url } else {
     Paso '3/3 Verificación'
-    $v = Ejecutar 'docker' @('run', '--rm', '-e', 'DB_URL', 'postgres:17-alpine', 'sh', '-c', "set -f; psql `$DB_URL -Atc 'select count(*) from usuarios'")
+    $v = Ejecutar 'docker' @('run', '--rm', '-e', 'DB_URL', $imagen, 'sh', '-c', "set -f; psql `$DB_URL -Atc 'select count(*) from usuarios'")
     if ($v.Codigo -eq 0) { OK "Restaurado. Usuarios en la base: $($v.Salida.Trim())" } else { ADV 'Restaurado, pero no se pudo verificar.' }
     Info 'La próxima publicación online aplica sola las migraciones más nuevas si el backup era anterior.'
 }
