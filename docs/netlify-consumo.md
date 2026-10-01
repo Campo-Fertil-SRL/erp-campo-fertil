@@ -17,3 +17,5 @@ Si se detecta consumo alto de bandwidth, requests o cómputo, se anota acá con 
 | 2026-09-29 | v0.25.0 | primer deploy | Production | Conexión inicial del sitio: **falló** al compilar (faltaba `DATABASE_URL`); corregido en v0.25.1 | Sí (fallido) |
 | 2026-09-29 | v0.25.1 | merge PR #2 | Production | Cancelado (sin variables de entorno cargadas todavía) | No |
 | 2026-09-29 | v0.25.1 | Trigger deploy manual | Production | Primera publicación online correcta, con las variables de Neon cargadas (migraciones + usuarios y datos demo) | Sí |
+| 2026-09-29 | v0.25.2 | PR #3 | Deploy Preview | Etiqueta PRUEBAS ONLINE y Dashboard (FB-058) | No |
+| 2026-10-01 | v0.25.2 | merge PR #3 | Production | Versión nueva: etiqueta, Dashboard más rápido; base Neon nueva en Ohio | Sí |
