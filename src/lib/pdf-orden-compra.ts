@@ -17,7 +17,7 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
 
   const logo = path.join(process.cwd(), "public", "marca", "logo.png");
-  if (existsSync(logo)) doc.image(logo, 40, 36, { width: 110 });
+  if (existsSync(logo)) doc.image(logo, 40, 34, { fit: [110, 60] });
   doc.fillColor(verde).font("Helvetica-Bold").fontSize(18).text("ORDEN DE COMPRA", 250, 40, { width: 305, align: "right" });
   doc.fillColor("#333").font("Helvetica").fontSize(11).text(`${numeroOrden(oc.numero)} · ${fecha(oc.fecha)}`, 250, doc.y, { width: 305, align: "right" });
   if (!["EMITIDA", "PARCIAL", "RECIBIDA"].includes(oc.estado)) doc.fillColor(naranja).fontSize(9).text(`${infoEstadoOC(oc.estado).nombre.toUpperCase()} - NO VÁLIDA COMO PEDIDO`, 250, doc.y, { width: 305, align: "right" });

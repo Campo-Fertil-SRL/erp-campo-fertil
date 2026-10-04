@@ -22,7 +22,7 @@ function nuevoDoc(titulo: string) {
 /** Encabezado con logo, título, número y (si corresponde) la marca ANULADO. */
 function encabezado(doc: PDFKit.PDFDocument, titulo: string, numero: string, anulado = false) {
   const logo = path.join(process.cwd(), "public", "marca", "logo.png");
-  if (existsSync(logo)) doc.image(logo, 40, 36, { width: 100 });
+  if (existsSync(logo)) doc.image(logo, 40, 34, { fit: [100, 62] });
   doc.fillColor(VERDE).font("Helvetica-Bold").fontSize(16).text(t(titulo), 170, 42, { width: 385, align: "right" });
   doc.fillColor("#333").font("Helvetica").fontSize(12).text(numero, 170, doc.y, { width: 385, align: "right" });
   if (anulado) doc.fillColor("#b91c1c").font("Helvetica-Bold").fontSize(14).text("ANULADO", 170, doc.y + 2, { width: 385, align: "right" });
