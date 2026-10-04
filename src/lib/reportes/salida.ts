@@ -30,7 +30,7 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
 
   const encabezado = () => {
     const logo = path.join(process.cwd(), "public", "marca", "logo.png");
-    if (existsSync(logo)) doc.image(logo, izq, 24, { width: 80 });
+    if (existsSync(logo)) doc.image(logo, izq, 22, { fit: [80, 40] });
     doc.fillColor(verde).font("Helvetica-Bold").fontSize(14).text(t(titulo), izq + 100, 26, { width: ancho - 100, align: "right" });
     doc.fillColor("#444").font("Helvetica").fontSize(8.5).text(t(subtitulo), izq + 100, doc.y + 2, { width: ancho - 100, align: "right" });
     doc.moveTo(izq, 66).lineTo(der, 66).strokeColor(naranja).lineWidth(1.2).stroke();

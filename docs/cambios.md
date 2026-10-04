@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.26.2 — Logo oficial de Campo Fértil (FB-063) (2026-10-04)
+- Se reemplazó el logo por el **oficial** (archivo vectorial de la empresa): hoja verde, «CAMPO FERTIL» y la línea naranja. Versión verde (inicio de sesión y PDF), versión blanca (menú lateral) e ícono del navegador.
+- En los PDF (liquidaciones, adelantos, pagos, cuenta corriente, órdenes de compra, reportes) el logo se ajusta a su lugar sin pisar el título.
+
 ## v0.26.1 — Importar viajes: remito repetido por cliente (FB-062) (2026-10-04)
 - Al importar viajes, un N° de carta de porte o remito se toma como repetido **solo si ya está cargado para el mismo cliente** (o se repite en el archivo con el mismo cliente): esa fila da error y no se importa. El mismo número con otro cliente se importa normalmente.
 

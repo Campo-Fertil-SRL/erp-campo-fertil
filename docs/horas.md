@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 38 m | 0 h 37 m | **5 h 18 m** |
-| **Interactivo** | 4 h 33 m | 2 h 03 m | — | 1 h 21 m | **7 h 57 m** |
-| **Total trabajo** | | | | | **13 h 15 m** |
+| **Interactivo** | 4 h 42 m | 2 h 03 m | — | 1 h 21 m | **8 h 06 m** |
+| **Total trabajo** | | | | | **13 h 24 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -184,8 +184,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-04 | 17:05 | 17:47 | 0 h 42 m | Interactivo | Desarrollo | 10 | FB-060: limpieza de las pruebas online dejando solo choferes, unidades y campos (análisis de relaciones, SQL todo o nada, ERP.bat → 12, pruebas en copias) |
 | 2026-10-04 | 17:50 | 17:55 | 0 h 05 m | Interactivo | Correcciones | 10 | FB-060: limpieza falló en PostgreSQL 18 (restrict_violation); reproducido con PostgreSQL 18 y corregido |
 | 2026-10-04 | 18:05 | 18:36 | 0 h 31 m | Interactivo | Desarrollo | 10 | FB-061: importación de viajes ya realizados (planilla, vista previa, unidad del chofer, sin duplicar), verificación de liquidaciones y adelantos con fechas pasadas, pruebas |
-| 2026-10-04 | 18:45 | 18:58 | 0 h 13 m | Interactivo | Desarrollo | 10 | Planilla modelo para importar viajes (probada con la importación) |
-| 2026-10-04 | 19:00 | 19:08 | 0 h 08 m | Interactivo | Desarrollo | 10 | FB-062: N° de remito / carta de porte repetido solo con el mismo cliente, prueba y planilla actualizada |
+| 2026-10-04 | 18:40 | 18:53 | 0 h 13 m | Interactivo | Desarrollo | 10 | Planilla modelo para importar viajes (probada con la importación) |
+| 2026-10-04 | 18:53 | 19:01 | 0 h 08 m | Interactivo | Desarrollo | 10 | FB-062: N° de remito / carta de porte repetido solo con el mismo cliente, prueba y planilla actualizada |
+| 2026-10-04 | 19:01 | 19:10 | 0 h 09 m | Interactivo | Desarrollo | 10 | FB-063: logo oficial desde el vector (versiones verde/blanca, isotipo, íconos) y ajuste en los PDF |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
