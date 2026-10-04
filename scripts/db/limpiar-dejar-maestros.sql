@@ -63,7 +63,8 @@ BEGIN
         BEGIN
           EXECUTE format('DELETE FROM %I', t);
           avance := true;
-        EXCEPTION WHEN foreign_key_violation THEN
+        -- PostgreSQL 17+ informa ON DELETE RESTRICT como restrict_violation (antes, foreign_key_violation)
+        EXCEPTION WHEN foreign_key_violation OR restrict_violation THEN
           quedan := quedan || t;
         END;
       END LOOP;
