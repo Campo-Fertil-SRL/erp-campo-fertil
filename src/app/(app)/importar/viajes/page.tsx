@@ -18,7 +18,7 @@ export default async function ImportarViajes() {
           <li>El <b>chofer</b> tiene que estar cargado en Choferes (apellido y nombre, o solo el apellido si no se repite). La <b>unidad</b> (tractor + acoplado) se toma de la que tiene asignada ese chofer.</li>
           <li>Con unidad, el viaje entra <b>Finalizado</b> y queda listo para liquidar. Si el chofer no tiene unidad, queda <b>Pendiente</b> hasta asignarla en el viaje.</li>
           <li>Importe = toneladas × tarifa. Al chofer se le toma la misma tarifa y su comisión es el % de su ficha (con sueldo fijo, sin comisión).</li>
-          <li>Clientes, cereales y lugares que no existan se crean solos (marcados para completar). Una carta de porte ya cargada no se vuelve a importar.</li>
+          <li>Clientes, cereales y lugares que no existan se crean solos (marcados para completar). Un N° de carta de porte o remito ya cargado <b>para el mismo cliente</b> no se vuelve a importar (el mismo número con otro cliente sí se importa).</li>
         </ul>
       </div>
       <ImportadorViajes />
