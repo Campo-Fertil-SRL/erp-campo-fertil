@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.26.1 — Importar viajes: remito repetido por cliente (FB-062) (2026-10-04)
+- Al importar viajes, un N° de carta de porte o remito se toma como repetido **solo si ya está cargado para el mismo cliente** (o se repite en el archivo con el mismo cliente): esa fila da error y no se importa. El mismo número con otro cliente se importa normalmente.
+
 ## v0.26.0 — Importar viajes ya realizados (FB-061) (2026-10-04)
 - **Viajes → Importar viajes**: carga desde la planilla de la empresa (Fecha, Cereal, Origen, Destino, Cliente, Kilómetros, Carta de porte, Kilos de descarga, Tarifa $/t, Chofer). Vista previa con errores y avisos por fila; se guarda todo junto o nada.
 - Origen, destino y kilómetros son opcionales («Origen/Destino sin especificar»). La unidad se toma del chofer: con unidad el viaje entra Finalizado (listo para liquidar); sin unidad queda Pendiente hasta asignarla.

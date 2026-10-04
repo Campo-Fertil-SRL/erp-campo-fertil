@@ -165,7 +165,7 @@ async function analizar(filas: FilaViaje[], db: Db) {
     await db.productoCarga.findMany({ select: { nombre: true } }),
   ];
   const cartas = filas.map((f) => f.cartaPorte).filter((c): c is string => !!c);
-  const yaCargados = cartas.length ? await db.viaje.findMany({ where: { cartaPorte: { in: cartas }, estado: { not: "CANCELADO" } }, select: { cartaPorte: true, numero: true } }) : [];
+  const yaCargados = cartas.length ? await db.viaje.findMany({ where: { cartaPorte: { in: cartas }, estado: { not: "CANCELADO" } }, select: { cartaPorte: true, numero: true, cliente: { select: { razonSocial: true } } } }) : [];
   // Viajes ya cargados del mismo chofer en esas fechas: una fila sin carta de porte con igual fecha, chofer y toneladas se toma como repetida
   const fechasArchivo = filas.map((f) => (f.fechaTexto ? fechaIsoImport(f.fechaTexto) : null)).filter((x): x is string => !!x);
   const mismosDias = fechasArchivo.length ? await db.viaje.findMany({ where: { fecha: { in: [...new Set(fechasArchivo)].map((x) => new Date(`${x}T00:00:00.000Z`)) }, estado: { not: "CANCELADO" } }, select: { numero: true, fecha: true, choferId: true, toneladas: true, toneladasDestino: true } }) : [];
@@ -202,10 +202,11 @@ async function analizar(filas: FilaViaje[], db: Db) {
       else f.avisos.push("el chofer no tiene unidad asignada: el viaje queda Pendiente hasta asignarla");
     }
     if (f.cartaPorte) {
-      const k = norm(f.cartaPorte);
-      const ya = yaCargados.find((v) => norm(v.cartaPorte ?? "") === k);
-      if (ya) f.errores.push(`la carta de porte ${f.cartaPorte} ya está cargada (viaje ${numeroViaje(ya.numero)})`);
-      else if (vistos.has(k)) f.errores.push(`carta de porte repetida en la fila ${vistos.get(k)}`);
+      // FB-062: el N° de carta de porte / remito se repite entre clientes distintos; solo es duplicado con el MISMO cliente
+      const k = `cp|${norm(f.cliente)}|${norm(f.cartaPorte)}`;
+      const ya = yaCargados.find((v) => norm(v.cartaPorte ?? "") === norm(f.cartaPorte!) && norm(v.cliente.razonSocial) === norm(f.cliente));
+      if (ya) f.errores.push(`el N° ${f.cartaPorte} ya está cargado para ${ya.cliente.razonSocial} (viaje ${numeroViaje(ya.numero)})`);
+      else if (vistos.has(k)) f.errores.push(`N° ${f.cartaPorte} repetido para el mismo cliente en la fila ${vistos.get(k)}`);
       else vistos.set(k, f.n);
     } else {
       f.avisos.push("sin carta de porte");

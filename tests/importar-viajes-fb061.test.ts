@@ -67,7 +67,7 @@ describe("FB-061: importación de viajes ya realizados", () => {
     expect(b.avisos.join(" ")).toMatch(/cliente nuevo.*Cargill SA/);
     expect(b.avisos.join(" ")).toMatch(/sin origen ni destino/);
     expect(c.errores.join(" ")).toMatch(/no se encontró el chofer/);
-    expect(c.errores.join(" ")).toMatch(/repetida en la fila/);
+    expect(c.errores.join(" ")).toMatch(/repetido para el mismo cliente en la fila 2/);
   });
 
   it("confirma: Finalizado con unidad (listo para liquidar), Pendiente sin unidad; no duplica al reimportar", async () => {
@@ -106,5 +106,24 @@ describe("FB-061: importación de viajes ya realizados", () => {
     const liq = await prisma.liquidacion.findFirstOrThrow({ where: { choferId: gomez.id } });
     expect(liq.cantidadViajes).toBe(1);
     expect(liq.comision.toString()).toBe("60300");
+  });
+
+  it("FB-062: el mismo N° de carta de porte / remito solo es duplicado con el mismo cliente", async () => {
+    const p1 = await prepararImportacionViajes(leerCsv(planilla));
+    await confirmarImportacionViajes(p1.filas.filter((f) => !f.errores.length), actor);
+    const otra = [
+      "Fecha;Cliente;Carta de Porte;Kilos;Tarifa;Chofer",
+      "10/07/2026;Cargill SA;10101;30000;24000;Gomez Raul", // 10101 ya existe pero para ACA: se importa
+      "11/07/2026;ACA;10101;30000;24000;Gomez Raul", // mismo cliente: error
+      "12/07/2026;Bunge;555;30000;24000;Gomez Raul",
+      "13/07/2026;Bunge;555;29000;24000;Gomez Raul", // repetido en el archivo con el mismo cliente: error
+      "14/07/2026;Dreyfus;555;29000;24000;Gomez Raul", // mismo número, otro cliente: se importa
+    ].join("\n");
+    const p = await prepararImportacionViajes(leerCsv(otra));
+    expect(p.filas.map((f) => f.errores.length > 0)).toEqual([false, true, false, true, false]);
+    expect(p.filas[1].errores[0]).toMatch(/ya está cargado para ACA/);
+    const r = await confirmarImportacionViajes(p.filas.filter((f) => !f.errores.length), actor);
+    expect(r).toMatchObject({ ok: true, r: { viajes: 3 } });
+    expect(await prisma.viaje.count({ where: { cartaPorte: "10101" } })).toBe(2);
   });
 });
