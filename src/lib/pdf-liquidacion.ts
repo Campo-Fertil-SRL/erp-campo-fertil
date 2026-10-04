@@ -1,10 +1,12 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import PDFDocument from "pdfkit";
 import { prisma } from "./db";
 import { fecha, num, pesos } from "./formato";
 import { infoLiquidacion, numeroLiquidacion } from "./liquidaciones";
 import { BASES_COMISION } from "./viajes/calculos";
 
-const BASE: Record<string, string> = { FACTURACION: "%", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
+const BASE: Record<string, string> = { FACTURACION: "%", PORCENTAJE_TARIFA: "%", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
 
 /** Genera el PDF de una liquidación (con los valores guardados en la liquidación, nunca recalculados). */
 export async function pdfLiquidacion(id: number): Promise<Buffer> {
@@ -15,15 +17,21 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
 
   const verde = "#2f7536";
-  doc.fillColor(verde).fontSize(16).font("Helvetica-Bold").text("Liquidación de chofer", { continued: true }).fillColor("#333").fontSize(11).font("Helvetica").text(`   ${numeroLiquidacion(l.numero)} · ${infoLiquidacion(l.estado).nombre}`);
-  doc.moveDown(0.5).fontSize(10).fillColor("#000");
-  doc.text(`Chofer: ${l.chofer.apellido}, ${l.chofer.nombre}   DNI ${l.chofer.dni}${l.chofer.cuil ? `   CUIL ${l.chofer.cuil}` : ""}`);
-  doc.text(`Período: ${fecha(l.desde)} al ${fecha(l.hasta)}${l.fechaPago ? `   Pagada el ${fecha(l.fechaPago)}${l.medioPago ? ` (${l.medioPago})` : ""}` : ""}`);
+  // Encabezado con el logo (FB-064), igual que el resto de los comprobantes de choferes
+  const logo = path.join(process.cwd(), "public", "marca", "logo.png");
+  if (existsSync(logo)) doc.image(logo, 40, 34, { fit: [100, 62] });
+  doc.fillColor(verde).font("Helvetica-Bold").fontSize(16).text("Liquidación de chofer", 170, 42, { width: 385, align: "right" });
+  doc.fillColor("#333").font("Helvetica").fontSize(11).text(`${numeroLiquidacion(l.numero)} · ${infoLiquidacion(l.estado).nombre}`, 170, doc.y, { width: 385, align: "right" });
+  doc.y = 110;
+  doc.fontSize(10).fillColor("#000");
+  doc.text(`Chofer: ${l.chofer.apellido}, ${l.chofer.nombre}   DNI ${l.chofer.dni}${l.chofer.cuil ? `   CUIL ${l.chofer.cuil}` : ""}`, 40);
+  doc.text(`Período: ${fecha(l.desde)} al ${fecha(l.hasta)}${l.fechaPago ? `   Pagada el ${fecha(l.fechaPago)}${l.medioPago ? ` (${l.medioPago})` : ""}` : ""}`, 40);
   doc.moveDown();
 
   // Las fuentes estándar del PDF no tienen "→" ni "−": se reemplazan por equivalentes.
   const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
-  const col = [40, 95, 330, 380, 450, 495];
+  // Columnas: Fecha | Recorrido | Toneladas | Monto neto | Base | Comisión (anchas para importes de millones)
+  const col = [40, 92, 300, 352, 442, 482];
   const fila = (vals: string[], negrita = false) => {
     doc.font(negrita ? "Helvetica-Bold" : "Helvetica").fontSize(8.5);
     const anchos = vals.map((_, i) => (col[i + 1] ?? 555) - col[i] - 4);
@@ -35,14 +43,16 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   };
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
   doc.font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Viajes", 40).fillColor("#000").moveDown(0.3);
-  fila(["Fecha", "Viaje", "Toneladas", "Tarifa chofer", "Base", "Comisión"], true);
-  for (const i of viajes) fila([fecha(i.fecha), i.descripcion, num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}` : "—", pesos(i.importe)]);
+  // Sin el número de viaje (FB-064): solo el recorrido y el cliente; el monto del chofer es neto (sin IVA)
+  const sinNumero = (d: string) => d.replace(/^V-\d+\s*·\s*/, "");
+  fila(["Fecha", "Viaje", "Toneladas", "Monto neto", "Base", "Comisión"], true);
+  for (const i of viajes) fila([fecha(i.fecha), sinNumero(i.descripcion), num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
   fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
   if (otros.length) {
     doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo, viáticos, adicionales, descuentos y adelantos", 40).fillColor("#000").moveDown(0.3);
     const NOMBRE: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
-    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${i.descripcion.replace(/^(Adelanto|Viático):\s*/, "")}`, "", "", "", pesos(i.importe)]);
+    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", pesos(i.importe)]);
   }
   doc.moveDown();
   const resumen: [string, unknown][] = [...(Number(l.sueldo) > 0 ? [["Sueldo fijo", l.sueldo] as [string, unknown]] : []), [Number(l.sueldo) > 0 ? "+ Comisión por viajes" : "Comisión por viajes", l.comision], ["+ Viáticos", l.viaticos], ["+ Adicionales", l.adicionales], ["- Descuentos", l.descuentos], ["- Adelantos", l.adelantos]];
