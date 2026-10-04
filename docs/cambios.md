@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## Herramienta: limpiar las pruebas online (FB-060) (2026-10-04)
+- Nueva opción **`ERP.bat` → 12 «Limpiar las pruebas online»**: deja solo choferes, unidades (tractores, acoplados, maquinaria) y campos con sus lotes, más usuarios, configuración y listas del sistema; borra todos los movimientos (viajes, liquidaciones, pagos, facturas, cobranzas, caja y banco, compras, stock, combustible, mantenimientos, cubiertas, agricultura) y los clientes, proveedores, tarifas y artículos.
+- Antes muestra cuánto se borra de cada cosa, hace un backup de seguridad verificado y pide escribir BORRAR. Todo o nada; las numeraciones de lo borrado vuelven a 1; queda registrado en la auditoría. No cambia la aplicación (no hace falta publicar).
+
 ## v0.25.2 — Pruebas online: etiqueta del entorno y Dashboard (FB-058) (2026-09-29)
 - En las pruebas online la etiqueta decía «Desarrollo»: ahora dice **PRUEBAS ONLINE** (y los archivos adjuntos quedan deshabilitados ahí, como estaba previsto).
 - El Dashboard fallaba en las pruebas online por demora: los 12 meses del gráfico y los resultados de agricultura ahora se calculan a la vez, y la base online debe estar en la misma región que Netlify. En la PC también carga más rápido.

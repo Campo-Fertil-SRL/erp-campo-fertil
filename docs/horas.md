@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 38 m | 0 h 37 m | **5 h 18 m** |
-| **Interactivo** | 2 h 59 m | 1 h 58 m | — | 1 h 21 m | **6 h 18 m** |
-| **Total trabajo** | | | | | **11 h 36 m** |
+| **Interactivo** | 3 h 41 m | 1 h 58 m | — | 1 h 21 m | **7 h 00 m** |
+| **Total trabajo** | | | | | **12 h 18 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -181,6 +181,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-01 | 00:52 | 01:00 | 0 h 08 m | Interactivo | Correcciones | 10 | FB-059: backup/restauración online según versión de PostgreSQL de la base y error visible |
 | 2026-10-01 | 01:05 | 01:06 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | CI del PR #3 verde y merge de v0.25.2 |
 | 2026-10-01 | 01:54 | 01:57 | 0 h 03 m | Interactivo | Despliegue/config. | 10 | Datos reales cargados online: cierre de FB-059 y registros |
+| 2026-10-04 | 17:05 | 17:47 | 0 h 42 m | Interactivo | Desarrollo | 10 | FB-060: limpieza de las pruebas online dejando solo choferes, unidades y campos (análisis de relaciones, SQL todo o nada, ERP.bat → 12, pruebas en copias) |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
