@@ -1,0 +1,27 @@
+import { requerirPermisoPagina } from "@/lib/auth";
+import { Encabezado } from "@/components/ui";
+import { MAX_FILAS_VIAJES } from "@/lib/viajes/importar";
+import { ImportadorViajes } from "./ImportadorViajes";
+
+export const metadata = { title: "Importar viajes" };
+
+export default async function ImportarViajes() {
+  await requerirPermisoPagina("viajes.crear");
+  return (
+    <>
+      <Encabezado titulo="Importar viajes ya realizados" subtitulo={`Tu planilla de Excel (.xlsx) o CSV · hasta ${MAX_FILAS_VIAJES} viajes por archivo`} volver="/viajes" />
+      <div className="tarjeta mb-5 space-y-2 p-4 text-sm text-gray-700">
+        <p>Una fila por viaje. Las columnas se reconocen por su título (en cualquier orden):</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><b>Fecha</b>, <b>Cliente</b>, <b>Chofer</b>, <b>Kilos</b> (de descarga) y <b>Tarifa</b> ($ por tonelada): obligatorias.</li>
+          <li><b>Cereal</b>, <b>Origen</b>, <b>Destino</b>, <b>Kilómetros</b> y <b>Carta de porte</b>: opcionales. Sin origen o destino, el viaje queda «sin especificar».</li>
+          <li>El <b>chofer</b> tiene que estar cargado en Choferes (apellido y nombre, o solo el apellido si no se repite). La <b>unidad</b> (tractor + acoplado) se toma de la que tiene asignada ese chofer.</li>
+          <li>Con unidad, el viaje entra <b>Finalizado</b> y queda listo para liquidar. Si el chofer no tiene unidad, queda <b>Pendiente</b> hasta asignarla en el viaje.</li>
+          <li>Importe = toneladas × tarifa. Al chofer se le toma la misma tarifa y su comisión es el % de su ficha (con sueldo fijo, sin comisión).</li>
+          <li>Clientes, cereales y lugares que no existan se crean solos (marcados para completar). Una carta de porte ya cargada no se vuelve a importar.</li>
+        </ul>
+      </div>
+      <ImportadorViajes />
+    </>
+  );
+}
