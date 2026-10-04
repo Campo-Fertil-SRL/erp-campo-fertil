@@ -20,6 +20,7 @@ echo.
 echo   PRUEBAS ONLINE (Netlify + Neon)
 echo  10 - Backup de la base de pruebas online
 echo  11 - Restaurar un backup en las pruebas online
+echo  12 - Limpiar las pruebas online (dejar solo choferes, unidades y campos)
 echo.
 set "op="
 set /p op="Elegi una opcion: "
@@ -34,6 +35,7 @@ if "%op%"=="7" set "S=abrir"
 if "%op%"=="9" set "S=preparar"
 if "%op%"=="10" set "S=backup-online"
 if "%op%"=="11" set "S=restaurar-online"
+if "%op%"=="12" set "S=limpiar-online"
 if "%op%"=="8" exit /b 0
 if not defined S goto menu
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\%S%-erp.ps1"
