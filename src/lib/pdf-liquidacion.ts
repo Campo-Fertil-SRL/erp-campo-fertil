@@ -43,10 +43,12 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   };
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
   doc.font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Viajes", 40).fillColor("#000").moveDown(0.3);
-  // Sin el número de viaje (FB-064): solo el recorrido y el cliente; el monto del chofer es neto (sin IVA)
+  // Sin el número de viaje ni el cliente (FB-064): solo origen y destino; el monto del chofer es neto (sin IVA).
+  // El detalle guardado es «V-00071 · Origen → Destino · Cliente»: se toma solo el tramo del recorrido.
   const sinNumero = (d: string) => d.replace(/^V-\d+\s*·\s*/, "");
-  fila(["Fecha", "Viaje", "Toneladas", "Monto neto", "Base", "Comisión"], true);
-  for (const i of viajes) fila([fecha(i.fecha), sinNumero(i.descripcion), num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
+  const recorrido = (d: string) => d.split(" · ").find((p) => p.includes("→")) ?? sinNumero(d);
+  fila(["Fecha", "Origen > Destino", "Toneladas", "Monto neto", "Base", "Comisión"], true);
+  for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
   fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
   if (otros.length) {

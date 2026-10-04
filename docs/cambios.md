@@ -2,7 +2,7 @@
 
 ## v0.26.3 — PDF de la liquidación (FB-064) (2026-10-04)
 - El PDF de la liquidación lleva el **logo** en el encabezado, como el resto de los comprobantes.
-- Ya no muestra el número de viaje (solo fecha, recorrido y cliente).
+- En el listado de viajes muestra solo **origen y destino** (sin número de viaje ni cliente).
 - La columna «Tarifa chofer» pasa a **«Monto neto»** (lo que corresponde al chofer por el viaje, sin IVA) y la base muestra el % (ej. «16 %»).
 - Columnas más anchas: los totales de millones entran completos en una sola línea.
 
