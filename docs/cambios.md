@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.26.3 — PDF de la liquidación (FB-064) (2026-10-04)
+- El PDF de la liquidación lleva el **logo** en el encabezado, como el resto de los comprobantes.
+- En el listado de viajes muestra solo **origen y destino** (sin número de viaje ni cliente).
+- La columna «Tarifa chofer» pasa a **«Monto neto»** (lo que corresponde al chofer por el viaje, sin IVA) y la base muestra el % (ej. «16 %»).
+- Columnas más anchas: los totales de millones entran completos en una sola línea.
+- La liquidación (pantalla y PDF) ya **no muestra adelantos, adicionales ni descuentos**: se cargan en la cuenta corriente del chofer (adelantos y ajustes) y su detalle aparece en la **orden de pago**. La liquidación queda con el sueldo fijo (si corresponde), la comisión por viajes y los viáticos de los viajes; las líneas en cero no se muestran (FB-065).
+
 ## v0.26.2 — Logo oficial de Campo Fértil (FB-063) (2026-10-04)
 - Se reemplazó el logo por el **oficial** (archivo vectorial de la empresa): hoja verde, «CAMPO FERTIL» y la línea naranja. Versión verde (inicio de sesión y PDF), versión blanca (menú lateral) e ícono del navegador.
 - En los PDF (liquidaciones, adelantos, pagos, cuenta corriente, órdenes de compra, reportes) el logo se ajusta a su lugar sin pisar el título.
