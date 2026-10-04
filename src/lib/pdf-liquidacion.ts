@@ -50,14 +50,20 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   fila(["Fecha", "Origen > Destino", "Toneladas", "Monto neto", "Base", "Comisión"], true);
   for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
   fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
-  const otros = l.items.filter((i) => i.tipo !== "VIAJE");
+  // FB-065: adelantos, adicionales y descuentos van en la cuenta corriente y se detallan en la orden de pago.
+  // Acá solo sueldo fijo y viáticos de los viajes (y lo que tenga una liquidación vieja, si no es cero).
+  const otros = l.items.filter((i) => i.tipo !== "VIAJE" && Number(i.importe) !== 0);
   if (otros.length) {
-    doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo, viáticos, adicionales, descuentos y adelantos", 40).fillColor("#000").moveDown(0.3);
+    doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo fijo y viáticos", 40).fillColor("#000").moveDown(0.3);
     const NOMBRE: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
     for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", pesos(i.importe)]);
   }
   doc.moveDown();
-  const resumen: [string, unknown][] = [...(Number(l.sueldo) > 0 ? [["Sueldo fijo", l.sueldo] as [string, unknown]] : []), [Number(l.sueldo) > 0 ? "+ Comisión por viajes" : "Comisión por viajes", l.comision], ["+ Viáticos", l.viaticos], ["+ Adicionales", l.adicionales], ["- Descuentos", l.descuentos], ["- Adelantos", l.adelantos]];
+  const resumen: [string, unknown][] = [
+    ...(Number(l.sueldo) > 0 ? [["Sueldo fijo", l.sueldo] as [string, unknown]] : []),
+    [Number(l.sueldo) > 0 ? "+ Comisión por viajes" : "Comisión por viajes", l.comision],
+    ...([["+ Viáticos", l.viaticos], ["+ Adicionales", l.adicionales], ["- Descuentos", l.descuentos], ["- Adelantos", l.adelantos]] as [string, unknown][]).filter(([, v]) => Number(v) !== 0),
+  ];
   if (doc.y > 650) doc.addPage();
   for (const [texto, v] of resumen) {
     const y = doc.y;
@@ -65,7 +71,7 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
     doc.text(pesos(v), 450, y, { width: 105, align: "right" });
   }
   const yt = doc.y + 4;
-  doc.font("Helvetica-Bold").fontSize(12).text("TOTAL A PAGAR", 330, yt, { width: 120 });
+  doc.font("Helvetica-Bold").fontSize(12).text("TOTAL", 330, yt, { width: 120 });
   doc.text(pesos(l.total), 450, yt, { width: 105, align: "right" });
   if (l.observaciones) doc.moveDown().font("Helvetica").fontSize(9).text(`Observaciones: ${l.observaciones}`, 40);
   doc.moveDown(3).fontSize(9).font("Helvetica");

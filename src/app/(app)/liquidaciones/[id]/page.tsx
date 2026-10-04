@@ -8,7 +8,7 @@ import { numeroComprobante } from "@/lib/talonarios";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
-import { actualizarAccion, estadoAccion, itemManualAccion, quitarItemAccion } from "../acciones";
+import { actualizarAccion, estadoAccion, quitarItemAccion } from "../acciones";
 
 const BASE: Record<string, string> = { PORCENTAJE_TARIFA: "% s/tarifa", FACTURACION: "% fact.", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
 const TIPO: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
@@ -74,32 +74,29 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
 
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="tarjeta p-4 text-sm lg:col-span-2">
-          <h2 className="mb-2 font-semibold">Sueldo, viáticos, adicionales, descuentos y adelantos</h2>
-          {otros.length === 0 ? <p className="text-gray-500">Sin renglones.</p> : (
-            <table className="tabla mb-3"><tbody>{otros.map((i) => (
-              <tr key={i.id}><td>{fecha(i.fecha)}</td><td>{TIPO[i.tipo]}: {i.descripcion}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td>
-                <td className="text-right">{borrador && <form action={quitarItemAccion.bind(null, id, i.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form>}</td></tr>
-            ))}</tbody></table>
+          {/* FB-065: adelantos, adicionales y descuentos no van en la liquidación: se cargan en la cuenta corriente del
+              chofer (adelantos y ajustes) y se ven en la orden de pago. Acá solo quedan sueldo fijo y viáticos de los viajes. */}
+          {otros.length > 0 && (
+            <>
+              <h2 className="mb-2 font-semibold">Sueldo fijo y viáticos</h2>
+              <table className="tabla mb-3"><tbody>{otros.map((i) => (
+                <tr key={i.id}><td>{fecha(i.fecha)}</td><td>{TIPO[i.tipo]}: {i.descripcion}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td>
+                  <td className="text-right">{borrador && i.manual && <form action={quitarItemAccion.bind(null, id, i.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form>}</td></tr>
+              ))}</tbody></table>
+            </>
           )}
-          {borrador && (
-            <form action={itemManualAccion.bind(null, id)} className="grid gap-2 sm:grid-cols-[1fr_2fr_1fr_auto]">
-              <select name="tipo" className="input"><option value="ADICIONAL">Adicional (+)</option><option value="DESCUENTO">Descuento (−)</option></select>
-              <input name="descripcion" placeholder="Detalle" className="input" required />
-              <input name="importe" inputMode="decimal" placeholder="Importe $" className="input" required />
-              <button className="btn-secundario">Agregar</button>
-            </form>
-          )}
+          <p className="text-gray-600">Los <b>adelantos</b> y los <b>ajustes</b> (adicionales o descuentos) se cargan en la <Link className="font-medium text-marca-700 underline" href={`/cuenta-corriente-choferes?chofer=${l.choferId}`}>cuenta corriente del chofer</Link> y se descuentan o suman en la <b>orden de pago</b>, donde queda el detalle.</p>
         </section>
         <section className="tarjeta p-4 text-sm">
           <h2 className="mb-2 font-semibold">Total</h2>
           <table className="w-full"><tbody>
             {Number(l.sueldo) > 0 && <tr><td>Sueldo fijo</td><td className="text-right">{pesos(l.sueldo)}</td></tr>}
             <tr><td>{Number(l.sueldo) > 0 ? "+ " : ""}Comisión por viajes</td><td className="text-right">{pesos(l.comision)}</td></tr>
-            <tr><td>+ Viáticos</td><td className="text-right">{pesos(l.viaticos)}</td></tr>
-            <tr><td>+ Adicionales</td><td className="text-right">{pesos(l.adicionales)}</td></tr>
-            <tr><td>− Descuentos</td><td className="text-right">{pesos(l.descuentos)}</td></tr>
-            <tr><td>− Adelantos</td><td className="text-right">{pesos(l.adelantos)}</td></tr>
-            <tr className="border-t text-base font-semibold"><td className="pt-1">Total a pagar</td><td className="pt-1 text-right">{pesos(l.total)}</td></tr>
+            {Number(l.viaticos) !== 0 && <tr><td>+ Viáticos</td><td className="text-right">{pesos(l.viaticos)}</td></tr>}
+            {Number(l.adicionales) !== 0 && <tr><td>+ Adicionales</td><td className="text-right">{pesos(l.adicionales)}</td></tr>}
+            {Number(l.descuentos) !== 0 && <tr><td>− Descuentos</td><td className="text-right">{pesos(l.descuentos)}</td></tr>}
+            {Number(l.adelantos) !== 0 && <tr><td>− Adelantos</td><td className="text-right">{pesos(l.adelantos)}</td></tr>}
+            <tr className="border-t text-base font-semibold"><td className="pt-1">Total de la liquidación</td><td className="pt-1 text-right">{pesos(l.total)}</td></tr>
           </tbody></table>
           {l.fechaPago && <p className="mt-2 text-green-700">Pagada el {fecha(l.fechaPago)}{l.medioPago ? ` (${l.medioPago})` : ""}</p>}
         </section>
