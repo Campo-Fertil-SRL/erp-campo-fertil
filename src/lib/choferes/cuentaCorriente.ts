@@ -44,8 +44,8 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
     // Liquidaciones pagadas antes de la cuenta corriente (sin orden de pago): su pago también cuenta
     if (l.estado === "PAGADA" && !l.pagoId) movs.push({ clave: `lp${l.id}`, fecha: l.fechaPago ?? l.hasta, tipo: "PAGO", comprobante: numeroLiquidacion(l.numero), descripcion: `Pago de la liquidación${l.medioPago ? ` (${l.medioPago})` : ""}`, href: `/liquidaciones/${l.id}`, importe: d(l.total).neg() });
   }
-  for (const a of adelantos) movs.push({ clave: `a${a.id}`, fecha: a.fecha, tipo: "ADELANTO", comprobante: numeroComprobante("ADELANTO", a.numero), descripcion: `Adelanto: ${a.concepto}${a.medio ? ` (${a.medio})` : ""}`, importe: d(a.importe).neg() });
-  for (const j of ajustes) movs.push({ clave: `j${j.id}`, fecha: j.fecha, tipo: j.tipo === "A_FAVOR" ? "AJUSTE_FAVOR" : "AJUSTE_CONTRA", comprobante: numeroComprobante("AJUSTE_CHOFER", j.numero), descripcion: `Ajuste ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? d(j.importe) : d(j.importe).neg() });
+  for (const a of adelantos) movs.push({ clave: `a${a.id}`, fecha: a.fecha, tipo: "ADELANTO", comprobante: numeroComprobante("ADELANTO", a.numero), descripcion: a.concepto, importe: d(a.importe).neg() });
+  for (const j of ajustes) movs.push({ clave: `j${j.id}`, fecha: j.fecha, tipo: j.tipo === "A_FAVOR" ? "AJUSTE_FAVOR" : "AJUSTE_CONTRA", comprobante: numeroComprobante("AJUSTE_CHOFER", j.numero), descripcion: j.concepto, importe: j.tipo === "A_FAVOR" ? d(j.importe) : d(j.importe).neg() });
   for (const p of pagos) movs.push({ clave: `p${p.id}`, fecha: p.fecha, tipo: "PAGO", comprobante: numeroComprobante("PAGO_CHOFER", p.numero), descripcion: `Orden de pago (${p.medio})`, href: `/pagos-choferes/${p.id}`, importe: d(p.total).neg() });
   movs.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.clave.localeCompare(b.clave));
   let saldo = new Decimal(0), saldoAnterior = new Decimal(0);

@@ -106,12 +106,14 @@ export async function pdfCuentaCorriente(choferId: number, desde?: Date | null, 
   const { doc, fin } = nuevoDoc(`Cuenta corriente ${chofer.apellido}`);
   encabezado(doc, "Cuenta corriente de chofer", t(`${chofer.apellido}, ${chofer.nombre}`));
   doc.text(t(`Período: ${desde ? fecha(desde) : "desde el inicio"} al ${hasta ? fecha(hasta) : "hoy"}`), 40).moveDown();
-  const col = [40, 100, 165, 390, 475];
-  fila(doc, col, ["Fecha", "Comprobante", "Detalle", "Importe", "Saldo"], true, 3);
-  if (desde) fila(doc, col, ["", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 3);
-  for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 3);
+  // El tipo va en su columna; el detalle es solo lo cargado como concepto (FB-071)
+  const TIPO_MOV: Record<string, string> = { LIQUIDACION: "Liquidación", AJUSTE_FAVOR: "Ajuste a favor", AJUSTE_CONTRA: "Ajuste en contra", ADELANTO: "Adelanto", PAGO: "Pago" };
+  const col = [40, 90, 168, 236, 390, 475];
+  fila(doc, col, ["Fecha", "Tipo", "Comprobante", "Detalle", "Importe", "Saldo"], true, 4);
+  if (desde) fila(doc, col, ["", "", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 4);
+  for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), TIPO_MOV[m.tipo] ?? m.tipo, m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 4);
   doc.moveDown(0.5);
-  fila(doc, col, ["", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 3);
+  fila(doc, col, ["", "", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 4);
   doc.end();
   return fin;
 }
