@@ -19,3 +19,4 @@ Si se detecta consumo alto de bandwidth, requests o cómputo, se anota acá con 
 | 2026-09-29 | v0.25.1 | Trigger deploy manual | Production | Primera publicación online correcta, con las variables de Neon cargadas (migraciones + usuarios y datos demo) | Sí |
 | 2026-09-29 | v0.25.2 | PR #3 | Deploy Preview | Etiqueta PRUEBAS ONLINE y Dashboard (FB-058) | No |
 | 2026-10-01 | v0.25.2 | merge PR #3 | Production | Versión nueva: etiqueta, Dashboard más rápido; base Neon nueva en Ohio | Sí |
+| 2026-10-05 | v0.27.0 | merge PR #10 | Production | Versión nueva: importar viajes, remito por cliente, logo oficial, PDF de liquidación y colores de la marca (v0.26.0–v0.27.0; las intermedias se publicaron solo para la PC con `[sin-online]`) | Sí |
