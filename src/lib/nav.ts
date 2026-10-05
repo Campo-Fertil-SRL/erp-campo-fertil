@@ -24,6 +24,7 @@ export const NAVEGACION: GrupoNav[] = [
   {
     titulo: "Agricultura",
     items: [
+      { href: "/tablero-siembra", etiqueta: "Tablero de siembra", permiso: "siembras.ver" },
       { href: "/campos", etiqueta: "Campos y lotes", permiso: "campos.ver" },
       { href: "/agronomos", etiqueta: "Ingenieros agrónomos", permiso: "campos.ver" },
       { href: "/campanias", etiqueta: "Campañas", permiso: "campanias.ver" },
