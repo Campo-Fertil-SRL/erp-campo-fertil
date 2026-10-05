@@ -76,7 +76,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
               <input type="date" name="fecha" defaultValue={iso(new Date())} className="input" aria-label="Fecha" required />
               <CampoMonto name="importe" placeholder="Importe $" className="input" required />
               <input name="concepto" placeholder="Concepto (ej. anticipo, combustible)" className="input" required maxLength={200} />
-              <select name="medio" className="input" aria-label="Medio"><option>Efectivo</option><option>Transferencia</option><option>Otro</option></select>
+              <select name="medio" className="input" aria-label="Medio"><option>Efectivo</option><option>Transferencia</option></select>
               <button className="btn-primario">Registrar adelanto</button>
             </form>
             <p className="mt-2 text-xs text-gray-500">Resta del saldo del chofer y se descuenta al pagarle (no cambia la liquidación).</p>
