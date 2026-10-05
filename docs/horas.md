@@ -196,7 +196,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-05 | 00:53 | 01:09 | 0 h 16 m | Interactivo | Desarrollo | 10 | FB-069 sin medio de pago en adelantos y FB-070 tablero de siembra (cálculo, pantalla, celular, pruebas) |
 | 2026-10-05 | 01:09 | 01:16 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-071: detalle de la cuenta corriente solo con el concepto; columna Tipo en el PDF |
 | 2026-10-05 | 01:16 | 01:50 | 0 h 34 m | Interactivo | Correcciones | 10 | FB-072 orden de pago (fecha de comprobantes, sin concepto, descripción del pago) y FB-073 logo en caché; preparación de la publicación online |
-| 2026-10-05 | 01:55 | 01:56 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | CI del PR #11 verde, merge de v0.28.0 y publicación online |
+| 2026-10-05 | 01:51 | 01:52 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | CI del PR #11 verde, merge de v0.28.0 y publicación online |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
