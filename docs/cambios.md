@@ -2,7 +2,7 @@
 
 ## v0.28.0 — Importes con formato y menú lateral contraíble (FB-067, FB-068) (2026-10-05)
 - **Importes**: al tipear cualquier monto (importes, tarifas, precios, costos, neto, IVA, sueldos, mano de obra…) se ven los **puntos de miles y la coma de los decimales** (ej. 1.234.567,89). El punto del teclado numérico funciona como coma; se pueden pegar números en cualquier formato.
-- **Adelantos**: el medio de pago es solo **Efectivo** o **Transferencia** (se quitó «Otro») (FB-069).
+- **Adelantos**: se quitó el campo **medio de pago** (Efectivo / Transferencia / Otro) del formulario; un adelanto se carga con fecha, importe y concepto (FB-069).
 - **Menú lateral**: en la computadora se puede **ocultar** con la flecha «‹» de arriba del menú y volver a mostrar con el botón ☰. Se recuerda en ese navegador.
 
 ## v0.27.0 — Colores de la marca en todo el sistema (FB-066) (2026-10-05)
