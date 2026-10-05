@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.27.0 — Colores de la marca en todo el sistema (FB-066) (2026-10-05)
+- La paleta del sistema se armó a partir de los dos colores del logo oficial: **verde #2D4505** y **naranja #FF6600**. Formularios, botones, campos, tablas, menú lateral, solapas, gráficos y PDF usan esos tonos (más claros u oscuros del mismo color).
+- Etiqueta de versión/entorno en naranja de la marca. Los colores de estado (rojo error, verde correcto, ámbar aviso) se mantienen.
+- Gráficos del tablero: verde y naranja de la marca, verificados para daltonismo y contraste.
+- Incluye todo lo de v0.26.x (importar viajes, remito por cliente, logo oficial, PDF de liquidación) para la versión online.
+
 ## v0.26.3 — PDF de la liquidación (FB-064) (2026-10-04)
 - El PDF de la liquidación lleva el **logo** en el encabezado, como el resto de los comprobantes.
 - En el listado de viajes muestra solo **origen y destino** (sin número de viaje ni cliente).

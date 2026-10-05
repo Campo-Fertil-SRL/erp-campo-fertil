@@ -23,7 +23,7 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
   const partes: Buffer[] = [];
   doc.on("data", (c: Buffer) => partes.push(c));
   const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
-  const verde = "#28381f", naranja = "#f07000";
+  const verde = "#2d4505", naranja = "#ff6600";
   // Helvetica (WinAnsi) no tiene algunos signos: se reemplazan por equivalentes.
   const t = (v: string) => v.replace(/→/g, ">").replace(/[−–—]/g, "-").replace(/[“”]/g, '"').replace(/·/g, "-");
   const W = doc.page.width, H = doc.page.height, izq = 30, der = W - 30, ancho = der - izq;
@@ -59,13 +59,13 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
     vals.forEach((v, i) => doc.text(v, xs[i] + 2, y + 1, { width: anchos[i] - 4, align: esNumerica(r.columnas[i]) ? "right" : "left", lineBreak: true }));
     doc.y = y + alto;
   };
-  const filaTitulos = () => fila(r.columnas.map((c) => t(c.titulo)), { negrita: true, fondo: "#eef3e6" });
+  const filaTitulos = () => fila(r.columnas.map((c) => t(c.titulo)), { negrita: true, fondo: "#e7f1dd" });
 
   encabezado();
   filaTitulos();
   if (!r.filas.length) doc.font("Helvetica").fontSize(9).fillColor("#666").text("Sin datos para los filtros elegidos.", izq, doc.y + 6);
   r.filas.forEach((f, k) => fila(f.map((v, i) => t(textoCelda(v, r.columnas[i]))), { fondo: k % 2 ? "#f7f7f7" : undefined }));
-  if (r.totales) fila(r.totales.map((v, i) => (v === null ? "" : t(textoCelda(v, r.columnas[i])))), { negrita: true, fondo: "#eef3e6" });
+  if (r.totales) fila(r.totales.map((v, i) => (v === null ? "" : t(textoCelda(v, r.columnas[i])))), { negrita: true, fondo: "#e7f1dd" });
   if (r.notas?.length) doc.moveDown(0.6).font("Helvetica").fontSize(7.5).fillColor("#555").text(t(r.notas.join("  ")), izq, doc.y, { width: ancho });
 
   // Pie con número de página

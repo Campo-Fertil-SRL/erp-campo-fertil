@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   title: { default: "Campo Fértil · ERP", template: "%s · Campo Fértil" },
   description: "Gestión integral: campos, campañas, transporte, flota y administración",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#28381f" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#2d4505" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

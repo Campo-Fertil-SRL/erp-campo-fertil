@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="md:pl-60">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white/90 px-4 backdrop-blur">
           {!esProduccion() && (
-            <span className="mr-auto ml-12 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 md:ml-0">{etiquetaVersion()}</span>
+            <span className="mr-auto ml-12 rounded-full bg-acento-100 px-2.5 py-0.5 text-xs font-medium text-acento-700 md:ml-0">{etiquetaVersion()}</span>
           )}
           <Link href="/mi-cuenta" className="rounded-md px-1.5 py-1 text-right text-sm leading-tight hover:bg-gray-100" title="Mi cuenta: contraseña y sesiones">
             <div className="font-medium">{u.nombre}</div>

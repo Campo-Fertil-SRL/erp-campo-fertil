@@ -1,33 +1,34 @@
 @import "tailwindcss";
 
-/* Identidad Campo Fértil (guía de marca de Estudio Rojo): verde campo, naranja y verde oliva oscuro.
+/* Identidad Campo Fértil: colores del logo oficial (FB-066) — verde #2D4505 (marca-800) y naranja #FF6600 (acento-500);
+   el resto de cada escala se deriva de esos dos (mismo tono, más claro u oscuro) para fondos, bordes, botones y textos.
    Tipografía institucional DIN Engschrift → equivalente libre Barlow Condensed (títulos) + Barlow (texto),
    servidas desde la propia app (sin depender de Internet). */
 @theme {
-  --color-marca-50: #f3f7ec;
-  --color-marca-100: #e3edd0;
-  --color-marca-200: #c8dca3;
-  --color-marca-300: #a6c46d;
-  --color-marca-400: #7fa33b;
-  --color-marca-500: #5a8a1a;
-  --color-marca-600: #4a7412;
-  --color-marca-700: #3d600d;
-  --color-marca-800: #334e10;
-  --color-marca-900: #28381f;
-  --color-acento-50: #fff4e8;
-  --color-acento-100: #ffe2c2;
-  --color-acento-200: #ffc588;
-  --color-acento-400: #f78f33;
-  --color-acento-500: #f07000;
-  --color-acento-600: #d45f00;
-  --color-acento-700: #ad4c00;
+  --color-marca-50: #f4f9ef;
+  --color-marca-100: #e7f1dd;
+  --color-marca-200: #d0e2bf;
+  --color-marca-300: #aec892;
+  --color-marca-400: #84a55f;
+  --color-marca-500: #617c41;
+  --color-marca-600: #486227;
+  --color-marca-700: #385114;
+  --color-marca-800: #2d4505;
+  --color-marca-900: #1d2f01;
+  --color-acento-50: #fff4f0;
+  --color-acento-100: #fee5db;
+  --color-acento-200: #fec6ae;
+  --color-acento-400: #ff834b;
+  --color-acento-500: #ff6600;
+  --color-acento-600: #db5600;
+  --color-acento-700: #b24400;
   --font-sans: "Barlow", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --font-titulo: "Barlow Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Letra un poco más grande en todo el sistema (FB-025): 17px de base en lugar de 16px; todo escala en proporción */
 html { font-size: 106.25%; }
-html, body { background: #f5f6f1; color: #26301f; }
+html, body { background: #f5f7f1; color: #1f2a12; }
 
 /* Lista de control de pantallas (FB-025) */
 /* Todo lo que se puede tocar muestra la "mano" */
@@ -51,7 +52,7 @@ h1, h2, h3, .font-titulo { font-family: var(--font-titulo); letter-spacing: 0.01
   }
   .btn-primario { @apply btn bg-marca-600 text-white hover:bg-marca-700; }
   .btn-secundario { @apply btn border border-gray-300 bg-white text-gray-700 hover:border-marca-300 hover:bg-marca-50; }
-  .btn-acento { @apply btn bg-acento-500 text-white hover:bg-acento-600; }
+  .btn-acento { @apply btn bg-acento-600 text-white hover:bg-acento-700; }
   .btn-peligro { @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50; }
   .tarjeta { @apply rounded-lg border border-gray-200 bg-white shadow-sm; }
   /* Barra de guardar fija al pie de la pantalla mientras se completa el formulario (FB-037) */

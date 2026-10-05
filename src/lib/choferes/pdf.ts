@@ -7,7 +7,7 @@ import { fecha, pesos } from "../formato";
 import { numeroComprobante } from "../talonarios";
 import { extractoChofer } from "./cuentaCorriente";
 
-const VERDE = "#4a7412";
+const VERDE = "#2d4505";
 // Las fuentes estándar del PDF no tienen algunos signos: se reemplazan.
 const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
 

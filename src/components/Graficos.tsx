@@ -1,12 +1,12 @@
 "use client";
 // Gráficos del tablero (SVG propio, sin dependencias). Marcas finas, grilla tenue, un solo eje,
 // leyenda + valor final escrito (la identidad nunca depende solo del color) y tooltip al pasar el mouse.
-// Colores validados (daltonismo y contraste): verde marca #4a7412 y naranja acento #f07000 (este último
-// con relieve obligatorio: valores escritos y tabla).
+// Colores de la marca (FB-066), validados (daltonismo y contraste): verde #42650f (tono del logo, con croma suficiente
+// para no verse gris) y el naranja exacto del logo #ff6600 (con relieve obligatorio: valores escritos y tabla).
 import { useState } from "react";
 
-export const COLOR_INGRESOS = "#4a7412";
-export const COLOR_COSTOS = "#f07000";
+export const COLOR_INGRESOS = "#42650f";
+export const COLOR_COSTOS = "#ff6600";
 const GRILLA = "#e5e7eb", TEXTO = "#374151", TEXTO_SUAVE = "#6b7280", SUPERFICIE = "#ffffff";
 
 /** $ 1,2 M · $ 850 mil · $ 900 */
