@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { altaCubiertasAccion, moverCubiertaAccion, type EstadoFlota } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
 
@@ -35,7 +36,7 @@ export function AccionCubierta({ id, estado, equipos }: { id: number; estado: st
       )}
       {(accion === "INSTALAR" || accion === "RETIRAR") && <input name="km" inputMode="numeric" placeholder="Km del equipo" className="input !w-28 !py-1 text-xs" required />}
       {accion && accion !== "INSTALAR" && <input name="detalle" placeholder={accion === "RETIRAR" ? "Motivo" : "Detalle"} className="input !w-32 !py-1 text-xs" />}
-      {["STOCK", "REPARACION", "RECAPADO"].includes(accion) && estado !== "RETIRADA" && <input name="costo" inputMode="decimal" placeholder="Costo $" className="input !w-24 !py-1 text-xs" />}
+      {["STOCK", "REPARACION", "RECAPADO"].includes(accion) && estado !== "RETIRADA" && <CampoMonto name="costo" placeholder="Costo $" className="input !w-24 !py-1 text-xs" />}
       {accion && <button className="btn-primario !px-2 !py-1 text-xs" disabled={pendiente}>OK</button>}
       {res?.mensaje && <span className={`w-full text-xs ${res.ok ? "text-green-700" : "text-red-700"}`}>{res.mensaje}</span>}
     </form>
@@ -54,7 +55,7 @@ export function AltaCubiertas({ proveedores }: { proveedores: Op[] }) {
         <label className="block w-32"><span className="etiqueta">Modelo</span><input name="modelo" className="input" /></label>
         <label className="block w-48"><span className="etiqueta">Proveedor</span><select name="proveedorId" className="input"><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
         <label className="block w-40"><span className="etiqueta">Fecha de compra</span><input type="date" name="fechaCompra" className="input" /></label>
-        <label className="block w-32"><span className="etiqueta">Costo unitario $</span><input name="costoUnitario" inputMode="decimal" className="input" /></label>
+        <label className="block w-32"><span className="etiqueta">Costo unitario $</span><CampoMonto name="costoUnitario" className="input" /></label>
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Dar de alta"}</button>
         {res?.mensaje && <p className={`w-full text-sm ${res.ok ? "text-green-700" : "text-red-700"}`}>{res.mensaje}</p>}
       </form>

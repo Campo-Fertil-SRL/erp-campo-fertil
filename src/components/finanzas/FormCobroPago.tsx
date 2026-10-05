@@ -5,6 +5,7 @@ import { Combo, type OpcionCombo } from "@/components/Combo";
 import { parsearNumero } from "@/lib/validaciones";
 import { pesos, fecha as fmtFecha } from "@/lib/formato";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 export type Pendiente = { id: number; nombre: string; fecha: string; vencimiento: string | null; total: string; pendiente: string; tipo: string };
 const MEDIOS: [string, string][] = [["TRANSFERENCIA", "Transferencia"], ["EFECTIVO", "Efectivo"], ["CHEQUE", "Cheque"], ["ECHEQ", "E-cheq"], ["TARJETA", "Tarjeta"], ["RETENCION", "Retención (certificado)"], ["OTRO", "Otro"]];
@@ -75,7 +76,7 @@ export function FormCobroPago({ modo, accion, entidades, cuentas, cargar, entida
             <div key={m.clave} className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1.5fr_1.2fr_1fr_auto]">
               <label className="block"><span className="etiqueta">Medio</span>
                 <select name="medMedio" value={m.medio} onChange={(e) => cambiarMedio(m.clave, { medio: e.target.value })} className="input">{MEDIOS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-              <label className="block"><span className="etiqueta">Importe</span><input name="medImporte" inputMode="decimal" value={m.importe} onChange={(e) => cambiarMedio(m.clave, { importe: e.target.value })} className="input" /></label>
+              <label className="block"><span className="etiqueta">Importe</span><CampoMonto name="medImporte" value={m.importe} onValor={(valor) => cambiarMedio(m.clave, { importe: valor })} className="input" /></label>
               <label className="block"><span className="etiqueta">{m.medio === "RETENCION" ? "Cuenta (no aplica)" : "Caja / banco"}</span>
                 <select name="medCuenta" value={m.medio === "RETENCION" ? "" : m.cuentaId} disabled={m.medio === "RETENCION"} onChange={(e) => cambiarMedio(m.clave, { cuentaId: e.target.value })} className="input">
                   <option value="">—</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}
@@ -113,7 +114,7 @@ export function FormCobroPago({ modo, accion, entidades, cuentas, cargar, entida
                       <td className="text-right">{pesos(p.total)}</td><td className="text-right font-medium">{pesos(p.pendiente)}</td>
                       <td>
                         <input type="hidden" name="impComprobante" value={p.id} />
-                        <input name="impImporte" inputMode="decimal" value={imputado[p.id] ?? ""} onChange={(e) => setImputado((x) => ({ ...x, [p.id]: e.target.value }))} className="input w-36" aria-label={`Importe a imputar a ${p.nombre}`} />
+                        <CampoMonto name="impImporte" value={imputado[p.id] ?? ""} onValor={(valor) => setImputado((x) => ({ ...x, [p.id]: valor }))} className="input w-36" aria-label={`Importe a imputar a ${p.nombre}`} />
                         {err[`imp${p.id}`] && <p className="text-xs text-red-600">{err[`imp${p.id}`]}</p>}
                       </td>
                     </tr>

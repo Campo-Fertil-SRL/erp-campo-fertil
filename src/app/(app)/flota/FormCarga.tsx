@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { crearCargaAccion } from "./acciones";
 import { pesos } from "@/lib/formato";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
 export interface OpcionesCarga {
@@ -44,7 +45,7 @@ export function FormCarga({ opciones, fijo, compacto }: { opciones: OpcionesCarg
           </select>
         ) })}
         {Campo({ k: "litros", label: "Litros *", children: <input name="litros" inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value)} className="input" /> })}
-        {Campo({ k: "precioLitro", label: "Precio por litro *", children: <input name="precioLitro" inputMode="decimal" value={precio} onChange={(e) => setPrecio(e.target.value)} className="input" /> })}
+        {Campo({ k: "precioLitro", label: "Precio por litro *", children: <CampoMonto name="precioLitro" value={precio} onValor={(valor) => setPrecio(valor)} className="input" /> })}
         <div><span className="etiqueta">Importe</span><p className="rounded-md bg-gray-50 px-3 py-2 text-sm font-medium">{importe === null ? "—" : pesos(importe)}</p></div>
         {(!eq || eq.categoria !== "OTRO") && Campo({ k: "odometro", label: `Km del odómetro${eq?.km ? ` (último ${eq.km.toLocaleString("es-AR")})` : ""}`, children: <input name="odometro" inputMode="numeric" className="input" /> })}
         {eq?.categoria === "OTRO" && Campo({ k: "horometro", label: `Horas${eq.horas ? ` (último ${eq.horas})` : ""}`, children: <input name="horometro" inputMode="decimal" className="input" /> })}

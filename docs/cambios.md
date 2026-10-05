@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.28.0 — Importes con formato y menú lateral contraíble (FB-067, FB-068) (2026-10-05)
+- **Importes**: al tipear cualquier monto (importes, tarifas, precios, costos, neto, IVA, sueldos, mano de obra…) se ven los **puntos de miles y la coma de los decimales** (ej. 1.234.567,89). El punto del teclado numérico funciona como coma; se pueden pegar números en cualquier formato.
+- **Menú lateral**: en la computadora se puede **ocultar** con la flecha «‹» de arriba del menú y volver a mostrar con el botón ☰. Se recuerda en ese navegador.
+
 ## v0.27.0 — Colores de la marca en todo el sistema (FB-066) (2026-10-05)
 - La paleta del sistema se armó a partir de los dos colores del logo oficial: **verde #2D4505** y **naranja #FF6600**. Formularios, botones, campos, tablas, menú lateral, solapas, gráficos y PDF usan esos tonos (más claros u oscuros del mismo color).
 - Etiqueta de versión/entorno en naranja de la marca. Los colores de estado (rojo error, verde correcto, ámbar aviso) se mantienen.

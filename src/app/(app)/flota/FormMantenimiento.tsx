@@ -1,6 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { crearMantenimientoAccion } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
 
@@ -26,7 +27,7 @@ export function FormMantenimiento({ equipos, talleres, repuestos, depositos, ser
         <label className="block"><span className="etiqueta">Km del equipo</span><input name="km" inputMode="numeric" defaultValue={v.km} className="input" /></label>
         <label className="block"><span className="etiqueta">Horas (máquinas)</span><input name="horas" inputMode="decimal" defaultValue={v.horas} className="input" /></label>
         <label className="block lg:col-span-2"><span className="etiqueta">Taller</span><select name="tallerId" defaultValue={v.tallerId ?? ""} className="input"><option value="">Propio / sin taller</option>{talleres.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
-        <label className="block"><span className="etiqueta">Mano de obra ($)</span><input name="manoObra" inputMode="decimal" defaultValue={v.manoObra} className="input" /></label>
+        <label className="block"><span className="etiqueta">Mano de obra ($)</span><CampoMonto name="manoObra" defaultValue={v.manoObra} className="input" /></label>
         <label className="block"><span className="etiqueta">Detalle</span><input name="descripcion" defaultValue={v.descripcion} className="input" /></label>
       </div>
       <fieldset className="rounded-md border border-gray-200 p-3">

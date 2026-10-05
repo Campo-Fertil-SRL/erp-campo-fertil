@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef } from "react";
 import type { EstadoAccion } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 export function FormGasto({ accion, compacto }: { accion: (p: EstadoAccion, f: FormData) => Promise<EstadoAccion>; compacto?: boolean }) {
   const [estado, enviar, pendiente] = useActionState(accion, undefined);
@@ -15,7 +16,7 @@ export function FormGasto({ accion, compacto }: { accion: (p: EstadoAccion, f: F
         <option value="VIATICO">Viático</option>
         <option value="OTRO">Otro</option>
       </select>
-      <input name="importe" inputMode="decimal" placeholder="Importe $" className={`input ${e.importe ? "!border-red-400" : ""}`} />
+      <CampoMonto name="importe" placeholder="Importe $" className={`input ${e.importe ? "!border-red-400" : ""}`} />
       <input name="fecha" type="date" defaultValue={hoy} className="input" />
       <input name="descripcion" placeholder="Detalle (opcional)" className="input" maxLength={300} />
       <button className="btn-secundario" disabled={pendiente}>+ Agregar gasto</button>

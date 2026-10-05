@@ -26,9 +26,20 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
   const todoCerrado = titulos.length > 0 && titulos.every((t) => cerrados.has(t));
   const tieneActivo = (g: GrupoNav) => g.items.some((i) => activo(i.href));
 
+  // Menú lateral contraíble en computadora (FB-068): se oculta para ganar espacio y se vuelve a abrir con ☰.
+  // Se recuerda en este navegador; el atributo en <html> lo aplica el script del layout antes de dibujar (sin parpadeo).
+  const ocultarMenu = (si: boolean) => {
+    if (si) document.documentElement.dataset.menu = "oculto"; else delete document.documentElement.dataset.menu;
+    try { localStorage.setItem("menu-oculto", si ? "1" : "0"); } catch { /* sin almacenamiento */ }
+  };
+  const abrirMenu = () => { if (window.matchMedia("(min-width: 768px)").matches) ocultarMenu(false); else setAbierto(true); };
+
   const contenido = (
     <nav className="flex h-full flex-col">
-      <div className="px-5 pb-3 pt-5">
+      <div className="relative px-5 pb-3 pt-5">
+        <button type="button" onClick={() => ocultarMenu(true)} className="absolute right-2 top-2 hidden rounded p-1.5 text-marca-100/80 hover:bg-white/10 hover:text-white md:block" title="Ocultar el menú" aria-label="Ocultar el menú">
+          <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor"><path d="M12.7 4.3a1 1 0 010 1.4L8.4 10l4.3 4.3a1 1 0 01-1.4 1.4l-5-5a1 1 0 010-1.4l5-5a1 1 0 011.4 0z" /></svg>
+        </button>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/marca/logo-blanco.png" alt="Campo Fértil" className="mx-auto h-auto w-36" />
         <p className="mt-2 text-center font-titulo text-xs uppercase tracking-[0.25em] text-acento-400">Sistema de gestión</p>
@@ -75,8 +86,8 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
 
   return (
     <>
-      <button className="fixed left-3 top-3 z-40 rounded-md bg-marca-700 p-2 text-white shadow md:hidden" onClick={() => setAbierto(true)} aria-label="Abrir menú"><svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor"><path d="M3 5h14v2H3zM3 9h14v2H3zM3 13h14v2H3z" /></svg></button>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 bg-marca-900 md:block">{contenido}</aside>
+      <button className="boton-menu fixed left-3 top-3 z-40 rounded-md bg-marca-700 p-2 text-white shadow md:hidden" onClick={abrirMenu} aria-label="Abrir menú" title="Mostrar el menú"><svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="currentColor"><path d="M3 5h14v2H3zM3 9h14v2H3zM3 13h14v2H3z" /></svg></button>
+      <aside className="menu-lateral fixed inset-y-0 left-0 z-30 hidden w-60 bg-marca-900 md:block">{contenido}</aside>
       {abierto && (
         <div className="fixed inset-0 z-50 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setAbierto(false)} />
