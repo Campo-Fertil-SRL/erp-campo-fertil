@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { prisma } from "../db";
 import { fecha, pesos } from "../formato";
 import { numeroComprobante } from "../talonarios";
-import { extractoChofer } from "./cuentaCorriente";
+import { extractoChofer, renglonesDePago } from "./cuentaCorriente";
 
 const VERDE = "#2d4505";
 // Las fuentes estándar del PDF no tienen algunos signos: se reemplazan.
@@ -56,14 +56,15 @@ export async function pdfPagoChofer(id: number): Promise<Buffer> {
   encabezado(doc, "Orden de pago a chofer", numero, p.anulado);
   doc.text(t(`Chofer: ${p.chofer.apellido}, ${p.chofer.nombre}   DNI ${p.chofer.dni}${p.chofer.cuil ? `   CUIL ${p.chofer.cuil}` : ""}`), 40);
   doc.text(t(`Fecha: ${fecha(p.fecha)}   Medio: ${p.medio}${cuenta ? `   Desde: ${cuenta.nombre}` : ""}`), 40);
+  // Descripción del pago (FB-072): lo cargado al pagar, arriba y bien visible
+  if (p.observaciones) doc.font("Helvetica-Bold").text(t(`Descripción: ${p.observaciones}`), 40).font("Helvetica");
   doc.moveDown();
-  const col = [40, 120, 450];
-  fila(doc, col, ["Concepto", "Detalle", "Importe"], true);
-  const TIPO: Record<string, string> = { LIQUIDACION: "Liquidación", AJUSTE: "Ajuste", ADELANTO: "Adelanto (descuenta)" };
-  for (const i of p.items) fila(doc, col, [TIPO[i.tipo] ?? i.tipo, i.descripcion, pesos(i.importe)]);
+  // FB-072: sin la columna «Concepto»; fecha de cada comprobante + detalle
+  const col = [40, 105, 450];
+  fila(doc, col, ["Fecha", "Detalle", "Importe"], true);
+  for (const i of await renglonesDePago(p.items)) fila(doc, col, [i.fecha ? fecha(i.fecha) : "", i.detalle, pesos(i.importe)]);
   doc.moveDown(0.5);
   fila(doc, col, ["", "TOTAL PAGADO", pesos(p.total)], true);
-  if (p.observaciones) doc.moveDown().font("Helvetica").fontSize(9).text(t(`Observaciones: ${p.observaciones}`), 40);
   if (p.anulado && p.motivoAnulacion) doc.moveDown().fillColor("#b91c1c").text(t(`Anulada: ${p.motivoAnulacion}`), 40).fillColor("#000");
   firmas(doc, "Recibí conforme (chofer)", "Firma autorizada");
   doc.end();
@@ -106,12 +107,14 @@ export async function pdfCuentaCorriente(choferId: number, desde?: Date | null, 
   const { doc, fin } = nuevoDoc(`Cuenta corriente ${chofer.apellido}`);
   encabezado(doc, "Cuenta corriente de chofer", t(`${chofer.apellido}, ${chofer.nombre}`));
   doc.text(t(`Período: ${desde ? fecha(desde) : "desde el inicio"} al ${hasta ? fecha(hasta) : "hoy"}`), 40).moveDown();
-  const col = [40, 100, 165, 390, 475];
-  fila(doc, col, ["Fecha", "Comprobante", "Detalle", "Importe", "Saldo"], true, 3);
-  if (desde) fila(doc, col, ["", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 3);
-  for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 3);
+  // El tipo va en su columna; el detalle es solo lo cargado como concepto (FB-071)
+  const TIPO_MOV: Record<string, string> = { LIQUIDACION: "Liquidación", AJUSTE_FAVOR: "Ajuste a favor", AJUSTE_CONTRA: "Ajuste en contra", ADELANTO: "Adelanto", PAGO: "Pago" };
+  const col = [40, 90, 168, 236, 390, 475];
+  fila(doc, col, ["Fecha", "Tipo", "Comprobante", "Detalle", "Importe", "Saldo"], true, 4);
+  if (desde) fila(doc, col, ["", "", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 4);
+  for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), TIPO_MOV[m.tipo] ?? m.tipo, m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 4);
   doc.moveDown(0.5);
-  fila(doc, col, ["", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 3);
+  fila(doc, col, ["", "", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 4);
   doc.end();
   return fin;
 }

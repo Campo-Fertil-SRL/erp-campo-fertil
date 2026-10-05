@@ -46,4 +46,6 @@
 [[headers]]
   for = "/marca/*"
   [headers.values]
-    Cache-Control = "public, max-age=604800"
+    # 1 hora (antes 7 días): el logo cambió y los navegadores tienen que tomar el nuevo; además las pantallas piden
+    # el logo con «?v=versión», así cada versión nueva lo vuelve a descargar (FB-073)
+    Cache-Control = "public, max-age=3600"

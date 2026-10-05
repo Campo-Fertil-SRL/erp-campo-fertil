@@ -4,6 +4,7 @@ import Link from "next/link";
 import { guardarGasto, siembrasDeCampania, vistaPrevia } from "./acciones";
 import { METODOS_PRORRATEO } from "@/lib/agro/calculos";
 import { pesos, num } from "@/lib/formato";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
 type Siembra = Awaited<ReturnType<typeof siembrasDeCampania>>[number];
@@ -29,7 +30,7 @@ export function FormGastoAgricola({ campanias, campos, categorias, proveedores, 
         <div><label className="etiqueta">Campaña *</label><select name="campaniaId" value={campania} onChange={(e) => setCampania(e.target.value)} className="input">{campanias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
         <div><label className="etiqueta">Categoría *</label><select name="categoriaId" className="input"><option value="">Seleccionar…</option>{categorias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
         <div className="sm:col-span-2"><label className="etiqueta">Descripción *</label><input name="descripcion" className="input" placeholder="Ej. Alquiler campo El Ombú 2026/2027" /></div>
-        <div><label className="etiqueta">Importe $ *</label><input name="importe" inputMode="decimal" className="input" /></div>
+        <div><label className="etiqueta">Importe $ *</label><CampoMonto name="importe" className="input" /></div>
         <div><label className="etiqueta">Proveedor</label><select name="proveedorId" className="input"><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
         <div><label className="etiqueta">Clase</label><select name="clase" className="input" defaultValue="INDIRECTO"><option value="DIRECTO">Directo</option><option value="INDIRECTO">Indirecto</option><option value="GENERAL">General</option></select></div>
       </fieldset>

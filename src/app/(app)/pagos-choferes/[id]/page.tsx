@@ -7,8 +7,7 @@ import { numeroComprobante } from "@/lib/talonarios";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { anularPagoAccion } from "../../cuenta-corriente-choferes/acciones";
-
-const TIPO: Record<string, string> = { LIQUIDACION: "Liquidación", AJUSTE: "Ajuste", ADELANTO: "Adelanto (se descuenta)" };
+import { renglonesDePago } from "@/lib/choferes/cuentaCorriente";
 
 export default async function PagoChofer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
   const u = await requerirPermisoPagina("pagos_choferes.ver");
@@ -17,6 +16,7 @@ export default async function PagoChofer({ params, searchParams }: { params: Pro
   if (!p) notFound();
   const ok = (await searchParams).ok;
   const cuenta = p.cuentaId ? await prisma.cuentaTesoreria.findUnique({ where: { id: p.cuentaId } }) : null;
+  const renglones = await renglonesDePago(p.items);
   const href = (i: (typeof p.items)[number]) => (i.liquidacionId ? `/liquidaciones/${i.liquidacionId}` : null);
   return (
     <>
@@ -28,13 +28,13 @@ export default async function PagoChofer({ params, searchParams }: { params: Pro
       {p.anulado && <Aviso tipo="error">Anulada{p.motivoAnulacion ? `: ${p.motivoAnulacion}` : ""}. Lo que incluía volvió a quedar pendiente en la cuenta corriente.</Aviso>}
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <table className="tabla">
-          <thead><tr><th>Concepto</th><th>Detalle</th><th className="text-right">Importe</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Detalle</th><th className="text-right">Importe</th></tr></thead>
           <tbody>
-            {p.items.map((i) => <tr key={i.id}><td>{TIPO[i.tipo] ?? i.tipo}</td><td>{href(i) ? <Link className="text-marca-700 hover:underline" href={href(i)!}>{i.descripcion}</Link> : i.descripcion}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td></tr>)}
+            {renglones.map((i) => <tr key={i.id}><td className="whitespace-nowrap">{i.fecha ? fecha(i.fecha) : ""}</td><td>{href(i) ? <Link className="text-marca-700 hover:underline" href={href(i)!}>{i.detalle}</Link> : i.detalle}</td><td className={`text-right ${Number(i.importe) < 0 ? "text-red-700" : ""}`}>{pesos(i.importe)}</td></tr>)}
             <tr className="font-semibold"><td colSpan={2}>Total pagado</td><td className="text-right">{pesos(p.total)}</td></tr>
           </tbody>
         </table>
-        {p.observaciones && <p className="mt-2 text-sm text-gray-600">{p.observaciones}</p>}
+        {p.observaciones && <p className="mt-2 text-sm text-gray-700"><b>Descripción:</b> {p.observaciones}</p>}
         <p className="mt-3 text-sm"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${p.choferId}`}>Ver la cuenta corriente del chofer</Link></p>
       </section>
       {!p.anulado && tienePermiso(u, "pagos_choferes.anular") && (

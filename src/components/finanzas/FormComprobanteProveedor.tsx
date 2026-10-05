@@ -5,6 +5,7 @@ import { parsearNumero } from "@/lib/validaciones";
 import { pesos } from "@/lib/formato";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
 import type { Pendiente } from "./FormCobroPago";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Orden = { id: number; nombre: string; neto: string; iva: string; centroCosto: string };
 type Datos = { ordenes: Orden[]; pendientes: Pendiente[] };
@@ -68,10 +69,10 @@ export function FormComprobanteProveedor({ accion, proveedores, cargar, centros,
         )}
       </section>
       <section className="tarjeta grid gap-4 p-4 sm:grid-cols-4">
-        <div><label className="etiqueta" htmlFor="neto">Neto gravado + no gravado *</label><input id="neto" name="neto" inputMode="decimal" value={neto} onChange={(e) => setNeto(e.target.value)} className="input" /><E k="neto" /></div>
-        <div><label className="etiqueta" htmlFor="iva">IVA</label><input id="iva" name="iva" inputMode="decimal" value={iva} onChange={(e) => setIva(e.target.value)} className="input" /><E k="iva" />
+        <div><label className="etiqueta" htmlFor="neto">Neto gravado + no gravado *</label><CampoMonto id="neto" name="neto" value={neto} onValor={(valor) => setNeto(valor)} className="input" /><E k="neto" /></div>
+        <div><label className="etiqueta" htmlFor="iva">IVA</label><CampoMonto id="iva" name="iva" value={iva} onValor={(valor) => setIva(valor)} className="input" /><E k="iva" />
           <button type="button" className="mt-1 text-xs text-marca-700 hover:underline" onClick={() => setIva(String(Math.round(n(neto) * 21) / 100).replace(".", ","))}>Calcular 21 %</button></div>
-        <div><label className="etiqueta" htmlFor="otrosImpuestos">Percepciones / otros</label><input id="otrosImpuestos" name="otrosImpuestos" inputMode="decimal" value={otros} onChange={(e) => setOtros(e.target.value)} className="input" /><E k="otrosImpuestos" /></div>
+        <div><label className="etiqueta" htmlFor="otrosImpuestos">Percepciones / otros</label><CampoMonto id="otrosImpuestos" name="otrosImpuestos" value={otros} onValor={(valor) => setOtros(valor)} className="input" /><E k="otrosImpuestos" /></div>
         <div><span className="etiqueta">Total</span><p className="py-2 text-xl font-semibold">{pesos(n(neto) + n(iva) + n(otros))}</p></div>
         <label className="flex items-start gap-2 text-sm sm:col-span-4">
           <input type="checkbox" name="esGasto" value="1" disabled={!!orden} className="mt-1" />

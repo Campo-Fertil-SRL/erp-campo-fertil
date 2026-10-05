@@ -10,6 +10,7 @@ import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
 import { adelantoAccion, ajusteAccion, anularAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -71,11 +72,10 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
 
         {accion === "adelanto" && tienePermiso(u, "adelantos.crear") && (
           <div className="mt-4 border-t border-gray-200 pt-4">
-            <form action={adelantoAccion.bind(null, choferId)} className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-[auto_1fr_2fr_auto_auto]">
+            <form action={adelantoAccion.bind(null, choferId)} className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-[auto_1fr_2fr_auto]">
               <input type="date" name="fecha" defaultValue={iso(new Date())} className="input" aria-label="Fecha" required />
-              <input name="importe" inputMode="decimal" placeholder="Importe $" className="input" required />
+              <CampoMonto name="importe" placeholder="Importe $" className="input" required />
               <input name="concepto" placeholder="Concepto (ej. anticipo, combustible)" className="input" required maxLength={200} />
-              <select name="medio" className="input" aria-label="Medio"><option>Efectivo</option><option>Transferencia</option><option>Otro</option></select>
               <button className="btn-primario">Registrar adelanto</button>
             </form>
             <p className="mt-2 text-xs text-gray-500">Resta del saldo del chofer y se descuenta al pagarle (no cambia la liquidación).</p>
@@ -97,7 +97,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                 <select name="tipo" className="input" aria-label="Tipo de ajuste"><option value="A_FAVOR">A favor del chofer (+)</option><option value="EN_CONTRA">En contra del chofer (−)</option></select>
                 <input type="date" name="fecha" defaultValue={iso(new Date())} className="input" aria-label="Fecha" required />
                 <input name="concepto" placeholder="Concepto (ej. premio, faltante, multa)" className="input" required maxLength={300} />
-                <input name="importe" inputMode="decimal" placeholder="Importe $" className="input" required />
+                <CampoMonto name="importe" placeholder="Importe $" className="input" required />
                 <button className="btn-primario">Agregar ajuste</button>
               </form>
             )}

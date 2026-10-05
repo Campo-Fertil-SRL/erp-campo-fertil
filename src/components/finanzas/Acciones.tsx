@@ -3,6 +3,7 @@ import { useActionState, useState } from "react";
 import { pesos, fecha } from "@/lib/formato";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
 import type { Pendiente } from "./FormCobroPago";
+import { CampoMonto } from "@/components/CampoMonto";
 
 /** Botón de anulación que pide el motivo antes de confirmar. */
 export function AnularConMotivo({ accion, etiqueta, aclaracion }: { accion: (p: EstadoFin, f: FormData) => Promise<EstadoFin>; etiqueta: string; aclaracion?: string }) {
@@ -34,7 +35,7 @@ export function ImputarSaldo({ accion, pendientes, libre }: { accion: (p: Estado
         <thead><tr><th>Comprobante</th><th>Vence</th><th className="text-right">Pendiente</th><th>Imputar</th></tr></thead>
         <tbody>{pendientes.map((p) => (
           <tr key={p.id}><td>{p.nombre}</td><td>{fecha(p.vencimiento)}</td><td className="text-right">{pesos(p.pendiente)}</td>
-            <td><input type="hidden" name="impComprobante" value={p.id} /><input name="impImporte" inputMode="decimal" className="input w-36" aria-label={`Imputar a ${p.nombre}`} />{estado?.errores?.[`imp${p.id}`] && <p className="text-xs text-red-600">{estado.errores[`imp${p.id}`]}</p>}</td></tr>
+            <td><input type="hidden" name="impComprobante" value={p.id} /><CampoMonto name="impImporte" className="input w-36" aria-label={`Imputar a ${p.nombre}`} />{estado?.errores?.[`imp${p.id}`] && <p className="text-xs text-red-600">{estado.errores[`imp${p.id}`]}</p>}</td></tr>
         ))}</tbody>
       </table>
       <div className="flex flex-wrap items-center gap-3">

@@ -1,6 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import { ingresoAccion, ajusteAccion, transferenciaAccion, bajaAccion, type EstadoStock } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
 
@@ -18,7 +19,7 @@ export function FormIngreso({ insumos, depositos, proveedores }: { insumos: Op[]
       <select name="articuloId" className="input" required><option value="">Artículo…</option>{insumos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
       <select name="depositoId" className="input">{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
       <input name="cantidad" inputMode="decimal" placeholder="Cantidad" className="input" required />
-      <input name="costoUnitario" inputMode="decimal" placeholder="Costo unitario $" className="input" required />
+      <CampoMonto name="costoUnitario" placeholder="Costo unitario $" className="input" required />
       <input name="fecha" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="input" />
       <select name="proveedorId" className="input"><option value="">Proveedor (opcional)</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
       <input name="comprobante" placeholder="Comprobante / remito" className="input" />

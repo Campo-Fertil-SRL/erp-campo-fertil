@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { OpcionCombo } from "@/components/Combo";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 const hoy = () => new Date().toISOString().slice(0, 10);
 function useFormulario(accion: (p: EstadoFin, f: FormData) => Promise<EstadoFin>) {
@@ -20,7 +21,7 @@ export function FormTransferencia({ accion, cuentas }: { accion: (p: EstadoFin, 
       <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy()} className="input" /></label>
       <label className="block"><span className="etiqueta">Desde</span><select name="desdeId" className="input">{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
       <label className="block"><span className="etiqueta">Hacia</span><select name="haciaId" defaultValue={cuentas[1]?.valor} className="input">{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
-      <label className="block"><span className="etiqueta">Importe</span><input name="importe" inputMode="decimal" className="input" required /></label>
+      <label className="block"><span className="etiqueta">Importe</span><CampoMonto name="importe" className="input" required /></label>
       <label className="block"><span className="etiqueta">Detalle</span><input name="descripcion" placeholder="Ej. depósito de efectivo" className="input" /></label>
       <button className="btn-secundario self-end" disabled={pendiente}>{pendiente ? "Guardando…" : "Transferir"}</button>
       <Mensaje e={estado} />
@@ -39,7 +40,7 @@ export function FormMovimientoDirecto({ accion, cuentas, gastos, ingresos, centr
       <label className="block"><span className="etiqueta">Caja / banco</span><select name="cuentaId" className="input">{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
       <label className="block"><span className="etiqueta">Categoría</span><select name="categoria" key={tipo} className="input">{cats.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
       <label className="block"><span className="etiqueta">Centro de costo</span><select name="centroCosto" className="input" defaultValue="ADMINISTRACION"><option value="">—</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
-      <label className="block"><span className="etiqueta">Importe</span><input name="importe" inputMode="decimal" className="input" required /></label>
+      <label className="block"><span className="etiqueta">Importe</span><CampoMonto name="importe" className="input" required /></label>
       <label className="block"><span className="etiqueta">Detalle</span><input name="descripcion" className="input" required /></label>
       <button className={`${tipo === "GASTO" ? "btn-peligro" : "btn-primario"} self-end`} disabled={pendiente}>{pendiente ? "Guardando…" : "Registrar"}</button>
       <Mensaje e={estado} />

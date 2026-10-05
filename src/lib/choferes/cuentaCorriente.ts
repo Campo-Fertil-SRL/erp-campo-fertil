@@ -44,8 +44,8 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
     // Liquidaciones pagadas antes de la cuenta corriente (sin orden de pago): su pago también cuenta
     if (l.estado === "PAGADA" && !l.pagoId) movs.push({ clave: `lp${l.id}`, fecha: l.fechaPago ?? l.hasta, tipo: "PAGO", comprobante: numeroLiquidacion(l.numero), descripcion: `Pago de la liquidación${l.medioPago ? ` (${l.medioPago})` : ""}`, href: `/liquidaciones/${l.id}`, importe: d(l.total).neg() });
   }
-  for (const a of adelantos) movs.push({ clave: `a${a.id}`, fecha: a.fecha, tipo: "ADELANTO", comprobante: numeroComprobante("ADELANTO", a.numero), descripcion: `Adelanto: ${a.concepto}${a.medio ? ` (${a.medio})` : ""}`, importe: d(a.importe).neg() });
-  for (const j of ajustes) movs.push({ clave: `j${j.id}`, fecha: j.fecha, tipo: j.tipo === "A_FAVOR" ? "AJUSTE_FAVOR" : "AJUSTE_CONTRA", comprobante: numeroComprobante("AJUSTE_CHOFER", j.numero), descripcion: `Ajuste ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? d(j.importe) : d(j.importe).neg() });
+  for (const a of adelantos) movs.push({ clave: `a${a.id}`, fecha: a.fecha, tipo: "ADELANTO", comprobante: numeroComprobante("ADELANTO", a.numero), descripcion: a.concepto, importe: d(a.importe).neg() });
+  for (const j of ajustes) movs.push({ clave: `j${j.id}`, fecha: j.fecha, tipo: j.tipo === "A_FAVOR" ? "AJUSTE_FAVOR" : "AJUSTE_CONTRA", comprobante: numeroComprobante("AJUSTE_CHOFER", j.numero), descripcion: j.concepto, importe: j.tipo === "A_FAVOR" ? d(j.importe) : d(j.importe).neg() });
   for (const p of pagos) movs.push({ clave: `p${p.id}`, fecha: p.fecha, tipo: "PAGO", comprobante: numeroComprobante("PAGO_CHOFER", p.numero), descripcion: `Orden de pago (${p.medio})`, href: `/pagos-choferes/${p.id}`, importe: d(p.total).neg() });
   movs.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.clave.localeCompare(b.clave));
   let saldo = new Decimal(0), saldoAnterior = new Decimal(0);
@@ -188,4 +188,23 @@ export async function anularPagoChofer(id: number, motivo: string, usuarioId: nu
     await tx.pagoChofer.update({ where: { id }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "pagos_choferes", registroId: id, despues: { motivo } }, tx);
   });
+}
+
+/**
+ * Renglones de una orden de pago para mostrar (FB-072): la fecha de cada comprobante (adelanto, ajuste o
+ * liquidación —el último día de su período—) y el detalle sin la fecha repetida («Adelanto A-00017 del 08/07/2026: X»
+ * → «Adelanto A-00017: X»). Los importes y textos guardados no cambian.
+ */
+export async function renglonesDePago<T extends { id: number; descripcion: string; liquidacionId: number | null; ajusteId: number | null; adelantoId: number | null }>(items: T[]) {
+  const ids = (k: "liquidacionId" | "ajusteId" | "adelantoId") => items.map((i) => i[k]).filter((x): x is number => !!x);
+  const [liqs, ajs, ads] = [
+    await prisma.liquidacion.findMany({ where: { id: { in: ids("liquidacionId") } }, select: { id: true, hasta: true } }),
+    await prisma.ajusteChofer.findMany({ where: { id: { in: ids("ajusteId") } }, select: { id: true, fecha: true } }),
+    await prisma.adelantoChofer.findMany({ where: { id: { in: ids("adelantoId") } }, select: { id: true, fecha: true } }),
+  ];
+  return items.map((i) => ({
+    ...i,
+    fecha: (i.liquidacionId ? liqs.find((x) => x.id === i.liquidacionId)?.hasta : i.ajusteId ? ajs.find((x) => x.id === i.ajusteId)?.fecha : i.adelantoId ? ads.find((x) => x.id === i.adelantoId)?.fecha : null) ?? null,
+    detalle: i.descripcion.replace(/ del \d{2}\/\d{2}\/\d{4}(?=:)/, ""),
+  })).sort((a, b) => (a.fecha?.getTime() ?? Infinity) - (b.fecha?.getTime() ?? Infinity) || a.id - b.id); // en orden de fecha
 }

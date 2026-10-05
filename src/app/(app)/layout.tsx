@@ -12,9 +12,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const grupos = NAVEGACION.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.permiso)) })).filter((g) => g.items.length);
   return (
     <div className="min-h-screen">
+      {/* Menú oculto recordado (FB-068): se aplica antes de dibujar la página para que no parpadee */}
+      <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('menu-oculto')==='1')document.documentElement.dataset.menu='oculto'}catch(e){}" }} />
       <Sidebar grupos={grupos} version={etiquetaVersion()} proximamente={PROXIMAMENTE} />
-      <div className="md:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white/90 px-4 backdrop-blur">
+      <div className="contenido-app md:pl-60">
+        <header className="encabezado-app sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white/90 px-4 backdrop-blur">
           {!esProduccion() && (
             <span className="mr-auto ml-12 rounded-full bg-acento-100 px-2.5 py-0.5 text-xs font-medium text-acento-700 md:ml-0">{etiquetaVersion()}</span>
           )}

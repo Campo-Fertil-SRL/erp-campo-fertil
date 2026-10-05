@@ -5,6 +5,7 @@ import { parsearNumero } from "@/lib/validaciones";
 import { pesos, fecha as fmtFecha } from "@/lib/formato";
 import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
 import type { Pendiente } from "./FormCobroPago";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type ViajeFacturable = { id: number; numero: string; descripcion: string; importe: string; fecha: string; ctg: string; recorrido: string; descarga: string; tarifa: string };
 type Datos = { letra: string; viajes: ViajeFacturable[]; pendientes: Pendiente[] };
@@ -113,7 +114,7 @@ export function FormComprobanteCliente({ accion, clientes, cargar, puntoVenta, d
           <div key={l.clave} className="mb-2 grid items-end gap-2 md:grid-cols-[3fr_0.8fr_1.2fr_0.8fr_auto]">
             <label className="block"><span className="etiqueta">Descripción</span><input name="linDescripcion" value={l.descripcion} onChange={(e) => cambiar(l.clave, { descripcion: e.target.value })} className="input" /></label>
             <label className="block"><span className="etiqueta">Cantidad</span><input name="linCantidad" inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(l.clave, { cantidad: e.target.value })} className="input" /></label>
-            <label className="block"><span className="etiqueta">Precio unit. (sin IVA)</span><input name="linPrecio" inputMode="decimal" value={l.precio} onChange={(e) => cambiar(l.clave, { precio: e.target.value })} className="input" /></label>
+            <label className="block"><span className="etiqueta">Precio unit. (sin IVA)</span><CampoMonto name="linPrecio" value={l.precio} onValor={(valor) => cambiar(l.clave, { precio: valor })} className="input" /></label>
             <label className="block"><span className="etiqueta">IVA %</span><select name="linIva" value={l.iva} onChange={(e) => cambiar(l.clave, { iva: e.target.value })} className="input">{["21", "10.5", "27", "0"].map((x) => <option key={x} value={x}>{x.replace(".", ",")}</option>)}</select></label>
             <button type="button" className="pb-2 text-sm text-red-700 hover:underline" onClick={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))}>Quitar</button>
             {err[`linea${i}`] && <p className="text-xs text-red-600 md:col-span-5">{err[`linea${i}`]}</p>}
@@ -122,7 +123,7 @@ export function FormComprobanteCliente({ accion, clientes, cargar, puntoVenta, d
         <button type="button" className="text-sm text-marca-700 hover:underline" onClick={nuevaLinea}>+ Agregar concepto</button>
         <E k="lineas" />
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-          <label className="block"><span className="etiqueta">Percepciones / otros impuestos</span><input name="otrosImpuestos" inputMode="decimal" value={otros} onChange={(e) => setOtros(e.target.value)} className="input w-44" /><E k="otrosImpuestos" /></label>
+          <label className="block"><span className="etiqueta">Percepciones / otros impuestos</span><CampoMonto name="otrosImpuestos" value={otros} onValor={(valor) => setOtros(valor)} className="input w-44" /><E k="otrosImpuestos" /></label>
           <dl className="grid min-w-56 grid-cols-2 gap-1 text-sm">
             <dt className="text-gray-500">Neto</dt><dd className="text-right">{pesos(totales.sub)}</dd>
             <dt className="text-gray-500">IVA</dt><dd className="text-right">{pesos(totales.iva)}</dd>

@@ -5,6 +5,7 @@ import { Combo, type OpcionCombo } from "@/components/Combo";
 import { parsearNumero } from "@/lib/validaciones";
 import { pesos } from "@/lib/formato";
 import type { EstadoCompra } from "./acciones";
+import { CampoMonto } from "@/components/CampoMonto";
 
 export type ArticuloCompra = OpcionCombo & { tipo: string; unidad: string; precio?: string; alicuota?: string };
 export interface OpcionesOrden {
@@ -96,7 +97,7 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
                 <div className="grid items-start gap-2 md:grid-cols-[3fr_1fr_1.3fr_0.8fr_1.2fr_auto]">
                   <Combo id={`art-${l.clave}`} name="linArticulo" label="Artículo" opciones={opciones.articulos} valor={l.articuloId} onChange={(v) => elegirArticulo(l.clave, v)} />
                   <div><label className="etiqueta">Cantidad{a ? ` (${a.unidad.toLowerCase()})` : ""}</label><input name="linCantidad" inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(l.clave, { cantidad: e.target.value })} className="input" /></div>
-                  <div><label className="etiqueta">Precio unit. (sin IVA)</label><input name="linPrecio" inputMode="decimal" value={l.precioUnitario} onChange={(e) => cambiar(l.clave, { precioUnitario: e.target.value })} className="input" /></div>
+                  <div><label className="etiqueta">Precio unit. (sin IVA)</label><CampoMonto name="linPrecio" value={l.precioUnitario} onValor={(valor) => cambiar(l.clave, { precioUnitario: valor })} className="input" /></div>
                   <div><label className="etiqueta">IVA %</label>
                     <select name="linIva" value={l.alicuotaIva} onChange={(e) => cambiar(l.clave, { alicuotaIva: e.target.value })} className="input">{opciones.alicuotas.map((x) => <option key={x} value={x}>{x.replace(".", ",")}</option>)}</select></div>
                   <div><span className="etiqueta">Subtotal</span><p className="py-2 text-right text-sm font-medium">{pesos(sub)}</p></div>

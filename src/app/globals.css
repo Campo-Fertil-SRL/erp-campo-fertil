@@ -63,3 +63,11 @@ h1, h2, h3, .font-titulo { font-family: var(--font-titulo); letter-spacing: 0.01
   .tabla td { @apply border-b border-gray-100 px-3 py-2 align-top; }
   .tabla tbody tr:hover { @apply bg-marca-50/60; }
 }
+
+/* Menú lateral oculto en computadora (FB-068): el contenido usa todo el ancho y aparece el botón ☰ para volver a abrirlo */
+@media (min-width: 768px) {
+  html[data-menu="oculto"] .menu-lateral { display: none; }
+  html[data-menu="oculto"] .contenido-app { padding-left: 0; }
+  html[data-menu="oculto"] .boton-menu { display: block; }
+  html[data-menu="oculto"] .encabezado-app { padding-left: 4rem; }
+}

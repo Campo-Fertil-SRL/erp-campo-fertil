@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import Link from "next/link";
+import { CampoMonto } from "./CampoMonto";
 import type { CampoDef, EntidadDef, Opcion } from "@/lib/entidades/tipos";
 import { validarEntidad, type Errores } from "@/lib/entidades/validacion";
 import type { EstadoForm } from "@/app/(app)/[entidad]/acciones";
@@ -83,6 +84,9 @@ function Campo({ c, valor, opciones, error, deshabilitado }: { c: CampoDef; valo
         <input type="checkbox" name={c.nombre} defaultChecked={valor === "true"} disabled={deshabilitado} className="h-4 w-4 accent-marca-600" /> {c.etiqueta}
       </label>
     );
+  else if (c.tipo === "dinero")
+    // Importes con puntos de miles y coma decimal mientras se escribe (FB-067)
+    control = <CampoMonto id={id} name={c.nombre} defaultValue={valor} placeholder={c.placeholder} className={clase} disabled={deshabilitado} />;
   else {
     const tipoInput = c.tipo === "fecha" ? "date" : c.tipo === "email" ? "email" : c.tipo === "telefono" ? "tel" : "text";
     const modo = ["entero", "decimal", "dinero", "porcentaje"].includes(c.tipo) ? "decimal" : undefined;

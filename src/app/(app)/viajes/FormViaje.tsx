@@ -5,6 +5,7 @@ import type { OpcionesViaje } from "@/lib/viajes/consultas";
 import { crearRapidoAccion, sugerirTarifasAccion, type EstadoAccion } from "./acciones";
 import { Combo, type OpcionCombo } from "@/components/Combo";
 import { pesos } from "@/lib/formato";
+import { CampoMonto } from "@/components/CampoMonto";
 
 type Props = {
   accion: (p: EstadoAccion, f: FormData) => Promise<EstadoAccion>;
@@ -126,7 +127,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
         <select aria-label={`Modalidad ${titulo}`} name={`${pref}Modalidad`} value={v[`${pref}Modalidad`] || modos[0].valor} onChange={(e) => tocar(`${pref}Modalidad`, e.target.value)} className="input">
           {modos.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
         </select>
-        <input aria-label={titulo} id={`${pref}Valor`} name={`${pref}Valor`} inputMode="decimal" placeholder="Valor" value={v[`${pref}Valor`] ?? ""} onChange={(e) => tocar(`${pref}Valor`, e.target.value)} className={`input ${err[`${pref}Valor`] ? "!border-red-400" : ""}`} />
+        <CampoMonto aria-label={titulo} id={`${pref}Valor`} name={`${pref}Valor`} placeholder="Valor" value={v[`${pref}Valor`] ?? ""} onValor={(valor) => tocar(`${pref}Valor`, valor)} className={`input ${err[`${pref}Valor`] ? "!border-red-400" : ""}`} />
       </div>
       {err[`${pref}Valor`] && <p className="mt-1 text-xs text-red-600">{err[`${pref}Valor`]}</p>}
       <p className="mt-2 text-sm">Importe neto (sin IVA): <b>{importe === null ? "—" : pesos(importe)}</b>{sugeridas[`${pref}Valor`] && <span className="ml-2 rounded bg-acento-50 px-1.5 py-0.5 text-xs text-acento-700">{pref === "tarifaChofer" ? "sugerida (último viaje o tarifa cliente)" : "sugerida (último viaje)"}</span>}</p>
