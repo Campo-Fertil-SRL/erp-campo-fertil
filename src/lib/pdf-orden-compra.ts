@@ -13,7 +13,7 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   const partes: Buffer[] = [];
   doc.on("data", (c: Buffer) => partes.push(c));
   const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
-  const verde = "#28381f", naranja = "#f07000";
+  const verde = "#2d4505", naranja = "#ff6600";
   const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
 
   const logo = path.join(process.cwd(), "public", "marca", "logo.png");

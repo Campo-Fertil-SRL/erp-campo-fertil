@@ -16,7 +16,7 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   doc.on("data", (c: Buffer) => partes.push(c));
   const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
 
-  const verde = "#2f7536";
+  const verde = "#2d4505";
   // Encabezado con el logo (FB-064), igual que el resto de los comprobantes de choferes
   const logo = path.join(process.cwd(), "public", "marca", "logo.png");
   if (existsSync(logo)) doc.image(logo, 40, 34, { fit: [100, 62] });

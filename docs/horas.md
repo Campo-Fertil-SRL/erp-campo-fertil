@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 38 m | 0 h 37 m | **5 h 18 m** |
-| **Interactivo** | 4 h 42 m | 2 h 23 m | — | 1 h 21 m | **8 h 26 m** |
-| **Total trabajo** | | | | | **13 h 44 m** |
+| **Interactivo** | 5 h 06 m | 2 h 23 m | — | 1 h 21 m | **8 h 50 m** |
+| **Total trabajo** | | | | | **14 h 08 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -189,6 +189,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-04 | 19:01 | 19:10 | 0 h 09 m | Interactivo | Desarrollo | 10 | FB-063: logo oficial desde el vector (versiones verde/blanca, isotipo, íconos) y ajuste en los PDF |
 | 2026-10-04 | 23:24 | 23:37 | 0 h 13 m | Interactivo | Correcciones | 10 | FB-064: PDF de liquidación (logo, sin N° de viaje, monto neto, columnas para importes grandes) |
 | 2026-10-04 | 23:37 | 23:44 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-064/065: liquidación solo con origen y destino; sin adelantos/adicionales/descuentos (van a la cuenta corriente y la orden de pago) |
+| 2026-10-04 | 23:58 | 00:22 | 0 h 24 m | Interactivo | Desarrollo | 10 | FB-066: paleta de la marca desde el logo oficial (formularios, botones, menú, gráficos validados, PDF), capturas de verificación |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.
