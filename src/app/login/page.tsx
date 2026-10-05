@@ -13,7 +13,7 @@ export default async function LoginPage() {
         <div className="tarjeta border-t-4 border-t-acento-500 p-7">
           <div className="mb-6 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/marca/logo.png" alt="Campo Fértil" className="mx-auto mb-4 h-auto w-44" />
+            <img src={`/marca/logo.png?v=${process.env.NEXT_PUBLIC_APP_VERSION ?? ""}`} alt="Campo Fértil" className="mx-auto mb-4 h-auto w-44" />
             <h1 className="sr-only">Campo Fértil</h1>
             <p className="font-titulo text-sm uppercase tracking-[0.2em] text-gray-500">Sistema de gestión</p>
           </div>

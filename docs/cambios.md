@@ -5,6 +5,8 @@
 - **Adelantos**: se quitó el campo **medio de pago** (Efectivo / Transferencia / Otro) del formulario; un adelanto se carga con fecha, importe y concepto (FB-069).
 - **Agricultura → Tablero de siembra** (nuevo): cómo está conformada la siembra de la campaña (hectáreas y **% de cada cultivo**) y, de cada cultivo, **en qué campos y lotes está sembrado** (hectáreas, % del cultivo y estado de cada lote). Se puede elegir la campaña (FB-070).
 - **Cuenta corriente del chofer**: el detalle de adelantos y ajustes muestra solo lo cargado como concepto (sin «Adelanto:», «Ajuste a favor:» ni el medio); el tipo sigue en su columna. El PDF de la cuenta corriente suma la columna «Tipo» (FB-071).
+- **Orden de pago a chofer** (pantalla y PDF): sin la columna «Concepto»; cada renglón muestra la **fecha del comprobante** (adelanto, ajuste o liquidación) y el detalle, en orden de fecha. Al pagar, el campo se llama **«Descripción del pago»** y se muestra arriba en la orden (FB-072).
+- **Logo en la versión online**: el navegador ya no se queda con el logo viejo guardado (FB-073).
 - **Menú lateral**: en la computadora se puede **ocultar** con la flecha «‹» de arriba del menú y volver a mostrar con el botón ☰. Se recuerda en ese navegador.
 
 ## v0.27.0 — Colores de la marca en todo el sistema (FB-066) (2026-10-05)

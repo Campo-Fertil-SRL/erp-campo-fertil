@@ -31,7 +31,7 @@ export function FormPagar({ accion, items, cuentas, medios, hoy }: { accion: (f:
         <label><span className="etiqueta">Fecha de pago *</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
         <label><span className="etiqueta">Medio *</span><select name="medio" className="input">{medios.map((m) => <option key={m}>{m}</option>)}</select></label>
         <label><span className="etiqueta">Sale de (caja o banco)</span><select name="cuentaId" className="input"><option value="">Sin registrar en caja/banco</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
-        <label><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" maxLength={500} /></label>
+        <label><span className="etiqueta">Descripción del pago</span><input name="observaciones" className="input" maxLength={500} placeholder="Ej. pago sueldo julio, transferencia Macro" /></label>
       </div>
       <button className="btn-primario" disabled={!elegidos.size || total < 0}>Registrar orden de pago</button>
     </form>

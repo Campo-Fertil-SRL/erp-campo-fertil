@@ -189,3 +189,22 @@ export async function anularPagoChofer(id: number, motivo: string, usuarioId: nu
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "pagos_choferes", registroId: id, despues: { motivo } }, tx);
   });
 }
+
+/**
+ * Renglones de una orden de pago para mostrar (FB-072): la fecha de cada comprobante (adelanto, ajuste o
+ * liquidación —el último día de su período—) y el detalle sin la fecha repetida («Adelanto A-00017 del 08/07/2026: X»
+ * → «Adelanto A-00017: X»). Los importes y textos guardados no cambian.
+ */
+export async function renglonesDePago<T extends { id: number; descripcion: string; liquidacionId: number | null; ajusteId: number | null; adelantoId: number | null }>(items: T[]) {
+  const ids = (k: "liquidacionId" | "ajusteId" | "adelantoId") => items.map((i) => i[k]).filter((x): x is number => !!x);
+  const [liqs, ajs, ads] = [
+    await prisma.liquidacion.findMany({ where: { id: { in: ids("liquidacionId") } }, select: { id: true, hasta: true } }),
+    await prisma.ajusteChofer.findMany({ where: { id: { in: ids("ajusteId") } }, select: { id: true, fecha: true } }),
+    await prisma.adelantoChofer.findMany({ where: { id: { in: ids("adelantoId") } }, select: { id: true, fecha: true } }),
+  ];
+  return items.map((i) => ({
+    ...i,
+    fecha: (i.liquidacionId ? liqs.find((x) => x.id === i.liquidacionId)?.hasta : i.ajusteId ? ajs.find((x) => x.id === i.ajusteId)?.fecha : i.adelantoId ? ads.find((x) => x.id === i.adelantoId)?.fecha : null) ?? null,
+    detalle: i.descripcion.replace(/ del \d{2}\/\d{2}\/\d{4}(?=:)/, ""),
+  })).sort((a, b) => (a.fecha?.getTime() ?? Infinity) - (b.fecha?.getTime() ?? Infinity) || a.id - b.id); // en orden de fecha
+}

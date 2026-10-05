@@ -41,7 +41,7 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
           <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4" fill="currentColor"><path d="M12.7 4.3a1 1 0 010 1.4L8.4 10l4.3 4.3a1 1 0 01-1.4 1.4l-5-5a1 1 0 010-1.4l5-5a1 1 0 011.4 0z" /></svg>
         </button>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/marca/logo-blanco.png" alt="Campo Fértil" className="mx-auto h-auto w-36" />
+        <img src={`/marca/logo-blanco.png?v=${process.env.NEXT_PUBLIC_APP_VERSION ?? ""}`} alt="Campo Fértil" className="mx-auto h-auto w-36" />
         <p className="mt-2 text-center font-titulo text-xs uppercase tracking-[0.25em] text-acento-400">Sistema de gestión</p>
       </div>
       {titulos.length > 1 && (
