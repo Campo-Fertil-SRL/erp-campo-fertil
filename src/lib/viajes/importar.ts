@@ -77,7 +77,7 @@ export function fechaIsoImport(t: string): string | null {
 }
 
 /** Número de la planilla ("30.000", "1.234,50", "$ 25.000") → texto decimal, null si vacío, "NaN" si inválido. */
-function numeroPlanilla(t: string | null): string | null {
+export function numeroPlanilla(t: string | null): string | null {
   if (!t) return null;
   return parsearNumero(t.replace(/\$/g, "").replace(/^ARS/i, ""));
 }
