@@ -125,6 +125,9 @@ GitHub (main + ramas) ──► Netlify (compila la misma app Next.js) ──►
 - **Limpiar las pruebas online** (FB-060): `ERP.bat → 12` deja solo choferes, unidades y campos (con usuarios,
   configuración, listas y auditoría) y borra movimientos, clientes, proveedores, tarifas y artículos. Cuenta, hace
   backup verificado, pide escribir BORRAR y lo aplica en una sola transacción (`scripts/db/limpiar-dejar-maestros.sql`).
+- **Borrar campos para volver a importarlos** (FB-075): `ERP.bat → 13`, en la PC o en las pruebas online. Borra campos,
+  lotes, siembras, labores, cosechas, gastos agrícolas, usos ganaderos y comisiones agrícolas; conserva el resto. Mismo
+  procedimiento: conteo, backup verificado, BORRAR, una sola transacción (`scripts/db/limpiar-agricultura.sql`).
 - Opcional: una segunda base o *branch* para las Deploy Previews (en ese contexto `DATABASE_URL` distinta y `MIGRAR_EN_PREVIEW=1`).
 - El desarrollo diario usa el PostgreSQL local; Neon no se usa como base de desarrollo.
 - Neon suspende la base cuando no se usa: el primer ingreso después de un rato tarda unos segundos más.
