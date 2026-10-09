@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## Herramienta: borrar campos para volver a importarlos (FB-075) (2026-10-07)
+- Nueva opción **`ERP.bat` → 13 «Borrar campos para volver a importarlos»** (se elige: ERP de esta PC o pruebas online): borra **campos, lotes, siembras, labores, cosechas, gastos agrícolas, usos ganaderos y comisiones agrícolas**. Muestra lo que borra, hace backup verificado, pide escribir BORRAR y lo aplica todo junto o nada.
+- Se conserva todo lo demás: viajes, choferes, unidades, liquidaciones, adelantos y cuentas; también ingenieros agrónomos, campañas y cultivos (la importación de campos los vuelve a usar). Los viajes que estaban vinculados a un campo, lote o cosecha se conservan sin ese vínculo.
+- No cambia el sistema (no hace falta publicar ni actualizar la versión online para usarla).
+
 ## v0.29.0 — Importar adelantos a choferes (FB-074) (2026-10-07)
 - **Cuenta corriente / Adelantos → Importar adelantos**: carga masiva desde una planilla (Fecha, Chofer, Importe, Concepto) con vista previa y errores por fila; se guarda todo junto o nada. Los adelantos quedan en la cuenta corriente de cada chofer con su fecha y se descuentan al pagarle.
 - No duplica: un adelanto del mismo chofer, con la misma fecha e importe (ya cargado o repetido en el archivo), no se importa.
