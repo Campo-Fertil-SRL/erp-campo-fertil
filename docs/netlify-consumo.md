@@ -21,3 +21,5 @@ Si se detecta consumo alto de bandwidth, requests o cómputo, se anota acá con 
 | 2026-10-01 | v0.25.2 | merge PR #3 | Production | Versión nueva: etiqueta, Dashboard más rápido; base Neon nueva en Ohio | Sí |
 | 2026-10-05 | v0.27.0 | merge PR #10 | Production | Versión nueva: importar viajes, remito por cliente, logo oficial, PDF de liquidación y colores de la marca (v0.26.0–v0.27.0; las intermedias se publicaron solo para la PC con `[sin-online]`) | Sí |
 | 2026-10-05 | v0.28.0 | merge PR #11 | Production | Versión nueva: importes con formato, menú contraíble, tablero de siembra, adelantos sin medio, cuenta corriente y orden de pago, logo sin caché vieja (backup online previo hecho por la usuaria) | Sí |
+| 2026-10-09 | v0.29.0 | merge PR #12 | Production | Versión nueva: importar adelantos a choferes (backup online previo hecho por la usuaria) | Sí |
+| 2026-10-09 | v0.29.0 | merge PR #13 | — | Opción `ERP.bat → 13` (borrar campos): solo scripts de la PC, `[sin-online]`, sin build | No |
