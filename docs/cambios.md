@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.29.0 — Importar adelantos a choferes (FB-074) (2026-10-07)
+- **Cuenta corriente / Adelantos → Importar adelantos**: carga masiva desde una planilla (Fecha, Chofer, Importe, Concepto) con vista previa y errores por fila; se guarda todo junto o nada. Los adelantos quedan en la cuenta corriente de cada chofer con su fecha y se descuentan al pagarle.
+- No duplica: un adelanto del mismo chofer, con la misma fecha e importe (ya cargado o repetido en el archivo), no se importa.
+
 ## v0.28.0 — Importes con formato, menú contraíble y tablero de siembra (FB-067 a FB-070) (2026-10-05)
 - **Importes**: al tipear cualquier monto (importes, tarifas, precios, costos, neto, IVA, sueldos, mano de obra…) se ven los **puntos de miles y la coma de los decimales** (ej. 1.234.567,89). El punto del teclado numérico funciona como coma; se pueden pegar números en cualquier formato.
 - **Adelantos**: se quitó el campo **medio de pago** (Efectivo / Transferencia / Otro) del formulario; un adelanto se carga con fecha, importe y concepto (FB-069).

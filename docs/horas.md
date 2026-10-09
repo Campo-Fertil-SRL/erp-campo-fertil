@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 37 m | **5 h 20 m** |
-| **Interactivo** | 5 h 34 m | 3 h 07 m | — | 1 h 21 m | **10 h 02 m** |
-| **Total trabajo** | | | | | **15 h 22 m** |
+| **Interactivo** | 5 h 59 m | 3 h 07 m | — | 1 h 21 m | **10 h 27 m** |
+| **Total trabajo** | | | | | **15 h 47 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -197,6 +197,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-05 | 01:09 | 01:16 | 0 h 07 m | Interactivo | Correcciones | 10 | FB-071: detalle de la cuenta corriente solo con el concepto; columna Tipo en el PDF |
 | 2026-10-05 | 01:16 | 01:50 | 0 h 34 m | Interactivo | Correcciones | 10 | FB-072 orden de pago (fecha de comprobantes, sin concepto, descripción del pago) y FB-073 logo en caché; preparación de la publicación online |
 | 2026-10-05 | 01:51 | 01:52 | 0 h 01 m | Autónomo | Pruebas automáticas | 10 | CI del PR #11 verde, merge de v0.28.0 y publicación online |
+| 2026-10-07 | 17:18 | 17:43 | 0 h 25 m | Interactivo | Desarrollo | 10 | FB-074: importación de adelantos (análisis, pantalla, pruebas, planilla modelo) y respuesta sobre reimportar campos |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.

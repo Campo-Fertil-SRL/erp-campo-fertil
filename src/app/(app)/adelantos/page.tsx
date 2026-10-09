@@ -28,7 +28,9 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
   const pendiente = adelantos.filter((a) => !a.anulado && !a.liquidacionId && !a.pagoId).reduce((s, a) => s + Number(a.importe), 0);
   return (
     <>
-      <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`Pendientes de descontar: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`} />
+      <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`Pendientes de descontar: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`}>
+        {tienePermiso(u, "adelantos.crear") && <Link href="/importar/adelantos" className="btn-secundario">Importar adelantos</Link>}
+      </Encabezado>
       {tienePermiso(u, "adelantos.crear") && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
       <TablaVistas
         datos={vistas}
