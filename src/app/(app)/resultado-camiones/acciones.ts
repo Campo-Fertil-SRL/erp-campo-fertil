@@ -1,0 +1,31 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { Decimal } from "decimal.js";
+import { prisma } from "@/lib/db";
+import { requerirPermiso } from "@/lib/auth";
+import { auditar } from "@/lib/auditoria";
+import { parsearNumero } from "@/lib/validaciones";
+import type { EstadoRapido } from "@/components/FormRapido";
+
+const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
+/** Amortización mensual de un camión desde un mes: rige ese mes y los siguientes hasta que se cargue otra (FB-081). */
+export async function guardarAmortizacionAccion(_p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("gastos_flota.crear");
+    const equipoId = Number(t(f, "equipoId"));
+    const mes = t(f, "desde");
+    const valor = parsearNumero(t(f, "valor"));
+    if (!equipoId) return { mensaje: "Elegí el camión", errores: { equipoId: "Obligatorio" } };
+    if (!/^\d{4}-\d{2}$/.test(mes)) return { mensaje: "Elegí el mes desde el que rige", errores: { desde: "Obligatorio" } };
+    if (valor === null || valor === "NaN" || new Decimal(valor).isNegative()) return { mensaje: "Valor inválido", errores: { valor: "Número (0 para dejar de amortizar)" } };
+    const camion = await prisma.equipo.findFirst({ where: { id: equipoId, categoria: "CAMION" } });
+    if (!camion) return { mensaje: "Camión inexistente" };
+    const desde = new Date(`${mes}-01T00:00:00Z`);
+    const antes = await prisma.amortizacionCamion.findUnique({ where: { equipoId_desde: { equipoId, desde } } });
+    const a = await prisma.amortizacionCamion.upsert({ where: { equipoId_desde: { equipoId, desde } }, create: { equipoId, desde, valorMensual: valor, usuarioId: u.id }, update: { valorMensual: valor, usuarioId: u.id } });
+    await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "gastos_flota", registroId: a.id, antes, despues: { amortizacion: a } });
+    revalidatePath("/resultado-camiones");
+    return { ok: true, mensaje: `Amortización de ${camion.interno} guardada desde ${mes.split("-").reverse().join("/")}.` };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}

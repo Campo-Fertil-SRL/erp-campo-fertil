@@ -169,6 +169,15 @@
 - **Ganadería aparte**: los costos de campos son agrícolas. La parte del costo del campo que corresponde a los lotes con ganadería (por sus hectáreas, incluida su parte de las ha sin usar) se calcula pero **no se suma** al costo agrícola: se lleva aparte (más adelante, por mes).
 - **Lotes con pérdida**: cultivos ya cosechados con resultado negativo.
 
+## Estado de resultados de camiones (FB-081)
+- Mes a mes, de la flota completa o de un camión (tractor). **Facturación**: importe de los viajes con camión propio a clientes que **no** son la propia empresa (cliente interno). Los viajes internos no facturan, pero su comisión sí es costo.
+- **Liquidación choferes**: comisión de cada viaje + sueldo fijo mensual completo, repartido entre los camiones según los viajes del chofer en el mes (sin viajes: solo en la flota completa).
+- **Gastos de viajes**: gastos de los viajes salvo peajes (van en su línea). **Mantenimientos**: costo total del mantenimiento (repuestos + mano de obra, o servicio completo) y cubiertas.
+- **Gastos de flota** por categoría: leyes sociales; gastos fijos (seguro, patente, rastreo satelital); revisión técnica (VTV/RTO); otros (lavado, multa, otro). Los gastos de un acoplado van al tractor con el que viajó ese mes (o al de su equipo).
+- **Amortización**: valor mensual por camión, vigente desde el mes cargado hasta que se carga otro; se guarda el historial.
+- **Importación de gastos**: un gasto ya cargado (misma factura para el camión, o mismo camión, fecha, tipo e importe) no se vuelve a importar; todo o nada.
+- **Litros / km**: litros cargados ÷ km por odómetro de las cargas, solo de camiones con odómetro en el mes.
+
 ## Seguridad, backups y auditoría (Etapa 10)
 - **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.
 - **Contraseñas**: mínimo 8 caracteres con letras y números. Cada usuario puede cambiar la suya (exige la actual); al cambiarla se cierran sus otras sesiones. Un administrador puede resetear la de otro usuario (cierra todas sus sesiones).

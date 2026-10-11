@@ -75,6 +75,7 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Costos",
     items: [
       { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
+      { href: "/resultado-camiones", etiqueta: "Resultado de camiones", permiso: "rentabilidad.ver" },
       { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
     ],
   },

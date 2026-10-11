@@ -23,3 +23,4 @@ Si se detecta consumo alto de bandwidth, requests o cómputo, se anota acá con 
 | 2026-10-05 | v0.28.0 | merge PR #11 | Production | Versión nueva: importes con formato, menú contraíble, tablero de siembra, adelantos sin medio, cuenta corriente y orden de pago, logo sin caché vieja (backup online previo hecho por la usuaria) | Sí |
 | 2026-10-09 | v0.29.0 | merge PR #12 | Production | Versión nueva: importar adelantos a choferes (backup online previo hecho por la usuaria) | Sí |
 | 2026-10-09 | v0.29.0 | merge PR #13 | — | Opción `ERP.bat → 13` (borrar campos): solo scripts de la PC, `[sin-online]`, sin build | No |
+| 2026-10-11 | v0.31.0 | merge PR (v0.30.0 + v0.31.0 juntos) | Production | Versión nueva: campos con arrendamiento, lotes por campaña, cotizaciones, costos por campaña (FB-080) y estado de resultados de camiones (FB-081); migraciones aditivas; backup online previo hecho por la usuaria | Sí |

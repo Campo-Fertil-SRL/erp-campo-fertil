@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.31.0 — Estado de resultados de camiones mes a mes (FB-081) (2026-10-11)
+- **Costos → Resultado de camiones** (nuevo): mes a mes, de toda la flota o de un camión. Facturación (viajes a terceros: el cliente no es Campo Fértil) − liquidación choferes − leyes sociales − gastos de viajes − combustible − mantenimientos (repuestos + mano de obra o servicio completo, y cubiertas) − peajes − amortizaciones − gastos fijos (seguro, patente, rastreo) − revisión técnica − otros = **resultado**, con el margen sobre la facturación.
+- Indicadores: viajes, km recorridos, litros de gasoil y **litros / km**.
+- **Amortizaciones**: valor mensual por camión, cargado a mano; se repite todos los meses hasta que se carga uno nuevo (los meses anteriores no cambian).
+- **Importar gastos de flota** (planilla nueva): leyes sociales, seguro, patente, rastreo satelital, revisión técnica y otros, con **N° de factura** si el gasto la lleva. No duplica. Lo que falte se carga a mano en Gastos de flota (también con N° de factura).
+- Incluye todo lo de v0.30.0 (campos con arrendamiento, lotes por campaña, cotizaciones y costos por campaña).
+
 ## v0.30.0 — Campos con arrendamiento, lotes por campaña y costo por lote (FB-080) (2026-10-11)
 - **Campos** se importa aparte (planilla de campos): solo el campo, con su **arrendamiento**. Formas: **monto por ha** (en pesos o dólares), **grano por ha** (quintales de soja, maíz, trigo, girasol o sorgo) o **kilos de carne por ha**. En un campo **propio**, ese valor es el **valor estimado**.
 - **Lotes por campaña** se importan en otra planilla: una fila por lote y campaña, con su uso (**Agricultura** con el cultivo, o **Ganadería**). Un lote puede cambiar de uso de una campaña a otra, y tener dos cosechas en la misma (ej. trigo y después soja).

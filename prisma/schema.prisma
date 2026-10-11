@@ -402,6 +402,7 @@ model Equipo {
   instalacionesCubiertas InstalacionCubierta[]
   cubiertasActuales      Cubierta[]
   gastosFlota            GastoFlota[]
+  amortizaciones         AmortizacionCamion[]
   documentos             Documento[]
   ordenesCompra          OrdenCompra[]
   viajesCamion           Viaje[]                 @relation("ViajeCamion")
@@ -1269,8 +1270,9 @@ model GastoFlota {
   fecha         DateTime   @db.Date
   equipoId      Int        @map("equipo_id")
   equipo        Equipo     @relation(fields: [equipoId], references: [id])
-  categoria     String // SEGURO | PATENTE | VTV | LAVADO | MULTA | OTRO
+  categoria     String // SEGURO | PATENTE | VTV | RASTREO | LEYES_SOCIALES | LAVADO | MULTA | OTRO
   descripcion   String
+  numeroFactura String?    @map("numero_factura") // si el gasto lleva factura (FB-081)
   proveedorId   Int?       @map("proveedor_id")
   proveedor     Proveedor? @relation(fields: [proveedorId], references: [id])
   viajeId       Int?       @map("viaje_id")
@@ -1795,3 +1797,17 @@ model VistaPreferida {
   @@map("vistas_preferidas")
 }
 
+/// Amortización mensual de un camión (FB-081): valor cargado a mano que se repite todos los meses desde «desde»
+/// hasta que se carga uno nuevo. Se guarda el historial (nunca se pisa) para que los meses pasados no cambien.
+model AmortizacionCamion {
+  id           Int      @id @default(autoincrement())
+  equipoId     Int      @map("equipo_id")
+  equipo       Equipo   @relation(fields: [equipoId], references: [id])
+  desde        DateTime @db.Date // primer día del mes desde el que rige
+  valorMensual Decimal  @map("valor_mensual") @db.Decimal(14, 2)
+  usuarioId    Int?     @map("usuario_id")
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  @@unique([equipoId, desde])
+  @@map("amortizaciones_camion")
+}

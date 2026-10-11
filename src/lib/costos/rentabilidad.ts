@@ -13,7 +13,7 @@ import { cero, componentesVacios, costoTotal, dec, diasPeriodo, indicadoresCamio
 const CAT_SEGUROS = ["SEGURO", "PATENTE", "VTV"];
 
 /** Costos de flota (mantenimiento, cubiertas, gastos) y combustible de un conjunto de equipos en el período, por equipo. */
-async function costosFlota(equipoIds: number[], desde: Date, hasta: Date) {
+export async function costosFlota(equipoIds: number[], desde: Date, hasta: Date) {
   const rango = { gte: desde, lte: hasta };
   const [cargas, mants, gastos, inst, eventos] = await Promise.all([
     prisma.cargaCombustible.findMany({ where: { equipoId: { in: equipoIds }, activo: true, fecha: rango } }),

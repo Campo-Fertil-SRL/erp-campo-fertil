@@ -1,0 +1,122 @@
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { tienePermiso } from "@/lib/auth-core";
+import { Encabezado } from "@/components/ui";
+import { FormRapido } from "@/components/FormRapido";
+import { LINEAS, amortizacionesVigentes, amortizacionDelMes, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
+import { num, pesosEnteros } from "@/lib/formato";
+import { guardarAmortizacionAccion } from "./acciones";
+
+export const metadata = { title: "Resultado de camiones" };
+
+const NOMBRE_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const etiquetaMes = (m: string) => { const [y, mm] = m.split("-"); return `${NOMBRE_MES[Number(mm) - 1]} ${y.slice(2)}`; };
+const mesDe = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+
+export default async function ResultadoCamiones({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; camion?: string }> }) {
+  const u = await requerirPermisoPagina("rentabilidad.ver");
+  const sp = await searchParams;
+  const hoy = new Date();
+  const actual = mesDe(hoy);
+  const hace5 = mesDe(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - 5, 1)));
+  const desde = /^\d{4}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : hace5;
+  const hasta = /^\d{4}-\d{2}$/.test(sp.hasta ?? "") && sp.hasta! >= desde ? sp.hasta! : actual < desde ? desde : actual;
+  const camionId = /^\d+$/.test(sp.camion ?? "") ? Number(sp.camion) : null;
+  const [camiones, r, amort] = await Promise.all([
+    prisma.equipo.findMany({ where: { categoria: "CAMION" }, orderBy: [{ activo: "desc" }, { interno: "asc" }], select: { id: true, interno: true, patente: true, activo: true } }),
+    resultadoCamiones(desde, hasta, camionId),
+    amortizacionesVigentes(),
+  ]);
+  const puedeAmort = tienePermiso(u, "gastos_flota.crear");
+  const camion = camiones.find((c) => c.id === camionId);
+  const inicioMes = new Date(`${actual}-01T00:00:00Z`);
+  const col = (v: { toString(): string }, neg = false) => <td className={`text-right tabular-nums ${neg ? "text-red-700" : ""}`}>{pesosEnteros(v.toString())}</td>;
+
+  return (
+    <>
+      <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${camion.interno}${camion.patente ? ` (${camion.patente})` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
+        {tienePermiso(u, "gastos_flota.crear") && <Link href="/importar/gastos-flota" className="btn-secundario">Importar gastos</Link>}
+        {tienePermiso(u, "gastos_flota.crear") && <Link href="/gastos-flota/nuevo" className="btn-secundario">+ Gasto a mano</Link>}
+      </Encabezado>
+
+      <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
+        <label className="block"><span className="etiqueta">Camión</span>
+          <select name="camion" defaultValue={camionId ?? ""} className="input w-56">
+            <option value="">Flota completa</option>
+            {camiones.map((c) => <option key={c.id} value={c.id}>{c.interno}{c.patente ? ` · ${c.patente}` : ""}{c.activo ? "" : " (inactivo)"}</option>)}
+          </select>
+        </label>
+        <label className="block"><span className="etiqueta">Desde</span><input type="month" name="desde" defaultValue={desde} className="input w-40" /></label>
+        <label className="block"><span className="etiqueta">Hasta</span><input type="month" name="hasta" defaultValue={hasta} className="input w-40" /></label>
+        <button className="btn-primario">Ver</button>
+      </form>
+
+      <div className="tarjeta mb-5 overflow-x-auto p-0">
+        <table className="tabla">
+          <thead>
+            <tr><th className="sticky left-0 z-10 bg-white">Concepto</th>{r.meses.map((m) => <th key={m.mes} className="text-right">{etiquetaMes(m.mes)}</th>)}<th className="text-right">Total</th></tr>
+          </thead>
+          <tbody>
+            {LINEAS.map(([k, nombre], i) => (
+              <tr key={k} className={i === 0 ? "font-semibold text-marca-900" : ""}>
+                <td className="sticky left-0 z-10 whitespace-nowrap bg-white">{i === 0 ? nombre : <span className="text-gray-700">− {nombre}</span>}</td>
+                {r.meses.map((m) => col(m.lineas[k]))}
+                {col(r.total.lineas[k])}
+              </tr>
+            ))}
+            <tr className="border-t-2 border-marca-700 font-semibold">
+              <td className="sticky left-0 z-10 bg-white">Resultado</td>
+              {r.meses.map((m) => col(m.resultado, m.resultado.isNegative()))}
+              {col(r.total.resultado, r.total.resultado.isNegative())}
+            </tr>
+            <tr className="text-xs text-gray-600">
+              <td className="sticky left-0 z-10 bg-white">Margen sobre facturación</td>
+              {[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.lineas.facturacion.gt(0) ? `${num(m.resultado.div(m.lineas.facturacion).mul(100).toDecimalPlaces(1).toString())} %` : "—"}</td>)}
+            </tr>
+          </tbody>
+          <tbody className="border-t-2 border-gray-200">
+            <tr className="text-sm"><td className="sticky left-0 z-10 bg-white font-medium text-marca-800">Indicadores</td>{r.meses.map((m) => <td key={m.mes} />)}<td /></tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Viajes</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.viajes}</td>)}</tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Km recorridos</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.km ? num(m.km) : "—"}</td>)}</tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Litros de gasoil</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.km ? num(m.litros.toString()) : "—"}</td>)}</tr>
+            <tr className="font-semibold"><td className="sticky left-0 z-10 bg-white">Litros / km</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.litrosKm ? num(m.litrosKm.toString()) : "—"}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="mb-6 text-xs text-gray-500">
+        Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
+        Mantenimientos incluye repuestos, mano de obra (o servicio completo) y cubiertas. Los gastos de un acoplado van al tractor con el que viajó ese mes.
+        Litros/km: litros cargados ÷ km del odómetro de las cargas (solo camiones con odómetro cargado).
+      </p>
+
+      <section className="tarjeta p-4">
+        <h2 className="mb-1 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Amortizaciones</h2>
+        <p className="mb-3 text-sm text-gray-600">Valor mensual de cada camión: se repite todos los meses hasta que cargues uno nuevo (los meses anteriores no cambian). Para dejar de amortizar, cargá 0.</p>
+        {puedeAmort && (
+          <div className="mb-3 rounded-md border border-dashed border-marca-300 p-3">
+            <FormRapido accion={guardarAmortizacionAccion} boton="Guardar" campos={[
+              { nombre: "equipoId", etiqueta: "Camión", tipo: "opcion", requerido: true, opciones: amort.map((c) => ({ valor: String(c.id), etiqueta: `${c.interno}${c.patente ? ` · ${c.patente}` : ""}` })), ancho: "w-56" },
+              { nombre: "desde", etiqueta: "Desde el mes", tipo: "mes", requerido: true, valor: actual, ancho: "w-44" },
+              { nombre: "valor", etiqueta: "Valor mensual ($)", tipo: "numero", requerido: true, ancho: "w-40" },
+            ]} />
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="tabla">
+            <thead><tr><th>Camión</th><th className="text-right">Este mes</th><th>Historial</th></tr></thead>
+            <tbody>
+              {amort.map((c) => (
+                <tr key={c.id}>
+                  <td className="font-medium">{c.interno}{c.patente ? ` · ${c.patente}` : ""}</td>
+                  <td className="text-right">{c.historial.length ? pesosEnteros(amortizacionDelMes(c.historial, inicioMes).toString()) : <span className="text-xs text-gray-500">sin cargar</span>}</td>
+                  <td className="text-xs text-gray-600">{c.historial.map((h) => `desde ${etiquetaMes(mesDe(h.desde))}: ${pesosEnteros(h.valorMensual.toString())}`).join(" · ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
