@@ -76,6 +76,15 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "configuracion", nombre: "Configuración", grupo: "Administración", acciones: ["ver", "configurar"] },
 ];
 
+/**
+ * Módulos deshabilitados para TODOS los usuarios, incluido el administrador (FB-082): sus permisos no se otorgan aunque
+ * el rol o el usuario los tengan guardados (quedan guardados: al volver a habilitar el módulo, vuelven como estaban).
+ * Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes, caja y bancos) no se lleva
+ * en el ERP por ahora.
+ */
+export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes_proveedores", "pagos", "cuentas_corrientes", "tesoreria"];
+export const permisoHabilitado = (codigo: string) => !MODULOS_DESHABILITADOS.includes(codigo.split(".")[0]);
+
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
 export const ORDEN_MODULOS = ["General", "Agricultura", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Costos", "Comercial", "Administración"];
 
@@ -84,7 +93,7 @@ export function modulosConItems() {
     const ia = ORDEN_MODULOS.indexOf(a), ib = ORDEN_MODULOS.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
-  return grupos.map((g) => ({ nombre: g, items: MODULOS.filter((m) => m.grupo === g).map((m) => ({ codigo: m.codigo, nombre: m.nombre, acciones: m.acciones as string[] })) }));
+  return grupos.map((g) => ({ nombre: g, items: MODULOS.filter((m) => m.grupo === g).map((m) => ({ codigo: m.codigo, nombre: permisoHabilitado(m.codigo) ? m.nombre : `${m.nombre} (módulo deshabilitado para todos)`, acciones: m.acciones as string[] })) }));
 }
 
 export function todosLosPermisos(): string[] {

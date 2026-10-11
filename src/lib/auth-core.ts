@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import { auditar } from "./auditoria";
+import { permisoHabilitado } from "./permisos-catalogo";
 
 export const MAX_INTENTOS = 5;
 export const MINUTOS_BLOQUEO = 15;
@@ -170,13 +171,14 @@ export async function cerrarSesionToken(token: string | undefined | null) {
  * El rol Administrador siempre conserva todos (no admite excepciones).
  */
 export function permisosEfectivos(rolCodigo: string, delRol: string[], propios: { codigo: string; tipo: string }[]): string[] {
-  if (rolCodigo === "ADMINISTRADOR") return delRol;
+  // Los módulos deshabilitados (FB-082) no se otorgan a nadie, ni al administrador
+  if (rolCodigo === "ADMINISTRADOR") return delRol.filter(permisoHabilitado);
   const set = new Set(delRol);
   for (const p of propios) {
     if (p.tipo === "CONCEDER") set.add(p.codigo);
     else if (p.tipo === "DENEGAR") set.delete(p.codigo);
   }
-  return [...set];
+  return [...set].filter(permisoHabilitado);
 }
 
 export function tienePermiso(usuario: Pick<UsuarioSesion, "permisos"> | null, permiso: string | string[]): boolean {
