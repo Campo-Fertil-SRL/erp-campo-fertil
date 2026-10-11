@@ -1,0 +1,172 @@
+// Estado de resultados de los camiones mes a mes (FB-081), de toda la flota o de un camión.
+//   Resultado = Facturación − Liquidación choferes − Leyes sociales − Gastos de viajes − Combustible − Mantenimientos
+//               − Peajes − Amortizaciones − Gastos fijos − Revisión técnica − Otros gastos
+// · Facturación: viajes con camión propio a terceros (el cliente no es Campo Fértil: los viajes internos no se facturan).
+// · Liquidación choferes: comisión de cada viaje (también los internos: el chofer cobra igual) + sueldo fijo del mes,
+//   repartido entre los camiones según los viajes del chofer.
+// · Gastos de flota por categoría (leyes sociales, seguro, patente, rastreo, revisión técnica, otros), combustible,
+//   mantenimientos (repuestos + mano de obra o servicio completo, y cubiertas) — los del acoplado van al tractor con
+//   el que viajó ese mes (o al de su equipo).
+// · Amortización: valor mensual cargado a mano por camión, que se repite hasta que se carga uno nuevo.
+// · Indicador: litros de gasoil / km recorrido (km por el odómetro de las cargas).
+import { Decimal } from "decimal.js";
+import { prisma } from "../db";
+import { costosFlota } from "./rentabilidad";
+import { cero, dec, kmPorOdometro, repartir } from "./calculos";
+
+export const LINEAS = [
+  ["facturacion", "Facturación"],
+  ["liquidacionChoferes", "Liquidación choferes"],
+  ["leyesSociales", "Leyes sociales"],
+  ["gastosViaje", "Gastos de viajes"],
+  ["combustible", "Combustible"],
+  ["mantenimiento", "Mantenimientos"],
+  ["peajes", "Peajes"],
+  ["amortizacion", "Amortizaciones"],
+  ["gastosFijos", "Gastos fijos (seguro, patente, rastreo)"],
+  ["revisionTecnica", "Revisión técnica"],
+  ["otros", "Otros gastos"],
+] as const;
+export type Linea = (typeof LINEAS)[number][0];
+export type Lineas = Record<Linea, Decimal>;
+export const COSTOS: Linea[] = LINEAS.map(([k]) => k).filter((k) => k !== "facturacion");
+
+/** Categoría de gasto de flota → línea del estado de resultados. */
+export function lineaDeGasto(categoria: string): Linea {
+  if (categoria === "LEYES_SOCIALES") return "leyesSociales";
+  if (["SEGURO", "PATENTE", "RASTREO"].includes(categoria)) return "gastosFijos";
+  if (categoria === "VTV") return "revisionTecnica";
+  return "otros";
+}
+
+const vacias = (): Lineas => Object.fromEntries(LINEAS.map(([k]) => [k, cero()])) as Lineas;
+export const resultadoDe = (l: Lineas) => COSTOS.reduce((a, k) => a.sub(l[k]), l.facturacion);
+
+/** Valor de amortización que rige en un mes: el último cargado con «desde» hasta ese mes. */
+export function amortizacionDelMes(registros: { desde: Date; valorMensual: { toString(): string } }[], mes: Date): Decimal {
+  const r = registros.filter((x) => x.desde.getTime() <= mes.getTime()).sort((a, b) => b.desde.getTime() - a.desde.getTime())[0];
+  return r ? dec(r.valorMensual) : cero();
+}
+
+/** "2026-07" → primer y último día del mes (UTC). */
+export function limitesMes(mes: string) {
+  const [y, m] = mes.split("-").map(Number);
+  return { ini: new Date(Date.UTC(y, m - 1, 1)), fin: new Date(Date.UTC(y, m, 0)) };
+}
+export function mesesEntre(desde: string, hasta: string): string[] {
+  const res: string[] = [];
+  let [y, m] = desde.split("-").map(Number);
+  const [y2, m2] = hasta.split("-").map(Number);
+  while ((y < y2 || (y === y2 && m <= m2)) && res.length < 36) { res.push(`${y}-${String(m).padStart(2, "0")}`); m++; if (m > 12) { m = 1; y++; } }
+  return res;
+}
+
+export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal; km: number; litros: Decimal; litrosKm: Decimal | null; viajes: number }
+
+/** Estado de resultados de un mes, por camión (tractor). */
+async function mesPorCamion(mes: string) {
+  const { ini, fin } = limitesMes(mes);
+  const [viajes, equipos, unidades, choferes, gastos, amort, cargas, previas] = await Promise.all([
+    prisma.viaje.findMany({
+      where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } },
+      include: { cliente: { select: { interno: true } }, gastos: { where: { anulado: false } } },
+    }),
+    prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, select: { id: true, categoria: true } }),
+    prisma.unidad.findMany({ where: { activo: true }, select: { camionId: true, acopladoId: true } }),
+    prisma.chofer.findMany({ where: { sueldoFijo: { gt: 0 } }, select: { id: true, sueldoFijo: true } }),
+    prisma.gastoFlota.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, select: { equipoId: true, categoria: true, importe: true } }),
+    prisma.amortizacionCamion.findMany({ where: { desde: { lte: fin } } }),
+    prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, select: { equipoId: true, litros: true, odometro: true } }),
+    prisma.cargaCombustible.groupBy({ by: ["equipoId"], where: { activo: true, fecha: { lt: ini }, odometro: { not: null } }, _max: { odometro: true } }),
+  ]);
+  const camiones = equipos.filter((e) => e.categoria === "CAMION").map((e) => e.id);
+  const acoplados = equipos.filter((e) => e.categoria === "ACOPLADO").map((e) => e.id);
+  const porCamion = new Map<number, Lineas>();
+  const de = (id: number) => { if (!porCamion.has(id)) porCamion.set(id, vacias()); return porCamion.get(id)!; };
+  const sumar = (id: number, l: Linea, v: Decimal) => { const x = de(id); x[l] = x[l].add(v); };
+  const sinAsignar = vacias();
+
+  // Viajes: facturación a terceros, comisión del chofer, gastos y peajes
+  for (const v of viajes) {
+    const t = v.camionId!;
+    if (!v.cliente.interno) sumar(t, "facturacion", dec(v.importe));
+    sumar(t, "liquidacionChoferes", dec(v.comisionImporte));
+    for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe));
+  }
+  // Sueldos fijos del mes (sueldo mensual completo), repartidos entre los camiones según los viajes del chofer
+  for (const ch of choferes) {
+    const sueldo = dec(ch.sueldoFijo);
+    const pesos = new Map<number, number>();
+    for (const v of viajes.filter((x) => x.choferId === ch.id)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
+    if (!pesos.size) { sinAsignar.liquidacionChoferes = sinAsignar.liquidacionChoferes.add(sueldo); continue; }
+    for (const [t, parte] of repartir(sueldo, pesos)) sumar(t, "liquidacionChoferes", parte);
+  }
+  // Acoplado → tractor(es) con que viajó en el mes (o el de su equipo)
+  const destinoAcoplado = new Map<number, Map<number, number>>();
+  for (const a of acoplados) {
+    const pesos = new Map<number, number>();
+    for (const v of viajes.filter((x) => x.acopladoId === a)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
+    if (!pesos.size) { const u = unidades.find((x) => x.acopladoId === a); if (u) pesos.set(u.camionId, 1); }
+    destinoAcoplado.set(a, pesos);
+  }
+  const imputar = (equipoId: number, l: Linea, v: Decimal) => {
+    if (v.isZero()) return;
+    if (camiones.includes(equipoId)) return sumar(equipoId, l, v);
+    const pesos = destinoAcoplado.get(equipoId);
+    if (!pesos?.size) { sinAsignar[l] = sinAsignar[l].add(v); return; }
+    for (const [t, parte] of repartir(v, pesos)) sumar(t, l, parte);
+  };
+  // Combustible, mantenimientos (y cubiertas) desde el cálculo de flota de siempre
+  const flota = await costosFlota([...camiones, ...acoplados], ini, fin);
+  for (const [id, f] of flota) {
+    imputar(id, "combustible", f.combustible);
+    imputar(id, "mantenimiento", f.mantenimiento.add(f.cubiertas));
+  }
+  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria), dec(g.importe));
+  // Amortizaciones
+  for (const t of camiones) {
+    const v = amortizacionDelMes(amort.filter((a) => a.equipoId === t), ini);
+    if (v.gt(0)) sumar(t, "amortizacion", v);
+  }
+  // Litros y km por camión
+  const indicadores = new Map<number, { km: number; litros: Decimal }>(camiones.map((t) => {
+    const cs = cargas.filter((c) => c.equipoId === t);
+    const km = kmPorOdometro(cs.filter((c) => c.odometro !== null).map((c) => c.odometro!), previas.find((p) => p.equipoId === t)?._max.odometro ?? null);
+    return [t, { km, litros: cs.reduce((a, c) => a.add(dec(c.litros)), cero()) }];
+  }));
+  const viajesPorCamion = new Map<number, number>();
+  for (const v of viajes) viajesPorCamion.set(v.camionId!, (viajesPorCamion.get(v.camionId!) ?? 0) + 1);
+  return { porCamion, sinAsignar, indicadores, viajesPorCamion };
+}
+
+const litrosKm = (litros: Decimal, km: number) => (km > 0 ? litros.div(km).toDecimalPlaces(3) : null);
+
+/** Estado de resultados mes a mes de toda la flota (camionId vacío) o de un camión. */
+export async function resultadoCamiones(desde: string, hasta: string, camionId?: number | null) {
+  const meses: MesResultado[] = [];
+  for (const mes of mesesEntre(desde, hasta)) {
+    const m = await mesPorCamion(mes);
+    const lineas = vacias();
+    const ids = camionId ? [camionId] : [...new Set([...m.porCamion.keys(), ...m.indicadores.keys()])];
+    for (const id of ids) { const l = m.porCamion.get(id); if (l) for (const [k] of LINEAS) lineas[k] = lineas[k].add(l[k]); }
+    if (!camionId) for (const [k] of LINEAS) lineas[k] = lineas[k].add(m.sinAsignar[k]);
+    // Litros/km: solo de los camiones con km informados (para no mezclar litros sin km)
+    const conKm = ids.map((id) => m.indicadores.get(id)).filter((x): x is { km: number; litros: Decimal } => !!x && x.km > 0);
+    const km = conKm.reduce((a, x) => a + x.km, 0);
+    const litros = conKm.reduce((a, x) => a.add(x.litros), cero());
+    meses.push({ mes, lineas, resultado: resultadoDe(lineas), km, litros, litrosKm: litrosKm(litros, km), viajes: ids.reduce((a, id) => a + (m.viajesPorCamion.get(id) ?? 0), 0) });
+  }
+  const total = vacias();
+  for (const m of meses) for (const [k] of LINEAS) total[k] = total[k].add(m.lineas[k]);
+  const km = meses.reduce((a, m) => a + m.km, 0), litros = meses.reduce((a, m) => a.add(m.litros), cero());
+  return { meses, total: { lineas: total, resultado: resultadoDe(total), km, litros, litrosKm: litrosKm(litros, km), viajes: meses.reduce((a, m) => a + m.viajes, 0) } };
+}
+
+/** Amortización vigente de cada camión (para la pantalla). */
+export async function amortizacionesVigentes() {
+  const [camiones, regs] = await Promise.all([
+    prisma.equipo.findMany({ where: { categoria: "CAMION", activo: true }, orderBy: { interno: "asc" }, select: { id: true, interno: true, patente: true } }),
+    prisma.amortizacionCamion.findMany({ orderBy: { desde: "desc" } }),
+  ]);
+  return camiones.map((c) => ({ ...c, historial: regs.filter((r) => r.equipoId === c.id) }));
+}

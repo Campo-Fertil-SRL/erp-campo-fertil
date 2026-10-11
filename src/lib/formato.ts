@@ -25,6 +25,17 @@ export function pesosEnteros(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? moneyEntero.format(n) : String(v);
 }
+const usdEntero = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+/** Dólares sin centavos: "US$ 12.345" (FB-080). */
+export function dolaresEnteros(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? `US$ ${usdEntero.format(n)}` : String(v);
+}
+/** Importe en la moneda elegida para ver (pesos o dólares), sin centavos. */
+export function enMonedaTxt(v: unknown, moneda: "ARS" | "USD"): string {
+  return moneda === "USD" ? dolaresEnteros(v) : pesosEnteros(v);
+}
 /** Fechas: las columnas @db.Date vienen a medianoche UTC; se formatean en UTC para no correrse un día. */
 export function fecha(v: unknown): string {
   if (!v) return "—";

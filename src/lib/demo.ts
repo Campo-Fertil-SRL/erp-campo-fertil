@@ -117,7 +117,9 @@ export async function borrarDemo(): Promise<string> {
       await tx.chofer.deleteMany({ where: { esDemo: true } });
       await tx.usoGanadero.deleteMany({ where: { OR: [{ esDemo: true }, { lote: { esDemo: true } }] } });
       await tx.lote.deleteMany({ where: { esDemo: true } });
+      await tx.pagoArrendamiento.deleteMany({ where: { campo: { esDemo: true } } });
       await tx.campo.deleteMany({ where: { esDemo: true } });
+      await tx.cotizacion.deleteMany({ where: { fuente: "DEMO" } });
       await tx.campania.deleteMany({ where: { esDemo: true } });
       await tx.cliente.deleteMany({ where: { esDemo: true } });
       await tx.proveedor.deleteMany({ where: { esDemo: true } });
@@ -149,14 +151,24 @@ export async function cargarDemo(): Promise<string> {
   }
 
   const campos = [
-    { nombre: "[DEMO] La Esperanza", ubicacion: "Pergamino, Buenos Aires", propietario: "Propio", superficieTotal: "850", superficieProductiva: "800", tenencia: "PROPIO", lotes: [["L1", 220], ["L2", 180], ["L3", 250], ["L4", 150]] as [string, number][] },
-    { nombre: "[DEMO] El Ombú", ubicacion: "Venado Tuerto, Santa Fe", propietario: "Familia Rossi", superficieTotal: "420", superficieProductiva: "400", tenencia: "ALQUILADO", contrato: "Contrato 2024-017", inicioContrato: fecha("2024-06-01"), vencimientoContrato: dias(25), alquilerMonto: "12", alquilerModalidad: "QQ_SOJA_HA", lotes: [["Norte", 210], ["Sur", 190]] as [string, number][] },
-    { nombre: "[DEMO] San Jorge", ubicacion: "Marcos Juárez, Córdoba", propietario: "Agro Litoral SRL", superficieTotal: "600", superficieProductiva: "560", tenencia: "ALQUILADO", contrato: "Contrato 2025-003", inicioContrato: fecha("2025-06-01"), vencimientoContrato: fecha("2028-05-31"), alquilerMonto: "350", alquilerModalidad: "USD_HA", lotes: [["A", 200], ["B", 180], ["C", 180]] as [string, number][] },
+    { nombre: "[DEMO] La Esperanza", ubicacion: "Pergamino, Buenos Aires", propietario: "Propio", superficieTotal: "850", superficieProductiva: "800", tenencia: "PROPIO", arrendamientoForma: "GRANO_HA", arrendamientoGrano: "SOJA", arrendamientoValorHa: "10", lotes: [["L1", 220], ["L2", 180], ["L3", 250], ["L4", 150]] as [string, number][] },
+    { nombre: "[DEMO] El Ombú", ubicacion: "Venado Tuerto, Santa Fe", propietario: "Familia Rossi", superficieTotal: "420", superficieProductiva: "400", tenencia: "ALQUILADO", contrato: "Contrato 2024-017", inicioContrato: fecha("2024-06-01"), vencimientoContrato: dias(25), arrendamientoForma: "GRANO_HA", arrendamientoGrano: "SOJA", arrendamientoValorHa: "12", lotes: [["Norte", 210], ["Sur", 190]] as [string, number][] },
+    { nombre: "[DEMO] San Jorge", ubicacion: "Marcos Juárez, Córdoba", propietario: "Agro Litoral SRL", superficieTotal: "600", superficieProductiva: "560", tenencia: "ALQUILADO", contrato: "Contrato 2025-003", inicioContrato: fecha("2025-06-01"), vencimientoContrato: fecha("2028-05-31"), arrendamientoForma: "MONTO_HA", arrendamientoMoneda: "USD", arrendamientoValorHa: "350", lotes: [["A", 200], ["B", 180], ["C", 180]] as [string, number][] },
   ];
   for (const { lotes, ...c } of campos) {
     const campo = await prisma.campo.create({ data: { ...c, esDemo } });
     await prisma.lote.createMany({ data: lotes.map(([nombre, sup]) => ({ campoId: campo.id, nombre, superficie: sup, superficieProductiva: sup - 5, esDemo })) });
   }
+  // Cotizaciones demo (FB-080): días hábiles de los últimos 15 meses (no pisa las reales), y un pago del arrendamiento
+  const hoyD = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+  const cotiz: { tipo: string; fecha: Date; valor: string; fuente: string }[] = [];
+  const base: Record<string, [number, number]> = { DOLAR: [1000, 1450], SOJA: [290000, 335000], MAIZ: [185000, 215000], TRIGO: [195000, 225000], GIRASOL: [340000, 380000], SORGO: [160000, 185000], CARNE: [2400, 3300] };
+  for (let i = 450; i >= 0; i--) {
+    const f = new Date(hoyD.getTime() - i * 86400000);
+    if (f.getUTCDay() === 0 || f.getUTCDay() === 6) continue;
+    for (const [tipo, [ini, fin]] of Object.entries(base)) cotiz.push({ tipo, fecha: f, valor: (ini + ((fin - ini) * (450 - i)) / 450).toFixed(2), fuente: "DEMO" });
+  }
+  await prisma.cotizacion.createMany({ data: cotiz, skipDuplicates: true });
 
   const clientes: { id: number }[] = [];
   for (const [i, [razonSocial, localidad, provincia]] of [

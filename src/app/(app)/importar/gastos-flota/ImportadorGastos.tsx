@@ -1,34 +1,31 @@
 "use client";
 import { useActionState, useState } from "react";
 import Link from "next/link";
-import { confirmarCamposAccion, revisarCamposAccion } from "./acciones";
+import { confirmarGastosAccion, revisarGastosAccion } from "./acciones";
 
-export function ImportadorCampos() {
-  const [revision, revisar, revisando] = useActionState(revisarCamposAccion, undefined);
-  const [confirmacion, confirmar, confirmando] = useActionState(confirmarCamposAccion, undefined);
+const fmtFecha = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
+const pesos = (v?: string | null) => (v && v !== "NaN" ? Number(v).toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 }) : "—");
+const TIPOS: Record<string, string> = { LEYES_SOCIALES: "Leyes sociales", SEGURO: "Seguro", PATENTE: "Patente", RASTREO: "Rastreo satelital", VTV: "Revisión técnica", LAVADO: "Lavado", MULTA: "Multa", OTRO: "Otros" };
+
+export function ImportadorGastos() {
+  const [revision, revisar, revisando] = useActionState(revisarGastosAccion, undefined);
+  const [confirmacion, confirmar, confirmando] = useActionState(confirmarGastosAccion, undefined);
   const [excluidas, setExcluidas] = useState<Set<number>>(new Set());
   const previa = revision?.previa;
   const validas = previa?.filas.filter((f) => !f.errores.length) ?? [];
   const aImportar = validas.filter((f) => !excluidas.has(f.n));
+  const total = aImportar.reduce((a, f) => a + Number(f.importe ?? 0), 0);
   const r = confirmacion?.resultado;
 
   if (r) {
     return (
       <div className="tarjeta space-y-2 p-4 text-sm">
         <p className="text-lg font-semibold text-green-700">Importación terminada</p>
-        <ul className="list-disc pl-5">
-          <li>{r.campos} campo(s) y {r.lotes} lote(s) nuevos</li>
-          <li>{r.siembras} cultivo(s) cargados en los lotes{r.campanias ? ` (${r.campanias} campaña(s) nuevas)` : ""}</li>
-          {r.ganado > 0 && <li>{r.ganado} lote(s) con ganado desde hoy (cuando el ganado salga, cargá la fecha en la ficha del campo)</li>}
-          {r.agronomos > 0 && <li>{r.agronomos} ingeniero(s) agrónomo(s) nuevos: completá sus datos en Agricultura → Ingenieros agrónomos</li>}
-          {r.cultivos > 0 && <li>{r.cultivos} cultivo(s) nuevos en la lista de cultivos</li>}
-          {r.incompletos > 0 && <li className="text-orange-700">{r.incompletos} ficha(s) quedaron marcadas “para completar” (faltan hectáreas o agrónomo)</li>}
-        </ul>
-        <div className="flex gap-2 pt-2"><Link href="/campos" className="btn-primario">Ver campos y lotes</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
+        <p>{r.gastos} gasto(s) cargados por {pesos(r.total)}.</p>
+        <div className="flex flex-wrap gap-2 pt-2"><Link href="/resultado-camiones" className="btn-primario">Ver estado de resultados</Link><Link href="/gastos-flota" className="btn-secundario">Ver gastos de flota</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
       </div>
     );
   }
-
   return (
     <div className="space-y-4">
       <form action={revisar} className="tarjeta flex flex-wrap items-end gap-3 p-4">
@@ -39,33 +36,31 @@ export function ImportadorCampos() {
         <button className="btn-secundario" disabled={revisando}>{revisando ? "Revisando…" : "Revisar archivo"}</button>
         {revision?.error && <p className="w-full text-sm text-red-700">{revision.error}</p>}
       </form>
-
       {previa && (
         <div className="tarjeta p-4">
           <div className="mb-2 flex flex-wrap items-center gap-3 text-sm">
             <b>{revision?.archivo}</b><span>{previa.filas.length} filas</span>
             <span className="text-green-700">{validas.length} para importar</span>
-            {previa.filas.length > validas.length && <span className="text-red-700">{previa.filas.length - validas.length} con errores</span>}
-            <span className="text-gray-600">· {previa.resumen.join(" · ")}</span>
+            {previa.filas.length > validas.length && <span className="text-red-700">{previa.filas.length - validas.length} con errores (no se importan)</span>}
           </div>
           <p className="mb-3 text-xs text-gray-500">Columnas: {previa.columnas.map((c) => `${c.titulo} → ${c.uso}`).join(" · ")}</p>
           <div className="max-h-[60vh] overflow-auto">
             <table className="tabla">
-              <thead><tr><th>Incluir</th><th>Fila</th><th>Campo</th><th>Lote</th><th className="text-right">Ha</th><th>Ubicación</th><th>Cultivo</th><th className="text-right">Ha ganado</th><th>Ing. agrónomo</th><th>Observaciones</th></tr></thead>
+              <thead className="sticky top-0 z-10"><tr className="[&>th]:!bg-marca-50"><th>Incluir</th><th>Fila</th><th>Fecha</th><th>Camión</th><th>Tipo</th><th className="text-right">Importe</th><th>Factura</th><th>Observaciones</th></tr></thead>
               <tbody>
                 {previa.filas.map((f) => {
                   const ok = !f.errores.length;
                   return (
                     <tr key={f.n} className={ok ? "" : "bg-red-50/60"}>
                       <td>{ok ? <input type="checkbox" className="h-4 w-4 accent-marca-600" checked={!excluidas.has(f.n)} onChange={(e) => setExcluidas((s) => { const n = new Set(s); if (e.target.checked) n.delete(f.n); else n.add(f.n); return n; })} /> : "—"}</td>
-                      <td>{f.n}</td><td className="font-medium">{f.campo}</td><td>{f.lote}</td>
-                      <td className="text-right">{f.hectareas ?? <span className="text-orange-700">falta</span>}</td>
-                      <td>{f.ubicacion ?? "—"}</td><td>{f.cultivo ?? "—"}</td>
-                      <td className="text-right">{f.haGanado === null ? "—" : f.haGanado || "sí"}</td>
-                      <td>{f.agronomo ?? "—"}</td>
-                      <td className="text-xs">
+                      <td>{f.n}</td><td className="whitespace-nowrap">{fmtFecha(f.fecha) || f.fechaTexto}</td><td className="font-medium">{f.equipo ?? f.camionTexto}</td>
+                      <td>{f.categoria && TIPOS[f.categoria] ? TIPOS[f.categoria] : f.tipoTexto || "—"}</td>
+                      <td className="text-right tabular-nums">{f.importe ? pesos(f.importe) : f.importeTexto || "—"}</td>
+                      <td>{f.numeroFactura ?? "—"}</td>
+                      <td className="min-w-64 text-xs">
                         {f.errores.map((e) => <span key={e} className="block text-red-700">✖ {e}</span>)}
                         {f.avisos.map((a) => <span key={a} className="block text-gray-600">• {a}</span>)}
+                        {f.descripcion && <span className="block text-gray-500">{f.descripcion}</span>}
                       </td>
                     </tr>
                   );
@@ -76,8 +71,8 @@ export function ImportadorCampos() {
           <form action={confirmar} className="mt-3 flex flex-wrap items-center gap-3">
             <input type="hidden" name="archivo" value={revision?.archivo ?? ""} />
             <input type="hidden" name="filas" value={JSON.stringify(aImportar.map(({ errores: _e, avisos: _a, ...resto }) => resto))} />
-            <button className="btn-primario" disabled={confirmando || !aImportar.length}>{confirmando ? "Importando…" : `Importar ${aImportar.length} fila(s)`}</button>
-            <span className="text-xs text-gray-500">Se guarda todo junto (o nada si aparece un error). Los datos que faltan se completan después: esas fichas quedan marcadas.</span>
+            <button className="btn-primario" disabled={confirmando || !aImportar.length}>{confirmando ? "Importando…" : `Importar ${aImportar.length} gasto(s) · ${pesos(String(total))}`}</button>
+            <span className="text-xs text-gray-500">Se guarda todo junto (o nada si aparece un error). Lo que ya está cargado no se duplica.</span>
             {confirmacion?.error && <div className="w-full text-sm text-red-700"><p>{confirmacion.error}</p>{confirmacion.errores?.map((e) => <p key={e}>{e}</p>)}</div>}
           </form>
         </div>

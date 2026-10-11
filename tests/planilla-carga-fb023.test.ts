@@ -3,7 +3,7 @@ import readXlsxFile from "read-excel-file/node";
 import { prisma } from "@/lib/db";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { leerArchivo, prepararImportacion, confirmarImportacion } from "@/lib/importacion";
-import { prepararImportacionCampos, confirmarImportacionCampos } from "@/lib/agro/importarCampos";
+import { confirmarImportacionCamposNuevos, confirmarImportacionLotes, prepararImportacionCamposNuevos, prepararImportacionLotes } from "@/lib/agro/importarCamposLotes";
 import { HOJAS_CARGA, hojaDe, planillaDeCarga } from "@/lib/planillaCarga";
 import { crearXlsx } from "@/lib/xlsx";
 import { crear } from "@/lib/entidades/servicio";
@@ -27,21 +27,32 @@ describe("planilla de carga en Excel (FB-023)", () => {
     expect(vehiculos[0]).toContain("Tipo de vehículo *");
   });
 
-  it("la hoja de campos y lotes trae lo ya cargado y reimportarla no duplica nada", async () => {
-    const r = await confirmarImportacionCampos((await prepararImportacionCampos([
-      ["Campo", "Lote", "Hectáreas", "Cultivo", "Ing. agrónomo"],
-      ["El Rincon", "1", "37", "Trigo", "Facundo"],
-      ["El Rincon", "2", "400", "", "Facundo"],
-    ])).filas, actor, HOY);
-    if (!r.ok) throw new Error(r.errores.join());
+  it("las hojas de campos y de lotes por campaña traen lo ya cargado y reimportarlas no duplica nada (FB-080)", async () => {
+    const rc = await confirmarImportacionCamposNuevos((await prepararImportacionCamposNuevos([
+      ["Campo", "Hectáreas totales", "Tenencia", "Forma del arrendamiento", "Moneda", "Valor por ha", "Ingeniero agrónomo"],
+      ["El Rincon", "500", "Alquilado", "Monto por ha", "USD", "250", "Facundo"],
+    ])).filas, actor);
+    if (!rc.ok) throw new Error(rc.errores.join());
+    const rl = await confirmarImportacionLotes((await prepararImportacionLotes([
+      ["Campaña", "Campo", "Lote", "Hectáreas", "Uso", "Cultivo"],
+      ["2026/2027", "El Rincon", "1", "37", "Agricultura", "Trigo"],
+      ["2026/2027", "El Rincon", "2", "400", "Ganadería", ""],
+    ])).filas, actor);
+    if (!rl.ok) throw new Error(rl.errores.join());
     const libro = await planillaDeCarga(HOY);
-    const matriz = await leerArchivo("planilla.xlsx", libro, "Campos y lotes");
-    expect(matriz.filter((f) => f[0] === "El Rincon")).toHaveLength(2);
-    const p = await prepararImportacionCampos(matriz);
+    const campos = await leerArchivo("planilla.xlsx", libro, hojaDe("campos"));
+    expect(campos.filter((f) => f[0] === "El Rincon")).toHaveLength(1);
+    const p = await prepararImportacionCamposNuevos(campos);
     expect(p.filas.filter((f) => f.errores.length)).toEqual([]);
-    const r2 = await confirmarImportacionCampos(p.filas, actor, HOY);
-    expect(r2.ok && r2.r).toMatchObject({ campos: 0, lotes: 0, siembras: 0 });
-    // Las fichas incompletas listan el lote sin cultivo ni ganado / el campo sin datos
+    const r2 = await confirmarImportacionCamposNuevos(p.filas, actor);
+    expect(r2.ok && r2.r).toMatchObject({ creados: 0, actualizados: 1 });
+    const lotes = await leerArchivo("planilla.xlsx", libro, hojaDe("lotes"));
+    expect(lotes.filter((f) => f[1] === "El Rincon")).toHaveLength(2);
+    const pl = await prepararImportacionLotes(lotes);
+    expect(pl.filas.filter((f) => f.errores.length)).toEqual([]);
+    const r3 = await confirmarImportacionLotes(pl.filas, actor);
+    expect(r3.ok && r3.r).toMatchObject({ lotes: 0, siembras: 0, ganado: 0, siembrasActualizadas: 0, ganadoActualizado: 0 });
+    // Las fichas incompletas listan lo cargado al que le faltan datos
     const pend = (await readXlsxFile(libro)).find((h) => h.sheet === "Fichas incompletas")!.data;
     expect(pend[0]).toEqual(["Tipo", "Registro", "Le falta"]);
   });

@@ -6,13 +6,14 @@ import { obtenerEntidad } from "./entidades/catalogo";
 import { faltantesFicha, listar, opcionesRelaciones } from "./entidades/servicio";
 import { camposImportables, camposVehiculos, textoImportable } from "./importacion";
 import { fichasIncompletas } from "./flota/ficha";
-import { COLUMNAS_EXPORTACION, exportarCamposLotes } from "./agro/importarCampos";
+import { COLUMNAS_CAMPOS, COLUMNAS_LOTES, exportarCampos, exportarLotes } from "./agro/importarCamposLotes";
 import { crearXlsx, type Hoja, type ValorCelda } from "./xlsx";
 import type { CampoDef, EntidadDef } from "./entidades/tipos";
 
 /** Hojas de la planilla y la entidad que importa cada una (el nombre de la hoja es el que busca Importar). */
 export const HOJAS_CARGA: { hoja: string; slug: string }[] = [
-  { hoja: "Campos y lotes", slug: "campos" },
+  { hoja: "Campos", slug: "campos" },
+  { hoja: "Lotes por campaña", slug: "lotes" },
   { hoja: "Ingenieros agrónomos", slug: "agronomos" },
   { hoja: "Clientes", slug: "clientes" },
   { hoja: "Proveedores", slug: "proveedores" },
@@ -109,34 +110,41 @@ export async function planillaDeCarga(hoy = new Date()): Promise<Buffer> {
       ["2. Completá las celdas vacías y agregá abajo, una fila por registro, lo que todavía no está cargado. Los títulos con * son obligatorios. La segunda fila (gris) es de ayuda: se puede dejar o borrar, el ERP la ignora."],
       ["   Importante: al importar, lo ya cargado NO se pisa. Solo se completan los datos vacíos. Para corregir un dato que ya tiene valor, hacelo en la ficha del ERP (el ERP avisa cuando el archivo trae un valor distinto)."],
       ["3. En las columnas con lista, elegí el valor de la lista. Fechas en formato dd/mm/aaaa, números sin símbolos (ej. 1234,5)."],
-      ["4. La hoja «Campos y lotes» ya trae lo cargado: agregá filas con los lotes que faltan (una por lote y cultivo). Lo existente no se duplica."],
+      ["4. Campos: la hoja «Campos» es solo el campo con su arrendamiento (en un campo propio, el valor estimado). La hoja «Lotes por campaña» lleva una fila por lote y campaña (Agricultura con su cultivo, o Ganadería). Lo existente no se duplica: se actualiza con lo del archivo."],
       ["5. Si no tenés un dato, dejalo vacío: la ficha se crea igual cuando se puede y queda marcada para completar. Los registros se reconocen por patente, CUIT/CUIL o nombre: no cambies esos datos en las filas ya cargadas."],
       [""],
       ["Cómo importarla en el ERP"],
       ["Entrá al módulo que corresponde → Importar → subí ESTE MISMO ARCHIVO: el ERP toma solo la hoja de ese módulo (ej. en Clientes → Importar lee la hoja «Clientes»). Vas a ver una vista previa que dice, fila por fila, si es nuevo, qué datos completa o si no cambia nada, y los errores antes de guardar."],
-      ["Orden recomendado: Ingenieros agrónomos → Campos y lotes → Clientes → Proveedores → Choferes → Tractores y acoplados → Equipos → el resto."],
+      ["Orden recomendado: Ingenieros agrónomos → Campos → Lotes por campaña → Clientes → Proveedores → Choferes → Tractores y acoplados → Equipos → el resto."],
       [""],
       ["La hoja «Fichas incompletas» lista lo que ya está cargado pero le faltan datos: eso se completa directamente en el ERP (no se importa)."],
     ],
   }];
-  // Campos y lotes: con lo ya cargado (reimportarlo no duplica)
+  // Campos (con su arrendamiento) y lotes por campaña, con lo ya cargado (reimportarlos no duplica) (FB-080)
   const cultivos = (await prisma.cultivo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } })).map((c) => c.nombre);
   const agronomos = (await prisma.agronomo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } })).map((a) => a.nombre);
-  const idx = (t: string) => COLUMNAS_EXPORTACION.indexOf(t);
+  const ayudaCampos: Record<string, string> = { Campo: "Nombre del campo", "Hectáreas totales": "Total del campo", Tenencia: "Propio o Alquilado", "Inicio contrato": "dd/mm/aaaa", "Vencimiento contrato": "dd/mm/aaaa", "Forma del arrendamiento": "Monto, grano o carne por ha", Moneda: "Solo monto por ha", "Valor por ha": "Monto, quintales o kg por ha", Grano: "Solo grano por ha" };
   hojas.push({
-    nombre: "Campos y lotes", titulos: true, ayuda: true, anchos: COLUMNAS_EXPORTACION.map((t) => Math.max(14, t.length + 4)),
-    filas: [
-      COLUMNAS_EXPORTACION,
-      COLUMNAS_EXPORTACION.map((t) => `(${({ Campo: "Nombre del campo", Lote: "Número o nombre", "Ha campo": "Total del campo (se repite en cada lote)", "Ha lote": "Solo las de ese lote", "Propio / arrendado": "Propio o Arrendado", "Vencimiento contrato": "dd/mm/aaaa", Cultivo: "Ej. Trigo", "Ha cultivo": "Si no es todo el lote", "Campaña": "Ej. 2026/2027", "Ha ganado": "Ha con ganado", "Ganado desde": "dd/mm/aaaa" } as Record<string, string>)[t] ?? "texto"}) — borrar esta fila`),
-      ...(await exportarCamposLotes(hoy)),
-    ],
+    nombre: "Campos", titulos: true, ayuda: true, anchos: COLUMNAS_CAMPOS.map((t) => Math.max(14, t.length + 4)),
+    filas: [COLUMNAS_CAMPOS, COLUMNAS_CAMPOS.map((t) => `(${ayudaCampos[t] ?? "texto"}) — borrar esta fila`), ...(await exportarCampos())],
     listas: [
-      { columna: idx("Propio / arrendado"), opciones: ["Propio", "Arrendado"] },
-      { columna: idx("Cultivo"), opciones: cultivos },
-      { columna: idx("Ing. agrónomo"), opciones: agronomos },
+      { columna: COLUMNAS_CAMPOS.indexOf("Tenencia"), opciones: ["Propio", "Alquilado"] },
+      { columna: COLUMNAS_CAMPOS.indexOf("Forma del arrendamiento"), opciones: ["Monto por ha", "Grano por ha", "Kilos de carne por ha"] },
+      { columna: COLUMNAS_CAMPOS.indexOf("Moneda"), opciones: ["Pesos", "USD"] },
+      { columna: COLUMNAS_CAMPOS.indexOf("Grano"), opciones: ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo"] },
+      { columna: COLUMNAS_CAMPOS.indexOf("Ingeniero agrónomo"), opciones: agronomos },
     ],
   });
-  for (const { hoja, slug } of HOJAS_CARGA.slice(1)) {
+  const ayudaLotes: Record<string, string> = { "Campaña": "Ej. 2026/2027", Campo: "Tiene que estar en «Campos»", Lote: "Número o nombre", "Hectáreas": "Del uso en esa campaña", Uso: "Agricultura o Ganadería", Cultivo: "Solo agricultura" };
+  hojas.push({
+    nombre: "Lotes por campaña", titulos: true, ayuda: true, anchos: COLUMNAS_LOTES.map((t) => Math.max(14, t.length + 4)),
+    filas: [COLUMNAS_LOTES, COLUMNAS_LOTES.map((t) => `(${ayudaLotes[t] ?? "texto"}) — borrar esta fila`), ...(await exportarLotes())],
+    listas: [
+      { columna: COLUMNAS_LOTES.indexOf("Uso"), opciones: ["Agricultura", "Ganadería"] },
+      { columna: COLUMNAS_LOTES.indexOf("Cultivo"), opciones: cultivos },
+    ],
+  });
+  for (const { hoja, slug } of HOJAS_CARGA.slice(2)) {
     if (slug === "vehiculos") {
       const cam = obtenerEntidad("camiones")!, aco = obtenerEntidad("acoplados")!;
       hojas.push(await hojaEntidad(hoja, [cam, aco], camposVehiculos(cam, aco)));

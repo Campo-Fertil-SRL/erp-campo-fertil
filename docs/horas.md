@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 37 m | **5 h 20 m** |
-| **Interactivo** | 6 h 16 m | 3 h 07 m | — | 1 h 29 m | **10 h 52 m** |
-| **Total trabajo** | | | | | **16 h 12 m** |
+| **Interactivo** | 8 h 04 m | 3 h 07 m | — | 1 h 29 m | **12 h 40 m** |
+| **Total trabajo** | | | | | **18 h 00 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -200,6 +200,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-07 | 17:18 | 17:43 | 0 h 25 m | Interactivo | Desarrollo | 10 | FB-074: importación de adelantos (análisis, pantalla, pruebas, planilla modelo) y respuesta sobre reimportar campos |
 | 2026-10-07 | 17:44 | 18:01 | 0 h 17 m | Interactivo | Desarrollo | 10 | FB-075: borrar campos para volver a importarlos (SQL todo o nada, ERP.bat → 13 local u online, pruebas en PostgreSQL 16 y 18) |
 | 2026-10-09 | 00:19 | 00:27 | 0 h 08 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.29.0 (merge PR #12 tras el backup online de la usuaria) y PR #13 con la opción 13 |
+| 2026-10-09 a 10-11 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | FB-076 a FB-080: análisis y anotación de pedidos; diseño de campos/arrendamiento y planillas modelo (varias rondas cortas; duración aproximada) |
+| 2026-10-11 | 12:45 | 13:25 | 0 h 40 m | Interactivo | Desarrollo | 10 | FB-080: modelo y migración aditiva, cotizaciones, costo por campaña con reparto automático, importaciones de campos y lotes, pagos, pantallas, pruebas y revisión en navegador |
+| 2026-10-11 | 13:27 | 14:05 | 0 h 38 m | Interactivo | Desarrollo | 10 | FB-080 ganadería aparte en costos de campos; FB-081 estado de resultados de camiones mes a mes (cálculo, importación de gastos con factura, amortizaciones, pantalla, pruebas) y publicación de v0.31.0 |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
 > Los bloques del 25/09 anteriores a FB-005 se clasificaron por modo después (según si respondían a un mensaje de la usuaria o eran trabajo propio); la división fina entre categorías de esos bloques es aproximada al minuto.

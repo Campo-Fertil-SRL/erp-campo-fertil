@@ -5,7 +5,7 @@ export type EstadoRapido = { ok?: boolean; mensaje?: string; errores?: Record<st
 export interface CampoRapido {
   nombre: string;
   etiqueta: string;
-  tipo?: "texto" | "numero" | "fecha" | "opcion";
+  tipo?: "texto" | "numero" | "fecha" | "mes" | "opcion";
   opciones?: { valor: string; etiqueta: string }[];
   requerido?: boolean;
   valor?: string;
@@ -31,7 +31,7 @@ export function FormRapido({ accion, campos, ocultos = {}, boton, confirmar }: {
                 {c.opciones?.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
               </select>
             ) : (
-              <input name={c.nombre} type={c.tipo === "fecha" ? "date" : "text"} inputMode={c.tipo === "numero" ? "decimal" : undefined} defaultValue={c.valor} className={`input ${err[c.nombre] ? "!border-red-400" : ""}`} />
+              <input name={c.nombre} type={c.tipo === "fecha" ? "date" : c.tipo === "mes" ? "month" : "text"} inputMode={c.tipo === "numero" ? "decimal" : undefined} defaultValue={c.valor} className={`input ${err[c.nombre] ? "!border-red-400" : ""}`} />
             )}
           </label>
         ))}

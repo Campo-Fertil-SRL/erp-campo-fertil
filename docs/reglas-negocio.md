@@ -159,6 +159,25 @@
 - **Importación sobre registros ya cargados (FB-024)**: una fila se considera ya cargada si coincide la patente o el CUIT/CUIL, o todos los campos del nombre del registro (ej. razón social; apellido y nombre). En ese caso solo se guardan los campos que en la base están vacíos (revalidados en el servidor al confirmar); lo cargado nunca se pisa y los datos viejos del resto de la ficha no se revalidan. Si el archivo no agrega nada, la fila queda “sin cambios”. Completar requiere el permiso de editar del módulo; cada cambio queda auditado.
 - **Ingeniero agrónomo por campo**: su comisión se calcula tras la cosecha con la regla vigente de ese agrónomo (la de su cultivo o la general), por escalas de rendimiento, y guarda la copia de la regla (cambiarla después no altera lo calculado). Una regla de un agrónomo no se puede aplicar a un campo que no está a su cargo. Recalcular no duplica: las ya calculadas o aprobadas se saltean.
 
+## Campos, arrendamiento y costo por lote (FB-080)
+- **Campo**: hectáreas totales, tenencia y **arrendamiento** por campaña: monto por ha (pesos o USD), grano por ha (quintales; soja, maíz, trigo, girasol o sorgo) o kilos de carne por ha. En un campo **propio** es el **valor estimado**. Costo de la campaña = valor por ha × hectáreas del campo.
+- **Lotes por campaña**: el uso del lote (agricultura con cultivo, o ganadería) se identifica por campaña. Varias filas del mismo lote en una campaña son cosechas sucesivas sobre la **misma tierra** (cuentan una vez).
+- **Reparto automático**: el costo del campo se reparte entre los lotes en uso según sus hectáreas (las ha sin usar quedan repartidas entre ellos según su %; se informan aparte con lo que costaron). Dentro de un lote con varias cosechas, se reparte entre ellas según sus hectáreas. La suma siempre da exacto el total.
+- **Cotizaciones**: para convertir un movimiento se usa la del **día** o, si ese día no hubo, la del **último día hábil anterior**. Al registrar un pago se exige una cotización de hasta 10 días antes. Quintales → pesos: qq × pizarra ($/t) ÷ 10.
+- **Pagos del arrendamiento**: en la unidad del contrato (monto, qq o kg), valuados al día del pago y guardados con la cotización usada (no cambian si la cotización se corrige después). Se anulan, no se borran. Lo pendiente se valúa con la última cotización (o la del último día de la campaña si ya terminó).
+- **Dólares**: el costo de producción y el ingreso de cada cultivo se pasan a USD movimiento por movimiento con el dólar de su fecha (la maquinaria propia, con el de la última labor).
+- **Ganadería aparte**: los costos de campos son agrícolas. La parte del costo del campo que corresponde a los lotes con ganadería (por sus hectáreas, incluida su parte de las ha sin usar) se calcula pero **no se suma** al costo agrícola: se lleva aparte (más adelante, por mes).
+- **Lotes con pérdida**: cultivos ya cosechados con resultado negativo.
+
+## Estado de resultados de camiones (FB-081)
+- Mes a mes, de la flota completa o de un camión (tractor). **Facturación**: importe de los viajes con camión propio a clientes que **no** son la propia empresa (cliente interno). Los viajes internos no facturan, pero su comisión sí es costo.
+- **Liquidación choferes**: comisión de cada viaje + sueldo fijo mensual completo, repartido entre los camiones según los viajes del chofer en el mes (sin viajes: solo en la flota completa).
+- **Gastos de viajes**: gastos de los viajes salvo peajes (van en su línea). **Mantenimientos**: costo total del mantenimiento (repuestos + mano de obra, o servicio completo) y cubiertas.
+- **Gastos de flota** por categoría: leyes sociales; gastos fijos (seguro, patente, rastreo satelital); revisión técnica (VTV/RTO); otros (lavado, multa, otro). Los gastos de un acoplado van al tractor con el que viajó ese mes (o al de su equipo).
+- **Amortización**: valor mensual por camión, vigente desde el mes cargado hasta que se carga otro; se guarda el historial.
+- **Importación de gastos**: un gasto ya cargado (misma factura para el camión, o mismo camión, fecha, tipo e importe) no se vuelve a importar; todo o nada.
+- **Litros / km**: litros cargados ÷ km por odómetro de las cargas, solo de camiones con odómetro en el mes.
+
 ## Seguridad, backups y auditoría (Etapa 10)
 - **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.
 - **Contraseñas**: mínimo 8 caracteres con letras y números. Cada usuario puede cambiar la suya (exige la actual); al cambiarla se cierran sus otras sesiones. Un administrador puede resetear la de otro usuario (cierra todas sus sesiones).

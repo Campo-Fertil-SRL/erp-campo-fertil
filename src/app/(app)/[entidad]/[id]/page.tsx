@@ -14,6 +14,7 @@ import { SeccionDocumentosEquipo } from "./SeccionDocumentosEquipo";
 import { fichasIncompletas } from "@/lib/flota/ficha";
 import { SeccionChofer, SeccionCliente, SeccionCosecha, SeccionProveedor } from "./Secciones";
 import { SeccionCampo } from "./SeccionCampo";
+import { SeccionArrendamiento } from "./SeccionArrendamiento";
 import { SeccionSiembra } from "./SeccionSiembra";
 
 const MENSAJES: Record<string, string> = {
@@ -64,6 +65,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
 
+      {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
       {def.slug === "campos" && <div className="mt-6"><SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}

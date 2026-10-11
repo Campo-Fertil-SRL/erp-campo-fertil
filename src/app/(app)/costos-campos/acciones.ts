@@ -1,0 +1,60 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { Decimal } from "decimal.js";
+import { prisma } from "@/lib/db";
+import { requerirPermiso } from "@/lib/auth";
+import { auditar } from "@/lib/auditoria";
+import { parsearNumero } from "@/lib/validaciones";
+import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
+import { actualizarCotizaciones, dia, esTipoCotizacion } from "@/lib/cotizaciones";
+import type { EstadoRapido } from "@/components/FormRapido";
+
+const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+
+export async function registrarPagoArrendamientoAccion(campoId: number, ciclo: string, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("campos.editar");
+    const cant = parsearNumero(t(f, "cantidad"));
+    if (!cant || cant === "NaN") return { mensaje: "Cantidad inválida", errores: { cantidad: "Inválida" } };
+    // Si es un pago de hoy o de días recientes y todavía no está la cotización, se intenta traerla primero
+    await actualizarCotizaciones().catch(() => null);
+    const r = await registrarPagoArrendamiento({ campoId, ciclo, fecha: t(f, "fecha"), cantidad: cant, observaciones: t(f, "observaciones") }, u.id);
+    if (!r.ok) return { mensaje: r.error };
+    revalidatePath(`/campos/${campoId}`);
+    revalidatePath("/costos-campos");
+    return { ok: true, mensaje: "Pago registrado." };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}
+
+export async function anularPagoArrendamientoAccion(id: number, campoId: number) {
+  const u = await requerirPermiso("campos.editar");
+  await anularPagoArrendamiento(id, u.id);
+  revalidatePath(`/campos/${campoId}`);
+  revalidatePath("/costos-campos");
+}
+
+export async function traerCotizacionesAccion() {
+  await requerirPermiso("campos.editar");
+  await actualizarCotizaciones(true);
+  revalidatePath("/cotizaciones");
+  revalidatePath("/costos-campos");
+}
+
+/** Carga a mano (o corrige) la cotización de un día. Lo cargado a mano no se pisa al traer de internet. */
+export async function cargarCotizacionAccion(_p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("campos.editar");
+    const tipo = t(f, "tipo"), fecha = t(f, "fecha"), valor = parsearNumero(t(f, "valor"));
+    if (!esTipoCotizacion(tipo)) return { mensaje: "Elegí qué cotización es", errores: { tipo: "Obligatorio" } };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { mensaje: "Fecha inválida", errores: { fecha: "Obligatoria" } };
+    if (!valor || valor === "NaN" || !new Decimal(valor).gt(0)) return { mensaje: "Valor inválido", errores: { valor: "Mayor a cero" } };
+    const f0 = dia(fecha);
+    if (f0.getTime() > dia(new Date()).getTime()) return { mensaje: "La fecha no puede ser futura", errores: { fecha: "Futura" } };
+    const antes = await prisma.cotizacion.findUnique({ where: { tipo_fecha: { tipo, fecha: f0 } } });
+    const c = await prisma.cotizacion.upsert({ where: { tipo_fecha: { tipo, fecha: f0 } }, create: { tipo, fecha: f0, valor, fuente: "MANUAL", usuarioId: u.id }, update: { valor, fuente: "MANUAL", usuarioId: u.id } });
+    await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "cotizaciones", registroId: c.id, antes, despues: c });
+    revalidatePath("/cotizaciones");
+    revalidatePath("/costos-campos");
+    return { ok: true, mensaje: "Cotización guardada." };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}
