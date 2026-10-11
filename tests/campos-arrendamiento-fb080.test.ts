@@ -3,7 +3,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
 import { leerCsv } from "@/lib/importacion";
 import { TablaCotizaciones, interpretarDolar, interpretarPizarra, valuar } from "@/lib/cotizaciones";
-import { costosCampania, haFisicas, registrarPagoArrendamiento, repartirCosto } from "@/lib/agro/arrendamiento";
+import { costosCampania, haFisicas, registrarPagoArrendamiento, repartirCosto, separarGanaderia } from "@/lib/agro/arrendamiento";
 import { confirmarImportacionCamposNuevos, confirmarImportacionLotes, prepararImportacionCamposNuevos, prepararImportacionLotes } from "@/lib/agro/importarCamposLotes";
 import { limpiar, adminId } from "./helpers";
 
@@ -70,6 +70,9 @@ describe("FB-080: reparto automático del costo del campo", () => {
     expect(r.lotes[0].usos.map((u) => [u.costo.ars.toString(), u.pct.toString()])).toEqual([["225", "25"], ["225", "25"]]);
     expect(r.lotes[1].costo.ars.toString()).toBe("450");
     expect(r.lotes[0].costo.usd).toBeNull();
+    // La ganadería se lleva aparte: su parte no entra en el costo agrícola
+    const sep = separarGanaderia(r);
+    expect([sep.agricola.costo.ars.toString(), sep.agricola.ha.toString(), sep.ganaderia.costo.ars.toString(), sep.ganaderia.ha.toString()]).toEqual(["450", "150", "450", "150"]);
   });
 });
 

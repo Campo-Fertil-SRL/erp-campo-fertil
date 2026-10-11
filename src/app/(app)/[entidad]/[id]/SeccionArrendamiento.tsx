@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { tienePermiso } from "@/lib/auth-core";
 import { FormRapido } from "@/components/FormRapido";
 import { Insignia } from "@/components/ui";
-import { ciclosDisponibles, costoCampoEnCiclo, describirContrato, unidadContrato } from "@/lib/agro/arrendamiento";
+import { ciclosDisponibles, costoCampoEnCiclo, describirContrato, separarGanaderia, unidadContrato } from "@/lib/agro/arrendamiento";
 import { cicloActual } from "@/lib/agro/importarCampos";
 import { fecha, num, pesosEnteros, dolaresEnteros } from "@/lib/formato";
 import { anularPagoArrendamientoAccion, registrarPagoArrendamientoAccion } from "../../costos-campos/acciones";
@@ -20,6 +20,7 @@ export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, permis
   const puede = tienePermiso({ permisos }, "campos.editar");
   const c = costo.contrato;
   const alquilado = campo.tenencia === "ALQUILADO";
+  const sep = separarGanaderia(reparto);
   const ambos = (ars: { toString(): string }, usd: { toString(): string } | null) => <>{pesosEnteros(ars.toString())} <span className="text-gray-500">· {usd === null ? "US$ —" : dolaresEnteros(usd.toString())}</span></>;
 
   return (
@@ -43,11 +44,12 @@ export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, permis
           <table className="tabla">
             <thead><tr><th>Lote</th><th>Uso en {ciclo}</th><th className="text-right">Ha</th><th className="text-right">% del costo</th><th className="text-right">Costo asignado</th></tr></thead>
             <tbody>
-              {reparto.lotes.flatMap((l) => l.usos.map((u) => (
+              {reparto.lotes.flatMap((l) => l.usos.filter((u) => u.tipo === "CULTIVO").map((u) => (
                 <tr key={u.clave}><td>{l.lote}</td><td>{u.tipo === "GANADO" ? "Ganadería" : u.etiqueta}</td><td className="text-right">{num(u.ha.toString())}</td><td className="text-right">{num(u.pct.toString())} %</td><td className="text-right">{ambos(u.costo.ars, u.costo.usd)}</td></tr>
               )))}
             </tbody>
           </table>
+          {sep.ganaderia.ha.gt(0) && <p className="mt-1 text-xs text-amber-800">Ganadería: {num(sep.ganaderia.ha.toString())} ha · {pesosEnteros(sep.ganaderia.costo.ars.toString())} del costo del campo, se lleva aparte (no entra en el costo agrícola).</p>}
           <p className="mt-1 text-xs text-gray-600">Usadas {num(reparto.haUsadas.toString())} ha{reparto.haSinUsar.gt(0) ? ` · sin usar ${num(reparto.haSinUsar.toString())} ha (${pesosEnteros(reparto.costoSinUso.ars.toString())}), repartido entre los usos según su %` : ""}.</p>
         </div>
       )}

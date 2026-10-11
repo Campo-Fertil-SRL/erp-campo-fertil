@@ -166,7 +166,8 @@
 - **Cotizaciones**: para convertir un movimiento se usa la del **día** o, si ese día no hubo, la del **último día hábil anterior**. Al registrar un pago se exige una cotización de hasta 10 días antes. Quintales → pesos: qq × pizarra ($/t) ÷ 10.
 - **Pagos del arrendamiento**: en la unidad del contrato (monto, qq o kg), valuados al día del pago y guardados con la cotización usada (no cambian si la cotización se corrige después). Se anulan, no se borran. Lo pendiente se valúa con la última cotización (o la del último día de la campaña si ya terminó).
 - **Dólares**: el costo de producción y el ingreso de cada cultivo se pasan a USD movimiento por movimiento con el dólar de su fecha (la maquinaria propia, con el de la última labor).
-- **Lotes con pérdida**: cultivos ya cosechados con resultado negativo. La ganadería por ahora solo lleva el costo del campo (sus ingresos se ven más adelante, por mes).
+- **Ganadería aparte**: los costos de campos son agrícolas. La parte del costo del campo que corresponde a los lotes con ganadería (por sus hectáreas, incluida su parte de las ha sin usar) se calcula pero **no se suma** al costo agrícola: se lleva aparte (más adelante, por mes).
+- **Lotes con pérdida**: cultivos ya cosechados con resultado negativo.
 
 ## Seguridad, backups y auditoría (Etapa 10)
 - **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.

@@ -306,3 +306,25 @@ export async function anularPagoArrendamiento(id: number, usuarioId: number): Pr
     return { ok: true as const };
   });
 }
+
+/**
+ * Agricultura y ganadería por separado (FB-080, pedido de la usuaria): la ganadería se lleva aparte. Su parte del costo
+ * del campo (según las hectáreas que usa, incluida su parte de las ha sin usar) NO se suma al costo agrícola.
+ */
+export function separarGanaderia(reparto: Reparto) {
+  const z = (): Importe => ({ ars: new Decimal(0), usd: new Decimal(0) });
+  const sumar = (a: Importe, b: Importe): Importe => ({ ars: a.ars.add(b.ars), usd: a.usd === null || b.usd === null ? null : a.usd.add(b.usd) });
+  const res = { agricola: { costo: z(), ha: new Decimal(0) }, ganaderia: { costo: z(), ha: new Decimal(0) } };
+  for (const l of reparto.lotes) {
+    const sumaUsos = l.usos.reduce((a, u) => a.add(u.ha), new Decimal(0));
+    for (const u of l.usos) {
+      const g = u.tipo === "GANADO" ? res.ganaderia : res.agricola;
+      g.costo = sumar(g.costo, u.costo);
+      // Hectáreas físicas del lote que corresponden a este uso
+      if (sumaUsos.gt(0)) g.ha = g.ha.add(l.haFisicas.mul(u.ha).div(sumaUsos));
+    }
+  }
+  res.agricola.ha = res.agricola.ha.toDecimalPlaces(2);
+  res.ganaderia.ha = res.ganaderia.ha.toDecimalPlaces(2);
+  return res;
+}
