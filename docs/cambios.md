@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.31.1 — Sin Finanzas y sin facturación en el tablero de transporte (FB-082) (2026-10-11)
+- **Finanzas deshabilitado para todos los usuarios** (también el administrador): facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes y caja y bancos desaparecen del menú y del Dashboard, y sus pantallas no se pueden abrir. Los permisos guardados no se borran: si se vuelve a habilitar, quedan como estaban. En Usuarios/Roles esos ítems figuran como «módulo deshabilitado para todos».
+- **Tablero de transporte**: se sacaron «Facturados en el período», «Pendientes de facturar» y la lista de pendientes de facturar (la facturación no se lleva por el ERP). La ficha del viaje ya no muestra el dato de facturación.
+
 ## v0.31.0 — Estado de resultados de camiones mes a mes (FB-081) (2026-10-11)
 - **Costos → Resultado de camiones** (nuevo): mes a mes, de toda la flota o de un camión. Facturación (viajes a terceros: el cliente no es Campo Fértil) − liquidación choferes − leyes sociales − gastos de viajes − combustible − mantenimientos (repuestos + mano de obra o servicio completo, y cubiertas) − peajes − amortizaciones − gastos fijos (seguro, patente, rastreo) − revisión técnica − otros = **resultado**, con el margen sobre la facturación.
 - Indicadores: viajes, km recorridos, litros de gasoil y **litros / km**.

@@ -10,7 +10,7 @@ export const metadata = { title: "Tablero de transporte" };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s: string | undefined, def: Date) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : def);
 
-/** Tablero de Transporte (FB-032): estado de cada camión, fletes del período, clientes, retornos y facturación. */
+/** Tablero de Transporte (FB-032): estado de cada camión, fletes del período, clientes y retornos. La facturación no se lleva por acá (FB-082). */
 export default async function TableroTransporte({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string }> }) {
   await requerirPermisoPagina("viajes.ver");
   const sp = await searchParams;
@@ -19,15 +19,11 @@ export default async function TableroTransporte({ searchParams }: { searchParams
   const hasta = aFecha(sp.hasta, hoy);
   const periodo = { fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" } };
 
-  const [camiones, activos, viajes, unidades, facturadosPeriodo, pendientesTodos] = await Promise.all([
+  const [camiones, activos, viajes, unidades] = await Promise.all([
     prisma.equipo.findMany({ where: { activo: true, categoria: "CAMION" }, include: { estado: true, choferHabitual: true }, orderBy: [{ interno: "asc" }] }),
     prisma.viaje.findMany({ where: { camionId: { not: null }, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }] }, include: { origen: true, destino: true, cliente: true, chofer: true, acoplado: true, retornoOrigen: true, retornoDestino: true }, orderBy: { fecha: "desc" } }),
     prisma.viaje.findMany({ where: periodo, include: { cliente: true, origen: true, destino: true, viajeRetorno: { include: { destino: true, cliente: true } }, viajeIda: true } }),
     prisma.unidad.findMany({ where: { activo: true }, include: { acoplado: true } }),
-    // Facturación por FECHA DE FACTURA (FB-038): viajes cuya factura se emitió en el período
-    prisma.viaje.findMany({ where: { factura: { fecha: { gte: desde, lte: hasta }, estado: { not: "ANULADO" } } }, select: { importe: true } }),
-    // Pendientes de facturar: todos los finalizados sin factura hasta la fecha elegida
-    prisma.viaje.findMany({ where: { estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, fecha: { lte: hasta }, cliente: { interno: false } }, include: { cliente: true, origen: true, destino: true }, orderBy: { fecha: "asc" } }),
   ]);
 
   // Clientes a los que más se viaja en el período
@@ -46,8 +42,6 @@ export default async function TableroTransporte({ searchParams }: { searchParams
   const sinRetorno = idas.filter((v) => !v.viajeRetorno);
 
   const suma = (l: { importe: { toString(): string } }[]) => l.reduce((a, v) => a + Number(v.importe.toString()), 0);
-  const facturados = facturadosPeriodo;
-  const pendientes = pendientesTodos;
 
   return (
     <>
@@ -60,10 +54,8 @@ export default async function TableroTransporte({ searchParams }: { searchParams
         <button className="btn-secundario">Ver período</button>
       </form>
 
-      <section className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="mb-5 grid grid-cols-2 gap-3">
         <Kpi titulo="Fletes del período" valor={viajes.length} detalle={`${num(tnTotal)} t · ${pesos(suma(viajes))}`} href={`/viajes?desde=${iso(desde)}&hasta=${iso(hasta)}`} />
-        <Kpi titulo="Facturados en el período" valor={facturados.length} detalle={`${pesos(suma(facturados))} · por fecha de factura`} />
-        <Kpi titulo="Pendientes de facturar" valor={pendientes.length} detalle={`${pesos(suma(pendientes))} · finalizados sin factura`} href="/facturas/nueva" />
         <Kpi titulo="Con retorno" valor={`${conRetorno.length} de ${idas.length}`} detalle={idas.length ? `${Math.round((conRetorno.length / idas.length) * 100)} % de los viajes con destino de retorno` : "Sin viajes con destino de retorno"} />
       </section>
 
@@ -125,18 +117,6 @@ export default async function TableroTransporte({ searchParams }: { searchParams
         </section>
       </div>
 
-      <section className="tarjeta mt-5 overflow-x-auto p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Pendientes de facturar ({pendientes.length} · {pesos(suma(pendientes))}) · viajes finalizados sin factura hasta el {fecha(hasta)}</h2>
-          {pendientes.length > 0 && <Link href="/facturas/nueva" className="btn-secundario !py-1.5 text-sm">Facturar</Link>}
-        </div>
-        {pendientes.length === 0 ? <Vacio>No hay viajes finalizados sin facturar.</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Viaje</th><th>Fecha</th><th>Cliente</th><th>Recorrido</th><th className="text-right">Neto sin IVA</th></tr></thead>
-            <tbody>{pendientes.map((v) => <tr key={v.id}><td><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link></td><td>{fecha(v.fecha)}</td><td>{v.cliente.razonSocial}</td><td>{v.origen.nombre} → {v.destino.nombre}</td><td className="text-right">{pesos(v.importe)}</td></tr>)}</tbody>
-          </table>
-        )}
-      </section>
     </>
   );
 }

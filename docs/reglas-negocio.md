@@ -178,6 +178,9 @@
 - **Importación de gastos**: un gasto ya cargado (misma factura para el camión, o mismo camión, fecha, tipo e importe) no se vuelve a importar; todo o nada.
 - **Litros / km**: litros cargados ÷ km por odómetro de las cargas, solo de camiones con odómetro en el mes.
 
+## Módulos deshabilitados (FB-082)
+- `MODULOS_DESHABILITADOS` (`src/lib/permisos-catalogo.ts`): sus permisos no se otorgan a nadie, ni al administrador, aunque estén guardados en el rol o en el usuario. Hoy: todo Finanzas (facturación, cobranzas, facturas de proveedores, pagos, cuentas corrientes, caja y bancos). Volver a habilitar es sacar el módulo de esa lista (los permisos guardados vuelven a valer).
+
 ## Seguridad, backups y auditoría (Etapa 10)
 - **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.
 - **Contraseñas**: mínimo 8 caracteres con letras y números. Cada usuario puede cambiar la suya (exige la actual); al cambiarla se cierran sus otras sesiones. Un administrador puede resetear la de otro usuario (cierra todas sus sesiones).

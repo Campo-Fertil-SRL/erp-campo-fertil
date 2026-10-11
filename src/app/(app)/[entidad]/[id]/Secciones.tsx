@@ -41,7 +41,7 @@ export async function SeccionCosecha({ cosechaId }: { cosechaId: number }) {
 }
 
 /** Proveedor: sus órdenes de compra y lo comprado (Etapa 6). La cuenta corriente llega en la Etapa 7. */
-export async function SeccionProveedor({ proveedorId, puedeVer }: { proveedorId: number; puedeVer: boolean }) {
+export async function SeccionProveedor({ proveedorId, puedeVer, verCuenta = false }: { proveedorId: number; puedeVer: boolean; verCuenta?: boolean }) {
   if (!puedeVer) return null;
   const [ordenes, recibido] = await Promise.all([
     prisma.ordenCompra.findMany({ where: { proveedorId }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 20 }),
@@ -52,7 +52,7 @@ export async function SeccionProveedor({ proveedorId, puedeVer }: { proveedorId:
     <section className="tarjeta mb-5 p-4 text-sm">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">Órdenes de compra</h2>
-        <span className="text-gray-500">Mercadería recibida (neto): {pesos(totalRecibido)} · <Link className="text-marca-700 hover:underline" href={`/cuentas-corrientes/proveedores/${proveedorId}`}>cuenta corriente</Link></span>
+        <span className="text-gray-500">Mercadería recibida (neto): {pesos(totalRecibido)}{verCuenta && <> · <Link className="text-marca-700 hover:underline" href={`/cuentas-corrientes/proveedores/${proveedorId}`}>cuenta corriente</Link></>}</span>
       </div>
       {ordenes.length === 0 ? <p className="text-gray-500">Sin órdenes de compra.</p> : (
         <ul className="space-y-1">

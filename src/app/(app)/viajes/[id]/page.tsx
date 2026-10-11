@@ -90,7 +90,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
                 <Dato t="Chofer">{v.chofer ? <Link className="text-marca-700 hover:underline" href={`/choferes/${v.chofer.id}`}>{v.chofer.apellido}, {v.chofer.nombre}</Link> : "—"}</Dato>
               </>
             )}
-            <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>
+            {tienePermiso(u, "facturacion.ver") && <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>}
             <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}{v.lote ? ` · lote ${v.lote.nombre}` : ""}</> : "De terceros"}</Dato>
             <Dato t="Facturación al cliente">{pesos(v.importe)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">Con IVA {num(ivaCliente.alicuota)} %: <b>{pesos(ivaCliente.total)}</b></span></Dato>
             {v.tipoTransporte === "CONTRATADO" ? (

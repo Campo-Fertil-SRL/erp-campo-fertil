@@ -70,7 +70,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}
-      {def.slug === "proveedores" && <SeccionProveedor proveedorId={id} puedeVer={tienePermiso(u, "compras.ver")} />}
+      {def.slug === "proveedores" && <SeccionProveedor proveedorId={id} puedeVer={tienePermiso(u, "compras.ver")} verCuenta={tienePermiso(u, "cuentas_corrientes.ver")} />}
       {def.slug === "cosechas" && <SeccionCosecha cosechaId={id} />}
       {def.slug === "lotes" && (
         <p className="mt-4 text-sm"><Link className="text-marca-700 hover:underline" href={`/campos/${reg.campoId}`}>Ver campo →</Link></p>
