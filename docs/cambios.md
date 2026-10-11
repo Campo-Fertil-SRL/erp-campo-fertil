@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## Corrección: ERP.bat → 13 con pagos del arrendamiento (FB-083) (2026-10-11)
+- «Borrar campos para volver a importarlos» fallaba sin borrar nada cuando había **pagos del arrendamiento** cargados (tabla nueva de v0.30.0). Ahora también los borra y los muestra en el conteo. Solo cambia el script de la PC (no hace falta publicar online).
+
 ## v0.31.1 — Sin Finanzas y sin facturación en el tablero de transporte (FB-082) (2026-10-11)
 - **Finanzas deshabilitado para todos los usuarios** (también el administrador): facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes y caja y bancos desaparecen del menú y del Dashboard, y sus pantallas no se pueden abrir. Los permisos guardados no se borran: si se vuelve a habilitar, quedan como estaban. En Usuarios/Roles esos ítems figuran como «módulo deshabilitado para todos».
 - **Tablero de transporte**: se sacaron «Facturados en el período», «Pendientes de facturar» y la lista de pendientes de facturar (la facturación no se lleva por el ERP). La ficha del viaje ya no muestra el dato de facturación.
