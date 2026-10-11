@@ -112,11 +112,11 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "contrato", etiqueta: "Contrato / referencia", tipo: "texto", seccion: "Contrato" },
       { nombre: "inicioContrato", etiqueta: "Inicio del contrato", tipo: "fecha", seccion: "Contrato" },
       { nombre: "vencimientoContrato", etiqueta: "Vencimiento del contrato", tipo: "fecha", seccion: "Contrato" },
-      { nombre: "alquilerMonto", etiqueta: "Alquiler (monto)", tipo: "decimal", min: 0, seccion: "Contrato" },
-      {
-        nombre: "alquilerModalidad", etiqueta: "Modalidad del alquiler", tipo: "opcion", seccion: "Contrato",
-        opciones: op(["ARS_ANUAL", "$ por año"], ["ARS_HA", "$ por ha"], ["USD_HA", "USD por ha"], ["QQ_SOJA_HA", "qq de soja por ha"], ["PORCENTAJE", "% de la cosecha"]),
-      },
+      // Arrendamiento (FB-080): en un campo propio es el valor estimado. Se usa para el costo del campo por campaña.
+      { nombre: "arrendamientoForma", etiqueta: "Forma del arrendamiento", tipo: "opcion", seccion: "Arrendamiento", opciones: op(["MONTO_HA", "Monto por ha"], ["GRANO_HA", "Grano por ha (quintales)"], ["CARNE_HA", "Kilos de carne por ha"]), ayuda: "En un campo propio: el valor estimado (como si se alquilara)" },
+      { nombre: "arrendamientoValorHa", etiqueta: "Valor por ha (por campaña)", tipo: "decimal", min: 0, seccion: "Arrendamiento", ayuda: "Monto, quintales o kg de carne por ha, según la forma" },
+      { nombre: "arrendamientoMoneda", etiqueta: "Moneda (monto por ha)", tipo: "opcion", seccion: "Arrendamiento", opciones: op(["ARS", "Pesos"], ["USD", "Dólares (USD)"]) },
+      { nombre: "arrendamientoGrano", etiqueta: "Grano (grano por ha)", tipo: "opcion", seccion: "Arrendamiento", opciones: op(["SOJA", "Soja"], ["MAIZ", "Maíz"], ["TRIGO", "Trigo"], ["GIRASOL", "Girasol"], ["SORGO", "Sorgo"]), ayuda: "Se valúa con la pizarra de Rosario del día de cada pago" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
     ],
   },

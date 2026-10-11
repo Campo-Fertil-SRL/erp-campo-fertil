@@ -5,7 +5,7 @@ import { listar } from "@/lib/entidades/servicio";
 import { valorExportable } from "@/lib/entidades/presentacion";
 import { auditar } from "@/lib/auditoria";
 import { aCsv } from "@/lib/csv";
-import { COLUMNAS_EXPORTACION, exportarCamposLotes } from "@/lib/agro/importarCampos";
+import { COLUMNAS_CAMPOS, exportarCampos } from "@/lib/agro/importarCamposLotes";
 
 export async function GET(req: Request, { params }: { params: Promise<{ entidad: string }> }) {
   const def = obtenerEntidad((await params).entidad);
@@ -13,11 +13,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ entidad:
   const u = await obtenerUsuario();
   if (!u) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!tienePermiso(u, permisoDe(def, "exportar"))) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
-  // Campos: en el mismo formato que la importación (una fila por lote), para completarlo y volver a subirlo (FB-020)
+  // Campos: en el mismo formato que la importación de campos (FB-080), para completarlo y volver a subirlo
   if (def.slug === "campos") {
-    const filas = await exportarCamposLotes();
+    const filas = await exportarCampos();
     await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "campos", despues: { filas: filas.length } });
-    return new NextResponse(aCsv(COLUMNAS_EXPORTACION, filas), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="campos-y-lotes-${new Date().toISOString().slice(0, 10)}.csv"` } });
+    return new NextResponse(aCsv(COLUMNAS_CAMPOS, filas), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="campos-${new Date().toISOString().slice(0, 10)}.csv"` } });
   }
   const url = new URL(req.url);
   const estado = (url.searchParams.get("estado") ?? "activos") as "activos" | "inactivos" | "todos";

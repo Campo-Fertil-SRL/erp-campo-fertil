@@ -1,0 +1,232 @@
+// Cotizaciones diarias (FB-080): dólar venta oficial (Banco Nación), precios pizarra de Rosario ($/t) y carne ($/kg).
+// Para convertir un movimiento se usa la cotización de SU día o, si ese día no hubo (fin de semana, feriado), la del
+// último día hábil anterior. Se traen de internet (dólar: api.argentinadatos.com; pizarra: Cámara Arbitral de Cereales
+// de la Bolsa de Comercio de Rosario) o se cargan a mano; lo cargado a mano nunca se pisa con lo traído.
+import { Decimal } from "decimal.js";
+import { prisma } from "./db";
+
+export const TIPOS_COTIZACION = {
+  DOLAR: { etiqueta: "Dólar venta (Banco Nación)", unidad: "$ por USD" },
+  SOJA: { etiqueta: "Soja (pizarra Rosario)", unidad: "$ por tonelada" },
+  MAIZ: { etiqueta: "Maíz (pizarra Rosario)", unidad: "$ por tonelada" },
+  TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
+  GIRASOL: { etiqueta: "Girasol (pizarra Rosario)", unidad: "$ por tonelada" },
+  SORGO: { etiqueta: "Sorgo (pizarra Rosario)", unidad: "$ por tonelada" },
+  CARNE: { etiqueta: "Carne (novillo)", unidad: "$ por kg" },
+} as const;
+export type TipoCotizacion = keyof typeof TIPOS_COTIZACION;
+export const GRANOS = ["SOJA", "MAIZ", "TRIGO", "GIRASOL", "SORGO"] as const;
+export type Grano = (typeof GRANOS)[number];
+export const NOMBRE_GRANO: Record<Grano, string> = { SOJA: "Soja", MAIZ: "Maíz", TRIGO: "Trigo", GIRASOL: "Girasol", SORGO: "Sorgo" };
+export const esTipoCotizacion = (t: string): t is TipoCotizacion => t in TIPOS_COTIZACION;
+
+/** Días máximos hacia atrás para aceptar una cotización al registrar un movimiento (más que un fin de semana largo). */
+export const MAX_DIAS_ATRAS = 10;
+const DIA = 86400000;
+const r2 = (v: Decimal) => v.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+/** Fecha sin hora (UTC) a partir de Date o "aaaa-mm-dd". */
+export function dia(v: Date | string): Date {
+  const d = typeof v === "string" ? new Date(`${v.slice(0, 10)}T00:00:00Z`) : v;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+
+export interface ValorCotizacion { valor: Decimal; fecha: Date }
+
+/** Tabla en memoria de cotizaciones (para convertir muchos movimientos sin una consulta por cada uno). */
+export class TablaCotizaciones {
+  private porTipo = new Map<string, { t: number; v: Decimal }[]>();
+  constructor(filas: { tipo: string; fecha: Date; valor: Decimal.Value | { toString(): string } }[]) {
+    for (const f of filas) {
+      const lista = this.porTipo.get(f.tipo) ?? [];
+      lista.push({ t: dia(f.fecha).getTime(), v: new Decimal(f.valor.toString()) });
+      this.porTipo.set(f.tipo, lista);
+    }
+    for (const l of this.porTipo.values()) l.sort((a, b) => a.t - b.t);
+  }
+  /** Cotización del día o del último día anterior con cotización (null si no hay ninguna anterior). */
+  al(tipo: string, fecha: Date | string): ValorCotizacion | null {
+    const l = this.porTipo.get(tipo);
+    if (!l?.length) return null;
+    const t = dia(fecha).getTime();
+    let lo = 0, hi = l.length - 1, res = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (l[m].t <= t) { res = m; lo = m + 1; } else hi = m - 1; }
+    return res < 0 ? null : { valor: l[res].v, fecha: new Date(l[res].t) };
+  }
+  /** Como «al», pero exige que la cotización no tenga más de MAX_DIAS_ATRAS días (para registrar un movimiento). */
+  exacta(tipo: string, fecha: Date | string): ValorCotizacion | { error: string } {
+    const c = this.al(tipo, fecha);
+    const f = dia(fecha);
+    const nombre = esTipoCotizacion(tipo) ? TIPOS_COTIZACION[tipo].etiqueta : tipo;
+    if (!c) return { error: `No hay cotización de ${nombre} para el ${fmt(f)}: cargala en Agricultura → Cotizaciones` };
+    if (f.getTime() - c.fecha.getTime() > MAX_DIAS_ATRAS * DIA) return { error: `La última cotización de ${nombre} antes del ${fmt(f)} es del ${fmt(c.fecha)}: cargá la de ese día en Agricultura → Cotizaciones` };
+    return c;
+  }
+  ultima(tipo: string): ValorCotizacion | null {
+    const l = this.porTipo.get(tipo);
+    return l?.length ? { valor: l[l.length - 1].v, fecha: new Date(l[l.length - 1].t) } : null;
+  }
+}
+const fmt = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
+
+export async function cargarTabla(tipos?: string[]): Promise<TablaCotizaciones> {
+  const filas = await prisma.cotizacion.findMany({ where: tipos ? { tipo: { in: tipos } } : {}, select: { tipo: true, fecha: true, valor: true } });
+  return new TablaCotizaciones(filas);
+}
+
+export type Moneda = "ARS" | "USD";
+/** Pasa un importe en pesos a la moneda pedida con el dólar de esa fecha (null si no hay cotización). */
+export function enMoneda(ars: Decimal.Value, fecha: Date | string, moneda: Moneda, tabla: TablaCotizaciones): Decimal | null {
+  if (moneda === "ARS") return new Decimal(ars);
+  const d = tabla.al("DOLAR", fecha);
+  return d && d.valor.gt(0) ? r2(new Decimal(ars).div(d.valor)) : null;
+}
+
+export type FormaArrendamiento = "MONTO_HA" | "GRANO_HA" | "CARNE_HA";
+export const FORMAS_ARRENDAMIENTO: Record<FormaArrendamiento, string> = { MONTO_HA: "Monto por ha", GRANO_HA: "Grano por ha (quintales)", CARNE_HA: "Kilos de carne por ha" };
+
+export interface Valuacion { precioUnitario: Decimal | null; cotizacionDolar: Decimal; importeArs: Decimal; importeUsd: Decimal; fechaDolar: Date; fechaPrecio: Date | null }
+
+/**
+ * Valúa una cantidad del contrato en pesos y dólares a una fecha:
+ * monto (en su moneda), quintales de grano (× pizarra $/t ÷ 10) o kg de carne (× $/kg).
+ * exacta = true exige cotizaciones del día o de pocos días antes (pagos); false usa la última disponible (estimaciones).
+ */
+export function valuar(
+  c: { forma: string; cantidad: Decimal.Value; moneda?: string | null; grano?: string | null },
+  fecha: Date | string, tabla: TablaCotizaciones, exacta: boolean,
+): Valuacion | { error: string } {
+  const buscar = (tipo: string) => (exacta ? tabla.exacta(tipo, fecha) : tabla.al(tipo, fecha) ?? { error: `No hay ninguna cotización de ${esTipoCotizacion(tipo) ? TIPOS_COTIZACION[tipo].etiqueta : tipo} cargada` });
+  const dolar = buscar("DOLAR");
+  if ("error" in dolar) return dolar;
+  const cant = new Decimal(c.cantidad);
+  let ars: Decimal, usd: Decimal, precio: Decimal | null = null, fechaPrecio: Date | null = null;
+  if (c.forma === "MONTO_HA") {
+    if (c.moneda === "USD") { usd = r2(cant); ars = r2(cant.mul(dolar.valor)); }
+    else { ars = r2(cant); usd = r2(cant.div(dolar.valor)); }
+  } else if (c.forma === "GRANO_HA" || c.forma === "CARNE_HA") {
+    const tipo = c.forma === "CARNE_HA" ? "CARNE" : c.grano ?? "";
+    if (!esTipoCotizacion(tipo)) return { error: "Falta el grano del arrendamiento" };
+    const p = buscar(tipo);
+    if ("error" in p) return p;
+    precio = p.valor; fechaPrecio = p.fecha;
+    // Quintal = 100 kg = 0,1 t (la pizarra es por tonelada); la carne es por kg
+    ars = r2(c.forma === "GRANO_HA" ? cant.mul(p.valor).div(10) : cant.mul(p.valor));
+    usd = r2(ars.div(dolar.valor));
+  } else return { error: "Forma de arrendamiento inválida" };
+  return { precioUnitario: precio, cotizacionDolar: dolar.valor, importeArs: ars, importeUsd: usd, fechaDolar: dolar.fecha, fechaPrecio };
+}
+
+// ───────────────────────── Traer de internet ─────────────────────────
+
+export const FUENTE_DOLAR = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
+export const FUENTE_PIZARRA = "https://www.cac.bcr.com.ar/es/precios-de-pizarra";
+const DESDE_DOLAR = Date.UTC(2023, 0, 1);
+
+/** Histórico del dólar oficial: [{ casa, compra, venta, fecha: "aaaa-mm-dd" }] → filas con el valor de venta. */
+export function interpretarDolar(json: unknown): { fecha: Date; valor: Decimal }[] {
+  if (!Array.isArray(json)) throw new Error("La respuesta del dólar no tiene el formato esperado");
+  const filas: { fecha: Date; valor: Decimal }[] = [];
+  for (const x of json as { fecha?: unknown; venta?: unknown }[]) {
+    if (typeof x?.fecha !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(x.fecha)) continue;
+    const v = Number(x.venta);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    const f = dia(x.fecha);
+    if (f.getTime() >= DESDE_DOLAR) filas.push({ fecha: f, valor: new Decimal(String(x.venta)) });
+  }
+  if (!filas.length) throw new Error("La respuesta del dólar no trae cotizaciones");
+  return filas;
+}
+
+const NOMBRES_PIZARRA: Record<Grano, string> = { TRIGO: "trigo", MAIZ: "ma[ií]z", GIRASOL: "girasol", SOJA: "soja", SORGO: "sorgo" };
+/** Precios pizarra de la página de la Cámara Arbitral de Rosario: fecha y $/t de cada grano (los «S/C» se omiten). */
+export function interpretarPizarra(html: string): { fecha: Date | null; precios: Partial<Record<Grano, Decimal>> } {
+  const texto = html
+    .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&#36;|&dollar;/g, "$")
+    .replace(/\s+/g, " ");
+  const iPizarra = texto.search(/pizarra/i);
+  const desde = iPizarra < 0 ? texto : texto.slice(iPizarra);
+  const mf = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(desde);
+  const fecha = mf ? new Date(Date.UTC(Number(mf[3]), Number(mf[2]) - 1, Number(mf[1]))) : null;
+  const precios: Partial<Record<Grano, Decimal>> = {};
+  // El precio de cada grano está entre su nombre y el nombre del grano siguiente (si dice «S/C», no tiene precio)
+  const todos = new RegExp(`\\b(${Object.values(NOMBRES_PIZARRA).join("|")})\\b`, "gi");
+  for (const g of GRANOS) {
+    const m = new RegExp(`\\b${NOMBRES_PIZARRA[g]}\\b`, "i").exec(desde);
+    if (!m) continue;
+    const resto = desde.slice(m.index + m[0].length);
+    todos.lastIndex = 0;
+    const siguiente = todos.exec(resto);
+    const tramo = resto.slice(0, Math.min(siguiente ? siguiente.index : resto.length, 120));
+    const p = /\$\s*([\d.]+(?:,\d+)?)/.exec(tramo);
+    if (!p) continue;
+    const v = new Decimal(p[1].replace(/\./g, "").replace(",", "."));
+    if (v.gt(1000)) precios[g] = v; // un precio por tonelada razonable (descarta números sueltos)
+  }
+  return { fecha, precios };
+}
+
+async function guardar(tipo: string, filas: { fecha: Date; valor: Decimal }[], fuente: string) {
+  // Lo cargado a mano nunca se pisa; lo traído de internet se actualiza si cambió
+  const existentes = await prisma.cotizacion.findMany({ where: { tipo, fecha: { in: filas.map((f) => f.fecha) } } });
+  const porFecha = new Map(existentes.map((e) => [e.fecha.getTime(), e]));
+  let nuevos = 0;
+  const nuevas = filas.filter((f) => !porFecha.has(f.fecha.getTime()));
+  if (nuevas.length) nuevos = (await prisma.cotizacion.createMany({ data: nuevas.map((f) => ({ tipo, fecha: f.fecha, valor: f.valor.toString(), fuente })), skipDuplicates: true })).count;
+  for (const f of filas) {
+    const e = porFecha.get(f.fecha.getTime());
+    if (e && e.fuente !== "MANUAL" && !new Decimal(e.valor.toString()).eq(f.valor)) await prisma.cotizacion.update({ where: { id: e.id }, data: { valor: f.valor.toString(), fuente } });
+  }
+  return nuevos;
+}
+
+async function bajar(url: string, tipo: "json" | "texto") {
+  const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "Mozilla/5.0 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html" }, cache: "no-store" });
+  if (!r.ok) throw new Error(`respondió ${r.status}`);
+  return tipo === "json" ? r.json() : r.text();
+}
+
+export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string }
+const CLAVE_ULTIMA = "cotizaciones.ultima_actualizacion";
+
+/** Trae dólar y pizarra. Sin «forzar», no vuelve a intentar si ya se intentó en las últimas 6 horas. */
+export async function actualizarCotizaciones(forzar = false): Promise<ResultadoActualizacion | null> {
+  const prev = await prisma.parametro.findUnique({ where: { clave: CLAVE_ULTIMA } });
+  if (!forzar && prev) {
+    const ant = leerResultado(prev.valor);
+    if (ant && Date.now() - new Date(ant.fecha).getTime() < 6 * 3600000) return null;
+  }
+  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "" };
+  try {
+    const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
+    res.dolar = `OK (${n} día(s) nuevos)`;
+  } catch (e) { res.dolar = `No se pudo traer: ${(e as Error).message}`; }
+  try {
+    const p = interpretarPizarra(String(await bajar(FUENTE_PIZARRA, "texto")));
+    const granos = Object.keys(p.precios) as Grano[];
+    if (!granos.length) throw new Error("no se encontraron precios en la página");
+    const f = p.fecha ?? dia(new Date());
+    let n = 0;
+    for (const g of granos) n += await guardar(g, [{ fecha: f, valor: p.precios[g]! }], "BCR");
+    res.pizarra = `OK ${fmt(f)}: ${granos.map((g) => NOMBRE_GRANO[g]).join(", ")}${n ? "" : " (ya estaban)"}`;
+  } catch (e) { res.pizarra = `No se pudo traer: ${(e as Error).message}`; }
+  await prisma.parametro.upsert({
+    where: { clave: CLAVE_ULTIMA },
+    create: { clave: CLAVE_ULTIMA, nombre: "Última actualización de cotizaciones", valor: escribirResultado(res), descripcion: "Se completa sola al traer el dólar y la pizarra (FB-080)" },
+    update: { valor: escribirResultado(res) },
+  });
+  return res;
+}
+
+export async function ultimaActualizacion(): Promise<ResultadoActualizacion | null> {
+  const p = await prisma.parametro.findUnique({ where: { clave: CLAVE_ULTIMA } });
+  return p ? leerResultado(p.valor) : null;
+}
+
+// Texto legible en Configuración → Parámetros: "aaaa-mm-ddThh:mm:ssZ | Dólar: … | Pizarra: …"
+const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra}`;
+function leerResultado(v: string): ResultadoActualizacion | null {
+  const [fecha, dolar, pizarra] = v.split(" | ");
+  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, "") } : null;
+}

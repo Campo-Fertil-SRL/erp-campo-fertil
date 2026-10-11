@@ -195,7 +195,12 @@ model Campo {
   inicioContrato       DateTime? @map("inicio_contrato") @db.Date
   vencimientoContrato  DateTime? @map("vencimiento_contrato") @db.Date
   alquilerMonto        Decimal?  @map("alquiler_monto") @db.Decimal(14, 2)
-  alquilerModalidad    String?   @map("alquiler_modalidad")
+  alquilerModalidad    String?   @map("alquiler_modalidad") // LEGADO (antes de FB-080): reemplazado por arrendamiento*
+  // Arrendamiento (FB-080). En un campo propio, es el VALOR ESTIMADO (como si se alquilara).
+  arrendamientoForma   String?   @map("arrendamiento_forma") // MONTO_HA | GRANO_HA | CARNE_HA
+  arrendamientoMoneda  String?   @map("arrendamiento_moneda") // ARS | USD (solo MONTO_HA)
+  arrendamientoValorHa Decimal?  @map("arrendamiento_valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
+  arrendamientoGrano   String?   @map("arrendamiento_grano") // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (solo GRANO_HA)
   agronomoId           Int?      @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
   agronomo             Agronomo? @relation(fields: [agronomoId], references: [id])
   revisar              Boolean   @default(false) // cargado con datos incompletos (importación): completar la ficha
@@ -209,8 +214,49 @@ model Campo {
   gastos        GastoAgricola[]
   viajes        Viaje[]
   ordenesCompra OrdenCompra[]
+  pagosArrendamiento PagoArrendamiento[]
 
   @@map("campos")
+}
+
+/// Pago del arrendamiento de un campo (FB-080). La cantidad va en la unidad del contrato (monto en su moneda, quintales
+/// o kg de carne) y se valúa con las cotizaciones del día del pago (o del último día hábil anterior).
+model PagoArrendamiento {
+  id              Int      @id @default(autoincrement())
+  campoId         Int      @map("campo_id")
+  campo           Campo    @relation(fields: [campoId], references: [id])
+  ciclo           String // campaña, ej. 2026/2027
+  fecha           DateTime @db.Date
+  forma           String // copia de la forma del contrato al pagar: MONTO_HA | GRANO_HA | CARNE_HA
+  cantidad        Decimal  @db.Decimal(16, 4) // monto (en la moneda del contrato), quintales o kg de carne
+  moneda          String? // ARS | USD (MONTO_HA)
+  grano           String? // GRANO_HA
+  precioUnitario  Decimal? @map("precio_unitario") @db.Decimal(16, 4) // $ por tonelada (grano) o por kg (carne) usado
+  cotizacionDolar Decimal  @map("cotizacion_dolar") @db.Decimal(16, 4)
+  importeArs      Decimal  @map("importe_ars") @db.Decimal(16, 2)
+  importeUsd      Decimal  @map("importe_usd") @db.Decimal(16, 2)
+  observaciones   String?
+  anulado         Boolean  @default(false)
+  usuarioId       Int?     @map("usuario_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  @@index([campoId, ciclo])
+  @@map("pagos_arrendamiento")
+}
+
+/// Cotizaciones diarias (FB-080): dólar venta oficial (Banco Nación) y precios pizarra de Rosario ($/t), y carne ($/kg).
+/// Se traen de internet o se cargan a mano. Para una fecha se usa la del día o la del último día hábil anterior.
+model Cotizacion {
+  id        Int      @id @default(autoincrement())
+  tipo      String // DOLAR | SOJA | MAIZ | TRIGO | GIRASOL | SORGO | CARNE
+  fecha     DateTime @db.Date
+  valor     Decimal  @db.Decimal(16, 4)
+  fuente    String // BNA | BCR | MANUAL
+  usuarioId Int?     @map("usuario_id")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  @@unique([tipo, fecha])
+  @@map("cotizaciones")
 }
 
 /// Ingenieros agrónomos (FB-017): se asignan por campo y cobran comisión según la cosecha de los campos a su cargo.
