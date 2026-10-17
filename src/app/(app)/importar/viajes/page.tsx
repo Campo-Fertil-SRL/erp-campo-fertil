@@ -15,6 +15,7 @@ export default async function ImportarViajes() {
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Fecha</b>, <b>Cliente</b>, <b>Chofer</b>, <b>Kilos</b> (de descarga) y <b>Tarifa</b> ($ por tonelada): obligatorias.</li>
           <li><b>Cereal</b>, <b>Origen</b>, <b>Destino</b>, <b>Kilómetros</b> y <b>Carta de porte</b>: opcionales. Sin origen o destino, el viaje queda «sin especificar».</li>
+          <li><b>Mercadería propia</b> (opcional): con <b>Campo</b> (y <b>Lote</b>) el viaje se marca como grano propio de ese lote. <b>Merma %</b> (humedad + basura) o <b>Kilos netos</b> (lo que queda después del secado y la limpieza): se carga uno y el otro se calcula; es la base del ingreso del lote.</li>
           <li>El <b>chofer</b> tiene que estar cargado en Choferes (apellido y nombre, o solo el apellido si no se repite). La <b>unidad</b> (tractor + acoplado) se toma de la que tiene asignada ese chofer.</li>
           <li>Con unidad, el viaje entra <b>Finalizado</b> y queda listo para liquidar. Si el chofer no tiene unidad, queda <b>Pendiente</b> hasta asignarla en el viaje.</li>
           <li>Importe = toneladas × tarifa. Al chofer se le toma la misma tarifa y su comisión es el % de su ficha (con sueldo fijo, sin comisión).</li>

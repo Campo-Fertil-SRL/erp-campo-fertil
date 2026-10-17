@@ -68,6 +68,7 @@ export function ImportadorViajes() {
                       <td className="min-w-64 text-xs">
                         {f.errores.map((e) => <span key={e} className="block text-red-700">✖ {e}</span>)}
                         {f.avisos.map((a) => <span key={a} className="block text-gray-600">• {a}</span>)}
+                        {f.campo && <span className="block text-marca-800">Propia: {f.campo}{f.lote ? ` · lote ${f.lote}` : ""}{f.toneladasNetas ? ` · neto ${Number(f.toneladasNetas).toLocaleString("es-AR", { maximumFractionDigits: 2 })} t` : ""}{f.mermaPorcentaje ? ` (merma ${Number(f.mermaPorcentaje).toLocaleString("es-AR", { maximumFractionDigits: 2 })} %)` : ""}</span>}
                       </td>
                     </tr>
                   );

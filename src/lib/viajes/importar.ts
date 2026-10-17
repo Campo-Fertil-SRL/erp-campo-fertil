@@ -9,7 +9,7 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
-import { calcularImporte, numeroViaje } from "./calculos";
+import { calcularImporte, netoViaje, numeroViaje } from "./calculos";
 import { PORCENTAJE_TARIFA, comisionSobreTarifa } from "./servicio";
 
 export const MAX_FILAS_VIAJES = 2000;
@@ -17,12 +17,17 @@ export const MAX_FILAS_VIAJES = 2000;
 export const ORIGEN_SIN_ESPECIFICAR = "Origen sin especificar";
 export const DESTINO_SIN_ESPECIFICAR = "Destino sin especificar";
 
-type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones";
+type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones" | "campo" | "lote" | "merma" | "kilosNetos";
 // El orden importa: «Kilómetros» se reconoce antes que «Kilos».
 const SINONIMOS: [Columna, RegExp][] = [
   ["fecha", /^(fecha|dia)/],
   ["km", /^(km|kms|kilometr|distancia)/],
   ["cartaPorte", /(carta|ctg|cpe|remito|c p$|^cp$)/],
+  // Mercadería propia (FB-085): campo/lote de donde sale y neto después de secado y limpieza
+  ["kilosNetos", /^(kilos|kg|kgs|peso|toneladas|tn) netos?$/],
+  ["merma", /^(merma|% ?merma|humedad y basura)/],
+  ["campo", /^(campo|establecimiento)( de origen)?$/],
+  ["lote", /^lote/],
   ["kilos", /^(kilos|kg|kgs|peso|neto|kilogramos)/],
   ["toneladas", /^(toneladas|tn|tns|ton)$/],
   ["producto", /^(cereal|grano|producto|mercaderia|carga|cultivo)/],
@@ -33,7 +38,7 @@ const SINONIMOS: [Columna, RegExp][] = [
   ["chofer", /^(chofer|conductor|camionero)/],
   ["observaciones", /^(observ|nota|coment)/],
 ];
-const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Kilómetros", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones" };
+const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Kilómetros", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones", campo: "Campo (mercadería propia)", lote: "Lote", merma: "Merma %", kilosNetos: "Kilos netos" };
 
 export interface FilaViaje {
   n: number;
@@ -50,7 +55,15 @@ export interface FilaViaje {
   tarifa: string | null;
   chofer: string;
   observaciones: string | null;
+  campo?: string | null; // FB-085: si viene, es mercadería propia
+  lote?: string | null;
+  merma?: string | null;
+  kilosNetos?: string | null;
   // Resultado del análisis
+  campoId?: number | null;
+  loteId?: number | null;
+  mermaPorcentaje?: string | null;
+  toneladasNetas?: string | null;
   choferNombre?: string;
   unidad?: string | null;
   importe?: string;
@@ -126,7 +139,8 @@ export async function prepararImportacionViajes(matriz: string[][]): Promise<Pre
     .map(({ f, n }) => ({
       n, fecha: null, fechaTexto: val(f, "fecha") ?? "", cliente: val(f, "cliente") ?? "", producto: val(f, "producto"), origen: val(f, "origen"), destino: val(f, "destino"),
       km: val(f, "km"), cartaPorte: val(f, "cartaPorte"), kilos: val(f, "kilos") ?? (val(f, "toneladas") ? `${val(f, "toneladas")}` : null), toneladas: null,
-      tarifa: val(f, "tarifa"), chofer: val(f, "chofer") ?? "", observaciones: val(f, "observaciones"), errores: [], avisos: [],
+      tarifa: val(f, "tarifa"), chofer: val(f, "chofer") ?? "", observaciones: val(f, "observaciones"),
+      campo: val(f, "campo"), lote: val(f, "lote"), merma: val(f, "merma"), kilosNetos: val(f, "kilosNetos"), errores: [], avisos: [],
     }));
   await analizar(filas, prisma);
   const usos = enc.f.map((t, j) => ({ titulo: t.trim() || "(sin título)", uso: cols[j] ? NOMBRE_USO[cols[j]!] : "no se usa" }));
@@ -164,6 +178,7 @@ async function analizar(filas: FilaViaje[], db: Db) {
     await db.lugar.findMany({ select: { nombre: true } }),
     await db.productoCarga.findMany({ select: { nombre: true } }),
   ];
+  const campos = filas.some((f) => f.campo || f.lote) ? await db.campo.findMany({ select: { id: true, nombre: true, lotes: { select: { id: true, nombre: true } } } }) : [];
   const cartas = filas.map((f) => f.cartaPorte).filter((c): c is string => !!c);
   const yaCargados = cartas.length ? await db.viaje.findMany({ where: { cartaPorte: { in: cartas }, estado: { not: "CANCELADO" } }, select: { cartaPorte: true, numero: true, cliente: { select: { razonSocial: true } } } }) : [];
   // Viajes ya cargados del mismo chofer en esas fechas: una fila sin carta de porte con igual fecha, chofer y toneladas se toma como repetida
@@ -173,7 +188,7 @@ async function analizar(filas: FilaViaje[], db: Db) {
   const hoy = new Date().toISOString().slice(0, 10);
   const vistos = new Map<string, number>();
   for (const f of filas) {
-    f.errores = []; f.avisos = []; f.unidad = null; f.importe = undefined; f.choferNombre = undefined;
+    f.errores = []; f.avisos = []; f.unidad = null; f.importe = undefined; f.choferNombre = undefined; f.campoId = null; f.loteId = null; f.mermaPorcentaje = null; f.toneladasNetas = null;
     f.fecha = f.fechaTexto ? fechaIsoImport(f.fechaTexto) : null;
     if (!f.fechaTexto) f.errores.push("falta la fecha");
     else if (!f.fecha) f.errores.push(`fecha inválida “${f.fechaTexto}” (usá dd/mm/aaaa)`);
@@ -188,6 +203,28 @@ async function analizar(filas: FilaViaje[], db: Db) {
     f.toneladas = tn.tn;
     if (tn.error) f.errores.push(tn.error);
     if (tn.aviso) f.avisos.push(tn.aviso);
+    // Mercadería propia (FB-085): campo (y lote) de donde sale, y neto después de secado y limpieza
+    if (f.campo) {
+      const c = campos.find((x) => norm(x.nombre) === norm(f.campo!));
+      if (!c) f.errores.push(`no existe el campo “${f.campo}” (importalo primero en Campos)`);
+      else {
+        f.campoId = c.id;
+        if (f.lote) { const l = c.lotes.find((x) => norm(x.nombre) === norm(f.lote!)); if (l) f.loteId = l.id; else f.errores.push(`el campo ${c.nombre} no tiene el lote “${f.lote}”`); }
+        else f.avisos.push("mercadería propia sin lote: se asigna al campo");
+      }
+    } else if (f.lote) f.errores.push("indicá el campo del lote");
+    if (f.merma || f.kilosNetos) {
+      if (!f.campo) f.errores.push("la merma y los kilos netos son de la mercadería propia: indicá el campo");
+      const merma = f.merma ? numeroPlanilla(f.merma.replace(/%/g, "")) : null;
+      const netos = f.kilosNetos ? toneladasDeKilos(f.kilosNetos) : null;
+      if (merma === "NaN") f.errores.push(`merma inválida “${f.merma}”`);
+      if (netos?.error) f.errores.push(netos.error.replace("kilos", "kilos netos"));
+      if (merma !== "NaN" && !netos?.error && f.toneladas) {
+        const n = netoViaje({ toneladas: f.toneladas, toneladasDestino: f.toneladas, mermaPorcentaje: merma, toneladasNetas: netos?.tn ?? null });
+        if (n.error) f.errores.push(n.error.campo === "toneladasNetas" ? "los kilos netos no pueden superar los kilos descargados" : "la merma tiene que estar entre 0 y 100 %");
+        else { f.toneladasNetas = n.netas?.toString() ?? null; f.mermaPorcentaje = n.merma?.toString() ?? null; }
+      }
+    }
     const tarifa = numeroPlanilla(f.tarifa);
     if (tarifa === "NaN" || (tarifa !== null && Number(tarifa) < 0)) f.errores.push(`tarifa inválida “${f.tarifa}”`);
     else if (tarifa === null) f.avisos.push("sin tarifa: el viaje queda con importe $ 0 (se puede cargar después)");
@@ -242,6 +279,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
     n: Number(f.n), fecha: null, fechaTexto: String(f.fechaTexto ?? ""), cliente: String(f.cliente ?? ""), producto: f.producto ? String(f.producto) : null,
     origen: f.origen ? String(f.origen) : null, destino: f.destino ? String(f.destino) : null, km: f.km ? String(f.km) : null, cartaPorte: f.cartaPorte ? String(f.cartaPorte).slice(0, 40) : null,
     kilos: f.kilos ? String(f.kilos) : null, toneladas: null, tarifa: f.tarifa ? String(f.tarifa) : null, chofer: String(f.chofer ?? ""), observaciones: f.observaciones ? String(f.observaciones).slice(0, 2000) : null,
+    campo: f.campo ? String(f.campo) : null, lote: f.lote ? String(f.lote) : null, merma: f.merma ? String(f.merma) : null, kilosNetos: f.kilosNetos ? String(f.kilosNetos) : null,
     errores: [], avisos: [],
   }));
   return prisma.$transaction(async (tx) => {
@@ -301,6 +339,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         tarifaChoferModalidad: conTarifaChofer ? "POR_TONELADA" : null, tarifaChoferValor: conTarifaChofer ? tarifa : null, importeChofer: importeChofer.toString(),
         comisionBase: conTarifaChofer ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comisionSobreTarifa(importeChofer, pct).toString(),
         cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO",
+        mercaderiaPropia: !!f.campoId, campoId: f.campoId ?? null, loteId: f.loteId ?? null, mermaPorcentaje: f.mermaPorcentaje ?? null, toneladasNetas: f.toneladasNetas ?? null,
       } });
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: unidad ? "Importado desde planilla (viaje ya realizado)" : "Importado desde planilla: falta asignar la unidad" } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: viaje.id, despues: { ...viaje, origen: "importación" } }, tx);

@@ -662,6 +662,9 @@ model Viaje {
 
   // Agro: cosecha transportada y modalidad (propio: ingreso por flete; contratado: costo del flete pagado a un tercero)
   mercaderiaPropia Boolean    @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale
+  // Neto de la mercadería propia después del secado y la limpieza (FB-085): se carga uno y el otro se calcula
+  mermaPorcentaje  Decimal?   @map("merma_porcentaje") @db.Decimal(7, 4) // % de merma (humedad + basura) sobre lo descargado
+  toneladasNetas   Decimal?   @map("toneladas_netas") @db.Decimal(12, 4) // lo que queda: base del ingreso agrícola
   campoId          Int?       @map("campo_id")
   campo            Campo?     @relation(fields: [campoId], references: [id])
   loteId           Int?       @map("lote_id") // lote de donde sale la mercadería propia (FB-052)

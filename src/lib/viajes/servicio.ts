@@ -6,7 +6,7 @@ import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, netoViaje, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -34,6 +34,8 @@ export interface EntradaViaje {
   campoId?: string;
   loteId?: string;
   cosechaId?: string;
+  mermaPorcentaje?: string; // FB-085: % de merma (humedad + basura) de la mercadería propia
+  toneladasNetas?: string; // FB-085: o directamente lo neto después del secado y la limpieza
   cartaPorte?: string; // N° de CTG o de remito
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
   retornoOrigenId?: string;
@@ -64,6 +66,8 @@ type Datos = {
   campoId: number | null;
   loteId: number | null;
   cosechaId: number | null;
+  mermaPorcentaje: string | null;
+  toneladasNetas: string | null;
   cartaPorte: string | null;
   tieneRetorno: "SI" | "NO" | null;
   retornoOrigenId: number | null;
@@ -127,6 +131,8 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     campoId: entero(x.campoId, "campoId", e),
     loteId: entero(x.loteId, "loteId", e),
     cosechaId: entero(x.cosechaId, "cosechaId", e),
+    mermaPorcentaje: decimal(x.mermaPorcentaje, "mermaPorcentaje", e),
+    toneladasNetas: decimal(x.toneladasNetas, "toneladasNetas", e),
     cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
     retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
@@ -155,10 +161,17 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
   } else { datos.retornoOrigenId = null; datos.retornoDestinoId = null; }
   if (datos.mercaderiaPropia) {
     if (!datos.campoId && !datos.loteId) e.loteId = "Indicá de qué campo y lote sale la mercadería";
+    // Neto después del secado y la limpieza (FB-085): se carga el % de merma o las toneladas netas
+    const n = netoViaje(datos);
+    if (n.error) e[n.error.campo] = n.error.mensaje;
+    datos.toneladasNetas = n.netas?.toString() ?? null;
+    datos.mermaPorcentaje = n.merma?.toString() ?? null;
   } else {
     datos.campoId = null;
     datos.loteId = null;
     datos.cosechaId = null;
+    datos.mermaPorcentaje = null;
+    datos.toneladasNetas = null;
   }
   if (datos.origenId && datos.origenId === datos.destinoId) e.destinoId = "El destino debe ser distinto del origen";
   for (const k of ["toneladas", "toneladasDestino"] as const) if (datos[k] && /\.\d{5,}$/.test(datos[k]!)) e[k] = "Hasta 4 decimales";
@@ -352,6 +365,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, loteId: datos.loteId, cosechaId: datos.cosechaId,
+      mermaPorcentaje: datos.mermaPorcentaje, toneladasNetas: datos.toneladasNetas,
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
 
@@ -459,6 +473,8 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
           data.comisionImporte = comisionSobreTarifa(ic, v.comisionValor).toString();
         } else data.comisionImporte = imp.comision.toString();
       }
+      // Con % de merma cargado, el neto acompaña a las toneladas nuevas (FB-085)
+      if (v.mercaderiaPropia && v.mermaPorcentaje !== null) data.toneladasNetas = netoViaje({ toneladas, toneladasDestino, mermaPorcentaje: v.mermaPorcentaje.toString() }).netas?.toString() ?? null;
     }
     await tx.viaje.update({ where: { id }, data });
     await tx.historialEstadoViaje.create({ data: { viajeId: id, estado: nuevo, usuarioId, observacion: extra.observacion?.slice(0, 500) || null } });

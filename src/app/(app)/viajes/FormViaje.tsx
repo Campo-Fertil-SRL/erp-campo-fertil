@@ -168,6 +168,15 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
               <input type="hidden" name="campoId" value={v.campoId ?? ""} />
               {Sel({ k: "cosechaId", label: "Cosecha (se trae la activa del lote)", lista: cosechas })}
               {v.loteId && !cosechas.some((c) => c.activa) && <p className="text-xs text-gray-500 sm:col-span-2">Ese lote no tiene una cosecha activa (de una siembra abierta){cosechas.length ? ": podés elegir una de campañas cerradas" : ""}; se puede guardar igual y vincularla después.</p>}
+              {Inp({ k: "mermaPorcentaje", label: "Merma % (humedad + basura)", modo: "decimal", ph: "Ej. 3,5" })}
+              {Inp({ k: "toneladasNetas", label: "Toneladas netas (después de secado y limpieza)", modo: "decimal", ph: "O cargá directamente lo neto" })}
+              <p className="text-xs text-gray-600 sm:col-span-2">{(() => {
+                const merma = n(v.mermaPorcentaje), netas = n(v.toneladasNetas);
+                const f = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+                if (netas !== null && tnBase) return `Merma calculada: ${f((1 - netas / tnBase) * 100)} % sobre ${f(tnBase)} t descargadas.`;
+                if (merma !== null && tnBase) return `Quedan ${f((tnBase * (100 - merma)) / 100)} t netas de ${f(tnBase)} t descargadas.`;
+                return "Cargá el % de merma o las toneladas netas (el otro se calcula). Si cargás las dos, valen las toneladas netas. Es la base del ingreso del lote.";
+              })()}</p>
             </div>
           )}
         </div>
