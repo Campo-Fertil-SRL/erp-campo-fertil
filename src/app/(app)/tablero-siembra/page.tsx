@@ -40,7 +40,7 @@ export default async function TableroSiembra({ searchParams }: { searchParams: P
         )}
       </Encabezado>
 
-      {!t.cultivos.length ? <div className="tarjeta"><Vacio>No hay siembras cargadas{t.ciclo ? ` en la campaña ${t.ciclo}` : ""}. Se cargan en Agricultura → Siembras (o al importar los campos con su cultivo).</Vacio></div> : (
+      {!t.cultivos.length ? <div className="tarjeta"><Vacio>No hay siembras cargadas{t.ciclo ? ` en la campaña ${t.ciclo}` : ""}. Se cargan con Campos → «Importar lotes por campaña» (uso Agricultura con su cultivo) o en Agricultura → Siembras.</Vacio></div> : (
         <>
           <section className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi titulo="Hectáreas sembradas" valor={ha(t.totalHa)} />

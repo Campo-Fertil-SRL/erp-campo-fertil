@@ -38,6 +38,11 @@ export const NAVEGACION: GrupoNav[] = [
     ],
   },
   {
+    // La llevan personas distintas que la agricultura (FB-078): menú y permiso propios
+    titulo: "Ganadería",
+    items: [{ href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" }],
+  },
+  {
     titulo: "Compras y stock",
     items: [
       { href: "/compras", etiqueta: "Órdenes de compra", permiso: "compras.ver" },

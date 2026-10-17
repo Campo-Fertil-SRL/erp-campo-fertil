@@ -57,6 +57,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
     <>
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
         {acciones}
+        {def.slug === "campos" && tienePermiso(u, "siembras.ver") && <Link href="/tablero-siembra" className="btn-secundario">Tablero de siembra</Link>}
         {def.slug === "campos" && <Link href="/costos-campos" className="btn-secundario">Costos por campaña</Link>}
         {def.slug === "campos" && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes" className="btn-secundario">Importar lotes por campaña</Link>}
         {def.slug === "campos" && tienePermiso(u, "reportes.ver") && <Link href="/reportes/ocupacion-campos" className="btn-secundario">Ocupación de campos</Link>}

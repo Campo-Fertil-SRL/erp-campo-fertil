@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.33.0 — Tarifas editables, secciones por usuario y Ganadería aparte (FB-076 a FB-079) (2026-10-17)
+- **Modificar tarifas de un viaje ya cerrado** (FB-077): botón «Modificar tarifas» en la ficha del viaje. La del **cliente** se puede cambiar hasta que el viaje tenga factura; la del **chofer**, hasta que esté en una liquidación (si ya está, hay que anularla primero); la del **fletero**, siempre. Se recalculan los importes con las toneladas del viaje y queda en la auditoría. La del chofer sigue sin poder superar la del cliente.
+- **Secciones habilitadas por usuario** (FB-076): en Usuarios → ficha, casillas por sección del menú (Transporte, Choferes, Agricultura, Ganadería, Flota…). Al habilitar una sección el usuario recibe lo que tiene su rol en ella (o solo «ver» si el rol no la tiene); al deshabilitarla, se le quita todo. El detalle fino sigue en la matriz de permisos.
+- **Ganadería aparte** (FB-078): grupo propio en el menú, **Ganadería → Lotes con ganadería** (lotes con ganado por campaña y la parte del costo del campo que les toca), con permiso propio «Ganadería». Cargar o terminar ganado en un lote ahora exige ese permiso (lo lleva otra gente que la agricultura).
+- **Tablero de siembra** (FB-079): acceso directo desde la lista de campos, y el aviso de «sin siembras» explica cómo cargarlas (importar lotes por campaña).
+
 ## Corrección: ERP.bat → 13 con pagos del arrendamiento (FB-083) (2026-10-11)
 - «Borrar campos para volver a importarlos» fallaba sin borrar nada cuando había **pagos del arrendamiento** cargados (tabla nueva de v0.30.0). Ahora también los borra y los muestra en el conteo. Solo cambia el script de la PC (no hace falta publicar online).
 

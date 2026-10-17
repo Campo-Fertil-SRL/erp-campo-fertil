@@ -328,3 +328,21 @@ export function separarGanaderia(reparto: Reparto) {
   res.ganaderia.ha = res.ganaderia.ha.toDecimalPlaces(2);
   return res;
 }
+
+/**
+ * Ganadería (FB-078): lotes con ganado en la campaña y la parte del costo del campo que les corresponde (la que se
+ * saca del costo agrícola). Sin calcular resultados de cultivos: solo campos, usos y reparto.
+ */
+export async function ganaderiaCampania(ciclo: string, hoy = new Date()) {
+  const [tabla, campos] = await Promise.all([cargarTabla(), cargarCampos(ciclo)]);
+  const filas: { campoId: number; campo: string; loteId: number; lote: string; usoId: number; ha: Decimal; desde: Date; hasta: Date | null; observaciones: string | null; pct: Decimal; costo: Importe }[] = [];
+  for (const campo of campos) {
+    const { reparto } = calcularCampo(campo, ciclo, tabla, hoy);
+    for (const l of reparto.lotes) for (const u of l.usos.filter((x) => x.tipo === "GANADO")) {
+      const uso = campo.lotes.find((x) => x.id === l.loteId)?.usosGanaderos.find((x) => x.id === u.usoId);
+      filas.push({ campoId: campo.id, campo: campo.nombre, loteId: l.loteId, lote: l.lote, usoId: u.usoId!, ha: u.ha, desde: uso?.desde ?? new Date(0), hasta: uso?.hasta ?? null, observaciones: uso?.observaciones ?? null, pct: u.pct, costo: u.costo });
+    }
+  }
+  const total = filas.reduce((a, f) => ({ ars: a.ars.add(f.costo.ars), usd: a.usd === null || f.costo.usd === null ? null : a.usd.add(f.costo.usd) }), { ars: new Decimal(0), usd: new Decimal(0) as Decimal | null });
+  return { ciclo, filas, total, ha: filas.reduce((a, f) => a.add(f.ha), new Decimal(0)) };
+}

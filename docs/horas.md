@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 8 h 59 m | 3 h 36 m | — | 1 h 29 m | **14 h 04 m** |
-| **Total trabajo** | | | | | **19 h 27 m** |
+| **Interactivo** | 9 h 39 m | 3 h 36 m | — | 1 h 29 m | **14 h 44 m** |
+| **Total trabajo** | | | | | **20 h 07 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -208,6 +208,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-11 | 19:15 | 19:30 | 0 h 15 m | Interactivo | Correcciones | 10 | FB-083: ERP → 13 con pagos del arrendamiento (corrección, prueba en copia, PR) |
 | 2026-10-11 | 19:30 | 19:50 | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-084: estructura del estado de resultados agrícola (análisis y definiciones con la usuaria; duración aproximada) |
 | 2026-10-17 | 22:35 | 23:10 | 0 h 35 m | Interactivo | Desarrollo | 10 | FB-085: neto por viaje e ingreso del lote por viajes (programado y probado; en pausa a pedido de la usuaria, no publicado) |
+| 2026-10-17 | 23:15 | 23:55 | 0 h 40 m | Interactivo | Desarrollo | 10 | FB-076 a FB-079: tarifas editables en viajes cerrados, secciones por usuario, Ganadería con menú/permiso propios, acceso al tablero de siembra; pruebas y PR |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
 
