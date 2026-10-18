@@ -268,6 +268,8 @@ export async function anularAdelanto(id: number, usuarioId: number) {
     const a = await tx.adelantoChofer.findUniqueOrThrow({ where: { id } });
     if (a.liquidacionId) throw new Error("El adelanto ya está incluido en una liquidación: quitalo de esa liquidación primero");
     if (a.pagoId) throw new Error("El adelanto ya se descontó en una orden de pago: anulá esa orden de pago primero");
+    // Lo pagado de más en una orden de pago (FB-087) se anula solo anulando esa orden
+    if (await tx.pagoChoferItem.findFirst({ where: { adelantoId: id, tipo: "A_CUENTA", pago: { anulado: false } } })) throw new Error("Este adelanto es lo pagado de más en una orden de pago: para anularlo, anulá esa orden de pago");
     await tx.adelantoChofer.update({ where: { id }, data: { anulado: true } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "adelantos", registroId: id }, tx);
   });

@@ -5,6 +5,8 @@
 - **Secciones habilitadas por usuario** (FB-076): en Usuarios → ficha, casillas por sección del menú (Transporte, Choferes, Agricultura, Ganadería, Flota…). Al habilitar una sección el usuario recibe lo que tiene su rol en ella (o solo «ver» si el rol no la tiene); al deshabilitarla, se le quita todo. El detalle fino sigue en la matriz de permisos.
 - **Ganadería aparte** (FB-078): grupo propio en el menú, **Ganadería → Lotes con ganadería** (lotes con ganado por campaña y la parte del costo del campo que les toca), con permiso propio «Ganadería». Cargar o terminar ganado en un lote ahora exige ese permiso (lo lleva otra gente que la agricultura).
 - **Tablero de siembra** (FB-079): acceso directo desde la lista de campos, y el aviso de «sin siembras» explica cómo cargarlas (importar lotes por campaña).
+- **Pago a choferes con filtro por fechas** (FB-086): en Cuenta corriente → Pago, «Desde/Hasta» deja a la vista y tildado solo lo pendiente de ese período. Cada renglón muestra su fecha.
+- **Monto pagado** (FB-087): se puede poner lo que realmente se pagó. Si es más de lo elegido, la diferencia queda en la cuenta del chofer como adelanto (saldo en contra) y aparece para descontar en el próximo pago. La orden de pago muestra el renglón «Pagado de más» y el total pagado real (también en caja/banco).
 
 ## Corrección: ERP.bat → 13 con pagos del arrendamiento (FB-083) (2026-10-11)
 - «Borrar campos para volver a importarlos» fallaba sin borrar nada cuando había **pagos del arrendamiento** cargados (tabla nueva de v0.30.0). Ahora también los borra y los muestra en el conteo. Solo cambia el script de la PC (no hace falta publicar online).

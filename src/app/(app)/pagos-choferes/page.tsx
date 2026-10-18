@@ -29,7 +29,7 @@ export default async function PagosChoferes({ searchParams }: { searchParams: Pr
         columnas={COLUMNAS}
         vacio={<Vacio>No hay órdenes de pago a choferes.</Vacio>}
         filas={pagos.map((p) => {
-          const incluye = ["LIQUIDACION", "AJUSTE", "ADELANTO"].map((t) => { const n = p.items.filter((i) => i.tipo === t).length; return n ? `${n} ${{ LIQUIDACION: "liquidación(es)", AJUSTE: "ajuste(s)", ADELANTO: "adelanto(s)" }[t]}` : null; }).filter(Boolean).join(" · ");
+          const incluye = ["LIQUIDACION", "AJUSTE", "ADELANTO", "A_CUENTA"].map((t) => { const n = p.items.filter((i) => i.tipo === t).length; return n ? `${n} ${{ LIQUIDACION: "liquidación(es)", AJUSTE: "ajuste(s)", ADELANTO: "adelanto(s)", A_CUENTA: "pago de más" }[t]}` : null; }).filter(Boolean).join(" · ");
           return {
             id: p.id, clase: p.anulado ? "opacity-50" : undefined,
             celdas: {

@@ -186,6 +186,11 @@
 - **Secciones por usuario**: cada grupo del menú es una sección; habilitarla = los permisos del rol en esa sección (o solo «ver» si el rol no tiene ninguno); deshabilitarla = denegar todos sus permisos. Se guarda como excepciones del usuario; el Administrador ve todo. Los módulos deshabilitados para todos (Finanzas) no se tocan.
 - **Ganadería**: módulo `ganaderia` (ver, editar, exportar) en su propio grupo. Cargar/terminar/anular ganado en un lote exige `ganaderia.editar`. La pantalla muestra los usos ganaderos de la campaña con la parte del costo del campo por hectáreas (la misma que se saca del costo agrícola).
 
+## Pago a choferes: filtro y monto pagado (FB-086/087)
+- El filtro Desde/Hasta del pago usa la fecha de cierre de cada liquidación y la fecha de cada ajuste o adelanto; al cambiarlo quedan tildados solo los pendientes del período.
+- **Monto pagado** ≥ total de lo elegido. Si es mayor, la orden de pago lleva un renglón «Pagado de más» y se crea un adelanto por la diferencia (misma fecha y medio), pendiente de descontar en el próximo pago. En la cuenta corriente el pago figura por lo que canceló y la diferencia como ese adelanto; el saldo queda en contra del chofer por lo pagado de más. Caja/banco registra el monto pagado real.
+- Ese adelanto solo se anula anulando la orden de pago que lo generó; si ya se descontó en otra orden, hay que anular esa primero.
+
 ## Seguridad, backups y auditoría (Etapa 10)
 - **Backups**: uno automático por día (verificado; se conservan los últimos 14), más los manuales y los previos a actualizar/restaurar. Se considera un problema no tener backup en 48 horas o que el automático falle (alerta y DIAGNOSTICAR). Restaurar siempre hace antes un backup del estado actual. La descarga de un backup (contiene todos los datos) exige configuracion.configurar y queda auditada.
 - **Contraseñas**: mínimo 8 caracteres con letras y números. Cada usuario puede cambiar la suya (exige la actual); al cambiarla se cierran sus otras sesiones. Un administrador puede resetear la de otro usuario (cierra todas sus sesiones).
