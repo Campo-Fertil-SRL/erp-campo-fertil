@@ -514,3 +514,65 @@ export async function anularGasto(gastoId: number, usuarioId: number) {
     await auditar({ usuarioId, operacion: "ANULAR_GASTO", modulo: "viajes", registroId: g.viajeId, antes: { gasto: gastoId, importe: g.importe.toString() }, despues: { anulado: true } }, tx);
   });
 }
+
+export interface EntradaTarifas {
+  tarifaClienteModalidad?: string; tarifaClienteValor?: string;
+  tarifaFleteroModalidad?: string; tarifaFleteroValor?: string;
+  tarifaChoferModalidad?: string; tarifaChoferValor?: string;
+}
+
+/**
+ * Cambio de tarifas de un viaje, también finalizado (FB-077). La del cliente se puede cambiar hasta que el viaje
+ * tenga factura; la del chofer, hasta que esté en una liquidación; la del fletero, siempre. Se recalculan los importes
+ * con las toneladas del viaje y queda auditado. Un viaje cancelado o viejo por km no se toca.
+ */
+export async function cambiarTarifasViaje(id: number, x: EntradaTarifas, usuarioId: number): Promise<Resultado> {
+  return prisma.$transaction(async (tx) => {
+    const v = await tx.viaje.findUnique({ where: { id }, include: { liquidacion: { select: { numero: true } } } });
+    if (!v) return { ok: false as const, errores: { _: "Viaje inexistente" } };
+    if (v.estado === "CANCELADO") return { ok: false as const, errores: { _: "El viaje está cancelado" } };
+    if (v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM") return { ok: false as const, errores: { _: "Viaje viejo con tarifa por km: no se puede cambiar desde acá" } };
+    const e: Errores = {};
+    const modo = (m: string | undefined) => (m === "POR_VIAJE" ? "POR_VIAJE" : "POR_TONELADA");
+    const valor = (s: string | undefined, campo: string) => { if (!s?.trim()) return null; const p = parsearNumero(s); if (p === null || p === "NaN" || Number(p) < 0) { e[campo] = "Número inválido"; return null; } return p; };
+    const cli = { modalidad: modo(x.tarifaClienteModalidad), valor: valor(x.tarifaClienteValor, "tarifaClienteValor") };
+    const fle = { modalidad: modo(x.tarifaFleteroModalidad), valor: valor(x.tarifaFleteroValor, "tarifaFleteroValor") };
+    const cho = { modalidad: modo(x.tarifaChoferModalidad), valor: valor(x.tarifaChoferValor, "tarifaChoferValor") };
+    if (Object.keys(e).length) return { ok: false as const, errores: e };
+    const igual = (m: string | null, val: { toString(): string } | null, n: { modalidad: string; valor: string | null }) =>
+      (val === null ? n.valor === null : n.valor !== null && new Decimal(val.toString()).eq(n.valor)) && (n.valor === null || m === n.modalidad);
+    const cambiaCliente = !igual(v.tarifaModalidad, v.tarifaValor, cli);
+    const cambiaChofer = v.tipoTransporte !== "CONTRATADO" && !igual(v.tarifaChoferModalidad, v.tarifaChoferValor, cho);
+    const cambiaFletero = v.tipoTransporte === "CONTRATADO" && !igual(v.fleteroModalidad, v.fleteroValor, fle);
+    if (!cambiaCliente && !cambiaChofer && !cambiaFletero) return { ok: false as const, errores: { _: "No hay cambios en las tarifas" } };
+    if (cambiaCliente && v.facturaId) e.tarifaClienteValor = "El viaje ya está facturado: la tarifa del cliente no se puede cambiar";
+    if (cambiaChofer && v.liquidacionId) e.tarifaChoferValor = `El viaje ya está en la liquidación L-${String(v.liquidacion?.numero ?? "").padStart(5, "0")}: para cambiar la tarifa del chofer, anulala primero`;
+    if (Object.keys(e).length) return { ok: false as const, errores: e };
+
+    const tn = toneladasLiquidables(v.toneladas?.toString() ?? null, v.toneladasDestino?.toString() ?? null);
+    const nCli = cambiaCliente ? cli : { modalidad: v.tarifaModalidad ?? "POR_TONELADA", valor: v.tarifaValor?.toString() ?? null };
+    const nCho = cambiaChofer ? cho : { modalidad: v.tarifaChoferModalidad ?? "POR_TONELADA", valor: v.tarifaChoferValor?.toString() ?? null };
+    // La tarifa del chofer nunca supera la del cliente (FB-048)
+    if (v.tipoTransporte !== "CONTRATADO" && nCho.valor && nCli.valor) {
+      const icl = calcularImporte(nCli.modalidad, nCli.valor, { toneladas: tn }), ich = calcularImporte(nCho.modalidad, nCho.valor, { toneladas: tn });
+      const mayor = nCho.modalidad === nCli.modalidad ? new Decimal(nCho.valor).gt(nCli.valor) : icl.gt(0) && ich.gt(icl);
+      if (mayor) return { ok: false as const, errores: { tarifaChoferValor: "La tarifa del chofer no puede ser mayor que la tarifa del cliente" } };
+    }
+    const data: Record<string, unknown> = {};
+    if (cambiaCliente) Object.assign(data, { tarifaModalidad: cli.valor ? cli.modalidad : null, tarifaValor: cli.valor, importe: calcularImporte(cli.modalidad, cli.valor, { toneladas: tn }).toString(), importeManual: false, tarifaId: null });
+    if (cambiaFletero) Object.assign(data, { fleteroModalidad: fle.valor ? fle.modalidad : null, fleteroValor: fle.valor, fleteroImporte: calcularImporte(fle.modalidad, fle.valor, { toneladas: tn }).toString() });
+    if (cambiaChofer) {
+      const importeChofer = calcularImporte(cho.modalidad, cho.valor, { toneladas: tn });
+      // Comisión estimada con el % ya guardado en el viaje (o el de hoy de la ficha); la definitiva, en la liquidación
+      const pct = v.comisionBase === PORCENTAJE_TARIFA && v.comisionValor !== null ? v.comisionValor : v.choferId && cho.valor ? await porcentajeChofer(tx, v.choferId) : null;
+      Object.assign(data, {
+        tarifaChoferModalidad: cho.valor ? cho.modalidad : null, tarifaChoferValor: cho.valor, importeChofer: importeChofer.toString(),
+        comisionBase: cho.valor ? PORCENTAJE_TARIFA : null, comisionValor: cho.valor ? pct?.toString() ?? null : null, comisionImporte: comisionSobreTarifa(importeChofer, cho.valor ? pct : null).toString(),
+      });
+    }
+    const antes = Object.fromEntries(Object.keys(data).map((k) => [k, (v as Record<string, unknown>)[k]]));
+    await tx.viaje.update({ where: { id }, data });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: id, antes, despues: { ...data, motivo: "Cambio de tarifas (FB-077)" } }, tx);
+    return { ok: true as const, id };
+  });
+}

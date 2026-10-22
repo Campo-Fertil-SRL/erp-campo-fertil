@@ -1,4 +1,5 @@
 import { nombreComprobante } from "@/lib/finanzas/calculos";
+import { TarifasViaje } from "./TarifasViaje";
 import Link from "next/link";
 import { parametroNumero } from "@/lib/viajes/consultas";
 import { conIva, alicuotaFletero } from "@/lib/viajes/iva";
@@ -65,7 +66,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
-      {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos y tarifas ya no se editan (solo se pueden agregar gastos si no está cancelado). Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
+      {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos ya no se editan. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
       {!cerrado && v.viajeIdaId && v.estado === "PENDIENTE" && <Aviso tipo="info">Viaje de retorno <b>pendiente</b>: pasa a <b>En viaje</b> cuando se cargan las toneladas de origen (Editar), y se finaliza con las toneladas de descarga.</Aviso>}
       {!cerrado && <Aviso tipo="info">El estado es automático: con el equipo y el chofer (o el fletero) completos el viaje queda <b>En viaje</b>; al cargar las toneladas de descarga en destino (Editar) queda <b>Finalizado</b> y el camión y el acoplado vuelven a <b>Disponible</b>.</Aviso>}
@@ -100,6 +101,16 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             )}
             {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>
+          {puedeEditar && v.estado !== "CANCELADO" && v.tarifaModalidad !== "POR_KM" && (
+            <div className="mt-3">
+              <TarifasViaje viajeId={v.id} contratado={v.tipoTransporte === "CONTRATADO"}
+                cliente={{ modalidad: v.tarifaModalidad, valor: v.tarifaValor?.toString() ?? null }}
+                chofer={{ modalidad: v.tarifaChoferModalidad, valor: v.tarifaChoferValor?.toString() ?? null }}
+                fletero={{ modalidad: v.fleteroModalidad, valor: v.fleteroValor?.toString() ?? null }}
+                bloqueoCliente={v.factura ? "Ya está facturado: la tarifa del cliente no se puede cambiar." : null}
+                bloqueoChofer={v.liquidacion ? `Ya está en la liquidación L-${String(v.liquidacion.numero).padStart(5, "0")}: para cambiarla, anulala primero.` : null} />
+            </div>
+          )}
           {v.observaciones && <p className="mt-3 text-sm text-gray-600">{v.observaciones}</p>}
         </section>
       </div>

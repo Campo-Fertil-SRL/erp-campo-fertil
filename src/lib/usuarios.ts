@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { auditar } from "./auditoria";
-import { hashPassword, passwordSegura } from "./auth-core";
+import { hashPassword, passwordSegura, permisosEfectivos } from "./auth-core";
+import { MODULOS, ORDEN_MODULOS, permisoHabilitado } from "./permisos-catalogo";
 
 export type Errores = Record<string, string>;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -87,10 +88,12 @@ export async function guardarPermisosUsuario(usuarioId: number, efectivos: strin
   const todos = await prisma.permiso.findMany();
   const idDe = new Map(todos.map((p) => [p.codigo, p.id]));
   const delRol = new Set(u.rol.permisos.map((p) => p.permiso.codigo));
-  const elegidos = new Set(efectivos.filter((c) => idDe.has(c)));
+  const elegidos = new Set(efectivos.filter((c) => idDe.has(c) && permisoHabilitado(c)));
+  // Los módulos deshabilitados para todos (FB-082) no se tocan: se conservan las excepciones que tuvieran
   const excepciones = [
     ...[...elegidos].filter((c) => !delRol.has(c)).map((c) => ({ codigo: c, tipo: "CONCEDER" })),
-    ...[...delRol].filter((c) => !elegidos.has(c)).map((c) => ({ codigo: c, tipo: "DENEGAR" })),
+    ...[...delRol].filter((c) => permisoHabilitado(c) && !elegidos.has(c)).map((c) => ({ codigo: c, tipo: "DENEGAR" })),
+    ...u.permisosPropios.filter((p) => !permisoHabilitado(p.permiso.codigo)).map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo })),
   ];
   const antes = u.permisosPropios.map((p) => `${p.tipo === "CONCEDER" ? "+" : "−"}${p.permiso.codigo}`).sort();
   const despues = excepciones.map((e) => `${e.tipo === "CONCEDER" ? "+" : "−"}${e.codigo}`).sort();
@@ -100,4 +103,36 @@ export async function guardarPermisosUsuario(usuarioId: number, efectivos: strin
     await auditar({ usuarioId: actorId, operacion: "PERMISOS", modulo: "usuarios", registroId: usuarioId, antes: { excepciones: antes }, despues: { excepciones: despues } }, tx);
   });
   return excepciones.length;
+}
+
+/**
+ * Secciones del ERP habilitadas para un usuario (FB-076): una por grupo del menú (Transporte, Choferes, Agricultura,
+ * Ganadería, Flota…). Habilitar una sección le da los permisos que el rol tiene en ella (o, si el rol no tiene
+ * ninguno, solo «ver» de sus pantallas); deshabilitarla le quita todos los permisos de esa sección. Se guarda como
+ * excepciones del usuario sobre su rol, igual que la matriz de permisos.
+ */
+export function seccionesUsuario(delRol: string[], efectivos: string[]) {
+  const grupos = [...new Set(MODULOS.map((m) => m.grupo))].filter((g) => MODULOS.some((m) => m.grupo === g && permisoHabilitado(`${m.codigo}.ver`)));
+  return grupos.map((g) => {
+    const codigos = MODULOS.filter((m) => m.grupo === g).flatMap((m) => m.acciones.map((a) => `${m.codigo}.${a}`)).filter(permisoHabilitado);
+    return { grupo: g, habilitada: codigos.some((c) => efectivos.includes(c)), enRol: codigos.some((c) => delRol.includes(c)), cantidad: codigos.filter((c) => efectivos.includes(c)).length };
+  }).sort((a, b) => ORDEN_MODULOS.indexOf(a.grupo) - ORDEN_MODULOS.indexOf(b.grupo));
+}
+
+export async function guardarSeccionesUsuario(usuarioId: number, habilitadas: string[], actorId: number) {
+  const u = await prisma.usuario.findUnique({ where: { id: usuarioId }, include: { rol: { include: { permisos: { include: { permiso: true } } } }, permisosPropios: { include: { permiso: true } } } });
+  if (!u) throw new Error("Usuario inexistente");
+  const delRol = u.rol.permisos.map((p) => p.permiso.codigo);
+  const efectivos = new Set(permisosEfectivos(u.rol.codigo, delRol, u.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo }))));
+  for (const s of seccionesUsuario(delRol, [...efectivos])) {
+    const modulos = MODULOS.filter((m) => m.grupo === s.grupo);
+    const codigos = modulos.flatMap((m) => m.acciones.map((a) => `${m.codigo}.${a}`));
+    const quiere = habilitadas.includes(s.grupo);
+    if (!quiere) codigos.forEach((c) => efectivos.delete(c));
+    else if (!s.habilitada) {
+      const delRolSeccion = codigos.filter((c) => delRol.includes(c));
+      (delRolSeccion.length ? delRolSeccion : modulos.filter((m) => (m.acciones as string[]).includes("ver")).map((m) => `${m.codigo}.ver`)).forEach((c) => efectivos.add(c));
+    }
+  }
+  return guardarPermisosUsuario(usuarioId, [...efectivos].filter(permisoHabilitado), actorId);
 }

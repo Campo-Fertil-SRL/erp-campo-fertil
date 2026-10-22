@@ -4,7 +4,7 @@ import { infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { guardarViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
+import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
 import { parsearNumero } from "@/lib/validaciones";
 import { auditar } from "@/lib/auditoria";
 
@@ -132,3 +132,21 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar", 
     return { ok: false, error: `No se pudo crear: ${(e as Error).message}` };
   }
 }
+
+export type EstadoTarifas = { ok?: boolean; errores?: Record<string, string>; mensaje?: string } | undefined;
+
+/** Cambio de tarifas de un viaje, también finalizado (FB-077): cliente hasta la factura, chofer hasta la liquidación. */
+export async function cambiarTarifasAccion(id: number, _p: EstadoTarifas, f: FormData): Promise<EstadoTarifas> {
+  const u = await requerirPermiso("viajes.editar");
+  const g = (k: string) => String(f.get(k) ?? "");
+  const r = await cambiarTarifasViaje(id, {
+    tarifaClienteModalidad: g("tarifaClienteModalidad"), tarifaClienteValor: g("tarifaClienteValor"),
+    tarifaFleteroModalidad: g("tarifaFleteroModalidad"), tarifaFleteroValor: g("tarifaFleteroValor"),
+    tarifaChoferModalidad: g("tarifaChoferModalidad"), tarifaChoferValor: g("tarifaChoferValor"),
+  }, u.id);
+  if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los datos marcados" };
+  revalidatePath(`/viajes/${id}`);
+  revalidatePath("/viajes");
+  return { ok: true, mensaje: "Tarifas actualizadas e importes recalculados." };
+}
+

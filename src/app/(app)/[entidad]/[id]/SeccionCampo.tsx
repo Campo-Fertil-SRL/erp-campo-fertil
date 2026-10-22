@@ -48,6 +48,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
   const puedeSiembra = tienePermiso(u, "siembras.crear");
   const puedeCosecha = tienePermiso(u, "cosechas.crear");
   const puedeEditarLote = tienePermiso(u, "lotes.editar");
+  const puedeGanado = tienePermiso(u, "ganaderia.editar"); // la ganadería la lleva otra gente (FB-078)
   const hoy = new Date().toISOString().slice(0, 10);
 
   return (
@@ -128,13 +129,13 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                     {l.usosGanaderos.map((u) => (
                       <div key={u.id} className="flex flex-wrap items-end gap-3 border-t border-amber-100 py-1.5 first:border-0">
                         <span className="min-w-56">{num(u.hectareas)} ha · desde {fecha(u.desde)} · {u.hasta ? `libera el lote el ${fecha(u.hasta)}` : "sigue (sin fecha de fin)"}{u.observaciones ? <span className="block text-xs text-gray-500">{u.observaciones}</span> : null}</span>
-                        {puedeEditarLote && <FormRapido accion={terminarGanadoAccion.bind(null, campoId, u.id)} boton={u.hasta ? "Cambiar fecha" : "Terminar"} campos={[{ nombre: "hasta", etiqueta: "Libera el lote el", tipo: "fecha", requerido: true, valor: u.hasta ? u.hasta.toISOString().slice(0, 10) : "", ancho: "w-40" }]} />}
-                        {puedeEditarLote && <FormRapido accion={terminarGanadoAccion.bind(null, campoId, u.id)} ocultos={{ anular: "SI" }} boton="Anular" confirmar="¿Anular este período de ganado? (usalo solo si se cargó por error)" campos={[]} />}
+                        {puedeGanado && <FormRapido accion={terminarGanadoAccion.bind(null, campoId, u.id)} boton={u.hasta ? "Cambiar fecha" : "Terminar"} campos={[{ nombre: "hasta", etiqueta: "Libera el lote el", tipo: "fecha", requerido: true, valor: u.hasta ? u.hasta.toISOString().slice(0, 10) : "", ancho: "w-40" }]} />}
+                        {puedeGanado && <FormRapido accion={terminarGanadoAccion.bind(null, campoId, u.id)} ocultos={{ anular: "SI" }} boton="Anular" confirmar="¿Anular este período de ganado? (usalo solo si se cargó por error)" campos={[]} />}
                       </div>
                     ))}
                   </div>
                 )}
-                {l.activo && puedeEditarLote && (
+                {l.activo && puedeGanado && (
                   <details className="mt-3 rounded-md bg-gray-50 p-2">
                     <summary className="cursor-pointer text-sm font-medium text-marca-700">+ Cargar ganado en este lote</summary>
                     <div className="mt-2">

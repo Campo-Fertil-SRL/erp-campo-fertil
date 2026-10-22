@@ -60,7 +60,7 @@ export async function registrarCosechaAccion(campoId: number, _p: EstadoRapido, 
 /** Ganado en un lote por período (FB-019). */
 export async function agregarGanadoAccion(campoId: number, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
   let u;
-  try { u = await requerirPermiso("lotes.editar"); } catch (e) { return { mensaje: (e as Error).message }; }
+  try { u = await requerirPermiso("ganaderia.editar"); } catch (e) { return { mensaje: (e as Error).message }; }
   const r = await registrarUsoGanadero({ loteId: Number(t(f, "loteId")), hectareas: t(f, "hectareas"), desde: t(f, "desde"), hasta: t(f, "hasta"), observaciones: t(f, "observaciones") }, u.id);
   if (!r.ok) return { mensaje: r.error };
   revalidatePath(`/campos/${campoId}`);
@@ -70,7 +70,7 @@ export async function agregarGanadoAccion(campoId: number, _p: EstadoRapido, f: 
 /** Terminar (con la fecha en que se libera el lote) o anular un período de ganado. */
 export async function terminarGanadoAccion(campoId: number, usoId: number, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
   let u;
-  try { u = await requerirPermiso("lotes.editar"); } catch (e) { return { mensaje: (e as Error).message }; }
+  try { u = await requerirPermiso("ganaderia.editar"); } catch (e) { return { mensaje: (e as Error).message }; }
   try {
     await terminarUsoGanadero(usoId, t(f, "hasta") || null, u.id, t(f, "anular") === "SI");
   } catch (e) { return { mensaje: (e as Error).message }; }

@@ -8,6 +8,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { siguienteNumero, numeroComprobante } from "../talonarios";
 import { numeroLiquidacion } from "../liquidaciones";
+import { pesos } from "../formato";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 
@@ -36,7 +37,7 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
     prisma.liquidacion.findMany({ where: { choferId, estado: { in: LIQ_EN_CUENTA } } }),
     prisma.adelantoChofer.findMany({ where: { choferId, anulado: false, liquidacionId: null } }),
     prisma.ajusteChofer.findMany({ where: { choferId, anulado: false } }),
-    prisma.pagoChofer.findMany({ where: { choferId, anulado: false } }),
+    prisma.pagoChofer.findMany({ where: { choferId, anulado: false }, include: { items: { where: { tipo: ITEM_A_CUENTA } } } }),
   ]);
   const movs: Omit<MovimientoCC, "saldo">[] = [];
   for (const l of liqs) {
@@ -46,7 +47,11 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
   }
   for (const a of adelantos) movs.push({ clave: `a${a.id}`, fecha: a.fecha, tipo: "ADELANTO", comprobante: numeroComprobante("ADELANTO", a.numero), descripcion: a.concepto, importe: d(a.importe).neg() });
   for (const j of ajustes) movs.push({ clave: `j${j.id}`, fecha: j.fecha, tipo: j.tipo === "A_FAVOR" ? "AJUSTE_FAVOR" : "AJUSTE_CONTRA", comprobante: numeroComprobante("AJUSTE_CHOFER", j.numero), descripcion: j.concepto, importe: j.tipo === "A_FAVOR" ? d(j.importe) : d(j.importe).neg() });
-  for (const p of pagos) movs.push({ clave: `p${p.id}`, fecha: p.fecha, tipo: "PAGO", comprobante: numeroComprobante("PAGO_CHOFER", p.numero), descripcion: `Orden de pago (${p.medio})`, href: `/pagos-choferes/${p.id}`, importe: d(p.total).neg() });
+  for (const p of pagos) {
+    // Lo pagado de más (FB-087) ya figura como su adelanto: el pago cuenta solo por lo que canceló
+    const aCuenta = p.items.reduce((s, i) => s.add(d(i.importe)), new Decimal(0));
+    movs.push({ clave: `p${p.id}`, fecha: p.fecha, tipo: "PAGO", comprobante: numeroComprobante("PAGO_CHOFER", p.numero), descripcion: `Orden de pago (${p.medio})${aCuenta.gt(0) ? ` · se pagó ${pesos(p.total)}` : ""}`, href: `/pagos-choferes/${p.id}`, importe: d(p.total).sub(aCuenta).neg() });
+  }
   movs.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.clave.localeCompare(b.clave));
   let saldo = new Decimal(0), saldoAnterior = new Decimal(0);
   const lista: MovimientoCC[] = [];
@@ -118,7 +123,12 @@ export async function anularAjuste(id: number, motivo: string, usuarioId: number
 export interface EntradaPagoChofer {
   choferId: number; fecha: Date; medio: string; cuentaId?: number | null; observaciones?: string | null;
   liquidacionIds: number[]; ajusteIds: number[]; adelantoIds: number[]; esDemo?: boolean;
+  /** Lo que realmente se pagó (FB-087). Vacío = el total de lo elegido; si es más, la diferencia queda a cuenta. */
+  montoPagado?: string | null;
 }
+
+/** Renglón de la orden de pago con lo pagado de más, que queda como adelanto a descontar en el próximo pago (FB-087). */
+export const ITEM_A_CUENTA = "A_CUENTA";
 
 /**
  * Orden de pago: paga las liquidaciones y ajustes elegidos y descuenta los adelantos elegidos. Todo se revalida
@@ -145,6 +155,11 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
     ];
     const total = items.reduce((s, i) => s.add(i.importe), new Decimal(0));
     if (total.isNegative()) throw new Error(`Lo elegido da ${total.toFixed(2)} en contra del chofer: no hay nada para pagar (elegí menos adelantos o ajustes en contra)`);
+    // FB-087: si se pagó más que lo elegido, la diferencia queda como adelanto (en contra del chofer) para el próximo pago
+    const pagado = e.montoPagado?.trim() ? d(e.montoPagado).toDecimalPlaces(2) : total;
+    if (!pagado.isFinite() || pagado.isNegative()) throw new Error("Monto pagado inválido");
+    if (pagado.lt(total)) throw new Error(`El monto pagado (${pagado.toFixed(2)}) es menor que lo elegido (${total.toFixed(2)}): destildá lo que no se paga ahora`);
+    const aCuenta = pagado.sub(total);
     let cuentaId: number | null = null;
     if (e.cuentaId) {
       const c = await tx.cuentaTesoreria.findFirst({ where: { id: e.cuentaId, activo: true } });
@@ -153,21 +168,26 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
     }
     const pago = await tx.pagoChofer.create({
       data: {
-        numero: await siguienteNumero(tx, "PAGO_CHOFER"), choferId: e.choferId, fecha: e.fecha, medio: e.medio, cuentaId, total: total.toString(),
+        numero: await siguienteNumero(tx, "PAGO_CHOFER"), choferId: e.choferId, fecha: e.fecha, medio: e.medio, cuentaId, total: pagado.toString(),
         observaciones: e.observaciones?.trim().slice(0, 500) || null, usuarioId, esDemo: e.esDemo ?? false,
         items: { create: items.map((i) => ({ ...i, importe: i.importe.toString() })) },
       },
     });
+    if (aCuenta.gt(0)) {
+      const op = numeroComprobante("PAGO_CHOFER", pago.numero);
+      const ad = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: e.choferId, fecha: e.fecha, importe: aCuenta.toString(), concepto: `Pagado de más en la orden de pago ${op}`, medio: e.medio, usuarioId, esDemo: e.esDemo ?? false } });
+      await tx.pagoChoferItem.create({ data: { pagoId: pago.id, tipo: ITEM_A_CUENTA, adelantoId: ad.id, descripcion: `Pagado de más: queda a cuenta del próximo pago (adelanto ${numeroComprobante("ADELANTO", ad.numero)})`, importe: aCuenta.toString() } });
+    }
     for (const l of liqs) {
       await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "PAGADA", pagoId: pago.id, fechaPago: e.fecha, medioPago: e.medio } });
       await tx.historialLiquidacion.create({ data: { liquidacionId: l.id, estado: "PAGADA", usuarioId, observacion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)}${l.estado === "REVISADA" ? " (estaba revisada: se da por aprobada al pagarla)" : ""}` } });
     }
     if (ajs.length) await tx.ajusteChofer.updateMany({ where: { id: { in: ajs.map((x) => x.id) } }, data: { pagoId: pago.id } });
     if (ads.length) await tx.adelantoChofer.updateMany({ where: { id: { in: ads.map((x) => x.id) } }, data: { pagoId: pago.id } });
-    if (cuentaId && total.gt(0)) {
-      await tx.movimientoTesoreria.create({ data: { fecha: e.fecha, cuentaId, tipo: "PAGO_CHOFER", importe: total.neg().toString(), descripcion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)} · ${chofer.apellido}, ${chofer.nombre}`, referencia: e.medio, pagoChoferId: pago.id, usuarioId, esDemo: e.esDemo ?? false } });
+    if (cuentaId && pagado.gt(0)) {
+      await tx.movimientoTesoreria.create({ data: { fecha: e.fecha, cuentaId, tipo: "PAGO_CHOFER", importe: pagado.neg().toString(), descripcion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)} · ${chofer.apellido}, ${chofer.nombre}`, referencia: e.medio, pagoChoferId: pago.id, usuarioId, esDemo: e.esDemo ?? false } });
     }
-    await auditar({ usuarioId, operacion: "CREAR", modulo: "pagos_choferes", registroId: pago.id, despues: { numero: numeroComprobante("PAGO_CHOFER", pago.numero), chofer: `${chofer.apellido}, ${chofer.nombre}`, total: total.toString(), liquidaciones: liqs.length, ajustes: ajs.length, adelantos: ads.length } }, tx);
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "pagos_choferes", registroId: pago.id, despues: { numero: numeroComprobante("PAGO_CHOFER", pago.numero), chofer: `${chofer.apellido}, ${chofer.nombre}`, total: pagado.toString(), aCuenta: aCuenta.toString(), liquidaciones: liqs.length, ajustes: ajs.length, adelantos: ads.length } }, tx);
     return pago.id;
   });
 }
@@ -176,8 +196,13 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
 export async function anularPagoChofer(id: number, motivo: string, usuarioId: number) {
   if (!motivo.trim()) throw new Error("Indicá el motivo de la anulación");
   await prisma.$transaction(async (tx) => {
-    const p = await tx.pagoChofer.findUniqueOrThrow({ where: { id }, include: { liquidaciones: true } });
+    const p = await tx.pagoChofer.findUniqueOrThrow({ where: { id }, include: { liquidaciones: true, items: { where: { tipo: ITEM_A_CUENTA } } } });
     if (p.anulado) throw new Error("La orden de pago ya está anulada");
+    // Lo pagado de más (FB-087): su adelanto se anula con la orden, salvo que ya se haya descontado en otro pago
+    const adsACuenta = await tx.adelantoChofer.findMany({ where: { id: { in: p.items.map((i) => i.adelantoId).filter((x): x is number => !!x) } }, include: { pago: true } });
+    const usado = adsACuenta.find((a) => a.pagoId && !a.pago?.anulado);
+    if (usado) throw new Error(`Lo pagado de más en esta orden ya se descontó en la orden de pago ${numeroComprobante("PAGO_CHOFER", usado.pago!.numero)}: anulá esa primero`);
+    if (adsACuenta.length) await tx.adelantoChofer.updateMany({ where: { id: { in: adsACuenta.map((a) => a.id) } }, data: { anulado: true } });
     for (const l of p.liquidaciones) {
       await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "APROBADA", pagoId: null, fechaPago: null, medioPago: null } });
       await tx.historialLiquidacion.create({ data: { liquidacionId: l.id, estado: "APROBADA", usuarioId, observacion: `Se anuló la orden de pago ${numeroComprobante("PAGO_CHOFER", p.numero)}` } });

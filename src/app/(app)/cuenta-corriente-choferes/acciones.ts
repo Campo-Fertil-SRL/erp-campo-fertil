@@ -40,6 +40,7 @@ export async function pagarAccion(choferId: number, f: FormData) {
     if (!fecha) throw new Error("Fecha inválida");
     id = await crearPagoChofer({
       choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
+      montoPagado: String(f.get("montoPagado") ?? "") || null,
       liquidacionIds: ids(f, "liquidacion"), ajusteIds: ids(f, "ajuste"), adelantoIds: ids(f, "adelanto"),
     }, u.id);
   } catch (e) { volver(choferId, `Error: ${(e as Error).message}`, "pago"); }

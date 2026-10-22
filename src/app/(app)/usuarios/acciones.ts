@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { requerirPermiso } from "@/lib/auth";
-import { crearUsuario, actualizarUsuario, guardarPermisosUsuario } from "@/lib/usuarios";
+import { crearUsuario, actualizarUsuario, guardarPermisosUsuario, guardarSeccionesUsuario } from "@/lib/usuarios";
 import { prisma } from "@/lib/db";
 
 export type EstadoU = { errores?: Record<string, string>; mensaje?: string; valores?: { nombre: string; email: string; rolId: number; activo: boolean } } | undefined;
@@ -38,3 +38,16 @@ export async function guardarPermisosUsuarioAccion(id: number, f: FormData) {
   }
   redirect(`/usuarios/${id}?ok=${ok}#permisos`);
 }
+
+/** Secciones del ERP habilitadas para el usuario (FB-076). */
+export async function guardarSeccionesUsuarioAccion(id: number, f: FormData) {
+  const actor = await requerirPermiso("usuarios.editar");
+  let ok = "secciones";
+  try {
+    await guardarSeccionesUsuario(id, f.getAll("seccion").map(String), actor.id);
+  } catch (e) {
+    ok = `error:${encodeURIComponent((e as Error).message)}`;
+  }
+  redirect(`/usuarios/${id}?ok=${ok}#secciones`);
+}
+

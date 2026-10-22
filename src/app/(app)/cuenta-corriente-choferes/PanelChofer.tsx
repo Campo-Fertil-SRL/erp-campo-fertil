@@ -30,10 +30,10 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "" }).filter(([, v]) => v)).toString();
   const items = [
-    ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})`, importe: Number(l.total) })),
-    ...pend.ajustes.map((j) => ({ id: j.id, tipo: "ajuste" as const, texto: `Ajuste ${numeroComprobante("AJUSTE_CHOFER", j.numero)} ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? Number(j.importe) : -Number(j.importe) })),
-    ...pend.adelantos.map((a) => ({ id: a.id, tipo: "adelanto" as const, texto: `Adelanto ${numeroComprobante("ADELANTO", a.numero)} del ${fecha(a.fecha)}: ${a.concepto}`, importe: -Number(a.importe) })),
-  ];
+    ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})`, importe: Number(l.total), fecha: iso(l.hasta) })),
+    ...pend.ajustes.map((j) => ({ id: j.id, tipo: "ajuste" as const, texto: `Ajuste ${numeroComprobante("AJUSTE_CHOFER", j.numero)} ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? Number(j.importe) : -Number(j.importe), fecha: iso(j.fecha) })),
+    ...pend.adelantos.map((a) => ({ id: a.id, tipo: "adelanto" as const, texto: `Adelanto ${numeroComprobante("ADELANTO", a.numero)}: ${a.concepto}`, importe: -Number(a.importe), fecha: iso(a.fecha) })),
+  ].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const botones: { a: AccionPanel; texto: string; permiso: string }[] = [
     { a: "liquidacion", texto: "Liquidación", permiso: "liquidaciones.ver" },
     { a: "adelanto", texto: "Adelanto", permiso: "adelantos.crear" },
@@ -84,7 +84,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
 
         {accion === "pago" && tienePermiso(u, "pagos_choferes.crear") && (
           <div className="mt-4 overflow-x-auto border-t border-gray-200 pt-4">
-            <p className="mb-2 text-sm">Elegí qué liquidaciones y ajustes pagar y qué adelantos descontar.</p>
+            <p className="mb-2 text-sm">Elegí qué liquidaciones y ajustes pagar y qué adelantos descontar. Podés filtrar por fechas para tildar solo lo de un período.</p>
             {porLiquidar.revisadas.length > 0 && <p className="mb-2 text-sm text-blue-700">{porLiquidar.revisadas.length} liquidación(es) revisada(s) todavía esperan la aprobación: aparecen acá cuando se aprueban.</p>}
             {items.length === 0 ? <Vacio>No hay nada pendiente de pago. Las liquidaciones aparecen acá cuando están aprobadas.</Vacio> : <FormPagar accion={pagarAccion.bind(null, choferId)} items={items} cuentas={cuentas} medios={MEDIOS_PAGO_CHOFER} hoy={iso(new Date())} />}
           </div>
