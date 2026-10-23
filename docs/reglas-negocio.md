@@ -195,6 +195,7 @@
 
 ## Consumo por equipo con km por mes (FB-095)
 - Si las cargas de un equipo no permiten medir por odómetro (tanque lleno a tanque lleno), el consumo se calcula con los km por mes informados. Entran los meses con km > 0 y con cargas que tienen todas litros: km/l = km ÷ litros, l/100 km = litros ÷ km × 100, $ por km = gasto ÷ km.
+- Filtro por período (FB-096): litros, gasto y cargas son los del período. Por odómetro cuentan los tramos que terminan en el período (el tanque lleno anterior puede ser previo). Con km por mes entran los meses del período (completos). Un equipo sin cargas en el período no aparece.
 - Con 2 meses o más, se alerta un mes cuyo l/100 km supera el promedio del equipo en más de CONSUMO_DESVIO_PORC.
 
 ## Importación de combustible (FB-090)

@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 12 h 24 m | 4 h 06 m | — | 1 h 50 m | **18 h 20 m** |
-| **Total trabajo** | | | | | **23 h 43 m** |
+| **Interactivo** | 12 h 44 m | 4 h 06 m | — | 1 h 50 m | **18 h 40 m** |
+| **Total trabajo** | | | | | **24 h 03 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** + en curso desde el 23/10 01:15 |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -222,6 +222,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-23 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-092 grilla de km como primera solapa; FB-093 litros opcionales al importar combustible (PR #22, no publicado) |
 | 2026-10-23 | — | — | 0 h 15 m | Interactivo | Correcciones | 10 | FB-094: decimales de Excel leídos como miles (litros 285,125) (PR #22, no publicado) |
 | 2026-10-23 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | FB-095: consumo por equipo (km/l, l/100 km, $ por km) con los km por mes cuando no hay odómetro; pruebas |
+| 2026-10-23 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-096: filtros por dominio y fechas en Consumo por equipo, dominio en vez de código; pruebas y revisión en navegador |
 | 2026-10-23 | 01:15 | (en curso) | — | Usuaria | Carga de datos | 10 | Ingresa información y acomoda planillas para importar; corre hasta que avise que terminó |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |

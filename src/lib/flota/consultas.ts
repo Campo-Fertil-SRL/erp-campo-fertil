@@ -18,7 +18,7 @@ export async function opcionesCarga() {
   ]);
   const f = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
   return {
-    equipos: equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.patente ? ` · ${e.patente}` : ""} (${CAT[e.categoria]})`, categoria: e.categoria, km: e.kilometros, horas: e.horas })),
+    equipos: equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.patente ? ` · ${e.patente}` : ""} (${CAT[e.categoria]})`, dominio: e.patente ?? e.interno, categoria: e.categoria, km: e.kilometros, horas: e.horas })),
     choferes: choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` })),
     proveedores: [...proveedores.filter((p) => p.rubro === "COMBUSTIBLE"), ...proveedores.filter((p) => p.rubro !== "COMBUSTIBLE")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial })),
     viajes: viajes.map((v) => ({ valor: String(v.id), etiqueta: `${numeroViaje(v.numero)} · ${f(v.fecha)} · ${v.origen.nombre} → ${v.destino.nombre}`, equipo: String(v.camionId) })),
@@ -27,21 +27,28 @@ export async function opcionesCarga() {
 }
 
 /** Consumo de todos los equipos con cargas: resumen (tanque lleno a tanque lleno) y tramos anormales. */
-export async function consumosPorEquipo() {
+/**
+ * Consumo por equipo. Filtros opcionales (FB-096): período y equipo. Con período, los tramos por odómetro cuentan si
+ * terminan dentro del período (el tanque lleno anterior puede ser previo) y, con km por mes, entran los meses del período.
+ */
+export async function consumosPorEquipo(f: { desde?: Date | null; hasta?: Date | null; equipoId?: number | null } = {}) {
   const tolerancia = await parametroNumero("CONSUMO_DESVIO_PORC", 15);
-  const [cargas, kmMes] = await Promise.all([
-    prisma.cargaCombustible.findMany({ where: { activo: true }, include: { equipo: true }, orderBy: { fecha: "asc" } }),
-    prisma.kmMensualEquipo.findMany({ orderBy: { mes: "asc" } }),
+  const enRango = (d: Date) => (!f.desde || d >= f.desde) && (!f.hasta || d <= f.hasta);
+  const mesEnRango = (d: Date) => (!f.desde || mesDe(d) >= mesDe(f.desde)) && (!f.hasta || mesDe(d) <= mesDe(f.hasta));
+  const [todas, kmMes] = await Promise.all([
+    prisma.cargaCombustible.findMany({ where: { activo: true, ...(f.equipoId ? { equipoId: f.equipoId } : {}) }, include: { equipo: true }, orderBy: { fecha: "asc" } }),
+    prisma.kmMensualEquipo.findMany({ where: f.equipoId ? { equipoId: f.equipoId } : {}, orderBy: { mes: "asc" } }),
   ]);
-  const porEquipo = new Map<number, typeof cargas>();
-  for (const c of cargas) porEquipo.set(c.equipoId, [...(porEquipo.get(c.equipoId) ?? []), c]);
-  return [...porEquipo.values()].map((lista) => {
-    const tramos = tramosConsumo(lista);
+  const porEquipo = new Map<number, typeof todas>();
+  for (const c of todas) porEquipo.set(c.equipoId, [...(porEquipo.get(c.equipoId) ?? []), c]);
+  return [...porEquipo.values()].map((completa) => {
+    const lista = completa.filter((c) => enRango(c.fecha));
+    const tramos = tramosConsumo(completa).filter((t) => enRango(t.fecha));
     const porOdometro = resumenConsumo(tramos);
     // Sin odómetro en las cargas (ej. importadas): consumo con los km por mes informados (GPS, FB-095)
-    const porMes = porOdometro ? null : consumoPorKmMensual(lista, kmMes.filter((k) => k.equipoId === lista[0].equipoId), tolerancia);
+    const porMes = porOdometro ? null : consumoPorKmMensual(completa.filter((c) => mesEnRango(c.fecha)), kmMes.filter((k) => k.equipoId === completa[0].equipoId && mesEnRango(k.mes)), tolerancia);
     return {
-      equipo: lista[0].equipo,
+      equipo: completa[0].equipo,
       litros: lista.reduce((a, c) => a.add(c.litros.toString()), new Decimal(0)),
       importe: lista.reduce((a, c) => a.add(c.importe.toString()), new Decimal(0)),
       cargas: lista.length,
@@ -51,7 +58,7 @@ export async function consumosPorEquipo() {
       mesesAnormales: porMes?.anormales ?? [],
       tolerancia,
     };
-  }).sort((a, b) => a.equipo.interno.localeCompare(b.equipo.interno));
+  }).filter((c) => c.cargas > 0 || c.resumen).sort((a, b) => (a.equipo.patente ?? a.equipo.interno).localeCompare(b.equipo.patente ?? b.equipo.interno));
 }
 
 const mesDe = (d: Date) => d.toISOString().slice(0, 7);

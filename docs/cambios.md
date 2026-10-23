@@ -2,6 +2,7 @@
 
 ## v0.36.0 — Consumo por equipo con los km por mes (FB-095) (2026-10-23)
 - **Combustible → Consumo por equipo**: si un equipo no tiene km del odómetro en sus cargas (por ejemplo, las importadas), calcula **km/l, l/100 km y $ por km** con los **km por mes informados** (GPS). Usa solo los meses que tienen km y cargas, con sus litros y su gasto. En «Km medidos» aparece la aclaración «km por mes (GPS)».
+- **Filtros en el cuadro de consumo** (FB-096): por **dominio** y por **fechas** (desde/hasta), independientes del filtro del listado de cargas. El cuadro muestra el **dominio** (patente) en vez del código interno.
 - Alerta: un mes que consume más de la tolerancia (CONSUMO_DESVIO_PORC, 15 %) sobre el promedio del equipo aparece en la columna Alertas.
 
 ## v0.35.0 — Importar combustible y km del GPS, en una sola pantalla (FB-089/090) (2026-10-23)
