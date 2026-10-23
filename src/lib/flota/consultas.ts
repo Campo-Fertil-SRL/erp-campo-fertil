@@ -29,21 +29,54 @@ export async function opcionesCarga() {
 /** Consumo de todos los equipos con cargas: resumen (tanque lleno a tanque lleno) y tramos anormales. */
 export async function consumosPorEquipo() {
   const tolerancia = await parametroNumero("CONSUMO_DESVIO_PORC", 15);
-  const cargas = await prisma.cargaCombustible.findMany({ where: { activo: true }, include: { equipo: true }, orderBy: { fecha: "asc" } });
+  const [cargas, kmMes] = await Promise.all([
+    prisma.cargaCombustible.findMany({ where: { activo: true }, include: { equipo: true }, orderBy: { fecha: "asc" } }),
+    prisma.kmMensualEquipo.findMany({ orderBy: { mes: "asc" } }),
+  ]);
   const porEquipo = new Map<number, typeof cargas>();
   for (const c of cargas) porEquipo.set(c.equipoId, [...(porEquipo.get(c.equipoId) ?? []), c]);
   return [...porEquipo.values()].map((lista) => {
     const tramos = tramosConsumo(lista);
+    const porOdometro = resumenConsumo(tramos);
+    // Sin odómetro en las cargas (ej. importadas): consumo con los km por mes informados (GPS, FB-095)
+    const porMes = porOdometro ? null : consumoPorKmMensual(lista, kmMes.filter((k) => k.equipoId === lista[0].equipoId), tolerancia);
     return {
       equipo: lista[0].equipo,
       litros: lista.reduce((a, c) => a.add(c.litros.toString()), new Decimal(0)),
       importe: lista.reduce((a, c) => a.add(c.importe.toString()), new Decimal(0)),
       cargas: lista.length,
-      resumen: resumenConsumo(tramos),
+      resumen: porOdometro ?? porMes?.resumen ?? null,
+      origen: porOdometro ? ("odometro" as const) : porMes?.resumen ? ("km_mes" as const) : null,
       anormales: consumosAnormales(tramos, tolerancia),
+      mesesAnormales: porMes?.anormales ?? [],
       tolerancia,
     };
   }).sort((a, b) => a.equipo.interno.localeCompare(b.equipo.interno));
+}
+
+const mesDe = (d: Date) => d.toISOString().slice(0, 7);
+
+/**
+ * Consumo con los km por mes (FB-095): solo los meses que tienen km informados y cargas, todas con litros
+ * (una carga sin el dato de litros dejaría el mes por debajo). Se alerta un mes que supera el promedio en más
+ * de la tolerancia.
+ */
+export function consumoPorKmMensual(cargas: { fecha: Date; litros: { toString(): string }; importe: { toString(): string } }[], kmMes: { mes: Date; km: number }[], tolerancia: number) {
+  const meses = kmMes.filter((k) => k.km > 0).map((k) => {
+    const cs = cargas.filter((c) => mesDe(c.fecha) === mesDe(k.mes));
+    const litros = cs.reduce((a, c) => a.add(c.litros.toString()), new Decimal(0));
+    const importe = cs.reduce((a, c) => a.add(c.importe.toString()), new Decimal(0));
+    return { mes: mesDe(k.mes), km: k.km, litros, importe, completo: cs.length > 0 && cs.every((c) => !new Decimal(c.litros.toString()).isZero()) };
+  }).filter((m) => m.completo);
+  const km = meses.reduce((a, m) => a + m.km, 0);
+  const litros = meses.reduce((a, m) => a.add(m.litros), new Decimal(0));
+  const importe = meses.reduce((a, m) => a.add(m.importe), new Decimal(0));
+  if (!km || litros.isZero()) return { resumen: null, anormales: [] };
+  const resumen = { km, litros, importe, kmPorLitro: new Decimal(km).div(litros).toDecimalPlaces(2), litrosCada100: litros.div(km).mul(100).toDecimalPlaces(2), costoKm: importe.div(km).toDecimalPlaces(2), meses: meses.length };
+  const limite = resumen.litrosCada100.mul(1 + tolerancia / 100);
+  const anormales = meses.length < 2 ? [] : meses.map((m) => ({ mes: m.mes, litrosCada100: m.litros.div(m.km).mul(100).toDecimalPlaces(2) }))
+    .filter((m) => m.litrosCada100.gt(limite)).map((m) => ({ ...m, desvioPorc: m.litrosCada100.div(resumen.litrosCada100).sub(1).mul(100).toDecimalPlaces(1) }));
+  return { resumen, anormales };
 }
 
 /** Costos de un equipo en un período: combustible, mantenimiento, cubiertas y gastos; costo por km recorrido. */

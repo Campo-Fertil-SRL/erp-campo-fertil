@@ -51,17 +51,20 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
                   <td className="text-right">{c.cargas}</td>
                   <td className="text-right">{num(c.litros.toString())}</td>
                   <td className="text-right">{pesos(c.importe.toString())}</td>
-                  <td className="text-right">{c.resumen ? num(c.resumen.km) : "—"}</td>
+                  <td className="text-right">{c.resumen ? <>{num(c.resumen.km)}{c.origen === "km_mes" && <span className="block text-[11px] text-gray-500">km por mes (GPS)</span>}</> : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.kmPorLitro.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.litrosCada100.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? pesos(c.resumen.costoKm.toString()) : "—"}</td>
-                  <td className="text-xs">{c.anormales.map((a) => <div key={a.cargaId}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {num(a.desde)}–{num(a.hasta)} km: {num(a.litrosCada100.toString())} l/100 km</div>)}</td>
+                  <td className="text-xs">
+                    {c.anormales.map((a) => <div key={a.cargaId}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {num(a.desde)}–{num(a.hasta)} km: {num(a.litrosCada100.toString())} l/100 km</div>)}
+                    {c.mesesAnormales.map((a) => <div key={a.mes}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {a.mes.split("-").reverse().join("/")}: {num(a.litrosCada100.toString())} l/100 km</div>)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        <p className="mt-2 text-xs text-gray-500">El consumo se mide entre cargas con tanque lleno. Se alerta un tramo que consume más de {consumos[0]?.tolerancia ?? 15} % sobre el promedio del equipo (parámetro CONSUMO_DESVIO_PORC).</p>
+        <p className="mt-2 text-xs text-gray-500">El consumo se mide entre cargas con tanque lleno (km del odómetro). Si un equipo no tiene odómetro en sus cargas, se calcula con los km por mes informados (GPS): km y litros de los meses que tienen los dos datos. Se alerta un tramo que consume más de {consumos[0]?.tolerancia ?? 15} % sobre el promedio del equipo (parámetro CONSUMO_DESVIO_PORC).</p>
       </section>
 
       <form className="mb-3 flex flex-wrap gap-2">
