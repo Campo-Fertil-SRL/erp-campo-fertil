@@ -190,6 +190,7 @@
 - Un dato por camión (tractor) y mes: km totales, entero, de 0 a 500.000. Los meses futuros no se aceptan. Un equipo (tractor + acoplado) se carga a su tractor; un acoplado no admite km.
 - Cargan e importan solo quienes tienen `km_equipos.editar`, que de entrada son Administrador y Administración. Los operarios de combustible no tienen el permiso.
 - Volver a cargar un mes reemplaza el valor, y vaciarlo lo quita. Todo queda en la auditoría (módulo km_equipos).
+- Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes y se redondean al km entero. Si un día está repetido con los mismos km, se cuenta una vez; si los km difieren, se toma el mayor y se avisa. Un mes así importado reemplaza al cargado antes, igual que con la planilla mensual.
 - Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
 
 ## Pago a choferes: filtro y monto pagado (FB-086/087)

@@ -1,6 +1,7 @@
 // Km totales por camión y mes (FB-088). Los carga Administración (permiso km_equipos.editar): a mano o con planilla
-// (Mes | Camión | Km | Observaciones). El camión se reconoce por interno, patente o nombre del equipo (tractor +
-// acoplado: los km van al tractor). Volver a cargar un mes ya informado lo reemplaza (queda en la auditoría).
+// (Mes | Camión | Km | Observaciones) o el informe diario del GPS (Entidad | Fecha GPS | Distancia recorrida (km),
+// FB-089): las filas por día se suman por camión y mes. El camión se reconoce por interno, patente o nombre del equipo
+// (tractor + acoplado: los km van al tractor). Volver a cargar un mes ya informado lo reemplaza (queda en la auditoría).
 // El estado de resultados de camiones usa estos km, si están, en vez de los del odómetro de las cargas de combustible.
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -91,8 +92,8 @@ export async function kmInformados(desde: string, hasta: string, db: Tx | typeof
 type Col = "mes" | "camion" | "km" | "obs";
 const SIN: [Col, RegExp][] = [
   ["mes", /^(mes|periodo|fecha)/],
-  ["camion", /^(camion|tractor|vehiculo|equipo|unidad|interno|patente|dominio)/],
-  ["km", /^(km|kilometr|recorrid)/],
+  ["camion", /^(camion|tractor|vehiculo|equipo|unidad|interno|patente|dominio|entidad)/],
+  ["km", /^(km|kilometr|recorrid|distancia)/],
   ["obs", /^(observ|detalle|descrip|nota)/],
 ];
 function detectar(enc: string[]) {
@@ -105,7 +106,7 @@ function detectar(enc: string[]) {
   });
 }
 
-export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[] }
+export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[]; dias?: number; hasta?: number; notasSuma?: string[] }
 export interface PreviaKm { columnas: { titulo: string; uso: string }[]; filas: FilaKm[] }
 export interface ResultadoKm { nuevos: number; reemplazados: number; km: number }
 
@@ -118,13 +119,47 @@ export async function prepararImportacionKm(matriz: string[][]): Promise<PreviaK
   const resto = utiles.slice(iEnc + 1).filter(({ f }) => !f.some((c) => String(c ?? "").toLowerCase().includes("borrar esta fila")));
   if (resto.length > MAX_FILAS_KM) throw new Error(`El archivo tiene ${resto.length} filas: el máximo por importación es ${MAX_FILAS_KM}`);
   const val = (f: string[], c: Col) => { const j = cols.indexOf(c); return j < 0 ? "" : String(f[j] ?? "").trim(); };
-  const filas: FilaKm[] = resto.filter(({ f }) => val(f, "mes") || val(f, "camion")).map(({ f, n }) => ({
+  const sueltas: FilaKm[] = resto.filter(({ f }) => val(f, "mes") || val(f, "camion")).map(({ f, n }) => ({
     n, mesTexto: val(f, "mes"), mes: mesDePlanilla(val(f, "mes")), camionTexto: val(f, "camion"), equipoId: null,
     kmTexto: val(f, "km"), km: numeroPlanilla(val(f, "km")), observaciones: val(f, "obs"), errores: [], avisos: [],
   }));
+  const filas = sumarPorDia(sueltas);
   await analizar(filas);
   const usos: Record<Col, string> = { mes: "Mes", camion: "Camión", km: "Km", obs: "Observaciones" };
   return { columnas: utiles[iEnc].f.map((t, j) => ({ titulo: String(t ?? "").trim() || "(sin título)", uso: cols[j] ? usos[cols[j]!] : "no se usa" })), filas };
+}
+
+/** Fecha con día ("26-08-2026", "2026-08-26"): es un recorrido diario (informe del GPS), no el total del mes. */
+const esDiaria = (t: string) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(t.trim()) || /^\d{4}-\d{1,2}-\d{1,2}/.test(t.trim());
+
+/**
+ * Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes (km redondeados al entero).
+ * Una fila con error (fecha o km inválidos) no se suma y se muestra sola. El GPS repite a veces un día al cambiar
+ * de mes: si la fila es igual se cuenta una vez; si difiere, se toma la de más km y se avisa.
+ */
+export function sumarPorDia(filas: FilaKm[]): FilaKm[] {
+  const out: FilaKm[] = [];
+  const grupos = new Map<string, { fila: FilaKm; dias: Map<string, number>; notas: string[] }>();
+  for (const f of filas) {
+    const ok = f.mes && f.camionTexto && f.km !== null && f.km !== "NaN" && Number(f.km) >= 0;
+    if (!esDiaria(f.mesTexto) || !ok) { out.push(f); continue; }
+    const clave = `${compacto(f.camionTexto)}|${f.mes}`;
+    let g = grupos.get(clave);
+    if (!g) { g = { fila: { ...f, mesTexto: f.mes! }, dias: new Map(), notas: [] }; grupos.set(clave, g); out.push(g.fila); }
+    const dia = f.mesTexto.trim().replace(/-/g, "/"), km = Number(f.km), ya = g.dias.get(dia);
+    if (ya === undefined) g.dias.set(dia, km);
+    else if (ya === km) g.notas.push(`el ${dia} está dos veces igual: se contó una vez`);
+    else { g.dias.set(dia, Math.max(ya, km)); g.notas.push(`el ${dia} está dos veces (${ya} y ${km} km): se tomó ${Math.max(ya, km)}`); }
+    g.fila.hasta = f.n;
+  }
+  for (const g of grupos.values()) {
+    const total = [...g.dias.values()].reduce((a, x) => a + x, 0);
+    g.fila.km = String(Math.round(total));
+    g.fila.kmTexto = total.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+    g.fila.dias = g.dias.size;
+    g.fila.notasSuma = g.notas;
+  }
+  return out;
 }
 
 async function analizar(filas: FilaKm[], db: Tx | typeof prisma = prisma) {
@@ -148,6 +183,7 @@ async function analizar(filas: FilaKm[], db: Tx | typeof prisma = prisma) {
     if (f.errores.length) continue;
     const clave = `${f.equipoId}|${f.mes}`;
     if (vistos.has(clave)) { f.errores.push(`el mismo camión y mes está en la fila ${vistos.get(clave)}`); continue; }
+    if (f.dias) f.avisos.push(`suma de ${f.dias} día(s) del informe`, ...(f.notasSuma ?? []));
     vistos.set(clave, f.n);
     const ant = previos.get(clave);
     if (ant !== undefined) { f.anterior = ant; if (ant !== Number(f.km)) f.avisos.push(`reemplaza los ${ant.toLocaleString("es-AR")} km cargados antes`); else f.avisos.push("ya estaba cargado igual"); }

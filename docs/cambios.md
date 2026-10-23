@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.34.1 — Importar km desde el informe diario del GPS (FB-089) (2026-10-23)
+- **Importar km** acepta el **informe del GPS tal como sale** (Orden, Entidad, Alias, Tipo, Fecha GPS, Distancia recorrida (km)…): suma los km de todos los días de cada vehículo por mes y los redondea al km.
+- La **Entidad** tiene que ser la patente (o el interno) cargada en Flota; los vehículos que no están en Flota quedan marcados y no se importan.
+- Si el informe repite un día (pasa con el día 1 al cambiar de mes): si la fila es igual, se cuenta una vez; si es distinta, se toma la de más km y se avisa en la vista previa.
+
 ## v0.34.0 — Km por camión y mes, solo Administración (FB-088) (2026-10-23)
 - **Flota → Km por mes** (nuevo): grilla del año con los km totales de cada camión por mes, más una carga o corrección a mano. Si el mes ya tenía km, se reemplazan; si se guarda vacío, se quita el dato.
 - **Importar km** con la planilla nueva (`planilla-km-camiones.xlsx`): Mes, Camión (interno, patente o nombre del equipo; los km van al tractor), Km y Observaciones. La vista previa muestra los errores por fila y avisa qué meses se reemplazan.
