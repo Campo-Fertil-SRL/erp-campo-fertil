@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 10 h 49 m | 3 h 36 m | — | 1 h 37 m | **16 h 02 m** |
-| **Total trabajo** | | | | | **21 h 25 m** |
+| **Interactivo** | 11 h 49 m | 3 h 46 m | — | 1 h 37 m | **17 h 12 m** |
+| **Total trabajo** | | | | | **22 h 35 m** |
 | **Usuaria: carga de datos** | | | | | **2 h 13 m** + en curso desde el 23/10 01:15 |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -213,6 +213,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-22 | 23:30 | 23:35 | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.33.0 (merge PR #19 tras el backup online de la usuaria) |
 | 2026-10-22 | 23:15 | 00:10 | 0 h 45 m | Interactivo | Desarrollo | 10 | FB-088: km por camión y mes solo para Administración (tabla y migración aditiva, permiso, carga a mano, importación con planilla, uso en el resultado de camiones, pruebas y revisión en navegador) |
 | 2026-10-23 | — | — | 0 h 03 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.34.0 (merge PR #20 tras el backup online de la usuaria) |
+| 2026-10-23 | 01:15 | 01:35 | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-089: importación de km desde el informe diario del GPS (suma por camión y mes, días repetidos), prueba con la planilla real de la usuaria |
+| 2026-10-23 | 01:40 | 01:50 | 0 h 10 m | Interactivo | Correcciones | 10 | FB-089: filas repetidas distintas se suman (idénticas se cuentan una vez); suma exacta; control de totales contra la planilla real |
+| 2026-10-23 | 01:50 | 02:30 | 0 h 40 m | Interactivo | Desarrollo | 10 | FB-090: importación masiva de combustible solo para Administración y pantalla única «Importar km y combustible» (permiso, planilla, pruebas, revisión en navegador) |
 | 2026-10-23 | 01:15 | (en curso) | — | Usuaria | Carga de datos | 10 | Ingresa información y acomoda planillas para importar; corre hasta que avise que terminó |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |

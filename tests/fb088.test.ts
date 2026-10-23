@@ -57,3 +57,26 @@ describe("FB-088: km por camión y mes", () => {
     expect([r.meses[0].km, r.meses[0].litrosKm?.toString()]).toEqual([13000, "0.3"]);
   });
 });
+
+describe("FB-089: informe diario del GPS", () => {
+  it("suma los km de cada día por camión y mes", async () => {
+    await camion("12", "AF500KD");
+    const enc = ["Orden", "Entidad", "Alias", "Etiquetas", "Tipo", "Fecha GPS", "Distancia recorrida (km)", "Tiempo en contacto (seg)"];
+    const fila = (o: number, ent: string, f: string, km: string) => [String(o), ent, "Rojas ", " ", "Auto ", `${f} `, km, "100"];
+    const p = await prepararImportacionKm([enc,
+      fila(1, "AF500KD", "26-08-2026", "595.8"), fila(2, "AF500KD", "08-08-2026", "254.7"), fila(3, "AF500KD", "09-08-2026", "0"),
+      fila(4, "AF500KD", "01-09-2026", "100.4"),
+      fila(5, "ZZ999ZZ", "01-09-2026", "50"), fila(6, "ZZ999ZZ", "02-09-2026", "50"),
+    ]);
+    expect(p.columnas.filter((c) => c.uso !== "no se usa").map((c) => c.uso)).toEqual(["Camión", "Mes", "Km"]);
+    expect(p.filas.map((f) => [f.n, f.hasta, f.mes, f.km, f.dias, f.errores.length])).toEqual([
+      [2, 4, "2026-08", "851", 3, 0], [5, 5, "2026-09", "100", 1, 0], [6, 7, "2026-09", "100", 2, 1],
+    ]);
+    expect(p.filas[0].avisos.join()).toMatch(/3 día/);
+    // Día repetido (el GPS lo hace al cambiar de mes): fila idéntica (salvo el orden) no se suma; distinta, se suma
+    const r = await prepararImportacionKm([enc, fila(1, "AF500KD", "01-08-2026", "10"), fila(2, "AF500KD", "01-08-2026", "10"), fila(3, "AF500KD", "02-08-2026", "5"), fila(4, "AF500KD", "02-08-2026", "8")]);
+    expect([r.filas.length, r.filas[0].km, r.filas[0].dias, r.filas[0].errores]).toEqual([1, "23", 2, []]);
+    expect(r.filas[0].avisos.join(" | ")).toMatch(/fila 3 \(01\/08\/2026\) idéntica a otra: no se sumó.*fila 5: el 02\/08\/2026 aparece otra vez con datos distintos: se sumaron las dos/);
+    expect(await confirmarImportacionKm(p.filas.filter((f) => !f.errores.length), actor)).toMatchObject({ ok: true, r: { nuevos: 2, km: 951 } });
+  });
+});

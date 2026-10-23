@@ -12,6 +12,7 @@ export const ACCIONES = {
   liquidar: "Liquidar",
   configurar: "Configurar",
   exportar: "Exportar",
+  importar: "Importar",
 } as const;
 export type Accion = keyof typeof ACCIONES;
 
@@ -50,7 +51,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "acoplados", nombre: "Acoplados/Semirremolques", grupo: "Flota", acciones: ABM },
   { codigo: "equipos", nombre: "Maquinaria y otros equipos", grupo: "Flota", acciones: ABM },
   { codigo: "choferes", nombre: "Choferes", grupo: "Flota", acciones: ABM },
-  { codigo: "combustible", nombre: "Combustible", grupo: "Flota", acciones: ["ver", "crear", "anular", "exportar"] },
+  { codigo: "combustible", nombre: "Combustible", grupo: "Flota", acciones: ["ver", "crear", "anular", "exportar", "importar"] }, // importar: solo Administración (FB-090)
   { codigo: "mantenimiento", nombre: "Mantenimiento", grupo: "Flota", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "cubiertas", nombre: "Cubiertas", grupo: "Flota", acciones: ["ver", "crear", "editar", "anular", "exportar"] },
   { codigo: "documentacion", nombre: "Documentación y vencimientos", grupo: "Flota", acciones: ABM },

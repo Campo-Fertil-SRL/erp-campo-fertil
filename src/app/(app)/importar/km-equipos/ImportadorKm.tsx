@@ -51,7 +51,7 @@ export function ImportadorKm() {
                   return (
                     <tr key={f.n} className={ok ? "" : "bg-red-50/60"}>
                       <td>{ok ? <input type="checkbox" className="h-4 w-4 accent-marca-600" checked={!excluidas.has(f.n)} onChange={(e) => setExcluidas((s) => { const n = new Set(s); if (e.target.checked) n.delete(f.n); else n.add(f.n); return n; })} /> : "—"}</td>
-                      <td>{f.n}</td><td className="whitespace-nowrap">{fmtMes(f.mes) || f.mesTexto}</td><td className="font-medium">{f.camion ?? f.camionTexto}</td>
+                      <td className="whitespace-nowrap">{f.hasta && f.hasta !== f.n ? `${f.n}–${f.hasta}` : f.n}</td><td className="whitespace-nowrap">{fmtMes(f.mes) || f.mesTexto}</td><td className="font-medium">{f.camion ?? f.camionTexto}</td>
                       <td className="text-right tabular-nums">{f.km && f.km !== "NaN" ? km(f.km) : f.kmTexto || "—"}</td>
                       <td className="min-w-64 text-xs">
                         {f.errores.map((e) => <span key={e} className="block text-red-700">✖ {e}</span>)}

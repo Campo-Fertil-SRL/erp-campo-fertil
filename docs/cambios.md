@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.35.0 — Importar combustible y km del GPS, en una sola pantalla (FB-089/090) (2026-10-23)
+- **Flota → Importar km y combustible** (nuevo, solo Administración): una sola entrada del menú con dos solapas, «Km por camión y mes» y «Cargas de combustible».
+- **Importar cargas de combustible** (FB-090) con la planilla nueva (`planilla-combustible.xlsx`): Día, Proveedor, Dominio, Importe y Litros. El precio por litro se calcula (importe ÷ litros). Un proveedor que no existe se da de alta, y se avisa antes de confirmar. No duplica: la misma carga (dominio, día, litros e importe) da error. Las cargas entran en los costos del camión y en los litros del mes.
+- Permiso nuevo **Combustible → Importar**: lo tienen solo Administrador y Administración. Los operarios siguen cargando a mano como siempre, pero no pueden importar.
+- **Importar km** acepta el **informe del GPS tal como sale** (Orden, Entidad, Alias, Tipo, Fecha GPS, Distancia recorrida (km)…): suma los km de todos los días de cada vehículo por mes y los redondea al km.
+- La **Entidad** tiene que ser la patente (o el interno) cargada en Flota; los vehículos que no están en Flota quedan marcados y no se importan.
+- Km del mes = **suma de la Distancia recorrida por dominio y mes**. Si el informe repite una fila **idéntica** (pasa con el día 1 al cambiar de mes), se cuenta una sola vez; si la fila repetida tiene **datos distintos**, se suman las dos. La vista previa avisa en cada caso.
+
 ## v0.34.0 — Km por camión y mes, solo Administración (FB-088) (2026-10-23)
 - **Flota → Km por mes** (nuevo): grilla del año con los km totales de cada camión por mes, más una carga o corrección a mano. Si el mes ya tenía km, se reemplazan; si se guarda vacío, se quita el dato.
 - **Importar km** con la planilla nueva (`planilla-km-camiones.xlsx`): Mes, Camión (interno, patente o nombre del equipo; los km van al tractor), Km y Observaciones. La vista previa muestra los errores por fila y avisa qué meses se reemplazan.

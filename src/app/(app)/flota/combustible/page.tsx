@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { consumosPorEquipo, opcionesCarga } from "@/lib/flota/consultas";
@@ -33,7 +34,9 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
     <>
-      <Encabezado titulo="Combustible" subtitulo={`${cargas.length} cargas · ${num(total.litros)} l · ${pesos(total.importe)}`} />
+      <Encabezado titulo="Combustible" subtitulo={`${cargas.length} cargas · ${num(total.litros)} l · ${pesos(total.importe)}`}>
+        {tienePermiso(u, "combustible.importar") && <Link href="/importar/flota?solapa=combustible" className="btn-secundario">Importar combustible</Link>}
+      </Encabezado>
       {tienePermiso(u, "combustible.crear") && <div className="mb-5"><FormCarga opciones={opciones} /></div>}
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">
