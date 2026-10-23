@@ -51,6 +51,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
   return (
     <>
       <Encabezado titulo="Costos de campos por campaña" subtitulo="Arrendamiento (o valor estimado) repartido entre los lotes según las hectáreas que usa cada uno" volver="/campos">
+        <Link href={`/resultado-agricola?${new URLSearchParams({ ciclo, moneda })}`} className="btn-secundario">Estado de resultados</Link>
         <Link href="/cotizaciones" className="btn-secundario">Cotizaciones</Link>
       </Encabezado>
 

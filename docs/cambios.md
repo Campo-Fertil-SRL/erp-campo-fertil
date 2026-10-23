@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.37.0 — Estado de resultados agrícola por campo y neto por viaje (FB-084/085) (2026-10-23)
+- **Costos → Estado de resultados agrícola** (nuevo): por campaña, una columna por campo (y el total), en pesos o en dólares. Ingreso − semilla − movimiento de suelo previo − herbicidas y fitosanitarios − fertilizantes − combustible − combustibles varios − mano de obra − luz − internet − arrendamiento − servicios de terceros − comisión de ingenieros − comisiones de fumigadores, fertilizadores y drones − otros = **resultado** (y por ha). **Clic en un campo**: el detalle de cada línea con los movimientos que la forman (labores, insumos, gastos, viajes).
+- **Gastos de la campaña**: mano de obra, luz, internet, etc. Sin campo, se reparten entre todos los campos según las ha sembradas; con campo, son de ese campo.
+- **Precio por ha de labores** (fumigación, fertilización, drones…), con fecha desde la que rige: se usa en las labores de ese tipo que no tienen importe cargado. Nuevo tipo de labor «Aplicación con drones».
+- **Neto de la mercadería propia por viaje** (FB-085, retomado): % de merma o toneladas netas en el viaje (a mano o al importar viajes, con Campo, Lote, Merma % y Kilos netos). El **ingreso** del campo sale de esos viajes: toneladas netas × pizarra de Rosario del día del viaje.
+- No incluye el flete con camiones propios (ya está en el resultado de camiones) ni la maquinaria propia.
+
 ## v0.36.0 — Consumo por equipo con los km por mes (FB-095) (2026-10-23)
 - **Combustible → Consumo por equipo**: si un equipo no tiene km del odómetro en sus cargas (por ejemplo, las importadas), calcula **km/l, l/100 km y $ por km** con los **km por mes informados** (GPS). Usa solo los meses que tienen km y cargas, con sus litros y su gasto. En «Km medidos» aparece la aclaración «km por mes (GPS)».
 - **Filtros en el cuadro de consumo** (FB-096): por **dominio** y por **fechas** (desde/hasta), independientes del filtro del listado de cargas. El cuadro muestra el **dominio** (patente) en vez del código interno.
