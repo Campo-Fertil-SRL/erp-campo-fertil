@@ -12,13 +12,14 @@ import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Combustible" };
+const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
 const COLUMNAS: ColumnaTV[] = [
   { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "equipo", titulo: "Equipo" }, { clave: "patente", titulo: "Patente", oculta: true }, { clave: "chofer", titulo: "Chofer" },
   { clave: "proveedor", titulo: "Proveedor" }, { clave: "litros", titulo: "Litros", numerica: true }, { clave: "precio", titulo: "$/l", numerica: true }, { clave: "importe", titulo: "Importe", numerica: true },
   { clave: "kmHoras", titulo: "Km / horas", numerica: true }, { clave: "lleno", titulo: "Lleno" }, { clave: "imputado", titulo: "Imputado a" }, { clave: "acciones", titulo: "Anular" },
 ];
 
-export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string; vista?: string }> }) {
+export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string; vista?: string; cequipo?: string; cdesde?: string; chasta?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const sp = await searchParams;
   const vistas = await vistasPantalla(u, "combustible", sp, "/flota/combustible");
@@ -27,7 +28,8 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
   if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
   const [cargas, consumos, opciones] = await Promise.all([
     prisma.cargaCombustible.findMany({ where, include: { equipo: true, chofer: true, proveedor: true, viaje: true, labor: { include: { tipoLabor: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 200 }),
-    consumosPorEquipo(),
+    // Filtros propios del cuadro de consumo (FB-096)
+    consumosPorEquipo({ desde: fechaDe(sp.cdesde), hasta: fechaDe(sp.chasta), equipoId: Number(sp.cequipo) || null }),
     opcionesCarga(),
   ]);
   const total = cargas.reduce((a, c) => ({ litros: a.litros + Number(c.litros), importe: a.importe + Number(c.importe) }), { litros: 0, importe: 0 });
@@ -41,27 +43,38 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Consumo por equipo</h2>
-        {consumos.length === 0 ? <Vacio>Todavía no hay cargas.</Vacio> : (
+        <form className="mb-3 flex flex-wrap items-end gap-2">
+          {(["equipo", "desde", "hasta", "vista"] as const).map((k) => sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null)}
+          <label><span className="etiqueta">Dominio</span><select name="cequipo" defaultValue={sp.cequipo ?? ""} className="input w-auto"><option value="">Todos</option>{[...opciones.equipos].sort((a, b) => a.dominio.localeCompare(b.dominio)).map((e) => <option key={e.valor} value={e.valor}>{e.dominio}</option>)}</select></label>
+          <label><span className="etiqueta">Desde</span><input type="date" name="cdesde" defaultValue={sp.cdesde} className="input w-auto" /></label>
+          <label><span className="etiqueta">Hasta</span><input type="date" name="chasta" defaultValue={sp.chasta} className="input w-auto" /></label>
+          <button className="btn-secundario">Filtrar</button>
+          {(sp.cequipo || sp.cdesde || sp.chasta) && <a className="btn-secundario" href={`/flota/combustible?${new URLSearchParams(Object.entries({ equipo: sp.equipo, desde: sp.desde, hasta: sp.hasta, vista: sp.vista }).filter((e): e is [string, string] => !!e[1])).toString()}`}>Quitar filtro</a>}
+        </form>
+        {consumos.length === 0 ? <Vacio>{sp.cequipo || sp.cdesde || sp.chasta ? "No hay cargas con estos filtros." : "Todavía no hay cargas."}</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>Equipo</th><th className="text-right">Cargas</th><th className="text-right">Litros</th><th className="text-right">Gasto</th><th className="text-right">Km medidos</th><th className="text-right">Km/l</th><th className="text-right">l/100 km</th><th className="text-right">$ por km</th><th>Alertas</th></tr></thead>
+            <thead><tr><th>Dominio</th><th className="text-right">Cargas</th><th className="text-right">Litros</th><th className="text-right">Gasto</th><th className="text-right">Km medidos</th><th className="text-right">Km/l</th><th className="text-right">l/100 km</th><th className="text-right">$ por km</th><th>Alertas</th></tr></thead>
             <tbody>
               {consumos.map((c) => (
                 <tr key={c.equipo.id}>
-                  <td className="font-medium">{c.equipo.interno}</td>
+                  <td className="font-medium">{c.equipo.patente ?? c.equipo.interno}</td>
                   <td className="text-right">{c.cargas}</td>
                   <td className="text-right">{num(c.litros.toString())}</td>
                   <td className="text-right">{pesos(c.importe.toString())}</td>
-                  <td className="text-right">{c.resumen ? num(c.resumen.km) : "—"}</td>
+                  <td className="text-right">{c.resumen ? <>{num(c.resumen.km)}{c.origen === "km_mes" && <span className="block text-[11px] text-gray-500">km por mes (GPS)</span>}</> : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.kmPorLitro.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.litrosCada100.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? pesos(c.resumen.costoKm.toString()) : "—"}</td>
-                  <td className="text-xs">{c.anormales.map((a) => <div key={a.cargaId}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {num(a.desde)}–{num(a.hasta)} km: {num(a.litrosCada100.toString())} l/100 km</div>)}</td>
+                  <td className="text-xs">
+                    {c.anormales.map((a) => <div key={a.cargaId}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {num(a.desde)}–{num(a.hasta)} km: {num(a.litrosCada100.toString())} l/100 km</div>)}
+                    {c.mesesAnormales.map((a) => <div key={a.mes}><Insignia color="orange">+{num(a.desvioPorc.toString())} %</Insignia> {a.mes.split("-").reverse().join("/")}: {num(a.litrosCada100.toString())} l/100 km</div>)}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
-        <p className="mt-2 text-xs text-gray-500">El consumo se mide entre cargas con tanque lleno. Se alerta un tramo que consume más de {consumos[0]?.tolerancia ?? 15} % sobre el promedio del equipo (parámetro CONSUMO_DESVIO_PORC).</p>
+        <p className="mt-2 text-xs text-gray-500">El consumo se mide entre cargas con tanque lleno (km del odómetro). Si un equipo no tiene odómetro en sus cargas, se calcula con los km por mes informados (GPS): km y litros de los meses que tienen los dos datos. Se alerta un tramo que consume más de {consumos[0]?.tolerancia ?? 15} % sobre el promedio del equipo (parámetro CONSUMO_DESVIO_PORC).</p>
       </section>
 
       <form className="mb-3 flex flex-wrap gap-2">

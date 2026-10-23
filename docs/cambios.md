@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.36.0 — Consumo por equipo con los km por mes (FB-095) (2026-10-23)
+- **Combustible → Consumo por equipo**: si un equipo no tiene km del odómetro en sus cargas (por ejemplo, las importadas), calcula **km/l, l/100 km y $ por km** con los **km por mes informados** (GPS). Usa solo los meses que tienen km y cargas, con sus litros y su gasto. En «Km medidos» aparece la aclaración «km por mes (GPS)».
+- **Filtros en el cuadro de consumo** (FB-096): por **dominio** y por **fechas** (desde/hasta), independientes del filtro del listado de cargas. El cuadro muestra el **dominio** (patente) en vez del código interno.
+- Alerta: un mes que consume más de la tolerancia (CONSUMO_DESVIO_PORC, 15 %) sobre el promedio del equipo aparece en la columna Alertas.
+
 ## v0.35.0 — Importar combustible y km del GPS, en una sola pantalla (FB-089/090) (2026-10-23)
 - **Flota → Importar km y combustible** (nuevo, solo Administración): una sola entrada del menú con dos solapas, «Km por camión y mes» y «Cargas de combustible».
 - **Importar cargas de combustible** (FB-090) con la planilla nueva (`planilla-combustible.xlsx`): Día, Proveedor, Dominio, Importe y Litros. El precio por litro se calcula (importe ÷ litros). Un proveedor que no existe se da de alta, y se avisa antes de confirmar. No duplica: la misma carga (dominio, día, litros e importe) da error. Las cargas entran en los costos del camión y en los litros del mes.

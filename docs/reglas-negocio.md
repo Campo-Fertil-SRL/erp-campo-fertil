@@ -193,6 +193,11 @@
 - Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes y se redondean al km entero. Una fila idéntica a otra (todas las columnas salvo el número de orden) se cuenta una sola vez; si la fila del mismo día tiene datos distintos, se suman las dos. La vista previa avisa en ambos casos. Un mes así importado reemplaza al cargado antes, igual que con la planilla mensual.
 - Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
 
+## Consumo por equipo con km por mes (FB-095)
+- Si las cargas de un equipo no permiten medir por odómetro (tanque lleno a tanque lleno), el consumo se calcula con los km por mes informados. Entran los meses con km > 0 y con cargas que tienen todas litros: km/l = km ÷ litros, l/100 km = litros ÷ km × 100, $ por km = gasto ÷ km.
+- Filtro por período (FB-096): litros, gasto y cargas son los del período. Por odómetro cuentan los tramos que terminan en el período (el tanque lleno anterior puede ser previo). Con km por mes entran los meses del período (completos). Un equipo sin cargas en el período no aparece.
+- Con 2 meses o más, se alerta un mes cuyo l/100 km supera el promedio del equipo en más de CONSUMO_DESVIO_PORC.
+
 ## Importación de combustible (FB-090)
 - Solo con `combustible.importar` (Administrador y Administración). Cargar a mano sigue con `combustible.crear`.
 - Una fila es una carga: día (no futuro), dominio (patente o interno; no un acoplado), litros (más de 0 y hasta 2.000) e importe (más de 0). El precio por litro es importe ÷ litros, redondeado a 2 decimales; el importe se guarda tal cual.
