@@ -63,6 +63,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/flota/cubiertas", etiqueta: "Cubiertas", permiso: "cubiertas.ver" },
       { href: "/flota/vencimientos", etiqueta: "Vencimientos", permiso: "documentacion.ver" },
       { href: "/gastos-flota", etiqueta: "Gastos de flota", permiso: "gastos_flota.ver" },
+      { href: "/km-equipos", etiqueta: "Km por mes", permiso: "km_equipos.ver" },
     ],
   },
   {

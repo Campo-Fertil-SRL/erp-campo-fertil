@@ -403,6 +403,7 @@ model Equipo {
   cubiertasActuales      Cubierta[]
   gastosFlota            GastoFlota[]
   amortizaciones         AmortizacionCamion[]
+  kmMensuales            KmMensualEquipo[]
   documentos             Documento[]
   ordenesCompra          OrdenCompra[]
   viajesCamion           Viaje[]                 @relation("ViajeCamion")
@@ -1810,4 +1811,24 @@ model AmortizacionCamion {
 
   @@unique([equipoId, desde])
   @@map("amortizaciones_camion")
+}
+
+/**
+ * Kilómetros totales de un camión en un mes (FB-088), informados por Administración (a mano o importados).
+ * Si hay dato, el estado de resultados de camiones lo usa en vez de calcular los km por el odómetro de las cargas.
+ */
+model KmMensualEquipo {
+  id            Int      @id @default(autoincrement())
+  equipoId      Int      @map("equipo_id")
+  equipo        Equipo   @relation(fields: [equipoId], references: [id])
+  mes           DateTime @db.Date // primer día del mes
+  km            Int
+  observaciones String?
+  usuarioId     Int?     @map("usuario_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@unique([equipoId, mes])
+  @@index([mes])
+  @@map("km_mensuales_equipo")
 }
