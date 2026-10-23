@@ -64,6 +64,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/flota/vencimientos", etiqueta: "Vencimientos", permiso: "documentacion.ver" },
       { href: "/gastos-flota", etiqueta: "Gastos de flota", permiso: "gastos_flota.ver" },
       { href: "/km-equipos", etiqueta: "Km por mes", permiso: "km_equipos.ver" },
+      { href: "/importar/flota", etiqueta: "Importar km y combustible", permiso: ["km_equipos.editar", "combustible.importar"] },
     ],
   },
   {

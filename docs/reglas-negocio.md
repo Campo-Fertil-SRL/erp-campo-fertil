@@ -193,6 +193,13 @@
 - Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes y se redondean al km entero. Una fila idéntica a otra (todas las columnas salvo el número de orden) se cuenta una sola vez; si la fila del mismo día tiene datos distintos, se suman las dos. La vista previa avisa en ambos casos. Un mes así importado reemplaza al cargado antes, igual que con la planilla mensual.
 - Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
 
+## Importación de combustible (FB-090)
+- Solo con `combustible.importar` (Administrador y Administración). Cargar a mano sigue con `combustible.crear`.
+- Una fila es una carga: día (no futuro), dominio (patente o interno; no un acoplado), litros (más de 0 y hasta 2.000) e importe (más de 0). El precio por litro es importe ÷ litros, redondeado a 2 decimales; el importe se guarda tal cual.
+- El proveedor se busca por razón social (sin tener en cuenta S.A., S.R.L., etc.) o por CUIT. Si no existe, se da de alta con rubro «Combustible», uno solo por nombre aunque aparezca en varias filas.
+- Duplicado = mismo dominio, día, litros e importe (en el archivo o ya cargado): error. Todo o nada al confirmar.
+- Las cargas importadas no tienen odómetro y se guardan sin «tanque lleno»: suman en costos y litros del mes, pero no en el consumo «tanque lleno a tanque lleno».
+
 ## Pago a choferes: filtro y monto pagado (FB-086/087)
 - El filtro Desde/Hasta del pago usa la fecha de cierre de cada liquidación y la fecha de cada ajuste o adelanto; al cambiarlo quedan tildados solo los pendientes del período.
 - **Monto pagado** ≥ total de lo elegido. Si es mayor, la orden de pago lleva un renglón «Pagado de más» y se crea un adelanto por la diferencia (misma fecha y medio), pendiente de descontar en el próximo pago. En la cuenta corriente el pago figura por lo que canceló y la diferencia como ese adelanto; el saldo queda en contra del chofer por lo pagado de más. Caja/banco registra el monto pagado real.
