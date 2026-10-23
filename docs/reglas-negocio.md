@@ -186,6 +186,12 @@
 - **Secciones por usuario**: cada grupo del menú es una sección; habilitarla = los permisos del rol en esa sección (o solo «ver» si el rol no tiene ninguno); deshabilitarla = denegar todos sus permisos. Se guarda como excepciones del usuario; el Administrador ve todo. Los módulos deshabilitados para todos (Finanzas) no se tocan.
 - **Ganadería**: módulo `ganaderia` (ver, editar, exportar) en su propio grupo. Cargar/terminar/anular ganado en un lote exige `ganaderia.editar`. La pantalla muestra los usos ganaderos de la campaña con la parte del costo del campo por hectáreas (la misma que se saca del costo agrícola).
 
+## Km por camión y mes (FB-088)
+- Un dato por camión (tractor) y mes: km totales, entero, de 0 a 500.000. Los meses futuros no se aceptan. Un equipo (tractor + acoplado) se carga a su tractor; un acoplado no admite km.
+- Cargan e importan solo quienes tienen `km_equipos.editar`, que de entrada son Administrador y Administración. Los operarios de combustible no tienen el permiso.
+- Volver a cargar un mes reemplaza el valor, y vaciarlo lo quita. Todo queda en la auditoría (módulo km_equipos).
+- Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
+
 ## Pago a choferes: filtro y monto pagado (FB-086/087)
 - El filtro Desde/Hasta del pago usa la fecha de cierre de cada liquidación y la fecha de cada ajuste o adelanto; al cambiarlo quedan tildados solo los pendientes del período.
 - **Monto pagado** ≥ total de lo elegido. Si es mayor, la orden de pago lleva un renglón «Pagado de más» y se crea un adelanto por la diferencia (misma fecha y medio), pendiente de descontar en el próximo pago. En la cuenta corriente el pago figura por lo que canceló y la diferencia como ese adelanto; el saldo queda en contra del chofer por lo pagado de más. Caja/banco registra el monto pagado real.

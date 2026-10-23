@@ -55,6 +55,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "cubiertas", nombre: "Cubiertas", grupo: "Flota", acciones: ["ver", "crear", "editar", "anular", "exportar"] },
   { codigo: "documentacion", nombre: "Documentación y vencimientos", grupo: "Flota", acciones: ABM },
   { codigo: "gastos_flota", nombre: "Gastos de flota", grupo: "Flota", acciones: ABM },
+  { codigo: "km_equipos", nombre: "Km por camión y mes (carga e importación, solo Administración)", grupo: "Flota", acciones: ["ver", "editar"] },
   { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
   { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
   { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },

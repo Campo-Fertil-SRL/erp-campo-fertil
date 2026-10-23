@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.34.0 — Km por camión y mes, solo Administración (FB-088) (2026-10-23)
+- **Flota → Km por mes** (nuevo): grilla del año con los km totales de cada camión por mes, más una carga o corrección a mano. Si el mes ya tenía km, se reemplazan; si se guarda vacío, se quita el dato.
+- **Importar km** con la planilla nueva (`planilla-km-camiones.xlsx`): Mes, Camión (interno, patente o nombre del equipo; los km van al tractor), Km y Observaciones. La vista previa muestra los errores por fila y avisa qué meses se reemplazan.
+- **Solo Administración**: el permiso nuevo «Km por camión y mes» lo tienen solo los roles Administrador y Administración. Logística, Mantenimiento y Campo (los operarios que cargan combustible) no ven el menú ni pueden abrir la pantalla. El rol Consulta solo puede verla.
+- El **estado de resultados de camiones** usa estos km para «Km recorridos» y «Litros / km». Si un camión no tiene km informados en un mes, sigue tomando el odómetro de las cargas de combustible.
+
 ## v0.33.0 — Tarifas editables, secciones por usuario y Ganadería aparte (FB-076 a FB-079) (2026-10-17)
 - **Modificar tarifas de un viaje ya cerrado** (FB-077): botón «Modificar tarifas» en la ficha del viaje. La del **cliente** se puede cambiar hasta que el viaje tenga factura; la del **chofer**, hasta que esté en una liquidación (si ya está, hay que anularla primero); la del **fletero**, siempre. Se recalculan los importes con las toneladas del viaje y queda en la auditoría. La del chofer sigue sin poder superar la del cliente.
 - **Secciones habilitadas por usuario** (FB-076): en Usuarios → ficha, casillas por sección del menú (Transporte, Choferes, Agricultura, Ganadería, Flota…). Al habilitar una sección el usuario recibe lo que tiene su rol en ella (o solo «ver» si el rol no la tiene); al deshabilitarla, se le quita todo. El detalle fino sigue en la matriz de permisos.

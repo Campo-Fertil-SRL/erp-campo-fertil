@@ -38,6 +38,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
       <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${camion.interno}${camion.patente ? ` (${camion.patente})` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/importar/gastos-flota" className="btn-secundario">Importar gastos</Link>}
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/gastos-flota/nuevo" className="btn-secundario">+ Gasto a mano</Link>}
+        {tienePermiso(u, "km_equipos.ver") && <Link href="/km-equipos" className="btn-secundario">Km por mes</Link>}
       </Encabezado>
 
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
@@ -87,7 +88,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
       <p className="mb-6 text-xs text-gray-500">
         Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
         Mantenimientos incluye repuestos, mano de obra (o servicio completo) y cubiertas. Los gastos de un acoplado van al tractor con el que viajó ese mes.
-        Litros/km: litros cargados ÷ km del odómetro de las cargas (solo camiones con odómetro cargado).
+        Litros/km: litros cargados ÷ km del mes. Los km son los informados en «Km por mes» (Flota); si un camión no los tiene en ese mes, salen del odómetro de las cargas de combustible.
       </p>
 
       <section className="tarjeta p-4">

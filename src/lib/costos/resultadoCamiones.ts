@@ -8,11 +8,12 @@
 //   mantenimientos (repuestos + mano de obra o servicio completo, y cubiertas) — los del acoplado van al tractor con
 //   el que viajó ese mes (o al de su equipo).
 // · Amortización: valor mensual cargado a mano por camión, que se repite hasta que se carga uno nuevo.
-// · Indicador: litros de gasoil / km recorrido (km por el odómetro de las cargas).
+// · Indicador: litros de gasoil / km recorrido (km informados por mes, FB-088; si no hay, por el odómetro de las cargas).
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { costosFlota } from "./rentabilidad";
 import { cero, dec, kmPorOdometro, repartir } from "./calculos";
+import { kmInformados } from "../flota/kmMensual";
 
 export const LINEAS = [
   ["facturacion", "Facturación"],
@@ -128,10 +129,11 @@ async function mesPorCamion(mes: string) {
     const v = amortizacionDelMes(amort.filter((a) => a.equipoId === t), ini);
     if (v.gt(0)) sumar(t, "amortizacion", v);
   }
-  // Litros y km por camión
+  // Litros y km por camión: los km informados por Administración (FB-088) mandan; si no, el odómetro de las cargas
+  const informados = await kmInformados(mes, mes);
   const indicadores = new Map<number, { km: number; litros: Decimal }>(camiones.map((t) => {
     const cs = cargas.filter((c) => c.equipoId === t);
-    const km = kmPorOdometro(cs.filter((c) => c.odometro !== null).map((c) => c.odometro!), previas.find((p) => p.equipoId === t)?._max.odometro ?? null);
+    const km = informados.get(`${t}|${mes}`) ?? kmPorOdometro(cs.filter((c) => c.odometro !== null).map((c) => c.odometro!), previas.find((p) => p.equipoId === t)?._max.odometro ?? null);
     return [t, { km, litros: cs.reduce((a, c) => a.add(dec(c.litros)), cero()) }];
   }));
   const viajesPorCamion = new Map<number, number>();
