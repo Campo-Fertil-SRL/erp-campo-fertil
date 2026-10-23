@@ -3,6 +3,7 @@
 // FB-089): las filas por día se suman por camión y mes. El camión se reconoce por interno, patente o nombre del equipo
 // (tractor + acoplado: los km van al tractor). Volver a cargar un mes ya informado lo reemplaza (queda en la auditoría).
 // El estado de resultados de camiones usa estos km, si están, en vez de los del odómetro de las cargas de combustible.
+import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { numeroPlanilla } from "../viajes/importar";
@@ -106,7 +107,7 @@ function detectar(enc: string[]) {
   });
 }
 
-export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[]; dias?: number; hasta?: number; notasSuma?: string[] }
+export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[]; dias?: number; hasta?: number; notasSuma?: string[]; firma?: string }
 export interface PreviaKm { columnas: { titulo: string; uso: string }[]; filas: FilaKm[] }
 export interface ResultadoKm { nuevos: number; reemplazados: number; km: number }
 
@@ -119,7 +120,10 @@ export async function prepararImportacionKm(matriz: string[][]): Promise<PreviaK
   const resto = utiles.slice(iEnc + 1).filter(({ f }) => !f.some((c) => String(c ?? "").toLowerCase().includes("borrar esta fila")));
   if (resto.length > MAX_FILAS_KM) throw new Error(`El archivo tiene ${resto.length} filas: el máximo por importación es ${MAX_FILAS_KM}`);
   const val = (f: string[], c: Col) => { const j = cols.indexOf(c); return j < 0 ? "" : String(f[j] ?? "").trim(); };
+  // Firma de la fila (todas las columnas menos el número de orden) para reconocer filas repetidas idénticas
+  const sinOrden = utiles[iEnc].f.map((t) => /^(orden|n(ro|umero)?|#|item)$/.test(norm(String(t ?? ""))));
   const sueltas: FilaKm[] = resto.filter(({ f }) => val(f, "mes") || val(f, "camion")).map(({ f, n }) => ({
+    firma: f.map((c, j) => (sinOrden[j] ? "" : String(c ?? "").trim())).join("|"),
     n, mesTexto: val(f, "mes"), mes: mesDePlanilla(val(f, "mes")), camionTexto: val(f, "camion"), equipoId: null,
     kmTexto: val(f, "km"), km: numeroPlanilla(val(f, "km")), observaciones: val(f, "obs"), errores: [], avisos: [],
   }));
@@ -135,27 +139,26 @@ const esDiaria = (t: string) => /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/.test(t.trim(
 /**
  * Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes (km redondeados al entero).
  * Una fila con error (fecha o km inválidos) no se suma y se muestra sola. El GPS repite a veces un día al cambiar
- * de mes: si la fila es igual se cuenta una vez; si difiere, se toma la de más km y se avisa.
+ * de mes: una fila idéntica a otra (todas las columnas menos el orden) se cuenta una vez; si difiere, se suman las dos.
  */
 export function sumarPorDia(filas: FilaKm[]): FilaKm[] {
   const out: FilaKm[] = [];
-  const grupos = new Map<string, { fila: FilaKm; dias: Map<string, number>; notas: string[] }>();
+  const grupos = new Map<string, { fila: FilaKm; total: Decimal; dias: Set<string>; firmas: Set<string>; notas: string[] }>();
   for (const f of filas) {
     const ok = f.mes && f.camionTexto && f.km !== null && f.km !== "NaN" && Number(f.km) >= 0;
     if (!esDiaria(f.mesTexto) || !ok) { out.push(f); continue; }
     const clave = `${compacto(f.camionTexto)}|${f.mes}`;
     let g = grupos.get(clave);
-    if (!g) { g = { fila: { ...f, mesTexto: f.mes! }, dias: new Map(), notas: [] }; grupos.set(clave, g); out.push(g.fila); }
-    const dia = f.mesTexto.trim().replace(/-/g, "/"), km = Number(f.km), ya = g.dias.get(dia);
-    if (ya === undefined) g.dias.set(dia, km);
-    else if (ya === km) g.notas.push(`el ${dia} está dos veces igual: se contó una vez`);
-    else { g.dias.set(dia, Math.max(ya, km)); g.notas.push(`el ${dia} está dos veces (${ya} y ${km} km): se tomó ${Math.max(ya, km)}`); }
+    if (!g) { g = { fila: { ...f, mesTexto: f.mes! }, total: new Decimal(0), dias: new Set(), firmas: new Set(), notas: [] }; grupos.set(clave, g); out.push(g.fila); }
+    const dia = f.mesTexto.trim().replace(/-/g, "/"), firma = f.firma ?? `${dia}|${f.km}`;
     g.fila.hasta = f.n;
+    if (g.firmas.has(firma)) { g.notas.push(`fila ${f.n} (${dia}) idéntica a otra: no se sumó`); continue; }
+    if (g.dias.has(dia)) g.notas.push(`fila ${f.n}: el ${dia} aparece otra vez con datos distintos: se sumaron las dos`);
+    g.firmas.add(firma); g.dias.add(dia); g.total = g.total.add(f.km!);
   }
   for (const g of grupos.values()) {
-    const total = [...g.dias.values()].reduce((a, x) => a + x, 0);
-    g.fila.km = String(Math.round(total));
-    g.fila.kmTexto = total.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+    g.fila.km = g.total.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toString();
+    g.fila.kmTexto = g.total.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 });
     g.fila.dias = g.dias.size;
     g.fila.notasSuma = g.notas;
   }

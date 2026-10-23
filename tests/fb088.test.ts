@@ -73,10 +73,10 @@ describe("FB-089: informe diario del GPS", () => {
       [2, 4, "2026-08", "851", 3, 0], [5, 5, "2026-09", "100", 1, 0], [6, 7, "2026-09", "100", 2, 1],
     ]);
     expect(p.filas[0].avisos.join()).toMatch(/3 día/);
-    // Día repetido (el GPS lo hace al cambiar de mes): igual se cuenta una vez; distinto, el mayor, con aviso
+    // Día repetido (el GPS lo hace al cambiar de mes): fila idéntica (salvo el orden) no se suma; distinta, se suma
     const r = await prepararImportacionKm([enc, fila(1, "AF500KD", "01-08-2026", "10"), fila(2, "AF500KD", "01-08-2026", "10"), fila(3, "AF500KD", "02-08-2026", "5"), fila(4, "AF500KD", "02-08-2026", "8")]);
-    expect([r.filas.length, r.filas[0].km, r.filas[0].dias, r.filas[0].errores]).toEqual([1, "18", 2, []]);
-    expect(r.filas[0].avisos.join(" | ")).toMatch(/01\/08\/2026 está dos veces igual.*02\/08\/2026 está dos veces \(5 y 8 km\): se tomó 8/);
+    expect([r.filas.length, r.filas[0].km, r.filas[0].dias, r.filas[0].errores]).toEqual([1, "23", 2, []]);
+    expect(r.filas[0].avisos.join(" | ")).toMatch(/fila 3 \(01\/08\/2026\) idéntica a otra: no se sumó.*fila 5: el 02\/08\/2026 aparece otra vez con datos distintos: se sumaron las dos/);
     expect(await confirmarImportacionKm(p.filas.filter((f) => !f.errores.length), actor)).toMatchObject({ ok: true, r: { nuevos: 2, km: 951 } });
   });
 });
