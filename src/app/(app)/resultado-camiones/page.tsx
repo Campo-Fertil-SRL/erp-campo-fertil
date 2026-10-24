@@ -105,7 +105,9 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
           <tbody className="border-t-2 border-gray-200">
             <tr className="text-sm"><td className="sticky left-0 z-10 bg-white font-medium text-marca-800">Indicadores</td>{r.meses.map((m) => <td key={m.mes} />)}<td /></tr>
             <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Viajes</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.viajes}</td>)}</tr>
-            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Km recorridos</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.km ? num(m.km) : "—"}</td>)}</tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Km recorridos (total del mes)</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.km ? num(m.km) : "—"}</td>)}</tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Km cargados (viajes)</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.kmCargados ? num(m.kmCargados) : "—"}</td>)}</tr>
+            <tr><td className="sticky left-0 z-10 bg-white text-gray-700">% km cargados</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.pctCargados ? `${num(m.pctCargados.toString())} %` : "—"}</td>)}</tr>
             <tr><td className="sticky left-0 z-10 bg-white text-gray-700">Litros de gasoil</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.km ? num(m.litros.toString()) : "—"}</td>)}</tr>
             <tr className="font-semibold"><td className="sticky left-0 z-10 bg-white">Litros / km</td>{[...r.meses, { mes: "total", ...r.total }].map((m) => <td key={m.mes} className="text-right">{m.litrosKm ? num(m.litrosKm.toString()) : "—"}</td>)}</tr>
           </tbody>
@@ -114,6 +116,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
       <p className="mb-6 text-xs text-gray-500">
         Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
         Mantenimientos incluye repuestos, mano de obra (o servicio completo) y cubiertas. Los gastos de un acoplado van al tractor con el que viajó ese mes.
+        Km cargados: suma de los km cargados de los viajes del mes (o los reales, si el viaje no los tiene); % km cargados = km cargados ÷ km recorridos.
         Litros/km: litros cargados ÷ km del mes. Los km son los informados en «Km por mes» (Flota); si un camión no los tiene en ese mes, salen del odómetro de las cargas de combustible.
       </p>
 

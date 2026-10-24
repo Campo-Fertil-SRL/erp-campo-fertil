@@ -197,6 +197,9 @@
 - Una fila es de un viaje ya cargado si tiene la misma carta de porte y cliente, o (sin carta de porte) la misma fecha, chofer y toneladas. No se crea otro viaje.
 - Se completan solo los datos vacíos del viaje: km, tarifa (si no tiene, y no está facturado; también la del chofer si no tiene y no está liquidado, con el % de su ficha), carta de porte, cereal, origen/destino «sin especificar», campo y lote, neto, observaciones. Un dato ya cargado nunca se reemplaza; si difiere, se avisa en la vista previa. Sin nada para completar, la fila no se importa. Queda en la auditoría del viaje.
 
+## Km cargados (FB-099)
+- Km recorridos del mes = km por mes informados de cada camión (o, si no hay, los del odómetro de las cargas). Km cargados = Σ km cargados de los viajes del mes del camión (o km reales si el viaje no los tiene). % km cargados = km cargados ÷ km recorridos × 100 (con 1 decimal; «—» sin km recorridos).
+
 ## Liquidación de choferes en el resultado de camiones (FB-098)
 - Liquidación choferes = comisión de cada viaje del mes + sueldo fijo del mes repartido entre los camiones según los viajes del chofer (sin viajes, va a la flota completa). El desglose muestra cuánto corresponde a cada chofer (comisión de sus viajes + su sueldo fijo) y suma exactamente la línea.
 

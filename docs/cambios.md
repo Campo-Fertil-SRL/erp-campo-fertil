@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.37.1 — Km cargados y % en el resultado de camiones (FB-099) (2026-10-24)
+- **Resultado de camiones → Indicadores**: «Km recorridos (total del mes)» de los camiones, nuevo **Km cargados (viajes)** —suma de los km cargados de los viajes del mes (o los reales si el viaje no los tiene)— y **% km cargados** = km cargados ÷ km recorridos. También en la columna Total.
+
 ## v0.37.0 — Estado de resultados agrícola por campo y neto por viaje (FB-084/085) (2026-10-23)
 - **Costos → Estado de resultados agrícola** (nuevo): por campaña, una columna por campo (y el total), en pesos o en dólares. Ingreso − semilla − movimiento de suelo previo − herbicidas y fitosanitarios − fertilizantes − combustible − combustibles varios − mano de obra − luz − internet − arrendamiento − servicios de terceros − comisión de ingenieros − comisiones de fumigadores, fertilizadores y drones − otros = **resultado** (y por ha). **Clic en un campo**: el detalle de cada línea con los movimientos que la forman (labores, insumos, gastos, viajes).
 - **Gastos de la campaña**: mano de obra, luz, internet, etc. Sin campo, se reparten entre todos los campos según las ha sembradas; con campo, son de ese campo.
