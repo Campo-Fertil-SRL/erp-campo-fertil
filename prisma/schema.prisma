@@ -542,6 +542,8 @@ model Lugar {
   viajesDestino   Viaje[]  @relation("ViajeDestino")
   retornosOrigen  Viaje[]  @relation("ViajeRetornoOrigen")
   retornosDestino Viaje[]  @relation("ViajeRetornoDestino")
+  distanciasA     Distancia[] @relation("DistanciaA")
+  distanciasB     Distancia[] @relation("DistanciaB")
   tarifasOrigen   Tarifa[] @relation("TarifaOrigen")
   tarifasDestino  Tarifa[] @relation("TarifaDestino")
 
@@ -1874,4 +1876,24 @@ model TarifaLaborHa {
 
   @@unique([tipoLaborId, desde])
   @@map("tarifas_labor_ha")
+}
+
+/**
+ * Km de un recorrido entre dos lugares (FB-100), para ida y vuelta: el par se guarda ordenado (lugarAId < lugarBId).
+ * Se aprende del primer viaje con km de ese recorrido y se puede corregir a mano; propone los km al cargar un viaje.
+ */
+model Distancia {
+  id            Int      @id @default(autoincrement())
+  lugarAId      Int      @map("lugar_a_id")
+  lugarA        Lugar    @relation("DistanciaA", fields: [lugarAId], references: [id])
+  lugarBId      Int      @map("lugar_b_id")
+  lugarB        Lugar    @relation("DistanciaB", fields: [lugarBId], references: [id])
+  km            Int
+  fuente        String   @default("VIAJE") // VIAJE (aprendida de un viaje) | MANUAL
+  usuarioId     Int?     @map("usuario_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@unique([lugarAId, lugarBId])
+  @@map("distancias")
 }

@@ -78,6 +78,11 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
       expect(suma).toBe(Number(m.lineas.liquidacionChoferes));
     }
     expect(r.choferes.length).toBeGreaterThan(0);
+    // FB-099: km cargados de los viajes del mes (o los reales) y su % sobre los km recorridos
+    await prisma.viaje.updateMany({ where: { fecha: { gte: d("2026-08-01"), lte: d("2026-08-31") } }, data: { kmCargados: 600 } });
+    const r2 = await resultadoCamiones("2026-08", "2026-08");
+    expect([r2.meses[0].km, r2.meses[0].kmCargados, s(r2.meses[0].pctCargados)]).toEqual([1500, 1200, "80"]);
+    expect([r2.total.kmCargados, s(r2.total.pctCargados)]).toEqual([1200, "80"]);
   });
 
   it("por camión: solo lo suyo (el acoplado con el que viajó va al tractor; el sueldo sin viajes no)", async () => {

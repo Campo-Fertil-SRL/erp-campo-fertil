@@ -29,6 +29,7 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
     tarifaChoferValor: v.tarifaChoferValor?.toString() ?? (v.comisionBase === "TONELADA" || v.comisionBase === "VIAJE" ? v.comisionValor?.toString() ?? "" : ""),
     mercaderiaPropia: v.mercaderiaPropia ? "1" : "", campoId: s(v.campoId), loteId: s(v.loteId), cosechaId: s(v.cosechaId), mermaPorcentaje: v.mermaPorcentaje ? v.mermaPorcentaje.toString().replace(".", ",") : "", toneladasNetas: v.toneladasNetas ? v.toneladasNetas.toString().replace(".", ",") : "",
     cartaPorte: v.cartaPorte ?? "",
+    kmCargados: v.kmCargados != null ? String(v.kmCargados) : "",
     tieneRetorno: v.viajeIdaId ? "" : ["PENDIENTE", "CONFIRMADO", "ANULADO"].includes(v.retornoEstado) ? "SI" : "NO", retornoOrigenId: s(v.retornoOrigenId), retornoDestinoId: s(v.retornoDestinoId), observaciones: v.observaciones ?? "", viajeIdaId: s(v.viajeIdaId),
   };
   const legado = v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM";

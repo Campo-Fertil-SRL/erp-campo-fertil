@@ -4,6 +4,7 @@ import { infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { distanciaEntre } from "@/lib/viajes/distancias";
 import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
 import { parsearNumero } from "@/lib/validaciones";
 import { auditar } from "@/lib/auditoria";
@@ -13,7 +14,7 @@ export type EstadoAccion = { errores?: Record<string, string>; mensaje?: string;
 const CAMPOS: (keyof EntradaViaje)[] = [
   "fecha", "clienteId", "origenId", "destinoId", "productoId", "toneladas", "toneladasDestino", "tipoTransporte", "unidadId", "choferId", "transportistaId",
   "tarifaClienteModalidad", "tarifaClienteValor", "tarifaFleteroModalidad", "tarifaFleteroValor", "tarifaChoferModalidad", "tarifaChoferValor",
-  "mercaderiaPropia", "campoId", "loteId", "cosechaId", "mermaPorcentaje", "toneladasNetas", "cartaPorte", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
+  "mercaderiaPropia", "campoId", "loteId", "cosechaId", "mermaPorcentaje", "toneladasNetas", "cartaPorte", "kmCargados", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
 ];
 
 export async function guardarViajeAccion(id: number | null, _p: EstadoAccion, f: FormData): Promise<EstadoAccion> {
@@ -40,6 +41,13 @@ export async function sugerirTarifasAccion(v: { fecha: string; clienteId: string
     fecha: /^\d{4}-\d{2}-\d{2}$/.test(v.fecha) ? new Date(`${v.fecha}T00:00:00Z`) : new Date(),
     clienteId: n(v.clienteId), origenId: n(v.origenId), destinoId: n(v.destinoId), productoId: n(v.productoId), choferId: n(v.choferId),
   });
+}
+
+/** Km guardados del recorrido origen ↔ destino (FB-100), para proponerlos en el formulario (no guarda nada). */
+export async function sugerirKmAccion(origenId: string, destinoId: string): Promise<number | null> {
+  await requerirPermiso(["viajes.crear", "viajes.editar"]);
+  const n = (x: string) => (/^\d+$/.test(x) ? Number(x) : 0);
+  return distanciaEntre(n(origenId), n(destinoId));
 }
 
 /** Cambio de estado: lo pueden hacer quienes editan viajes, o el chofer asignado desde su app. */
