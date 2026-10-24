@@ -51,6 +51,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
   return (
     <>
       <Encabezado titulo="Costos de campos por campaña" subtitulo="Arrendamiento (o valor estimado) repartido entre los lotes según las hectáreas que usa cada uno" volver="/campos">
+        <Link href={`/resultado-agricola?${new URLSearchParams({ ciclo, moneda })}`} className="btn-secundario">Estado de resultados</Link>
         <Link href="/cotizaciones" className="btn-secundario">Cotizaciones</Link>
       </Encabezado>
 
@@ -124,7 +125,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
                           <td className="text-right">{num(u.ha.toString())}</td>
                           <td className="text-right">{num(u.pct.toString())} %</td>
                           <td className="text-right">{txt(u.costo, moneda)}</td>
-                          <td className="text-right">{txt(u.ingreso, moneda)}</td>
+                          <td className="text-right">{txt(u.ingreso, moneda)}{u.porViajes && <span className="block text-xs text-gray-500">{u.porViajes.viajes} viaje(s) · {num(u.porViajes.toneladas.toDecimalPlaces(2).toString())} t netas{u.porViajes.sinPrecio ? <span className="text-amber-700"> · {u.porViajes.sinPrecio} sin pizarra</span> : ""}</span>}</td>
                           <td className="text-right">{txt(u.costoProduccion, moneda)}</td>
                           <td className={`text-right font-semibold ${neg(u.margen, moneda)}`}>{u.cosechado ? txt(u.margen, moneda) : <span className="text-xs font-normal text-gray-500">sin cosechar ({txt(u.margen, moneda)})</span>}</td>
                         </tr>
@@ -137,7 +138,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
           );
         })}
       </div>
-      <p className="mt-4 text-xs text-gray-500">Cada pago se convierte con la cotización del día en que se hizo (o del último día hábil anterior); lo que falta pagar y el valor estimado de los campos propios, con la última cotización. Los cultivos y gastos se pasan a dólares con el dólar del día de cada movimiento.</p>
+      <p className="mt-4 text-xs text-gray-500">Cada pago se convierte con la cotización del día en que se hizo (o del último día hábil anterior); lo que falta pagar y el valor estimado de los campos propios, con la última cotización. El ingreso de cada cultivo sale de los viajes de mercadería propia: toneladas netas (después de secado y limpieza) × pizarra de Rosario del día del viaje; sin viajes, de las cosechas cargadas. Los cultivos y gastos se pasan a dólares con el dólar del día de cada movimiento.</p>
     </>
   );
 }

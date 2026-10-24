@@ -193,6 +193,29 @@
 - Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes y se redondean al km entero. Una fila idéntica a otra (todas las columnas salvo el número de orden) se cuenta una sola vez; si la fila del mismo día tiene datos distintos, se suman las dos. La vista previa avisa en ambos casos. Un mes así importado reemplaza al cargado antes, igual que con la planilla mensual.
 - Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
 
+## Volver a importar viajes (FB-097)
+- Una fila es de un viaje ya cargado si tiene la misma carta de porte y cliente, o (sin carta de porte) la misma fecha, chofer y toneladas. No se crea otro viaje.
+- Se completan solo los datos vacíos del viaje: km, tarifa (si no tiene, y no está facturado; también la del chofer si no tiene y no está liquidado, con el % de su ficha), carta de porte, cereal, origen/destino «sin especificar», campo y lote, neto, observaciones. Un dato ya cargado nunca se reemplaza; si difiere, se avisa en la vista previa. Sin nada para completar, la fila no se importa. Queda en la auditoría del viaje.
+
+## Liquidación de choferes en el resultado de camiones (FB-098)
+- Liquidación choferes = comisión de cada viaje del mes + sueldo fijo del mes repartido entre los camiones según los viajes del chofer (sin viajes, va a la flota completa). El desglose muestra cuánto corresponde a cada chofer (comisión de sus viajes + su sueldo fijo) y suma exactamente la línea.
+
+## Estado de resultados agrícola (FB-084)
+- Por campaña (ciclo) y campo, con los usos agrícolas de sus lotes (la ganadería va aparte).
+- Ingreso: el de cada siembra (viajes de mercadería propia: neto × pizarra del día; si no hay, cosechas cargadas).
+- Insumos de labores por categoría del artículo: semilla e inoculante → Semilla; herbicida, fungicida, insecticida → Herbicidas y fitosanitarios; fertilizante → Fertilizantes; el resto → Otros.
+- Labores por tipo: labranza, rastra, disco, cincel, «suelo» → Movimiento de suelo previo; fumigación o pulverización → Comisión fumigadores; fertilización → Comisión fertilizadores; drones → Comisión drones. Otras con contratista → Servicios de terceros; sin contratista → Otros. Si la labor no tiene importe, se usa ha × precio por ha vigente del tipo de labor (el último con fecha «desde» ≤ fecha de la labor). El combustible cargado a la labor va a Combustible.
+- Gastos agrícolas (de una campaña/cultivo, ya repartidos entre siembras) → la línea según el nombre de su categoría.
+- Gastos de la campaña: sin campo, se reparten por ha sembradas de cada campo sobre el total; con campo, van enteros a ese campo.
+- Arrendamiento: la parte agrícola del costo del campo (incluye las ha sin usar, sin la parte de la ganadería).
+- Comisión de ingenieros: las comisiones agrícolas calculadas (no anuladas) de las siembras.
+- No suma el flete con camiones propios ni la maquinaria propia. En dólares, cada importe con el dólar de su fecha.
+
+## Neto de la mercadería propia e ingreso agrícola (FB-085)
+- Por viaje de mercadería propia: % de merma (humedad + basura) o toneladas netas; el otro se calcula sobre lo descargado (o lo cargado si no hay descarga). Si vienen los dos, mandan las toneladas netas. Las netas no pueden superar lo descargado; la merma va de 0 a menos de 100 %.
+- El secado y la limpieza son propios: no tienen costo, solo reducen los kilos.
+- Ingreso de un cultivo en la campaña = Σ (toneladas netas del viaje, o lo descargado si no hay neto) × pizarra de Rosario del día del viaje (último día hábil anterior). Sin viajes, el ingreso es el de las cosechas cargadas.
+
 ## Consumo por equipo con km por mes (FB-095)
 - Si las cargas de un equipo no permiten medir por odómetro (tanque lleno a tanque lleno), el consumo se calcula con los km por mes informados. Entran los meses con km > 0 y con cargas que tienen todas litros: km/l = km ÷ litros, l/100 km = litros ÷ km × 100, $ por km = gasto ÷ km.
 - Filtro por período (FB-096): litros, gasto y cargas son los del período. Por odómetro cuentan los tramos que terminan en el período (el tanque lleno anterior puede ser previo). Con km por mes entran los meses del período (completos). Un equipo sin cargas en el período no aparece.

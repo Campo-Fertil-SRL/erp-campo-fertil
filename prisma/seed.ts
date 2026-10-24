@@ -139,7 +139,7 @@ async function main() {
   for (const nombre of ["Soja", "Maíz", "Trigo", "Girasol", "Sorgo"]) {
     await prisma.cultivo.upsert({ where: { nombre }, update: {}, create: { nombre, productoCargaId: await productoDe(nombre) } });
   }
-  for (const nombre of ["Siembra", "Pulverización", "Fertilización", "Cosecha", "Labranza", "Monitoreo", "Otra"]) {
+  for (const nombre of ["Siembra", "Pulverización", "Fertilización", "Cosecha", "Labranza", "Monitoreo", "Aplicación con drones", "Otra"]) {
     await prisma.tipoLabor.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
   for (const nombre of ["Alquiler", "Seguros", "Asesoramiento técnico", "Impuestos y tasas", "Mano de obra", "Mantenimiento de caminos", "Otros"]) {

@@ -170,6 +170,7 @@ model Proveedor {
   laboresContratista Labor[]
   viajesContratados  Viaje[]                @relation("ViajeTransportista")
   cargasCombustible  CargaCombustible[]
+  gastosAgroCiclo    GastoAgroCiclo[]
   mantenimientos     Mantenimiento[]
   cubiertas          Cubierta[]
   gastosFlota        GastoFlota[]
@@ -215,6 +216,7 @@ model Campo {
   viajes        Viaje[]
   ordenesCompra OrdenCompra[]
   pagosArrendamiento PagoArrendamiento[]
+  gastosCiclo        GastoAgroCiclo[]
 
   @@map("campos")
 }
@@ -662,6 +664,9 @@ model Viaje {
 
   // Agro: cosecha transportada y modalidad (propio: ingreso por flete; contratado: costo del flete pagado a un tercero)
   mercaderiaPropia Boolean    @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale
+  // Neto de la mercadería propia después del secado y la limpieza (FB-085): se carga uno y el otro se calcula
+  mermaPorcentaje  Decimal?   @map("merma_porcentaje") @db.Decimal(7, 4) // % de merma (humedad + basura) sobre lo descargado
+  toneladasNetas   Decimal?   @map("toneladas_netas") @db.Decimal(12, 4) // lo que queda: base del ingreso agrícola
   campoId          Int?       @map("campo_id")
   campo            Campo?     @relation(fields: [campoId], references: [id])
   loteId           Int?       @map("lote_id") // lote de donde sale la mercadería propia (FB-052)
@@ -774,6 +779,7 @@ model TipoLabor {
   nombre  String  @unique
   activo  Boolean @default(true)
   labores Labor[]
+  tarifas TarifaLaborHa[]
 
   @@map("tipos_labor")
 }
@@ -1831,4 +1837,41 @@ model KmMensualEquipo {
   @@unique([equipoId, mes])
   @@index([mes])
   @@map("km_mensuales_equipo")
+}
+
+/**
+ * Gasto agrícola de toda una campaña (ciclo, ej. 2026/2027) que no es de un cultivo (FB-084): mano de obra, luz,
+ * internet, etc. Sin campo, se reparte entre todos los campos según las ha sembradas del ciclo; con campo, es de ese campo.
+ */
+model GastoAgroCiclo {
+  id          Int        @id @default(autoincrement())
+  ciclo       String // 2026/2027
+  fecha       DateTime   @db.Date
+  rubro       String // MANO_DE_OBRA | LUZ | INTERNET | COMBUSTIBLES_VARIOS | SERVICIOS_TERCEROS | OTRO
+  campoId     Int?       @map("campo_id")
+  campo       Campo?     @relation(fields: [campoId], references: [id])
+  descripcion String
+  proveedorId Int?       @map("proveedor_id")
+  proveedor   Proveedor? @relation(fields: [proveedorId], references: [id])
+  importe     Decimal    @db.Decimal(14, 2)
+  anulado     Boolean    @default(false)
+  usuarioId   Int?       @map("usuario_id")
+  creadoEn    DateTime   @default(now()) @map("creado_en")
+
+  @@index([ciclo])
+  @@map("gastos_agro_ciclo")
+}
+
+/// Precio por hectárea de una labor de terceros (fumigación, fertilización, drones…) desde una fecha (FB-084).
+model TarifaLaborHa {
+  id          Int       @id @default(autoincrement())
+  tipoLaborId Int       @map("tipo_labor_id")
+  tipoLabor   TipoLabor @relation(fields: [tipoLaborId], references: [id])
+  desde       DateTime  @db.Date
+  precioHa    Decimal   @map("precio_ha") @db.Decimal(14, 2)
+  usuarioId   Int?      @map("usuario_id")
+  creadoEn    DateTime  @default(now()) @map("creado_en")
+
+  @@unique([tipoLaborId, desde])
+  @@map("tarifas_labor_ha")
 }
