@@ -198,7 +198,7 @@
 - Se completan solo los datos vacíos del viaje: km, tarifa (si no tiene, y no está facturado; también la del chofer si no tiene y no está liquidado, con el % de su ficha), carta de porte, cereal, origen/destino «sin especificar», campo y lote, neto, observaciones. Un dato ya cargado nunca se reemplaza; si difiere, se avisa en la vista previa. Sin nada para completar, la fila no se importa. Queda en la auditoría del viaje.
 
 ## Liquidación de choferes en el resultado de camiones (FB-098)
-- Liquidación choferes = comisión de cada viaje del mes + sueldo fijo del mes repartido entre los camiones según los viajes del chofer (sin viajes, va a la flota completa). El desglose muestra esas dos partes y el total de cada chofer, y suma exactamente la línea.
+- Liquidación choferes = comisión de cada viaje del mes + sueldo fijo del mes repartido entre los camiones según los viajes del chofer (sin viajes, va a la flota completa). El desglose muestra cuánto corresponde a cada chofer (comisión de sus viajes + su sueldo fijo) y suma exactamente la línea.
 
 ## Estado de resultados agrícola (FB-084)
 - Por campaña (ciclo) y campo, con los usos agrícolas de sus lotes (la ganadería va aparte).

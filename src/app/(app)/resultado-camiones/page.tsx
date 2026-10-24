@@ -75,19 +75,14 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
                   {r.meses.map((m) => col(m.lineas[k]))}
                   {col(r.total.lineas[k])}
                 </tr>
-                {/* Desglose de la liquidación de choferes (FB-098): comisión de los viajes, sueldos fijos y cada chofer */}
+                {/* Desglose de la liquidación de choferes (FB-098): cuánto corresponde a cada chofer en cada mes */}
                 {k === "liquidacionChoferes" && desglose && (
                   <>
-                    {([["comision", "Comisión de los viajes"], ["sueldo", "Sueldos fijos del mes"]] as const).map(([c, t]) => (
-                      <tr key={c} className="bg-marca-50/40 text-sm"><td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8 text-gray-600">{t}</td>
-                        {r.meses.map((m) => <Fragment key={m.mes}>{sub([...m.choferes.values()].reduce((a, x) => a.add(x[c]), cero))}</Fragment>)}
-                        {sub([...r.total.choferes.values()].reduce((a, x) => a.add(x[c]), cero))}</tr>
-                    ))}
                     {r.choferes.map((ch) => {
                       const t = r.total.choferes.get(ch.id)!;
                       return (
                         <tr key={ch.id} className="bg-marca-50/40 text-sm">
-                          <td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${ch.id}`}>{ch.nombre}</Link> <span className="text-xs text-gray-500">{t.viajes} viaje(s){t.sueldo.gt(0) ? " · sueldo fijo" : ""}</span></td>
+                          <td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${ch.id}`}>{ch.nombre}</Link> <span className="text-xs text-gray-500">{t.viajes} viaje(s){t.sueldo.gt(0) ? ` · incluye sueldo fijo ${pesosEnteros(t.sueldo.toString())}` : ""}</span></td>
                           {r.meses.map((m) => { const x = m.choferes.get(ch.id); return <Fragment key={m.mes}>{sub(x ? x.comision.add(x.sueldo) : cero)}</Fragment>; })}
                           {sub(t.comision.add(t.sueldo))}
                         </tr>
