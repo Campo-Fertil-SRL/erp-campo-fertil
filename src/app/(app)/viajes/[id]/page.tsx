@@ -79,6 +79,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Destino">{v.destino.nombre}</Dato>
             <Dato t="Producto">{v.producto?.nombre ?? "—"}</Dato>
             <Dato t="CTG / N° de remito">{v.cartaPorte ?? "—"}</Dato>
+            <Dato t="Km del viaje">{v.kmCargados ?? v.kmReales ?? "—"}</Dato>
             <Dato t="Toneladas en origen">{tn(v.toneladas)}</Dato>
             <Dato t="Toneladas en destino">{tn(v.toneladasDestino)}</Dato>
             <Dato t="Diferencia destino − origen">{dif ? <span className={dif.diferencia.isNegative() ? "text-red-700" : ""}>{tn(dif.diferencia.toString())} t</span> : "—"}</Dato>

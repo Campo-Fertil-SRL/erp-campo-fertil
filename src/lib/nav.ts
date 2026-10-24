@@ -11,6 +11,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/transporte", etiqueta: "Tablero de transporte", permiso: "viajes.ver" },
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
+      { href: "/distancias", etiqueta: "Distancias", permiso: "lugares.ver" },
     ],
   },
   {

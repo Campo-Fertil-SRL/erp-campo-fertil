@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 14 h 04 m | 4 h 11 m | — | 2 h 00 m | **20 h 15 m** |
-| **Total trabajo** | | | | | **25 h 38 m** |
+| **Interactivo** | 14 h 34 m | 4 h 11 m | — | 2 h 00 m | **20 h 45 m** |
+| **Total trabajo** | | | | | **26 h 08 m** |
 | **Usuaria: carga de datos** | | | | | **3 h 48 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -229,6 +229,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-24 | — | — | 0 h 05 m | Interactivo | Correcciones | 10 | FB-098: el desglose muestra solo el importe de cada chofer |
 | 2026-10-24 | 13:25 | 13:30 | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.37.0 (merge PR #24 tras el backup online de la usuaria) y planilla modelo de viajes |
 | 2026-10-24 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | FB-099: km cargados de los viajes y % de km cargados en el resultado de camiones; pruebas |
+| 2026-10-24 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | FB-100: km del viaje en el formulario y distancias por recorrido (tabla, aprendizaje, propuesta, pantalla, migración con relleno, pruebas) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |

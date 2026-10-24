@@ -1,6 +1,7 @@
 // Servicio de viajes: alta/edición con las tarifas del propio viaje (cliente, fletero y chofer),
 // estados con historial y sincronización automática del estado de camión y acoplado, retornos y gastos.
 import { Decimal } from "decimal.js";
+import { aprenderDistancia } from "./distancias";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
@@ -37,6 +38,7 @@ export interface EntradaViaje {
   mermaPorcentaje?: string; // FB-085: % de merma (humedad + basura) de la mercadería propia
   toneladasNetas?: string; // FB-085: o directamente lo neto después del secado y la limpieza
   cartaPorte?: string; // N° de CTG o de remito
+  kmCargados?: string; // FB-100: km del viaje (se proponen los del recorrido)
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
   retornoOrigenId?: string;
   retornoDestinoId?: string;
@@ -69,6 +71,7 @@ type Datos = {
   mermaPorcentaje: string | null;
   toneladasNetas: string | null;
   cartaPorte: string | null;
+  kmCargados: number | null;
   tieneRetorno: "SI" | "NO" | null;
   retornoOrigenId: number | null;
   retornoDestinoId: number | null;
@@ -134,6 +137,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     mermaPorcentaje: decimal(x.mermaPorcentaje, "mermaPorcentaje", e),
     toneladasNetas: decimal(x.toneladasNetas, "toneladasNetas", e),
     cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
+    kmCargados: entero(x.kmCargados, "kmCargados", e),
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
     retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
     retornoDestinoId: entero(x.retornoDestinoId, "retornoDestinoId", e),
@@ -175,6 +179,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
   }
   if (datos.origenId && datos.origenId === datos.destinoId) e.destinoId = "El destino debe ser distinto del origen";
   for (const k of ["toneladas", "toneladasDestino"] as const) if (datos[k] && /\.\d{5,}$/.test(datos[k]!)) e[k] = "Hasta 4 decimales";
+  if (datos.kmCargados !== null && datos.kmCargados > 5000) e.kmCargados = "Revisá los km (máximo 5.000)";
   if (datos.toneladas && Number(datos.toneladas) > 80) e.toneladas = "Revisá las toneladas (máximo 80 t)";
   if (datos.toneladasDestino && Number(datos.toneladasDestino) > 80) e.toneladasDestino = "Revisá las toneladas (máximo 80 t)";
   return { datos, errores: e };
@@ -363,6 +368,10 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comision.toString(),
       comisionPorcentaje: null,
       cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
+      // Km del viaje (FB-100); si no tenía km reales, también quedan como reales
+      // (si el formulario no manda el campo, no se tocan los km que ya tenía el viaje)
+      ...(entrada.kmCargados !== undefined ? { kmCargados: datos.kmCargados } : {}),
+      ...(datos.kmCargados !== null && !actual?.kmReales ? { kmReales: datos.kmCargados } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       mercaderiaPropia: datos.mercaderiaPropia, campoId: datos.campoId, loteId: datos.loteId, cosechaId: datos.cosechaId,
       mermaPorcentaje: datos.mermaPorcentaje, toneladasNetas: datos.toneladasNetas,
@@ -370,6 +379,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     };
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
+    await aprenderDistancia(tx, datos.origenId, datos.destinoId, datos.kmCargados, usuarioId);
 
     if (actual && actual.estado !== estado) await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: estado === "FINALIZADO" ? "Descarga informada: viaje finalizado" : estado === "EN_VIAJE" ? (datos.viajeIdaId ? "Toneladas de origen cargadas: en viaje" : "Equipo completo: en viaje") : asignado ? "Retorno a la espera de las toneladas de origen" : "Sin equipo completo" } });
     if (!actual) {

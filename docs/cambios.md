@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.38.0 — Km del viaje y distancias por recorrido (FB-100) (2026-10-24)
+- **Viajes → «Km del viaje»** en el formulario (y en la ficha del viaje). Al elegir origen y destino se proponen los km guardados de ese recorrido (se pueden cambiar).
+- **Transporte → Distancias** (nuevo): km de cada recorrido origen ↔ destino (sirve para la ida y la vuelta). Se guardan solos con el primer viaje de cada recorrido que tenga km (cargado a mano o importado) y se pueden corregir a mano. Al publicar se completan con los km de los viajes ya cargados (el más reciente de cada recorrido).
+- Incluye v0.37.1 (km cargados y % en el resultado de camiones).
+
 ## v0.37.1 — Km cargados y % en el resultado de camiones (FB-099) (2026-10-24)
 - **Resultado de camiones → Indicadores**: «Km recorridos (total del mes)» de los camiones, nuevo **Km cargados (viajes)** —suma de los km cargados de los viajes del mes (o los reales si el viaje no los tiene)— y **% km cargados** = km cargados ÷ km recorridos. También en la columna Total.
 

@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { OpcionesViaje } from "@/lib/viajes/consultas";
-import { crearRapidoAccion, sugerirTarifasAccion, type EstadoAccion } from "./acciones";
+import { crearRapidoAccion, sugerirKmAccion, sugerirTarifasAccion, type EstadoAccion } from "./acciones";
 import { Combo, type OpcionCombo } from "@/components/Combo";
 import { pesos } from "@/lib/formato";
 import { CampoMonto } from "@/components/CampoMonto";
@@ -92,6 +92,19 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave]);
 
+  // Km del recorrido (FB-100): al elegir origen y destino se proponen los guardados, si el campo está vacío
+  useEffect(() => {
+    if (!v.origenId || !v.destinoId || v.origenId === v.destinoId) return;
+    let vigente = true;
+    sugerirKmAccion(v.origenId, v.destinoId).then((km) => {
+      if (!vigente || km === null) return;
+      setV((prev) => (prev.kmCargados ? prev : { ...prev, kmCargados: String(km) }));
+      setSugeridas((s) => ({ ...s, kmCargados: true }));
+    });
+    return () => { vigente = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.origenId, v.destinoId]);
+
   const contratado = v.tipoTransporte === "CONTRATADO";
   const propia = v.mercaderiaPropia === "1";
   const tnO = n(v.toneladas);
@@ -148,6 +161,10 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Sel({ k: "origenId", label: "Origen", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           {Sel({ k: "destinoId", label: "Destino", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           {Inp({ k: "cartaPorte", label: "CTG / N° de remito", ph: "N° de carta de porte o remito" })}
+          <div>
+            {Inp({ k: "kmCargados", label: "Km del viaje", modo: "numeric", ph: "Se proponen los del recorrido" })}
+            {sugeridas.kmCargados && v.kmCargados && <p className="mt-1 text-xs text-marca-700">Km guardados de este recorrido: podés cambiarlos.</p>}
+          </div>
           {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,50 (hasta 4 decimales)" })}
           {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
           <div>

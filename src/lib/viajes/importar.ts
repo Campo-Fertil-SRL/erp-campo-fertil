@@ -13,6 +13,7 @@ import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { calcularImporte, netoViaje, numeroViaje } from "./calculos";
 import { PORCENTAJE_TARIFA, comisionSobreTarifa } from "./servicio";
+import { aprenderDistancia } from "./distancias";
 
 export const MAX_FILAS_VIAJES = 2000;
 // Dos lugares distintos (un viaje no puede tener el mismo origen y destino): así se puede editar el viaje después.
@@ -392,6 +393,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
       if (!Object.keys(data).length) continue;
       const antes = Object.fromEntries(Object.keys(data).map((k) => [k, (v as Record<string, unknown>)[k] ?? null]));
       await tx.viaje.update({ where: { id: v.id }, data });
+      if (data.kmReales) await aprenderDistancia(tx, (data.origenId as number) ?? v.origenId, (data.destinoId as number) ?? v.destinoId, data.kmReales as number, usuarioId);
       await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: v.id, antes, despues: { ...data, origen: "importación: datos que faltaban" } }, tx);
       r.completados++;
     }
@@ -423,6 +425,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO",
         mercaderiaPropia: !!f.campoId, campoId: f.campoId ?? null, loteId: f.loteId ?? null, mermaPorcentaje: f.mermaPorcentaje ?? null, toneladasNetas: f.toneladasNetas ?? null,
       } });
+      await aprenderDistancia(tx, viaje.origenId, viaje.destinoId, km, usuarioId); // FB-100: km del recorrido
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: unidad ? "Importado desde planilla (viaje ya realizado)" : "Importado desde planilla: falta asignar la unidad" } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: viaje.id, despues: { ...viaje, origen: "importación" } }, tx);
       r.viajes++;
