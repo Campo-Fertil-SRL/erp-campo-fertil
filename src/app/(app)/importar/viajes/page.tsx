@@ -20,6 +20,7 @@ export default async function ImportarViajes() {
           <li>Con unidad, el viaje entra <b>Finalizado</b> y queda listo para liquidar. Si el chofer no tiene unidad, queda <b>Pendiente</b> hasta asignarla en el viaje.</li>
           <li>Importe = toneladas × tarifa. Al chofer se le toma la misma tarifa y su comisión es el % de su ficha (con sueldo fijo, sin comisión).</li>
           <li>Clientes, cereales y lugares que no existan se crean solos (marcados para completar). Un N° de carta de porte o remito ya cargado <b>para el mismo cliente</b> no se vuelve a importar (el mismo número con otro cliente sí se importa).</li>
+          <li><b>Podés volver a subir la planilla completa</b>: los viajes ya cargados (misma carta de porte y cliente, o sin carta de porte con la misma fecha, chofer y toneladas) no se duplican, pero se les <b>completan los datos que les falten</b> (km, tarifa, carta de porte, cereal, origen y destino, campo y lote, neto, observaciones). Nunca se pisa un dato ya cargado: si la planilla trae otro valor, se avisa. La tarifa no se completa en un viaje ya facturado.</li>
         </ul>
       </div>
       <ImportadorViajes />

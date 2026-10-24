@@ -6,6 +6,8 @@
 - **Precio por ha de labores** (fumigación, fertilización, drones…), con fecha desde la que rige: se usa en las labores de ese tipo que no tienen importe cargado. Nuevo tipo de labor «Aplicación con drones».
 - **Neto de la mercadería propia por viaje** (FB-085, retomado): % de merma o toneladas netas en el viaje (a mano o al importar viajes, con Campo, Lote, Merma % y Kilos netos). El **ingreso** del campo sale de esos viajes: toneladas netas × pizarra de Rosario del día del viaje.
 - No incluye el flete con camiones propios (ya está en el resultado de camiones) ni la maquinaria propia.
+- **Volver a importar viajes completa lo que falta** (FB-097): un viaje ya cargado no se duplica, pero se le completan los datos que le falten (km, tarifa, carta de porte, cereal, origen y destino, campo y lote, neto, observaciones). Nunca se pisa un dato cargado: si la planilla trae otro valor, se avisa. La tarifa no se completa en un viaje facturado; si el chofer todavía no tiene tarifa y el viaje no está liquidado, se le completa también (con su comisión).
+- **Resultado de camiones → «Ver desglose» de Liquidación choferes** (FB-098): comisión de los viajes y sueldos fijos del mes, y el importe de cada chofer mes a mes (con sus viajes).
 
 ## v0.36.0 — Consumo por equipo con los km por mes (FB-095) (2026-10-23)
 - **Combustible → Consumo por equipo**: si un equipo no tiene km del odómetro en sus cargas (por ejemplo, las importadas), calcula **km/l, l/100 km y $ por km** con los **km por mes informados** (GPS). Usa solo los meses que tienen km y cargas, con sus litros y su gasto. En «Km medidos» aparece la aclaración «km por mes (GPS)».

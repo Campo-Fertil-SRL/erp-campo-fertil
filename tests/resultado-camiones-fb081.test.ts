@@ -72,12 +72,19 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     // Septiembre: solo la amortización nueva (y el sueldo de los choferes sin viajes)
     expect([s(r.meses[1].lineas.amortizacion), s(r.meses[1].lineas.liquidacionChoferes)]).toEqual(["120000", "390000"]);
     expect(s(r.total.resultado)).toBe(String(-370000 - 120000 - 390000));
+    // FB-098: el desglose por chofer (comisión de viajes + sueldo fijo) suma exactamente la línea, mes a mes
+    for (const m of [...r.meses, { lineas: r.total.lineas, choferes: r.total.choferes }]) {
+      const suma = [...m.choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo), 0);
+      expect(suma).toBe(Number(m.lineas.liquidacionChoferes));
+    }
+    expect(r.choferes.length).toBeGreaterThan(0);
   });
 
   it("por camión: solo lo suyo (el acoplado con el que viajó va al tractor; el sueldo sin viajes no)", async () => {
     const r = await resultadoCamiones("2026-08", "2026-08", ctx.c1);
     const l = r.meses[0].lineas;
     expect([l.facturacion, l.liquidacionChoferes, l.mantenimiento, l.gastosFijos, l.amortizacion].map(s)).toEqual(["1000000", "450000", "190000", "60000", "100000"]);
+    expect([...r.meses[0].choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo), 0)).toBe(450000);
     expect(s(r.meses[0].resultado)).toBe("-215000");
     const c2 = await resultadoCamiones("2026-08", "2026-08", ctx.c2);
     expect([s(c2.meses[0].lineas.gastosFijos), s(c2.meses[0].resultado), c2.meses[0].litrosKm]).toEqual(["65000", "-65000", null]);

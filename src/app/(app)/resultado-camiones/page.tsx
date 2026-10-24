@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { prisma } from "@/lib/db";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
@@ -6,6 +7,7 @@ import { Encabezado } from "@/components/ui";
 import { FormRapido } from "@/components/FormRapido";
 import { LINEAS, amortizacionesVigentes, amortizacionDelMes, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
 import { num, pesosEnteros } from "@/lib/formato";
+import { Decimal } from "decimal.js";
 import { guardarAmortizacionAccion } from "./acciones";
 
 export const metadata = { title: "Resultado de camiones" };
@@ -14,7 +16,7 @@ const NOMBRE_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep
 const etiquetaMes = (m: string) => { const [y, mm] = m.split("-"); return `${NOMBRE_MES[Number(mm) - 1]} ${y.slice(2)}`; };
 const mesDe = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 
-export default async function ResultadoCamiones({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; camion?: string }> }) {
+export default async function ResultadoCamiones({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; camion?: string; desglose?: string }> }) {
   const u = await requerirPermisoPagina("rentabilidad.ver");
   const sp = await searchParams;
   const hoy = new Date();
@@ -31,6 +33,10 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
   const puedeAmort = tienePermiso(u, "gastos_flota.crear");
   const camion = camiones.find((c) => c.id === camionId);
   const inicioMes = new Date(`${actual}-01T00:00:00Z`);
+  const desglose = sp.desglose === "1";
+  const linkDesglose = `/resultado-camiones?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? {} : { desglose: "1" }) })}`;
+  const sub = (v: Decimal) => <td className="text-right tabular-nums text-gray-600">{v.isZero() ? "—" : pesosEnteros(v.toString())}</td>;
+  const cero = new Decimal(0);
   const col = (v: { toString(): string }, neg = false) => <td className={`text-right tabular-nums ${neg ? "text-red-700" : ""}`}>{pesosEnteros(v.toString())}</td>;
 
   return (
@@ -60,11 +66,36 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
           </thead>
           <tbody>
             {LINEAS.map(([k, nombre], i) => (
-              <tr key={k} className={i === 0 ? "font-semibold text-marca-900" : ""}>
-                <td className="sticky left-0 z-10 whitespace-nowrap bg-white">{i === 0 ? nombre : <span className="text-gray-700">− {nombre}</span>}</td>
-                {r.meses.map((m) => col(m.lineas[k]))}
-                {col(r.total.lineas[k])}
-              </tr>
+              <Fragment key={k}>
+                <tr className={i === 0 ? "font-semibold text-marca-900" : ""}>
+                  <td className="sticky left-0 z-10 whitespace-nowrap bg-white">
+                    {i === 0 ? nombre : <span className="text-gray-700">− {nombre}</span>}
+                    {k === "liquidacionChoferes" && <Link href={linkDesglose} className="ml-2 text-xs text-marca-700 hover:underline">{desglose ? "Ocultar desglose" : "Ver desglose"}</Link>}
+                  </td>
+                  {r.meses.map((m) => col(m.lineas[k]))}
+                  {col(r.total.lineas[k])}
+                </tr>
+                {/* Desglose de la liquidación de choferes (FB-098): comisión de los viajes, sueldos fijos y cada chofer */}
+                {k === "liquidacionChoferes" && desglose && (
+                  <>
+                    {([["comision", "Comisión de los viajes"], ["sueldo", "Sueldos fijos del mes"]] as const).map(([c, t]) => (
+                      <tr key={c} className="bg-marca-50/40 text-sm"><td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8 text-gray-600">{t}</td>
+                        {r.meses.map((m) => <Fragment key={m.mes}>{sub([...m.choferes.values()].reduce((a, x) => a.add(x[c]), cero))}</Fragment>)}
+                        {sub([...r.total.choferes.values()].reduce((a, x) => a.add(x[c]), cero))}</tr>
+                    ))}
+                    {r.choferes.map((ch) => {
+                      const t = r.total.choferes.get(ch.id)!;
+                      return (
+                        <tr key={ch.id} className="bg-marca-50/40 text-sm">
+                          <td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${ch.id}`}>{ch.nombre}</Link> <span className="text-xs text-gray-500">{t.viajes} viaje(s){t.sueldo.gt(0) ? " · sueldo fijo" : ""}</span></td>
+                          {r.meses.map((m) => { const x = m.choferes.get(ch.id); return <Fragment key={m.mes}>{sub(x ? x.comision.add(x.sueldo) : cero)}</Fragment>; })}
+                          {sub(t.comision.add(t.sueldo))}
+                        </tr>
+                      );
+                    })}
+                  </>
+                )}
+              </Fragment>
             ))}
             <tr className="border-t-2 border-marca-700 font-semibold">
               <td className="sticky left-0 z-10 bg-white">Resultado</td>

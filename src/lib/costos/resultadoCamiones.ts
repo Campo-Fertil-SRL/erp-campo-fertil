@@ -62,7 +62,9 @@ export function mesesEntre(desde: string, hasta: string): string[] {
   return res;
 }
 
-export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal; km: number; litros: Decimal; litrosKm: Decimal | null; viajes: number }
+/** Desglose de la liquidación de choferes (FB-098): comisión de sus viajes y sueldo fijo, por chofer. */
+export interface LiqChofer { comision: Decimal; sueldo: Decimal; viajes: number }
+export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal; km: number; litros: Decimal; litrosKm: Decimal | null; viajes: number; choferes: Map<number, LiqChofer> }
 
 /** Estado de resultados de un mes, por camión (tractor). */
 async function mesPorCamion(mes: string) {
@@ -86,12 +88,15 @@ async function mesPorCamion(mes: string) {
   const de = (id: number) => { if (!porCamion.has(id)) porCamion.set(id, vacias()); return porCamion.get(id)!; };
   const sumar = (id: number, l: Linea, v: Decimal) => { const x = de(id); x[l] = x[l].add(v); };
   const sinAsignar = vacias();
+  // Desglose de la liquidación de choferes (FB-098): camión (null = sin camión en el mes) y chofer
+  const liq: { camionId: number | null; choferId: number; comision: Decimal; sueldo: Decimal; viajes: number }[] = [];
 
   // Viajes: facturación a terceros, comisión del chofer, gastos y peajes
   for (const v of viajes) {
     const t = v.camionId!;
     if (!v.cliente.interno) sumar(t, "facturacion", dec(v.importe));
     sumar(t, "liquidacionChoferes", dec(v.comisionImporte));
+    if (v.choferId) liq.push({ camionId: t, choferId: v.choferId, comision: dec(v.comisionImporte), sueldo: cero(), viajes: 1 });
     for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe));
   }
   // Sueldos fijos del mes (sueldo mensual completo), repartidos entre los camiones según los viajes del chofer
@@ -99,8 +104,8 @@ async function mesPorCamion(mes: string) {
     const sueldo = dec(ch.sueldoFijo);
     const pesos = new Map<number, number>();
     for (const v of viajes.filter((x) => x.choferId === ch.id)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
-    if (!pesos.size) { sinAsignar.liquidacionChoferes = sinAsignar.liquidacionChoferes.add(sueldo); continue; }
-    for (const [t, parte] of repartir(sueldo, pesos)) sumar(t, "liquidacionChoferes", parte);
+    if (!pesos.size) { sinAsignar.liquidacionChoferes = sinAsignar.liquidacionChoferes.add(sueldo); liq.push({ camionId: null, choferId: ch.id, comision: cero(), sueldo, viajes: 0 }); continue; }
+    for (const [t, parte] of repartir(sueldo, pesos)) { sumar(t, "liquidacionChoferes", parte); liq.push({ camionId: t, choferId: ch.id, comision: cero(), sueldo: parte, viajes: 0 }); }
   }
   // Acoplado → tractor(es) con que viajó en el mes (o el de su equipo)
   const destinoAcoplado = new Map<number, Map<number, number>>();
@@ -138,7 +143,7 @@ async function mesPorCamion(mes: string) {
   }));
   const viajesPorCamion = new Map<number, number>();
   for (const v of viajes) viajesPorCamion.set(v.camionId!, (viajesPorCamion.get(v.camionId!) ?? 0) + 1);
-  return { porCamion, sinAsignar, indicadores, viajesPorCamion };
+  return { porCamion, sinAsignar, indicadores, viajesPorCamion, liq };
 }
 
 const litrosKm = (litros: Decimal, km: number) => (km > 0 ? litros.div(km).toDecimalPlaces(3) : null);
@@ -156,12 +161,24 @@ export async function resultadoCamiones(desde: string, hasta: string, camionId?:
     const conKm = ids.map((id) => m.indicadores.get(id)).filter((x): x is { km: number; litros: Decimal } => !!x && x.km > 0);
     const km = conKm.reduce((a, x) => a + x.km, 0);
     const litros = conKm.reduce((a, x) => a.add(x.litros), cero());
-    meses.push({ mes, lineas, resultado: resultadoDe(lineas), km, litros, litrosKm: litrosKm(litros, km), viajes: ids.reduce((a, id) => a + (m.viajesPorCamion.get(id) ?? 0), 0) });
+    const choferes = new Map<number, LiqChofer>();
+    for (const x of m.liq.filter((x) => (x.camionId === null ? !camionId : ids.includes(x.camionId)))) {
+      const c = choferes.get(x.choferId) ?? { comision: cero(), sueldo: cero(), viajes: 0 };
+      choferes.set(x.choferId, { comision: c.comision.add(x.comision), sueldo: c.sueldo.add(x.sueldo), viajes: c.viajes + x.viajes });
+    }
+    meses.push({ mes, lineas, resultado: resultadoDe(lineas), km, litros, litrosKm: litrosKm(litros, km), viajes: ids.reduce((a, id) => a + (m.viajesPorCamion.get(id) ?? 0), 0), choferes });
   }
   const total = vacias();
+  const choferesTotal = new Map<number, LiqChofer>();
+  for (const m of meses) for (const [id, x] of m.choferes) { const c = choferesTotal.get(id) ?? { comision: cero(), sueldo: cero(), viajes: 0 }; choferesTotal.set(id, { comision: c.comision.add(x.comision), sueldo: c.sueldo.add(x.sueldo), viajes: c.viajes + x.viajes }); }
+  const nombres = new Map((await prisma.chofer.findMany({ where: { id: { in: [...choferesTotal.keys()] } }, select: { id: true, apellido: true, nombre: true } })).map((c) => [c.id, `${c.apellido}, ${c.nombre}`]));
   for (const m of meses) for (const [k] of LINEAS) total[k] = total[k].add(m.lineas[k]);
   const km = meses.reduce((a, m) => a + m.km, 0), litros = meses.reduce((a, m) => a.add(m.litros), cero());
-  return { meses, total: { lineas: total, resultado: resultadoDe(total), km, litros, litrosKm: litrosKm(litros, km), viajes: meses.reduce((a, m) => a + m.viajes, 0) } };
+  return {
+    meses, total: { lineas: total, resultado: resultadoDe(total), km, litros, litrosKm: litrosKm(litros, km), viajes: meses.reduce((a, m) => a + m.viajes, 0), choferes: choferesTotal },
+    // Choferes con algo en el período, ordenados por apellido
+    choferes: [...choferesTotal.keys()].map((id) => ({ id, nombre: nombres.get(id) ?? `Chofer ${id}` })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+  };
 }
 
 /** Amortización vigente de cada camión (para la pantalla). */

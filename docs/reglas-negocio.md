@@ -193,6 +193,13 @@
 - Informe diario del GPS (FB-089): las filas con fecha del día se suman por camión y mes y se redondean al km entero. Una fila idéntica a otra (todas las columnas salvo el número de orden) se cuenta una sola vez; si la fila del mismo día tiene datos distintos, se suman las dos. La vista previa avisa en ambos casos. Un mes así importado reemplaza al cargado antes, igual que con la planilla mensual.
 - Resultado de camiones: los km del mes son los informados; si un camión no tiene dato, salen del odómetro de las cargas. Litros/km = litros cargados ÷ esos km.
 
+## Volver a importar viajes (FB-097)
+- Una fila es de un viaje ya cargado si tiene la misma carta de porte y cliente, o (sin carta de porte) la misma fecha, chofer y toneladas. No se crea otro viaje.
+- Se completan solo los datos vacíos del viaje: km, tarifa (si no tiene, y no está facturado; también la del chofer si no tiene y no está liquidado, con el % de su ficha), carta de porte, cereal, origen/destino «sin especificar», campo y lote, neto, observaciones. Un dato ya cargado nunca se reemplaza; si difiere, se avisa en la vista previa. Sin nada para completar, la fila no se importa. Queda en la auditoría del viaje.
+
+## Liquidación de choferes en el resultado de camiones (FB-098)
+- Liquidación choferes = comisión de cada viaje del mes + sueldo fijo del mes repartido entre los camiones según los viajes del chofer (sin viajes, va a la flota completa). El desglose muestra esas dos partes y el total de cada chofer, y suma exactamente la línea.
+
 ## Estado de resultados agrícola (FB-084)
 - Por campaña (ciclo) y campo, con los usos agrícolas de sus lotes (la ganadería va aparte).
 - Ingreso: el de cada siembra (viajes de mercadería propia: neto × pizarra del día; si no hay, cosechas cargadas).

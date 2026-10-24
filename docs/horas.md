@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 13 h 04 m | 4 h 06 m | — | 1 h 55 m | **19 h 05 m** |
-| **Total trabajo** | | | | | **24 h 28 m** |
+| **Interactivo** | 13 h 49 m | 4 h 06 m | — | 1 h 55 m | **19 h 50 m** |
+| **Total trabajo** | | | | | **25 h 13 m** |
 | **Usuaria: carga de datos** | | | | | **3 h 48 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -225,6 +225,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-23 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-096: filtros por dominio y fechas en Consumo por equipo, dominio en vez de código; pruebas y revisión en navegador |
 | 2026-10-23 | 02:47 | 02:52 | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.36.0 (merge PR #23 tras el backup online de la usuaria; confirmada online por la usuaria) |
 | 2026-10-23 | 19:11 | 19:31 | 0 h 20 m | Interactivo | Desarrollo | 10 | PR #22 descartado; FB-085 retomado sobre v0.36.0; FB-084 estado de resultados agrícola por campo (gastos de campaña, precio por ha, pantallas, pruebas) |
+| 2026-10-23 a 10-24 | — | 00:05 | 0 h 45 m | Interactivo | Desarrollo | 10 | FB-097 reimportar viajes completa datos faltantes; FB-098 desglose de liquidación de choferes en el resultado de camiones; pruebas y revisión en navegador (duración aproximada: hubo pausas entre mensajes) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
