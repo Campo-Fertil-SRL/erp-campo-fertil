@@ -24,20 +24,32 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const vistas = await vistasPantalla(u, "adelantos", sp, "/adelantos");
   const importar = sp.importar === "1" && tienePermiso(u, "adelantos.crear");
+  // Filtro por fechas (FB-106)
+  const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+  const desde = fechaDe(sp.desde), hasta = fechaDe(sp.hasta);
+  const rango = desde || hasta ? { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } : null;
   const [adelantos, choferes] = await Promise.all([
-    prisma.adelantoChofer.findMany({ include: { chofer: true, liquidacion: true, pago: true }, orderBy: { fecha: "desc" }, take: 300 }),
+    prisma.adelantoChofer.findMany({ where: rango ? { fecha: rango } : {}, include: { chofer: true, liquidacion: true, pago: true }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: rango ? 2000 : 300 }),
     prisma.chofer.findMany({ where: { activo: true }, orderBy: { apellido: "asc" } }),
   ]);
   const pendiente = adelantos.filter((a) => !a.anulado && !a.liquidacionId && !a.pagoId).reduce((s, a) => s + Number(a.importe), 0);
   return (
     <>
-      <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`Pendientes de descontar: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`}>
+      <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`${rango ? `${adelantos.length} adelanto(s) en el período · ` : ""}Pendientes de descontar${rango ? " (del período)" : ""}: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`}>
         {tienePermiso(u, "adelantos.crear") && <Link href={importar ? "/adelantos" : "/adelantos?importar=1"} className={importar ? "btn-primario" : "btn-secundario"}>{importar ? "Cerrar importación" : "Importar adelantos"}</Link>}
       </Encabezado>
       {sp.ok && <div className={`mb-4 rounded-md px-3 py-2 text-sm ${sp.ok.startsWith("Error") ? "bg-red-50 text-red-800" : "bg-green-50 text-green-800"}`}>{sp.ok}</div>}
       {/* Importación dentro de esta pantalla (FB-105) */}
       {importar && <section className="tarjeta mb-5 p-4"><h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Importar adelantos</h2><InstruccionesAdelantos /><ImportadorAdelantos /></section>}
       {tienePermiso(u, "adelantos.crear") && !importar && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
+      <form className="mb-3 flex flex-wrap items-end gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
+        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
+        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
+        <button className="btn-secundario">Filtrar</button>
+        {rango && <Link href="/adelantos" className="btn-secundario">Ver todos</Link>}
+        {rango && <span className="text-sm text-gray-600">Total del período: <b>{pesos(adelantos.filter((a) => !a.anulado).reduce((s, a) => s + Number(a.importe), 0))}</b> (sin anulados)</span>}
+      </form>
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

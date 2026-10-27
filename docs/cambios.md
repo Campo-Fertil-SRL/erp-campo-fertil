@@ -5,6 +5,7 @@
 - **Resultado de camiones**: los ajustes de liquidación suman (o restan, si son en contra) en «Liquidación choferes» —y en el desglose de cada chofer—; los de gastos de viaje, en «Gastos de viajes». Cuentan en el mes de su fecha, repartidos entre los camiones según los viajes del chofer ese mes. Los ajustes ya cargados quedan «sin clasificar» (no entran) y la pantalla avisa cuántos hay en el período.
 - **Anular adelantos** (FB-104): en la cuenta corriente del chofer, el botón «Adelanto» muestra también sus adelantos, con «Anular» y el **motivo** (también en la lista general de Adelantos). Un adelanto ya descontado en una orden de pago se anula anulando esa orden. Anulado, deja de restar en la cuenta corriente.
 - **Importar adelantos dentro de la pantalla de Adelantos** (FB-105): el botón «Importar adelantos» abre el importador en esa misma pantalla, arriba de la lista. Se sacó el botón de la cuenta corriente; el enlace viejo lleva a la pantalla nueva.
+- **Adelantos: filtro por fechas** (FB-106): Desde / Hasta, con la cantidad y el total del período (sin anulados) y lo pendiente de descontar del período. Las fechas se guardan con la vista, si se guarda una.
 - Incluye v0.38.1 (suma con Ctrl + clic).
 
 ## v0.38.1 — Sumar renglones con Ctrl + clic en la cuenta corriente del chofer (FB-101) (2026-10-27)
