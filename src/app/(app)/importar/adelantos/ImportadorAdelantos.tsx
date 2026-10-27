@@ -24,7 +24,7 @@ export function ImportadorAdelantos() {
           <li>{r.adelantos} adelanto(s) cargados por {pesos(r.total)}{r.desde ? ` (del ${fmtFecha(r.desde)} al ${fmtFecha(r.hasta)})` : ""}</li>
           <li>{r.choferes} chofer(es): ya figuran en su cuenta corriente y se descuentan al pagarles</li>
         </ul>
-        <div className="flex gap-2 pt-2"><Link href="/cuenta-corriente-choferes" className="btn-primario">Ver cuentas corrientes</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
+        <div className="flex gap-2 pt-2"><Link href="/adelantos" className="btn-primario">Ver los adelantos</Link><Link href="/cuenta-corriente-choferes" className="btn-secundario">Ver cuentas corrientes</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
       </div>
     );
   }

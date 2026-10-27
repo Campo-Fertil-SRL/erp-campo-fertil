@@ -6,6 +6,8 @@ import { numeroLiquidacion } from "@/lib/liquidaciones";
 import { numeroComprobante } from "@/lib/talonarios";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormAdelanto } from "./FormAdelanto";
+import { ImportadorAdelantos } from "../importar/adelantos/ImportadorAdelantos";
+import { InstruccionesAdelantos } from "../importar/adelantos/Instrucciones";
 import { anularAdelantoAccion } from "../liquidaciones/acciones";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
@@ -21,6 +23,7 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
   const u = await requerirPermisoPagina("adelantos.ver");
   const sp = await searchParams;
   const vistas = await vistasPantalla(u, "adelantos", sp, "/adelantos");
+  const importar = sp.importar === "1" && tienePermiso(u, "adelantos.crear");
   const [adelantos, choferes] = await Promise.all([
     prisma.adelantoChofer.findMany({ include: { chofer: true, liquidacion: true, pago: true }, orderBy: { fecha: "desc" }, take: 300 }),
     prisma.chofer.findMany({ where: { activo: true }, orderBy: { apellido: "asc" } }),
@@ -29,10 +32,12 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
   return (
     <>
       <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`Pendientes de descontar: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`}>
-        {tienePermiso(u, "adelantos.crear") && <Link href="/importar/adelantos" className="btn-secundario">Importar adelantos</Link>}
+        {tienePermiso(u, "adelantos.crear") && <Link href={importar ? "/adelantos" : "/adelantos?importar=1"} className={importar ? "btn-primario" : "btn-secundario"}>{importar ? "Cerrar importación" : "Importar adelantos"}</Link>}
       </Encabezado>
       {sp.ok && <div className={`mb-4 rounded-md px-3 py-2 text-sm ${sp.ok.startsWith("Error") ? "bg-red-50 text-red-800" : "bg-green-50 text-green-800"}`}>{sp.ok}</div>}
-      {tienePermiso(u, "adelantos.crear") && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
+      {/* Importación dentro de esta pantalla (FB-105) */}
+      {importar && <section className="tarjeta mb-5 p-4"><h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Importar adelantos</h2><InstruccionesAdelantos /><ImportadorAdelantos /></section>}
+      {tienePermiso(u, "adelantos.crear") && !importar && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}
