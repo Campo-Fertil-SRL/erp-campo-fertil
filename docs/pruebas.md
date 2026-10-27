@@ -53,6 +53,7 @@ GitHub Actions corre tipos + pruebas + build en cada push (`.github/workflows/ci
 | `neto-viaje-fb085.test.ts` | Neto por % de merma o por toneladas netas (y cuál manda), validaciones; viaje con neto e ingreso del lote = neto × pizarra del día; importación de viajes con campo, lote, merma y kilos netos |
 | `fb097.test.ts` | Reimportar viajes: completa km, tarifa (y la del chofer con su comisión), origen y destino de un viaje ya cargado; avisa lo distinto sin pisarlo; fila sin nada nuevo no se importa; tarifa no se completa en un viaje facturado |
 | `fb100.test.ts` | Distancias: se aprenden del primer viaje con km, valen para la vuelta, no se pisan con otro viaje, a mano sí; sin «sin especificar»; editar sin km no los borra; km inválidos |
+| `resultado-camiones-fb081.test.ts` (FB-102) | Ajustes de liquidación y de gastos de viaje en sus líneas (a favor suma, en contra resta), desglose por chofer, aviso y clasificación posterior |
 | `resultado-camiones-fb081.test.ts` (FB-099) | Km cargados de los viajes del mes y % sobre los km recorridos, por mes y total |
 | `resultado-camiones-fb081.test.ts` (FB-098) | El desglose por chofer suma exactamente la liquidación de choferes, mes a mes y por camión |
 | `fb095.test.ts` | Consumo con km por mes: solo meses con km y cargas, km/l, l/100 km, $ por km, alerta de mes por encima del promedio; la tabla lo usa si no hay odómetro; FB-096: filtros por período y equipo, orden por dominio |

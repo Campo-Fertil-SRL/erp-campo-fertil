@@ -102,9 +102,13 @@ export async function crearAdelantoAccion(_p: { mensaje?: string; ok?: boolean }
   return { ok: true, mensaje: "Adelanto registrado: queda en la cuenta corriente del chofer y se descuenta al pagarle." };
 }
 
-export async function anularAdelantoAccion(id: number) {
+export async function anularAdelantoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("adelantos.anular");
-  await anularAdelanto(id, u.id);
+  let msg = "Adelanto anulado: ya no se descuenta en la cuenta corriente.";
+  try { await anularAdelanto(id, u.id, String(f.get("motivo") ?? "")); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/adelantos");
-  redirect("/adelantos");
+  revalidatePath("/cuenta-corriente-choferes");
+  // Vuelve a donde se anuló: la cuenta corriente del chofer (FB-104) o el listado de adelantos
+  const volver = String(f.get("volver") ?? "");
+  redirect(volver.startsWith("/cuenta-corriente-choferes") ? `${volver}&ok=${encodeURIComponent(msg)}` : `/adelantos?ok=${encodeURIComponent(msg)}`);
 }

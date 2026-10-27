@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { parsearNumero } from "@/lib/validaciones";
-import { anularAjuste, anularPagoChofer, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
+import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
 import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -18,9 +18,21 @@ export async function ajusteAccion(choferId: number, f: FormData) {
     const imp = parsearNumero(String(f.get("importe") ?? ""));
     if (!fecha) throw new Error("Fecha inválida");
     if (!imp || imp === "NaN") throw new Error("Importe inválido");
-    await crearAjuste({ choferId, fecha, tipo: String(f.get("tipo") ?? ""), concepto: String(f.get("concepto") ?? ""), importe: imp }, u.id);
+    const imputacion = String(f.get("imputacion") ?? "");
+    if (!imputacion) throw new Error("Elegí a qué va el ajuste en el estado de resultados");
+    await crearAjuste({ choferId, fecha, tipo: String(f.get("tipo") ?? ""), concepto: String(f.get("concepto") ?? ""), importe: imp, imputacion }, u.id);
   } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
+  volver(choferId, msg, "ajuste");
+}
+
+/** A qué va un ajuste en el estado de resultados de camiones (FB-102). */
+export async function imputacionAjusteAccion(choferId: number, ajusteId: number, f: FormData) {
+  const u = await requerirPermiso("cuenta_corriente_choferes.crear");
+  let msg = "Ajuste clasificado.";
+  try { await cambiarImputacionAjuste(ajusteId, String(f.get("imputacion") ?? "") || null, u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath("/cuenta-corriente-choferes");
+  revalidatePath("/resultado-camiones");
   volver(choferId, msg, "ajuste");
 }
 

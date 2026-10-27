@@ -24,7 +24,6 @@ export default async function CuentasChoferes({ searchParams }: { searchParams: 
         {/* Listados completos (ya no están en el menú, FB-051) */}
         {tienePermiso(u, "liquidaciones.ver") && <Link href="/liquidaciones" className="btn-secundario">Todas las liquidaciones</Link>}
         {tienePermiso(u, "adelantos.ver") && <Link href="/adelantos" className="btn-secundario">Adelantos</Link>}
-        {tienePermiso(u, "adelantos.crear") && <Link href="/importar/adelantos" className="btn-secundario">Importar adelantos</Link>}
         {tienePermiso(u, "pagos_choferes.ver") && <Link href="/pagos-choferes" className="btn-secundario">Órdenes de pago</Link>}
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}

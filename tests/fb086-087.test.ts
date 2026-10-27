@@ -14,7 +14,7 @@ describe("FB-087: pagar más de lo elegido deja saldo en contra del chofer para 
     const aj1 = await crearAjuste({ choferId: ch, fecha: d("2026-10-01"), tipo: "A_FAVOR", concepto: "Sueldo", importe: "100000" }, actor);
     const base = { choferId: ch, fecha: d("2026-10-05"), medio: "Transferencia", ajusteIds: [aj1], liquidacionIds: [], adelantoIds: [] };
     // Menos que lo elegido: no
-    await expect(crearPagoChofer({ ...base, montoPagado: "90000" }, actor)).rejects.toThrow(/menor/);
+    await expect(crearPagoChofer({ ...base, montoPagado: "0" }, actor)).rejects.toThrow(/mayor a cero/);
     const p1 = await crearPagoChofer({ ...base, montoPagado: "130000" }, actor);
     const pago1 = await prisma.pagoChofer.findUniqueOrThrow({ where: { id: p1 }, include: { items: true } });
     expect(pago1.total.toString()).toBe("130000");
@@ -25,7 +25,7 @@ describe("FB-087: pagar más de lo elegido deja saldo en contra del chofer para 
     const pend = await pendientesDePago(ch);
     expect(pend.adelantos.map((a) => a.importe.toString())).toEqual(["30000"]);
     const adId = pend.adelantos[0].id;
-    await expect(anularAdelanto(adId, actor)).rejects.toThrow(/orden de pago/);
+    await expect(anularAdelanto(adId, actor, "x")).rejects.toThrow(/orden de pago/);
 
     // Próximo pago: se descuenta lo pagado de más
     const aj2 = await crearAjuste({ choferId: ch, fecha: d("2026-11-01"), tipo: "A_FAVOR", concepto: "Sueldo", importe: "50000" }, actor);

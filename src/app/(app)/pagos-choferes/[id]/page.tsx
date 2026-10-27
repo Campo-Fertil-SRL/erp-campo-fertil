@@ -17,7 +17,7 @@ export default async function PagoChofer({ params, searchParams }: { params: Pro
   const ok = (await searchParams).ok;
   const cuenta = p.cuentaId ? await prisma.cuentaTesoreria.findUnique({ where: { id: p.cuentaId } }) : null;
   const renglones = await renglonesDePago(p.items);
-  const href = (i: (typeof p.items)[number]) => (i.liquidacionId ? `/liquidaciones/${i.liquidacionId}` : null);
+  const href = (i: (typeof p.items)[number]) => (i.liquidacionId ? `/liquidaciones/${i.liquidacionId}` : i.tipo === "PENDIENTE" && i.ajusteId ? `/api/ajustes-chofer/${i.ajusteId}/pdf` : null);
   return (
     <>
       <Encabezado titulo={`Orden de pago ${numeroComprobante("PAGO_CHOFER", p.numero)}`} subtitulo={`${p.chofer.apellido}, ${p.chofer.nombre} · ${fecha(p.fecha)} · ${p.medio}${cuenta ? ` · desde ${cuenta.nombre}` : ""}`} volver="/pagos-choferes">

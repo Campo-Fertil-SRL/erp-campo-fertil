@@ -69,7 +69,7 @@ describe("cuenta corriente de choferes y talonarios (FB-030)", () => {
     // Lo pagado no se vuelve a pagar ni se anula suelto
     await expect(crearPagoChofer({ choferId: ctx.ch, fecha: d("2026-10-02"), medio: "Efectivo", liquidacionIds: [liq], ajusteIds: [], adelantoIds: [] }, actor)).rejects.toThrow(/ya no está pendiente/);
     await expect(anularAjuste(aFavor, "x", actor)).rejects.toThrow(/orden de pago/);
-    await expect(anularAdelanto(adel, actor)).rejects.toThrow(/orden de pago/);
+    await expect(anularAdelanto(adel, actor, "x")).rejects.toThrow(/orden de pago/);
     // PDF de la orden de pago
     expect((await pdfPagoChofer(pago)).subarray(0, 4).toString()).toBe("%PDF");
 

@@ -197,6 +197,10 @@
 - Una fila es de un viaje ya cargado si tiene la misma carta de porte y cliente, o (sin carta de porte) la misma fecha, chofer y toneladas. No se crea otro viaje.
 - Se completan solo los datos vacíos del viaje: km, tarifa (si no tiene, y no está facturado; también la del chofer si no tiene y no está liquidado, con el % de su ficha), carta de porte, cereal, origen/destino «sin especificar», campo y lote, neto, observaciones. Un dato ya cargado nunca se reemplaza; si difiere, se avisa en la vista previa. Sin nada para completar, la fila no se importa. Queda en la auditoría del viaje.
 
+## Ajustes del chofer en el resultado (FB-102)
+- Cada ajuste se clasifica: Liquidación del chofer, Gastos de viaje o No va al resultado (vacío = sin clasificar: no va, y se avisa). La clasificación no cambia la cuenta corriente.
+- En el resultado de camiones, en el mes de la fecha del ajuste: a favor del chofer suma costo, en contra lo resta; se reparte entre los camiones según los viajes del chofer ese mes (sin viajes, a la flota completa). Anulados no cuentan.
+
 ## Distancias por recorrido (FB-100)
 - Un recorrido es el par de lugares sin importar el sentido (ida y vuelta, mismos km). Los lugares «sin especificar» no cuentan.
 - Se aprende del primer viaje con km de ese recorrido (formulario o importación) y no se reemplaza con viajes posteriores; a mano (Distancias) sí se reemplaza.

@@ -99,7 +99,10 @@ describe("liquidaciones", () => {
     // El adelanto no entra en la liquidación: queda en la cuenta corriente y se puede anular
     const adel = await prisma.adelantoChofer.findFirstOrThrow();
     expect(adel.liquidacionId).toBeNull();
-    await anularAdelanto(adel.id, actor);
+    await expect(anularAdelanto(adel.id, actor)).rejects.toThrow(/motivo/);
+    await anularAdelanto(adel.id, actor, "Cargado dos veces");
+    await expect(anularAdelanto(adel.id, actor, "otra vez")).rejects.toThrow(/ya está anulado/);
+    expect((await prisma.adelantoChofer.findUniqueOrThrow({ where: { id: adel.id } })).motivoAnulacion).toBe("Cargado dos veces");
   });
 
   it("quitar un viaje en borrador lo libera; estados; anular libera todo; aprobada no se modifica", async () => {

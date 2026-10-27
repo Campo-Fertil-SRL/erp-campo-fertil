@@ -74,7 +74,7 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     expect(s(r.total.resultado)).toBe(String(-370000 - 120000 - 390000));
     // FB-098: el desglose por chofer (comisión de viajes + sueldo fijo) suma exactamente la línea, mes a mes
     for (const m of [...r.meses, { lineas: r.total.lineas, choferes: r.total.choferes }]) {
-      const suma = [...m.choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo), 0);
+      const suma = [...m.choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo) + Number(x.ajustes), 0);
       expect(suma).toBe(Number(m.lineas.liquidacionChoferes));
     }
     expect(r.choferes.length).toBeGreaterThan(0);
@@ -89,10 +89,28 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     const r = await resultadoCamiones("2026-08", "2026-08", ctx.c1);
     const l = r.meses[0].lineas;
     expect([l.facturacion, l.liquidacionChoferes, l.mantenimiento, l.gastosFijos, l.amortizacion].map(s)).toEqual(["1000000", "450000", "190000", "60000", "100000"]);
-    expect([...r.meses[0].choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo), 0)).toBe(450000);
+    expect([...r.meses[0].choferes.values()].reduce((a, x) => a + Number(x.comision) + Number(x.sueldo) + Number(x.ajustes), 0)).toBe(450000);
     expect(s(r.meses[0].resultado)).toBe("-215000");
     const c2 = await resultadoCamiones("2026-08", "2026-08", ctx.c2);
     expect([s(c2.meses[0].lineas.gastosFijos), s(c2.meses[0].resultado), c2.meses[0].litrosKm]).toEqual(["65000", "-65000", null]);
+  });
+
+  it("FB-102: los ajustes del chofer van a liquidación o a gastos de viaje según su clasificación", async () => {
+    const { crearAjuste, cambiarImputacionAjuste } = await import("@/lib/choferes/cuentaCorriente");
+    const base = (await resultadoCamiones("2026-08", "2026-08", ctx.c1)).meses[0].lineas;
+    const actor = (await prisma.usuario.findFirstOrThrow()).id;
+    await crearAjuste({ choferId: ctx.ch1, fecha: d("2026-08-20"), tipo: "A_FAVOR", concepto: "Premio", importe: "40000", imputacion: "LIQUIDACION" }, actor);
+    await crearAjuste({ choferId: ctx.ch1, fecha: d("2026-08-20"), tipo: "A_FAVOR", concepto: "Gastos viajes", importe: "25000", imputacion: "GASTO_VIAJE" }, actor);
+    await crearAjuste({ choferId: ctx.ch1, fecha: d("2026-08-21"), tipo: "EN_CONTRA", concepto: "Faltante", importe: "5000", imputacion: "LIQUIDACION" }, actor);
+    const sinClasificar = await crearAjuste({ choferId: ctx.ch1, fecha: d("2026-08-22"), tipo: "A_FAVOR", concepto: "Otro", importe: "9999" }, actor);
+    const r = await resultadoCamiones("2026-08", "2026-08", ctx.c1);
+    const l = r.meses[0].lineas;
+    expect([Number(l.liquidacionChoferes) - Number(base.liquidacionChoferes), Number(l.gastosViaje) - Number(base.gastosViaje), r.ajustesSinClasificar]).toEqual([35000, 25000, 1]);
+    expect(Number(r.total.choferes.get(ctx.ch1)!.ajustes)).toBe(35000);
+    // Se clasifica después: entra a gastos de viaje
+    await cambiarImputacionAjuste(sinClasificar, "GASTO_VIAJE", actor);
+    const r2 = await resultadoCamiones("2026-08", "2026-08", ctx.c1);
+    expect([Number(r2.meses[0].lineas.gastosViaje) - Number(base.gastosViaje), r2.ajustesSinClasificar]).toEqual([34999, 0]);
   });
 
   it("importa gastos con número de factura, sin duplicar", async () => {
