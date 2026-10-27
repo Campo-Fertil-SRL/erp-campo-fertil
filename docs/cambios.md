@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.38.1 — Sumar renglones con Ctrl + clic en la cuenta corriente del chofer (FB-101) (2026-10-27)
+- **Cuenta corriente de choferes**: Ctrl + clic (Cmd + clic en Mac) sobre los renglones los va marcando; abajo se ve cuántos hay elegidos, lo **a favor**, lo **en contra** y el **neto**. Ctrl + clic de nuevo desmarca; Esc o «Limpiar» desmarcan todo. Ctrl + clic sobre el N° de comprobante sigue abriéndolo en otra pestaña.
+
 ## v0.38.0 — Km del viaje y distancias por recorrido (FB-100) (2026-10-24)
 - **Viajes → «Km del viaje»** en el formulario (y en la ficha del viaje). Al elegir origen y destino se proponen los km guardados de ese recorrido (se pueden cambiar).
 - **Transporte → Distancias** (nuevo): km de cada recorrido origen ↔ destino (sirve para la ida y la vuelta). Se guardan solos con el primer viaje de cada recorrido que tenga km (cargado a mano o importado) y se pueden corregir a mano. Al publicar se completan con los km de los viajes ya cargados (el más reciente de cada recorrido).

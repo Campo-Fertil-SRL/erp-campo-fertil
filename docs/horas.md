@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 14 h 34 m | 4 h 11 m | — | 2 h 05 m | **20 h 50 m** |
-| **Total trabajo** | | | | | **26 h 13 m** |
+| **Interactivo** | 14 h 54 m | 4 h 11 m | — | 2 h 20 m | **21 h 25 m** |
+| **Total trabajo** | | | | | **26 h 48 m** |
 | **Usuaria: carga de datos** | | | | | **5 h 23 m** + en curso desde el 26/10 23:33 |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -232,6 +232,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-24 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | FB-100: km del viaje en el formulario y distancias por recorrido (tabla, aprendizaje, propuesta, pantalla, migración con relleno, pruebas) |
 | 2026-10-24 | 18:55 | 19:00 | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.38.0 (merge PR #25 tras el backup online de la usuaria) |
 | 2026-10-26 | 12:25 | 14:00 | 1 h 35 m | Usuaria | Carga de datos | 10 | Carga de información (terminó a las 11:00 hora de Argentina = 14:00 UTC) |
+| 2026-10-27 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | FB-101: suma de renglones con Ctrl + clic en la cuenta corriente del chofer; revisión en navegador |
+| 2026-10-27 | — | — | 0 h 15 m | Interactivo | Despliegue/config. | 10 | Entorno de desarrollo reiniciado: volver a clonar, instalar dependencias, base de pruebas y demo |
 | 2026-10-26 | 23:33 | (en curso) | — | Usuaria | Carga de datos | 10 | Carga información; corre hasta que avise que terminó |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

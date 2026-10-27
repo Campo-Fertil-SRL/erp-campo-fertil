@@ -11,6 +11,7 @@ import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
 import { adelantoAccion, ajusteAccion, anularAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
+import { SumaSeleccion } from "@/components/SumaSeleccion";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -135,12 +136,13 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
           </form>
         </div>
         {cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
+          <SumaSeleccion>
           <table className="tabla">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Comprobante</th><th>Detalle</th><th className="text-right">Importe</th><th className="text-right">Saldo</th></tr></thead>
             <tbody>
               {desde && <tr><td colSpan={5} className="text-gray-600">Saldo anterior al {fecha(desde)}</td><td className="text-right font-medium">{pesos(cc.saldoAnterior)}</td></tr>}
               {cc.movimientos.map((m) => (
-                <tr key={m.clave}>
+                <tr key={m.clave} data-suma-clave={m.clave} data-suma-importe={m.importe.toString()} className="cursor-default">
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPO[m.tipo].c}>{TIPO[m.tipo].t}</Insignia></td>
                   <td className="whitespace-nowrap">{m.href ? <Link className="text-marca-700 hover:underline" href={m.href}>{m.comprobante}</Link> : m.comprobante}</td>
@@ -151,6 +153,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
               ))}
             </tbody>
           </table>
+          </SumaSeleccion>
         )}
       </section>
     </div>
