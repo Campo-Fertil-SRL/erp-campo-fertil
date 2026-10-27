@@ -97,16 +97,29 @@ export async function pendienteDeLiquidar(choferId: number) {
   };
 }
 
-export async function crearAjuste(a: { choferId: number; fecha: Date; tipo: string; concepto: string; importe: string; esDemo?: boolean }, usuarioId: number) {
+/** A qué va el ajuste en el estado de resultados de camiones (FB-102). Sin valor = sin clasificar (no va). */
+export const IMPUTACIONES_AJUSTE: Record<string, string> = { LIQUIDACION: "Liquidación del chofer", GASTO_VIAJE: "Gastos de viaje", NINGUNA: "No va al resultado" };
+
+export async function crearAjuste(a: { choferId: number; fecha: Date; tipo: string; concepto: string; importe: string; imputacion?: string | null; esDemo?: boolean }, usuarioId: number) {
   if (!["A_FAVOR", "EN_CONTRA"].includes(a.tipo)) throw new Error("Elegí si el ajuste es a favor o en contra del chofer");
+  if (a.imputacion && !IMPUTACIONES_AJUSTE[a.imputacion]) throw new Error("Elegí a qué va el ajuste");
   if (!a.concepto.trim()) throw new Error("El concepto es obligatorio");
   if (!(d(a.importe).gt(0))) throw new Error("El importe debe ser mayor a cero");
   return prisma.$transaction(async (tx) => {
     if (!(await tx.chofer.findUnique({ where: { id: a.choferId } }))) throw new Error("Chofer inexistente");
-    const x = await tx.ajusteChofer.create({ data: { numero: await siguienteNumero(tx, "AJUSTE_CHOFER"), choferId: a.choferId, fecha: a.fecha, tipo: a.tipo, concepto: a.concepto.trim().slice(0, 300), importe: d(a.importe).toDecimalPlaces(2).toString(), usuarioId, esDemo: a.esDemo ?? false } });
+    const x = await tx.ajusteChofer.create({ data: { numero: await siguienteNumero(tx, "AJUSTE_CHOFER"), choferId: a.choferId, fecha: a.fecha, tipo: a.tipo, concepto: a.concepto.trim().slice(0, 300), importe: d(a.importe).toDecimalPlaces(2).toString(), imputacion: a.imputacion || null, usuarioId, esDemo: a.esDemo ?? false } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "cuenta_corriente_choferes", registroId: x.id, despues: x }, tx);
     return x.id;
   });
+}
+
+/** Cambia a qué va el ajuste en el resultado (FB-102): no cambia la cuenta corriente, solo el estado de resultados. */
+export async function cambiarImputacionAjuste(id: number, imputacion: string | null, usuarioId: number) {
+  if (imputacion && !IMPUTACIONES_AJUSTE[imputacion]) throw new Error("Elegí a qué va el ajuste");
+  const antes = await prisma.ajusteChofer.findUniqueOrThrow({ where: { id } });
+  if (antes.anulado) throw new Error("El ajuste está anulado");
+  await prisma.ajusteChofer.update({ where: { id }, data: { imputacion: imputacion || null } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "cuenta_corriente_choferes", registroId: id, antes: { imputacion: antes.imputacion }, despues: { imputacion } });
 }
 
 export async function anularAjuste(id: number, motivo: string, usuarioId: number) {

@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.39.0 — Ajustes del chofer en el estado de resultados (FB-102) (2026-10-27)
+- **Ajustes del chofer → «Va a (resultado)»**: Liquidación del chofer, Gastos de viaje o No va al resultado. Se elige al cargar el ajuste y se puede cambiar en la lista de ajustes.
+- **Resultado de camiones**: los ajustes de liquidación suman (o restan, si son en contra) en «Liquidación choferes» —y en el desglose de cada chofer—; los de gastos de viaje, en «Gastos de viajes». Cuentan en el mes de su fecha, repartidos entre los camiones según los viajes del chofer ese mes. Los ajustes ya cargados quedan «sin clasificar» (no entran) y la pantalla avisa cuántos hay en el período.
+- Incluye v0.38.1 (suma con Ctrl + clic).
+
 ## v0.38.1 — Sumar renglones con Ctrl + clic en la cuenta corriente del chofer (FB-101) (2026-10-27)
 - **Cuenta corriente de choferes**: Ctrl + clic (Cmd + clic en Mac) sobre los renglones los va marcando; abajo se ve cuántos hay elegidos, lo **a favor**, lo **en contra** y el **neto**. Ctrl + clic de nuevo desmarca; Esc o «Limpiar» desmarcan todo. Ctrl + clic sobre el N° de comprobante sigue abriéndolo en otra pestaña.
 

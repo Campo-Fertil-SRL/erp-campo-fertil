@@ -1717,6 +1717,7 @@ model AjusteChofer {
   tipo            String // A_FAVOR | EN_CONTRA
   concepto        String
   importe         Decimal     @db.Decimal(14, 2) // siempre positivo; el tipo da el signo
+  imputacion      String? // FB-102: LIQUIDACION | GASTO_VIAJE | NINGUNA (vacío = sin clasificar: no va al resultado)
   pagoId          Int?        @map("pago_id")
   pago            PagoChofer? @relation(fields: [pagoId], references: [id])
   anulado         Boolean     @default(false)
