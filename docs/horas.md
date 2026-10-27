@@ -16,9 +16,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 16 h 09 m | 4 h 51 m | — | 2 h 20 m | **23 h 20 m** |
-| **Total trabajo** | | | | | **28 h 43 m** |
-| **Usuaria: carga de datos** | | | | | **5 h 23 m** + en curso desde el 26/10 23:33 |
+| **Interactivo** | 16 h 09 m | 4 h 51 m | — | 2 h 25 m | **23 h 25 m** |
+| **Total trabajo** | | | | | **28 h 48 m** |
+| **Usuaria: carga de datos** | | | | | **8 h 50 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
 
@@ -240,7 +240,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-27 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | FB-106: filtro por fechas en Adelantos con totales del período; revisión en navegador |
 | 2026-10-27 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | FB-107: pago parcial a choferes, lo pendiente queda como ajuste a favor; pruebas y revisión en navegador |
 | 2026-10-27 | — | — | 0 h 10 m | Interactivo | Correcciones | 10 | Error al borrar campos (ERP.bat 13): PC con la versión vieja del script; reproducido y explicado |
-| 2026-10-26 | 23:33 | (en curso) | — | Usuaria | Carga de datos | 10 | Carga información; corre hasta que avise que terminó |
+| 2026-10-27 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.39.0 (merge PR #26 tras el backup online de la usuaria) |
+| 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
 | 2026-09-28 | 00:24 | (en curso) | — | Usuaria | Pruebas y consultas | 10 | Prueba el sistema y hace consultas; corre hasta que avise que terminó |
