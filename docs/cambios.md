@@ -6,6 +6,7 @@
 - **Anular adelantos** (FB-104): en la cuenta corriente del chofer, el botón «Adelanto» muestra también sus adelantos, con «Anular» y el **motivo** (también en la lista general de Adelantos). Un adelanto ya descontado en una orden de pago se anula anulando esa orden. Anulado, deja de restar en la cuenta corriente.
 - **Importar adelantos dentro de la pantalla de Adelantos** (FB-105): el botón «Importar adelantos» abre el importador en esa misma pantalla, arriba de la lista. Se sacó el botón de la cuenta corriente; el enlace viejo lleva a la pantalla nueva.
 - **Adelantos: filtro por fechas** (FB-106): Desde / Hasta, con la cantidad y el total del período (sin anulados) y lo pendiente de descontar del período. Las fechas se guardan con la vista, si se guarda una.
+- **Pago a choferes: pagar menos que lo elegido** (FB-107): si el monto pagado es menor, lo que falta sale de lo último elegido (por fecha) y queda como un **ajuste a favor del chofer** (comprobante aparte, con su PDF), pendiente para el próximo pago. La orden de pago lo muestra en un renglón. Ese ajuste no vuelve a sumar en el estado de resultados (ya está por su comprobante original). Anulando la orden se anula también ese ajuste (salvo que ya se haya pagado en otra orden).
 - Incluye v0.38.1 (suma con Ctrl + clic).
 
 ## v0.38.1 — Sumar renglones con Ctrl + clic en la cuenta corriente del chofer (FB-101) (2026-10-27)

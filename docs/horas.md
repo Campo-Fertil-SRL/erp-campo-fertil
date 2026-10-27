@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 15 h 34 m | 4 h 41 m | — | 2 h 20 m | **22 h 35 m** |
-| **Total trabajo** | | | | | **27 h 58 m** |
+| **Interactivo** | 16 h 09 m | 4 h 51 m | — | 2 h 20 m | **23 h 20 m** |
+| **Total trabajo** | | | | | **28 h 43 m** |
 | **Usuaria: carga de datos** | | | | | **5 h 23 m** + en curso desde el 26/10 23:33 |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -238,6 +238,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-27 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | FB-104: anular adelantos desde la cuenta corriente del chofer, con motivo; pruebas y revisión en navegador |
 | 2026-10-27 | — | — | 0 h 10 m | Interactivo | Correcciones | 10 | FB-105: importar adelantos dentro de la pantalla de Adelantos |
 | 2026-10-27 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | FB-106: filtro por fechas en Adelantos con totales del período; revisión en navegador |
+| 2026-10-27 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | FB-107: pago parcial a choferes, lo pendiente queda como ajuste a favor; pruebas y revisión en navegador |
+| 2026-10-27 | — | — | 0 h 10 m | Interactivo | Correcciones | 10 | Error al borrar campos (ERP.bat 13): PC con la versión vieja del script; reproducido y explicado |
 | 2026-10-26 | 23:33 | (en curso) | — | Usuaria | Carga de datos | 10 | Carga información; corre hasta que avise que terminó |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

@@ -10,7 +10,8 @@ const centavos = (n: number) => Math.round(n * 100);
 /**
  * Elegir qué liquidaciones y ajustes pagar y qué adelantos descontar; el total se ve al instante (FB-030).
  * FB-086: filtro por fechas (deja tildado solo lo del período). FB-087: monto pagado; si es más, la diferencia
- * queda como adelanto en contra del chofer para el próximo pago.
+ * queda como adelanto en contra del chofer para el próximo pago. FB-107: si es menos, lo que falta de lo último
+ * elegido queda como ajuste a favor del chofer, pendiente para el próximo pago.
  */
 export function FormPagar({ accion, items, cuentas, medios, hoy }: { accion: (f: FormData) => void; items: Item[]; cuentas: { valor: string; etiqueta: string }[]; medios: string[]; hoy: string }) {
   const [desde, setDesde] = useState(""), [hasta, setHasta] = useState("");
@@ -67,8 +68,8 @@ export function FormPagar({ accion, items, cuentas, medios, hoy }: { accion: (f:
         <label><span className="etiqueta">Descripción del pago</span><input name="observaciones" className="input" maxLength={500} placeholder="Ej. pago sueldo julio, transferencia Macro" /></label>
       </div>
       {dif > 0 && enUso.length > 0 && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">Se paga <b>{pesos(dif)}</b> de más: queda en la cuenta del chofer como adelanto (saldo en contra) y se descuenta en el próximo pago.</p>}
-      {dif < 0 && total >= 0 && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">El monto pagado es menor que lo elegido ({pesos(-dif)} menos): destildá lo que no se paga ahora.</p>}
-      <button className="btn-primario" disabled={!enUso.length || total < 0 || dif < 0 || !(pagado >= 0)}>Registrar orden de pago</button>
+      {dif < 0 && total >= 0 && pagado > 0 && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">Se paga <b>{pesos(-dif)}</b> menos que lo elegido: lo que falta de lo último elegido queda como un ajuste a favor del chofer (comprobante aparte), pendiente para el próximo pago.</p>}
+      <button className="btn-primario" disabled={!enUso.length || total < 0 || !(pagado > 0 || (pagado === 0 && total === 0))}>Registrar orden de pago</button>
     </form>
   );
 }
