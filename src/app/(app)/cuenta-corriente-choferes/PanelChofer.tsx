@@ -9,6 +9,7 @@ import { extractoChofer, pendientesDePago, pendienteDeLiquidar, MEDIOS_PAGO_CHOF
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
+import { anularAdelantoAccion } from "../liquidaciones/acciones";
 import { adelantoAccion, ajusteAccion, anularAjusteAccion, imputacionAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
@@ -27,6 +28,8 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
     extractoChofer(choferId, desde, hasta), pendientesDePago(choferId), pendienteDeLiquidar(choferId),
     accion === "ajuste" ? prisma.ajusteChofer.findMany({ where: { choferId }, orderBy: { fecha: "desc" }, take: 50, include: { pago: true } }) : Promise.resolve([]),
   ]);
+  // Adelantos del chofer, para verlos y anularlos desde acá (FB-104)
+  const adelantos = accion === "adelanto" ? await prisma.adelantoChofer.findMany({ where: { choferId }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 50, include: { pago: true, liquidacion: true } }) : [];
   const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "" }).filter(([, v]) => v)).toString();
@@ -80,6 +83,31 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
               <button className="btn-primario">Registrar adelanto</button>
             </form>
             <p className="mt-2 text-xs text-gray-500">Resta del saldo del chofer y se descuenta al pagarle (no cambia la liquidación).</p>
+          </div>
+        )}
+        {accion === "adelanto" && (
+          <div className="mt-4 overflow-x-auto">
+            {adelantos.length === 0 ? <p className="text-sm text-gray-500">Sin adelantos.</p> : (
+              <table className="tabla">
+                <thead><tr><th>N°</th><th>Fecha</th><th>Concepto</th><th className="text-right">Importe</th><th>Situación</th><th></th></tr></thead>
+                <tbody>
+                  {adelantos.map((a) => (
+                    <tr key={a.id} className={a.anulado ? "opacity-50" : ""}>
+                      <td className="whitespace-nowrap"><a className="text-marca-700 hover:underline" href={`/api/adelantos/${a.id}/pdf`} target="_blank">{numeroComprobante("ADELANTO", a.numero)}</a></td>
+                      <td>{fecha(a.fecha)}</td><td>{a.concepto}</td><td className="text-right">{pesos(a.importe)}</td>
+                      <td>{a.anulado ? <><Insignia color="red">Anulado</Insignia>{a.motivoAnulacion ? <span className="ml-1 text-xs text-gray-600">{a.motivoAnulacion}</span> : null}</> : a.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${a.pago.id}`}>Descontado en {numeroComprobante("PAGO_CHOFER", a.pago.numero)}</Link> : a.liquidacion ? <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${a.liquidacion.id}`}>En {numeroLiquidacion(a.liquidacion.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>}</td>
+                      <td className="text-right">{!a.anulado && !a.pagoId && !a.liquidacionId && tienePermiso(u, "adelantos.anular") && (
+                        <form action={anularAdelantoAccion.bind(null, a.id)} className="flex justify-end gap-1">
+                          <input type="hidden" name="volver" value={base({ accion: "adelanto" })} />
+                          <input name="motivo" placeholder="Motivo" className="input !py-1 w-32 text-xs" required />
+                          <button className="text-xs text-red-700 hover:underline">Anular</button>
+                        </form>
+                      )}{!a.anulado && a.pagoId && <span className="text-xs text-gray-500">Para anularlo, anulá esa orden de pago</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 

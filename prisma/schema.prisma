@@ -1066,6 +1066,7 @@ model AdelantoChofer {
   pagoId        Int?         @map("pago_id") // descontado en esta orden de pago (cuenta corriente, FB-030)
   pago          PagoChofer?  @relation(fields: [pagoId], references: [id])
   anulado       Boolean      @default(false)
+  motivoAnulacion String?    @map("motivo_anulacion") // FB-104
   usuarioId     Int?         @map("usuario_id")
   esDemo        Boolean      @default(false) @map("es_demo")
   creadoEn      DateTime     @default(now()) @map("creado_en")

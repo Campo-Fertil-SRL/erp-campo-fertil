@@ -31,6 +31,7 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
       <Encabezado titulo="Adelantos a choferes" volver="/cuenta-corriente-choferes" subtitulo={`Pendientes de descontar: ${pesos(pendiente)} · se descuentan en la cuenta corriente del chofer al pagarle`}>
         {tienePermiso(u, "adelantos.crear") && <Link href="/importar/adelantos" className="btn-secundario">Importar adelantos</Link>}
       </Encabezado>
+      {sp.ok && <div className={`mb-4 rounded-md px-3 py-2 text-sm ${sp.ok.startsWith("Error") ? "bg-red-50 text-red-800" : "bg-green-50 text-green-800"}`}>{sp.ok}</div>}
       {tienePermiso(u, "adelantos.crear") && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
       <TablaVistas
         datos={vistas}
@@ -46,7 +47,7 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
               chofer: cel(<Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${a.choferId}`}>{a.chofer.apellido}, {a.chofer.nombre}</Link>, `${a.chofer.apellido}, ${a.chofer.nombre}`),
               concepto: cel(a.concepto), medio: cel(a.medio ?? "—", a.medio), importe: cel(pesos(a.importe), a.importe),
               situacion: cel(a.anulado ? <Insignia color="red">Anulado</Insignia> : a.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${a.pagoId}`}>Descontado en {numeroComprobante("PAGO_CHOFER", a.pago.numero)}</Link> : a.liquidacion ? <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${a.liquidacionId}`}>Descontado en {numeroLiquidacion(a.liquidacion.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>, sit),
-              acciones: cel(!a.anulado && !a.liquidacionId && !a.pagoId && tienePermiso(u, "adelantos.anular") ? <form action={anularAdelantoAccion.bind(null, a.id)} className="text-right"><button className="text-xs text-red-700 hover:underline">Anular</button></form> : "", null),
+              acciones: cel(!a.anulado && !a.liquidacionId && !a.pagoId && tienePermiso(u, "adelantos.anular") ? <form action={anularAdelantoAccion.bind(null, a.id)} className="flex justify-end gap-1"><input name="motivo" placeholder="Motivo" className="input !py-1 w-32 text-xs" required /><button className="text-xs text-red-700 hover:underline">Anular</button></form> : a.anulado && a.motivoAnulacion ? <span className="text-xs text-gray-600">{a.motivoAnulacion}</span> : "", null),
             },
           };
         })}

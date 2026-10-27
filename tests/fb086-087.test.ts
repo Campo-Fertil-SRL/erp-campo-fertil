@@ -25,7 +25,7 @@ describe("FB-087: pagar más de lo elegido deja saldo en contra del chofer para 
     const pend = await pendientesDePago(ch);
     expect(pend.adelantos.map((a) => a.importe.toString())).toEqual(["30000"]);
     const adId = pend.adelantos[0].id;
-    await expect(anularAdelanto(adId, actor)).rejects.toThrow(/orden de pago/);
+    await expect(anularAdelanto(adId, actor, "x")).rejects.toThrow(/orden de pago/);
 
     // Próximo pago: se descuenta lo pagado de más
     const aj2 = await crearAjuste({ choferId: ch, fecha: d("2026-11-01"), tipo: "A_FAVOR", concepto: "Sueldo", importe: "50000" }, actor);
