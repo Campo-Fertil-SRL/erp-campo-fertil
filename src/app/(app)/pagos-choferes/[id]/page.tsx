@@ -12,7 +12,7 @@ import { renglonesDePago } from "@/lib/choferes/cuentaCorriente";
 export default async function PagoChofer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
   const u = await requerirPermisoPagina("pagos_choferes.ver");
   const id = Number((await params).id);
-  const p = Number.isInteger(id) ? await prisma.pagoChofer.findUnique({ where: { id }, include: { chofer: true, items: { orderBy: { id: "asc" } } } }) : null;
+  const p = Number.isInteger(id) ? await prisma.pagoChofer.findUnique({ where: { id }, include: { chofer: true, items: { orderBy: { id: "asc" } }, medios: { include: { cuenta: true }, orderBy: { id: "asc" } } } }) : null;
   if (!p) notFound();
   const ok = (await searchParams).ok;
   const cuenta = p.cuentaId ? await prisma.cuentaTesoreria.findUnique({ where: { id: p.cuentaId } }) : null;
@@ -35,6 +35,11 @@ export default async function PagoChofer({ params, searchParams }: { params: Pro
           </tbody>
         </table>
         {p.observaciones && <p className="mt-2 text-sm text-gray-700"><b>Descripción:</b> {p.observaciones}</p>}
+        {p.medios.length > 0 && (
+          <div className="mt-2 text-sm text-gray-700"><b>Medios de pago:</b>
+            <ul className="ml-4 list-disc">{p.medios.map((m) => <li key={m.id}>{m.medio}{m.referencia ? ` N° ${m.referencia}` : ""}: <b>{pesos(m.importe)}</b>{m.cuenta ? ` · desde ${m.cuenta.nombre}` : ""}</li>)}</ul>
+          </div>
+        )}
         <p className="mt-3 text-sm"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${p.choferId}`}>Ver la cuenta corriente del chofer</Link></p>
       </section>
       {!p.anulado && tienePermiso(u, "pagos_choferes.anular") && (

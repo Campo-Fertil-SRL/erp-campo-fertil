@@ -9,6 +9,7 @@ import { auditar } from "../auditoria";
 import { siguienteNumero, numeroComprobante } from "../talonarios";
 import { numeroLiquidacion } from "../liquidaciones";
 import { pesos } from "../formato";
+import { parsearNumero } from "../validaciones";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 
@@ -143,7 +144,13 @@ export interface EntradaPagoChofer {
    * Si es menos (FB-107), lo que falta queda como un ajuste a favor del chofer, pendiente para el próximo pago.
    */
   montoPagado?: string | null;
+  /**
+   * Medios del pago (FB-111), ej. cheque + efectivo, cada uno con su caja o banco; reemplazan a medio/cuentaId. Con
+   * varios, lo pagado es la suma de sus importes; uno solo puede ir sin importe (paga el monto pagado).
+   */
+  medios?: MedioPagoChofer[] | null;
 }
+export interface MedioPagoChofer { medio: string; importe: string; cuentaId?: number | null; referencia?: string | null }
 
 /** Renglón de la orden de pago con lo pagado de más, que queda como adelanto a descontar en el próximo pago (FB-087). */
 export const ITEM_A_CUENTA = "A_CUENTA";
@@ -158,7 +165,18 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
   const ids = (x: number[]) => [...new Set(x.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
   const liqIds = ids(e.liquidacionIds), ajIds = ids(e.ajusteIds), adIds = ids(e.adelantoIds);
   if (!liqIds.length && !ajIds.length && !adIds.length) throw new Error("Elegí al menos una liquidación, ajuste o adelanto");
-  if (!MEDIOS_PAGO_CHOFER.includes(e.medio)) throw new Error("Medio de pago inválido");
+  // FB-111: uno o varios medios; con importes, lo pagado es su suma
+  const lista: MedioPagoChofer[] = e.medios?.length ? e.medios : [{ medio: e.medio, importe: "", cuentaId: e.cuentaId ?? null }];
+  for (const m of lista) if (!MEDIOS_PAGO_CHOFER.includes(m.medio)) throw new Error("Medio de pago inválido");
+  const unico = lista.length === 1 && !lista[0].importe?.trim() ? lista[0] : null;
+  const varios = unico ? null : lista.map((m) => ({ ...m, imp: new Decimal(parsearNumero(m.importe ?? "") ?? "NaN").toDecimalPlaces(2) }));
+  if (varios) {
+    if (varios.some((m) => !m.imp.isFinite() || !m.imp.gt(0))) throw new Error("Cada medio de pago tiene que tener un importe mayor a cero");
+    const suma = varios.reduce((a, m) => a.add(m.imp), new Decimal(0));
+    if (e.montoPagado?.trim() && !d(e.montoPagado).toDecimalPlaces(2).eq(suma)) throw new Error(`Los medios suman ${pesos(suma)} y el monto pagado es ${pesos(d(e.montoPagado))}: tienen que coincidir`);
+    e = { ...e, montoPagado: suma.toString() };
+  }
+  const medioTexto = [...new Set(lista.map((m) => m.medio))].join(" + ");
   return prisma.$transaction(async (tx) => {
     const chofer = await tx.chofer.findUnique({ where: { id: e.choferId } });
     if (!chofer) throw new Error("Chofer inexistente");
@@ -191,22 +209,23 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
       quedan.push(`${i.descripcion.replace(/ \(.*\)$/, "").replace(/:.*$/, "")}${parte.lt(i.importe) ? ` (${pesos(parte)} de ${pesos(i.importe)})` : ` (${pesos(parte)})`}`);
       resta = resta.sub(parte);
     }
-    let cuentaId: number | null = null;
-    if (e.cuentaId) {
-      const c = await tx.cuentaTesoreria.findFirst({ where: { id: e.cuentaId, activo: true } });
-      if (!c) throw new Error("Caja o banco inválido");
-      cuentaId = c.id;
+    const medios = varios ?? [{ ...unico!, imp: pagado }];
+    for (const m of medios) {
+      if (!m.cuentaId) continue;
+      if (!(await tx.cuentaTesoreria.findFirst({ where: { id: m.cuentaId, activo: true } }))) throw new Error("Caja o banco inválido");
     }
+    const cuentas = [...new Set(medios.map((m) => m.cuentaId ?? null))];
     const pago = await tx.pagoChofer.create({
       data: {
-        numero: await siguienteNumero(tx, "PAGO_CHOFER"), choferId: e.choferId, fecha: e.fecha, medio: e.medio, cuentaId, total: pagado.toString(),
+        numero: await siguienteNumero(tx, "PAGO_CHOFER"), choferId: e.choferId, fecha: e.fecha, medio: medioTexto, cuentaId: cuentas.length === 1 ? cuentas[0] : null, total: pagado.toString(),
         observaciones: e.observaciones?.trim().slice(0, 500) || null, usuarioId, esDemo: e.esDemo ?? false,
         items: { create: items.map((i) => ({ ...i, importe: i.importe.toString() })) },
+        medios: { create: medios.map((m) => ({ medio: m.medio, importe: m.imp.toString(), cuentaId: m.cuentaId ?? null, referencia: m.referencia?.trim().slice(0, 60) || null })) },
       },
     });
     if (aCuenta.gt(0)) {
       const op = numeroComprobante("PAGO_CHOFER", pago.numero);
-      const ad = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: e.choferId, fecha: e.fecha, importe: aCuenta.toString(), concepto: `Pagado de más en la orden de pago ${op}`, medio: e.medio, usuarioId, esDemo: e.esDemo ?? false } });
+      const ad = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: e.choferId, fecha: e.fecha, importe: aCuenta.toString(), concepto: `Pagado de más en la orden de pago ${op}`, medio: medioTexto, usuarioId, esDemo: e.esDemo ?? false } });
       await tx.pagoChoferItem.create({ data: { pagoId: pago.id, tipo: ITEM_A_CUENTA, adelantoId: ad.id, descripcion: `Pagado de más: queda a cuenta del próximo pago (adelanto ${numeroComprobante("ADELANTO", ad.numero)})`, importe: aCuenta.toString() } });
     }
     if (pendiente.gt(0)) {
@@ -216,15 +235,17 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
       await tx.pagoChoferItem.create({ data: { pagoId: pago.id, tipo: ITEM_PENDIENTE, ajusteId: aj.id, descripcion: `Queda pendiente para el próximo pago (ajuste ${numeroComprobante("AJUSTE_CHOFER", aj.numero)}): ${quedan.join("; ")}`.slice(0, 500), importe: pendiente.neg().toString() } });
     }
     for (const l of liqs) {
-      await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "PAGADA", pagoId: pago.id, fechaPago: e.fecha, medioPago: e.medio } });
+      await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "PAGADA", pagoId: pago.id, fechaPago: e.fecha, medioPago: medioTexto } });
       await tx.historialLiquidacion.create({ data: { liquidacionId: l.id, estado: "PAGADA", usuarioId, observacion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)}${l.estado === "REVISADA" ? " (estaba revisada: se da por aprobada al pagarla)" : ""}` } });
     }
     if (ajs.length) await tx.ajusteChofer.updateMany({ where: { id: { in: ajs.map((x) => x.id) } }, data: { pagoId: pago.id } });
     if (ads.length) await tx.adelantoChofer.updateMany({ where: { id: { in: ads.map((x) => x.id) } }, data: { pagoId: pago.id } });
-    if (cuentaId && pagado.gt(0)) {
-      await tx.movimientoTesoreria.create({ data: { fecha: e.fecha, cuentaId, tipo: "PAGO_CHOFER", importe: pagado.neg().toString(), descripcion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)} · ${chofer.apellido}, ${chofer.nombre}`, referencia: e.medio, pagoChoferId: pago.id, usuarioId, esDemo: e.esDemo ?? false } });
+    // Un movimiento de caja/banco por cada medio que sale de una cuenta
+    for (const m of medios) {
+      if (!m.cuentaId || !m.imp.gt(0)) continue;
+      await tx.movimientoTesoreria.create({ data: { fecha: e.fecha, cuentaId: m.cuentaId, tipo: "PAGO_CHOFER", importe: m.imp.neg().toString(), descripcion: `Orden de pago ${numeroComprobante("PAGO_CHOFER", pago.numero)} · ${chofer.apellido}, ${chofer.nombre}`, referencia: `${m.medio}${m.referencia?.trim() ? ` N° ${m.referencia.trim()}` : ""}`.slice(0, 100), pagoChoferId: pago.id, usuarioId, esDemo: e.esDemo ?? false } });
     }
-    await auditar({ usuarioId, operacion: "CREAR", modulo: "pagos_choferes", registroId: pago.id, despues: { numero: numeroComprobante("PAGO_CHOFER", pago.numero), chofer: `${chofer.apellido}, ${chofer.nombre}`, total: pagado.toString(), aCuenta: aCuenta.toString(), pendiente: pendiente.toString(), liquidaciones: liqs.length, ajustes: ajs.length, adelantos: ads.length } }, tx);
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "pagos_choferes", registroId: pago.id, despues: { numero: numeroComprobante("PAGO_CHOFER", pago.numero), chofer: `${chofer.apellido}, ${chofer.nombre}`, total: pagado.toString(), medios: medios.map((m) => `${m.medio} ${m.imp.toString()}`).join(" + "), aCuenta: aCuenta.toString(), pendiente: pendiente.toString(), liquidaciones: liqs.length, ajustes: ajs.length, adelantos: ads.length } }, tx);
     return pago.id;
   });
 }

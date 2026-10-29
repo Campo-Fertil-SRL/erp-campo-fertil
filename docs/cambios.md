@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.40.0 — Km CTG/RTO y km reales; se quita la mercadería propia (2026-10-29)
+## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
+- **Pago a choferes con varios medios** (FB-111): «+ Agregar otro medio» (ej. cheque + efectivo), cada uno con su importe, su caja o banco y el N° de cheque / referencia. El monto pagado es la suma. Cada medio que sale de una caja o banco deja su movimiento; la orden de pago y su PDF muestran el detalle. Las órdenes ya cargadas quedan con su medio de siempre.
 - **Viajes: dos campos de km** (FB-109): **Km CTG/RTO** (los de la carta de porte; se siguen proponiendo los guardados del recorrido) y **Km reales** (los recorridos de verdad). Los cálculos (comisión por km, km cargados del resultado de camiones, distancias por recorrido) usan los **CTG/RTO**; si faltan, los reales. Se ven en el detalle del viaje y en la exportación.
 - **Importar viajes**: la columna «Kilómetros» (o «Km CTG/RTO») son los km CTG/RTO; se puede agregar una columna «Km reales». Al volver a importar se completan los dos si faltan.
 - **Se quitó «Mercadería propia»** (FB-110) del formulario, de la importación, de los listados y de los reportes agrícolas (el ingreso del lote sale de las cosechas cargadas). No se usaba; las columnas quedan en la base sin uso (no se borró nada).

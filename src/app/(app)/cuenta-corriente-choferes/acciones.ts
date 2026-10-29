@@ -53,6 +53,8 @@ export async function pagarAccion(choferId: number, f: FormData) {
     id = await crearPagoChofer({
       choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
       montoPagado: String(f.get("montoPagado") ?? "") || null,
+      // Uno o varios medios (FB-111): una fila por medio, en el mismo orden
+      medios: f.getAll("medMedio").map((m, i) => ({ medio: String(m), importe: String(f.getAll("medImporte")[i] ?? ""), cuentaId: Number(f.getAll("medCuenta")[i]) || null, referencia: String(f.getAll("medRef")[i] ?? "") })),
       liquidacionIds: ids(f, "liquidacion"), ajusteIds: ids(f, "ajuste"), adelantoIds: ids(f, "adelanto"),
     }, u.id);
   } catch (e) { volver(choferId, `Error: ${(e as Error).message}`, "pago"); }

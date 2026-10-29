@@ -49,13 +49,15 @@ function fila(doc: PDFKit.PDFDocument, col: number[], vals: string[], negrita = 
 }
 
 export async function pdfPagoChofer(id: number): Promise<Buffer> {
-  const p = await prisma.pagoChofer.findUniqueOrThrow({ where: { id }, include: { chofer: true, items: { orderBy: { id: "asc" } } } });
+  const p = await prisma.pagoChofer.findUniqueOrThrow({ where: { id }, include: { chofer: true, items: { orderBy: { id: "asc" } }, medios: { include: { cuenta: true }, orderBy: { id: "asc" } } } });
   const cuenta = p.cuentaId ? await prisma.cuentaTesoreria.findUnique({ where: { id: p.cuentaId } }) : null;
   const numero = numeroComprobante("PAGO_CHOFER", p.numero);
   const { doc, fin } = nuevoDoc(`Orden de pago ${numero}`);
   encabezado(doc, "Orden de pago a chofer", numero, p.anulado);
   doc.text(t(`Chofer: ${p.chofer.apellido}, ${p.chofer.nombre}   DNI ${p.chofer.dni}${p.chofer.cuil ? `   CUIL ${p.chofer.cuil}` : ""}`), 40);
   doc.text(t(`Fecha: ${fecha(p.fecha)}   Medio: ${p.medio}${cuenta ? `   Desde: ${cuenta.nombre}` : ""}`), 40);
+  // Varios medios (FB-111): el detalle de cada uno
+  if (p.medios.length > 1) for (const m of p.medios) doc.text(t(`   · ${m.medio}${m.referencia ? ` N° ${m.referencia}` : ""}: ${pesos(m.importe)}${m.cuenta ? ` (desde ${m.cuenta.nombre})` : ""}`), 40);
   // Descripción del pago (FB-072): lo cargado al pagar, arriba y bien visible
   if (p.observaciones) doc.font("Helvetica-Bold").text(t(`Descripción: ${p.observaciones}`), 40).font("Helvetica");
   doc.moveDown();
