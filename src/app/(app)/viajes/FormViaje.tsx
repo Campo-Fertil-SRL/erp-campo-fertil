@@ -53,11 +53,6 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
       // Equipo y chofer relacionados: el equipo trae su chofer; el chofer trae su equipo si todavía no hay uno elegido.
       if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
       if (k === "choferId" && !prev.unidadId) nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || "";
-      // Campo · lote (FB-052): fija el campo y trae la cosecha activa de ese lote (la más reciente)
-      if (k === "loteId") {
-        nv.campoId = opciones.lotes.find((l) => l.valor === val)?.campo ?? "";
-        if (!opciones.cosechas.some((c) => c.valor === prev.cosechaId && c.lote === val)) nv.cosechaId = opciones.cosechas.find((c) => c.lote === val && c.activa)?.valor ?? "";
-      }
       return nv;
     });
   const tocar = (k: string, val: string) => {
@@ -106,7 +101,6 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   }, [v.origenId, v.destinoId]);
 
   const contratado = v.tipoTransporte === "CONTRATADO";
-  const propia = v.mercaderiaPropia === "1";
   const tnO = n(v.toneladas);
   const tnD = n(v.toneladasDestino);
   const tnBase = tnD ?? tnO;
@@ -121,7 +115,6 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const impCliente = calc(v.tarifaClienteModalidad || "POR_TONELADA", v.tarifaClienteValor, null);
   const impFletero = calc(v.tarifaFleteroModalidad || "POR_TONELADA", v.tarifaFleteroValor, null);
   const impChofer = calc(v.tarifaChoferModalidad || "POR_TONELADA", v.tarifaChoferValor, null);
-  const cosechas = opciones.cosechas.filter((c) => (v.loteId ? c.lote === v.loteId : !v.campoId || c.campo === v.campoId));
 
   const Sel = ({ k, label, lista, req, crear }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean; crear?: (t: string) => ReturnType<ReturnType<typeof crearCon>> }) => (
     <Combo id={k} name={k} label={label} opciones={lista} valor={v[k] ?? ""} onChange={(val) => tocar(k, val)} requerido={req} error={err[k]} onCrear={crear} />
@@ -162,9 +155,10 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Sel({ k: "destinoId", label: "Destino", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           {Inp({ k: "cartaPorte", label: "CTG / N° de remito", ph: "N° de carta de porte o remito" })}
           <div>
-            {Inp({ k: "kmCargados", label: "Km del viaje", modo: "numeric", ph: "Se proponen los del recorrido" })}
+            {Inp({ k: "kmCargados", label: "Km CTG/RTO", modo: "numeric", ph: "Se proponen los del recorrido" })}
             {sugeridas.kmCargados && v.kmCargados && <p className="mt-1 text-xs text-marca-700">Km guardados de este recorrido: podés cambiarlos.</p>}
           </div>
+          {Inp({ k: "kmReales", label: "Km reales", modo: "numeric", ph: "Los recorridos de verdad" })}
           {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,50 (hasta 4 decimales)" })}
           {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
           <div>
@@ -173,29 +167,6 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
               {dif === null ? "—" : `${dif.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t`}
             </p>
           </div>
-        </div>
-        <div className="mt-4 rounded-md bg-marca-50 p-3">
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input type="checkbox" name="mercaderiaPropia" value="1" checked={propia} onChange={(e) => tocar("mercaderiaPropia", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" />
-            Mercadería propia
-          </label>
-          {propia && (
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              {Sel({ k: "loteId", label: "Campo · lote de donde sale", lista: opciones.lotes, req: true })}
-              <input type="hidden" name="campoId" value={v.campoId ?? ""} />
-              {Sel({ k: "cosechaId", label: "Cosecha (se trae la activa del lote)", lista: cosechas })}
-              {v.loteId && !cosechas.some((c) => c.activa) && <p className="text-xs text-gray-500 sm:col-span-2">Ese lote no tiene una cosecha activa (de una siembra abierta){cosechas.length ? ": podés elegir una de campañas cerradas" : ""}; se puede guardar igual y vincularla después.</p>}
-              {Inp({ k: "mermaPorcentaje", label: "Merma % (humedad + basura)", modo: "decimal", ph: "Ej. 3,5" })}
-              {Inp({ k: "toneladasNetas", label: "Toneladas netas (después de secado y limpieza)", modo: "decimal", ph: "O cargá directamente lo neto" })}
-              <p className="text-xs text-gray-600 sm:col-span-2">{(() => {
-                const merma = n(v.mermaPorcentaje), netas = n(v.toneladasNetas);
-                const f = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 2 });
-                if (netas !== null && tnBase) return `Merma calculada: ${f((1 - netas / tnBase) * 100)} % sobre ${f(tnBase)} t descargadas.`;
-                if (merma !== null && tnBase) return `Quedan ${f((tnBase * (100 - merma)) / 100)} t netas de ${f(tnBase)} t descargadas.`;
-                return "Cargá el % de merma o las toneladas netas (el otro se calcula). Si cargás las dos, valen las toneladas netas. Es la base del ingreso del lote.";
-              })()}</p>
-            </div>
-          )}
         </div>
       </fieldset>
 

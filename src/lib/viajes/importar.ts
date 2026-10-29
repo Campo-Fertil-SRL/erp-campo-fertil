@@ -1,17 +1,18 @@
 // Importación de viajes ya hechos desde la planilla de la empresa (FB-061):
 //   Fecha | Cereal | Origen | Destino | Cliente | Kilómetros | Carta de porte | Kilos | Tarifa | Chofer
+// Kilómetros son los km CTG/RTO (FB-109); opcionalmente, una columna «Km reales».
 // Origen, destino y kilómetros son opcionales (sin origen/destino el viaje queda con «Origen/Destino sin especificar»).
 // La unidad (tractor + acoplado) sale del chofer: la que tiene asignada. Con unidad, el viaje entra Finalizado (listo para
 // liquidar); sin unidad queda Pendiente hasta asignarla en el viaje. Clientes, cereales y lugares que no existan se crean
 // marcados «para revisar». La confirmación vuelve a analizar todo contra la base (no confía en la vista previa) y guarda
 // en una sola transacción: o entran todos los viajes o ninguno.
 // Volver a importar (FB-097): una fila de un viaje ya cargado no lo duplica, pero completa los datos que le faltan
-// (km, tarifa, carta de porte, cereal, origen/destino, campo/lote, neto, observaciones) sin pisar nunca lo cargado.
+// (km, tarifa, carta de porte, cereal, origen/destino, observaciones) sin pisar nunca lo cargado.
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
-import { calcularImporte, netoViaje, numeroViaje } from "./calculos";
+import { calcularImporte, numeroViaje } from "./calculos";
 import { PORCENTAJE_TARIFA, comisionSobreTarifa } from "./servicio";
 import { aprenderDistancia } from "./distancias";
 
@@ -20,17 +21,13 @@ export const MAX_FILAS_VIAJES = 2000;
 export const ORIGEN_SIN_ESPECIFICAR = "Origen sin especificar";
 export const DESTINO_SIN_ESPECIFICAR = "Destino sin especificar";
 
-type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones" | "campo" | "lote" | "merma" | "kilosNetos";
+type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones" | "kmReales";
 // El orden importa: «Kilómetros» se reconoce antes que «Kilos».
 const SINONIMOS: [Columna, RegExp][] = [
   ["fecha", /^(fecha|dia)/],
+  ["kmReales", /^(km|kms|kilometr\w*) reales?/],
   ["km", /^(km|kms|kilometr|distancia)/],
   ["cartaPorte", /(carta|ctg|cpe|remito|c p$|^cp$)/],
-  // Mercadería propia (FB-085): campo/lote de donde sale y neto después de secado y limpieza
-  ["kilosNetos", /^(kilos|kg|kgs|peso|toneladas|tn) netos?$/],
-  ["merma", /^(merma|% ?merma|humedad y basura)/],
-  ["campo", /^(campo|establecimiento)( de origen)?$/],
-  ["lote", /^lote/],
   ["kilos", /^(kilos|kg|kgs|peso|neto|kilogramos)/],
   ["toneladas", /^(toneladas|tn|tns|ton)$/],
   ["producto", /^(cereal|grano|producto|mercaderia|carga|cultivo)/],
@@ -41,7 +38,7 @@ const SINONIMOS: [Columna, RegExp][] = [
   ["chofer", /^(chofer|conductor|camionero)/],
   ["observaciones", /^(observ|nota|coment)/],
 ];
-const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Kilómetros", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones", campo: "Campo (mercadería propia)", lote: "Lote", merma: "Merma %", kilosNetos: "Kilos netos" };
+const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Km CTG/RTO", kmReales: "Km reales", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones" };
 
 export interface FilaViaje {
   n: number;
@@ -51,22 +48,15 @@ export interface FilaViaje {
   producto: string | null;
   origen: string | null;
   destino: string | null;
-  km: string | null;
+  km: string | null; // km CTG/RTO
+  kmReales?: string | null; // FB-109
   cartaPorte: string | null;
   kilos: string | null; // como vino en la planilla
   toneladas: string | null; // calculadas (kilos / 1000)
   tarifa: string | null;
   chofer: string;
   observaciones: string | null;
-  campo?: string | null; // FB-085: si viene, es mercadería propia
-  lote?: string | null;
-  merma?: string | null;
-  kilosNetos?: string | null;
   // Resultado del análisis
-  campoId?: number | null;
-  loteId?: number | null;
-  mermaPorcentaje?: string | null;
-  toneladasNetas?: string | null;
   choferNombre?: string;
   unidad?: string | null;
   importe?: string;
@@ -76,7 +66,7 @@ export interface FilaViaje {
   errores: string[];
   avisos: string[];
 }
-export type ClaveCompletar = "km" | "tarifa" | "cartaPorte" | "producto" | "origen" | "destino" | "campo" | "neto" | "observaciones";
+export type ClaveCompletar = "km" | "kmReales" | "tarifa" | "cartaPorte" | "producto" | "origen" | "destino" | "observaciones";
 export interface PreviaViajes { columnas: { titulo: string; uso: string }[]; filas: FilaViaje[]; resumen: string[] }
 export interface ResultadoViajes { completados: number; viajes: number; finalizados: number; pendientes: number; clientes: number; lugares: number; productos: number; desde: string | null; hasta: string | null }
 
@@ -145,9 +135,9 @@ export async function prepararImportacionViajes(matriz: string[][]): Promise<Pre
     .filter(({ f }) => val(f, "fecha") || val(f, "chofer"))
     .map(({ f, n }) => ({
       n, fecha: null, fechaTexto: val(f, "fecha") ?? "", cliente: val(f, "cliente") ?? "", producto: val(f, "producto"), origen: val(f, "origen"), destino: val(f, "destino"),
-      km: val(f, "km"), cartaPorte: val(f, "cartaPorte"), kilos: val(f, "kilos") ?? (val(f, "toneladas") ? `${val(f, "toneladas")}` : null), toneladas: null,
+      km: val(f, "km"), kmReales: val(f, "kmReales"), cartaPorte: val(f, "cartaPorte"), kilos: val(f, "kilos") ?? (val(f, "toneladas") ? `${val(f, "toneladas")}` : null), toneladas: null,
       tarifa: val(f, "tarifa"), chofer: val(f, "chofer") ?? "", observaciones: val(f, "observaciones"),
-      campo: val(f, "campo"), lote: val(f, "lote"), merma: val(f, "merma"), kilosNetos: val(f, "kilosNetos"), errores: [], avisos: [],
+      errores: [], avisos: [],
     }));
   await analizar(filas, prisma);
   const usos = enc.f.map((t, j) => ({ titulo: t.trim() || "(sin título)", uso: cols[j] ? NOMBRE_USO[cols[j]!] : "no se usa" }));
@@ -185,7 +175,6 @@ async function analizar(filas: FilaViaje[], db: Db) {
     await db.lugar.findMany({ select: { nombre: true } }),
     await db.productoCarga.findMany({ select: { nombre: true } }),
   ];
-  const campos = filas.some((f) => f.campo || f.lote) ? await db.campo.findMany({ select: { id: true, nombre: true, lotes: { select: { id: true, nombre: true } } } }) : [];
   const cartas = filas.map((f) => f.cartaPorte).filter((c): c is string => !!c);
   const yaCargados = cartas.length ? await db.viaje.findMany({ where: { cartaPorte: { in: cartas }, estado: { not: "CANCELADO" } }, select: SELECT_EXISTENTE }) : [];
   // Viajes ya cargados del mismo chofer en esas fechas: una fila sin carta de porte con igual fecha, chofer y toneladas se toma como repetida
@@ -195,7 +184,7 @@ async function analizar(filas: FilaViaje[], db: Db) {
   const hoy = new Date().toISOString().slice(0, 10);
   const vistos = new Map<string, number>();
   for (const f of filas) {
-    f.errores = []; f.avisos = []; f.existente = null; f.completar = []; f.unidad = null; f.importe = undefined; f.choferNombre = undefined; f.campoId = null; f.loteId = null; f.mermaPorcentaje = null; f.toneladasNetas = null;
+    f.errores = []; f.avisos = []; f.existente = null; f.completar = []; f.unidad = null; f.importe = undefined; f.choferNombre = undefined;
     f.fecha = f.fechaTexto ? fechaIsoImport(f.fechaTexto) : null;
     if (!f.fechaTexto) f.errores.push("falta la fecha");
     else if (!f.fecha) f.errores.push(`fecha inválida “${f.fechaTexto}” (usá dd/mm/aaaa)`);
@@ -205,33 +194,11 @@ async function analizar(filas: FilaViaje[], db: Db) {
     if (f.producto && !existe(productos, f.producto)) f.avisos.push(`cereal nuevo: se agrega “${titulo(f.producto)}”`);
     for (const [lugar, que] of [[f.origen, "origen"], [f.destino, "destino"]] as const) if (lugar && !existe(lugares, lugar)) f.avisos.push(`${que} nuevo: se agrega “${titulo(lugar)}”`);
     if (!f.origen || !f.destino) f.avisos.push(`sin ${!f.origen && !f.destino ? "origen ni destino" : !f.origen ? "origen" : "destino"}: queda «sin especificar»`);
-    if (f.km) { const k = numeroPlanilla(f.km); if (k === "NaN" || (k !== null && !/^\d+(\.0+)?$/.test(k))) f.errores.push(`kilómetros inválidos “${f.km}”`); }
+    for (const [t, que] of [[f.km, "kilómetros"], [f.kmReales, "km reales"]] as const) if (t) { const k = numeroPlanilla(t); if (k === "NaN" || (k !== null && !/^\d+(\.0+)?$/.test(k))) f.errores.push(`${que} inválidos “${t}”`); }
     const tn = toneladasDeKilos(f.kilos);
     f.toneladas = tn.tn;
     if (tn.error) f.errores.push(tn.error);
     if (tn.aviso) f.avisos.push(tn.aviso);
-    // Mercadería propia (FB-085): campo (y lote) de donde sale, y neto después de secado y limpieza
-    if (f.campo) {
-      const c = campos.find((x) => norm(x.nombre) === norm(f.campo!));
-      if (!c) f.errores.push(`no existe el campo “${f.campo}” (importalo primero en Campos)`);
-      else {
-        f.campoId = c.id;
-        if (f.lote) { const l = c.lotes.find((x) => norm(x.nombre) === norm(f.lote!)); if (l) f.loteId = l.id; else f.errores.push(`el campo ${c.nombre} no tiene el lote “${f.lote}”`); }
-        else f.avisos.push("mercadería propia sin lote: se asigna al campo");
-      }
-    } else if (f.lote) f.errores.push("indicá el campo del lote");
-    if (f.merma || f.kilosNetos) {
-      if (!f.campo) f.errores.push("la merma y los kilos netos son de la mercadería propia: indicá el campo");
-      const merma = f.merma ? numeroPlanilla(f.merma.replace(/%/g, "")) : null;
-      const netos = f.kilosNetos ? toneladasDeKilos(f.kilosNetos) : null;
-      if (merma === "NaN") f.errores.push(`merma inválida “${f.merma}”`);
-      if (netos?.error) f.errores.push(netos.error.replace("kilos", "kilos netos"));
-      if (merma !== "NaN" && !netos?.error && f.toneladas) {
-        const n = netoViaje({ toneladas: f.toneladas, toneladasDestino: f.toneladas, mermaPorcentaje: merma, toneladasNetas: netos?.tn ?? null });
-        if (n.error) f.errores.push(n.error.campo === "toneladasNetas" ? "los kilos netos no pueden superar los kilos descargados" : "la merma tiene que estar entre 0 y 100 %");
-        else { f.toneladasNetas = n.netas?.toString() ?? null; f.mermaPorcentaje = n.merma?.toString() ?? null; }
-      }
-    }
     const tarifa = numeroPlanilla(f.tarifa);
     if (tarifa === "NaN" || (tarifa !== null && Number(tarifa) < 0)) f.errores.push(`tarifa inválida “${f.tarifa}”`);
     else if (tarifa === null) f.avisos.push("sin tarifa: el viaje queda con importe $ 0 (se puede cargar después)");
@@ -263,11 +230,11 @@ async function analizar(filas: FilaViaje[], db: Db) {
 }
 
 const SELECT_EXISTENTE = {
-  id: true, numero: true, fecha: true, choferId: true, toneladas: true, toneladasDestino: true, kmReales: true, tarifaValor: true, cartaPorte: true,
-  producto: { select: { nombre: true } }, origen: { select: { nombre: true } }, destino: { select: { nombre: true } }, campoId: true, toneladasNetas: true,
+  id: true, numero: true, fecha: true, choferId: true, toneladas: true, toneladasDestino: true, kmReales: true, kmCargados: true, tarifaValor: true, cartaPorte: true,
+  producto: { select: { nombre: true } }, origen: { select: { nombre: true } }, destino: { select: { nombre: true } },
   observaciones: true, facturaId: true, cliente: { select: { razonSocial: true } },
 } as const;
-type Existente = { id: number; numero: number; kmReales: number | null; tarifaValor: { toString(): string } | null; cartaPorte: string | null; producto: { nombre: string } | null; origen: { nombre: string }; destino: { nombre: string }; campoId: number | null; toneladasNetas: { toString(): string } | null; observaciones: string | null; facturaId: number | null };
+type Existente = { id: number; numero: number; kmReales: number | null; kmCargados: number | null; tarifaValor: { toString(): string } | null; cartaPorte: string | null; producto: { nombre: string } | null; origen: { nombre: string }; destino: { nombre: string }; observaciones: string | null; facturaId: number | null };
 
 const miles = (n: number) => n.toLocaleString("es-AR");
 /**
@@ -276,8 +243,12 @@ const miles = (n: number) => n.toLocaleString("es-AR");
  */
 function compararConExistente(f: FilaViaje, v: Existente, motivo: string) {
   const comp: { clave: ClaveCompletar; texto: string }[] = [], dif: string[] = [];
-  const km = f.km ? numeroPlanilla(f.km) : null;
-  if (km && km !== "NaN") { if (v.kmReales === null) comp.push({ clave: "km", texto: `km ${miles(Number(km))}` }); else if (v.kmReales !== Number(km)) dif.push(`km: ${miles(v.kmReales)} en el ERP, ${miles(Number(km))} en la planilla`); }
+  for (const [texto, actual, clave, nombre] of [[f.km, v.kmCargados, "km", "km CTG/RTO"], [f.kmReales, v.kmReales, "kmReales", "km reales"]] as const) {
+    const km = texto ? numeroPlanilla(texto) : null;
+    if (!km || km === "NaN") continue;
+    if (actual === null) comp.push({ clave, texto: `${nombre} ${miles(Number(km))}` });
+    else if (actual !== Number(km)) dif.push(`${nombre}: ${miles(actual)} en el ERP, ${miles(Number(km))} en la planilla`);
+  }
   const tarifa = numeroPlanilla(f.tarifa);
   if (tarifa && tarifa !== "NaN" && Number(tarifa) > 0) {
     const actual = v.tarifaValor ? Number(v.tarifaValor.toString()) : 0;
@@ -291,8 +262,6 @@ function compararConExistente(f: FilaViaje, v: Existente, motivo: string) {
     if (actual === generico) comp.push({ clave, texto: `${clave} ${lugar}` });
     else if (norm(actual) !== norm(lugar)) dif.push(`${clave}: ${actual} en el ERP, ${lugar} en la planilla`);
   }
-  if (f.campoId && !v.campoId) comp.push({ clave: "campo", texto: `campo ${f.campo}${f.lote ? ` · lote ${f.lote}` : ""}` });
-  if (f.toneladasNetas && v.toneladasNetas === null) comp.push({ clave: "neto", texto: `neto ${Number(f.toneladasNetas).toLocaleString("es-AR", { maximumFractionDigits: 2 })} t` });
   if (f.observaciones && !v.observaciones) comp.push({ clave: "observaciones", texto: "observaciones" });
   const viaje = `viaje ${numeroViaje(v.numero)}`;
   // Del viaje ya cargado no importan los avisos de alta (cliente nuevo, sin unidad, sin tarifa…)
@@ -326,9 +295,8 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
   // Solo se toman los datos de la planilla; todo lo calculado se recalcula acá
   const filas: FilaViaje[] = entrada.map((f) => ({
     n: Number(f.n), fecha: null, fechaTexto: String(f.fechaTexto ?? ""), cliente: String(f.cliente ?? ""), producto: f.producto ? String(f.producto) : null,
-    origen: f.origen ? String(f.origen) : null, destino: f.destino ? String(f.destino) : null, km: f.km ? String(f.km) : null, cartaPorte: f.cartaPorte ? String(f.cartaPorte).slice(0, 40) : null,
+    origen: f.origen ? String(f.origen) : null, destino: f.destino ? String(f.destino) : null, km: f.km ? String(f.km) : null, kmReales: f.kmReales ? String(f.kmReales) : null, cartaPorte: f.cartaPorte ? String(f.cartaPorte).slice(0, 40) : null,
     kilos: f.kilos ? String(f.kilos) : null, toneladas: null, tarifa: f.tarifa ? String(f.tarifa) : null, chofer: String(f.chofer ?? ""), observaciones: f.observaciones ? String(f.observaciones).slice(0, 2000) : null,
-    campo: f.campo ? String(f.campo) : null, lote: f.lote ? String(f.lote) : null, merma: f.merma ? String(f.merma) : null, kilosNetos: f.kilosNetos ? String(f.kilosNetos) : null,
     errores: [], avisos: [],
   }));
   return prisma.$transaction(async (tx) => {
@@ -367,8 +335,9 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
       const v = await tx.viaje.findUniqueOrThrow({ where: { id: f.existente!.id }, include: { chofer: true } });
       const claves = new Set(f.completar!.map((c) => c.clave));
       const data: Record<string, unknown> = {};
-      const km = f.km ? Number(numeroPlanilla(f.km)) : null;
-      if (claves.has("km") && v.kmReales === null && km !== null) Object.assign(data, { kmReales: km, ...(v.kmCargados === null ? { kmCargados: km } : {}) });
+      const km = f.km ? Number(numeroPlanilla(f.km)) : null, kmReales = f.kmReales ? Number(numeroPlanilla(f.kmReales)) : null;
+      if (claves.has("km") && v.kmCargados === null && km !== null) data.kmCargados = km;
+      if (claves.has("kmReales") && v.kmReales === null && kmReales !== null) data.kmReales = kmReales;
       const tarifa = numeroPlanilla(f.tarifa);
       if (claves.has("tarifa") && tarifa && !v.facturaId && !(v.tarifaValor && Number(v.tarifaValor) > 0)) {
         const tn = (v.toneladasDestino ?? v.toneladas ?? 0).toString();
@@ -384,16 +353,11 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
       if (claves.has("producto") && !v.productoId && f.producto) data.productoId = await buscarOCrear("producto", f.producto);
       if (claves.has("origen") && f.origen) data.origenId = await buscarOCrear("lugar", f.origen);
       if (claves.has("destino") && f.destino) data.destinoId = await buscarOCrear("lugar", f.destino);
-      if (claves.has("campo") && !v.campoId && f.campoId) Object.assign(data, { mercaderiaPropia: true, campoId: f.campoId, loteId: f.loteId ?? null });
-      if (claves.has("neto") && v.toneladasNetas === null && (f.mermaPorcentaje || f.toneladasNetas)) {
-        const n = netoViaje({ toneladas: v.toneladas?.toString() ?? null, toneladasDestino: v.toneladasDestino?.toString() ?? null, mermaPorcentaje: f.mermaPorcentaje ?? null, toneladasNetas: f.toneladasNetas ?? null });
-        if (!n.error && n.netas) Object.assign(data, { toneladasNetas: n.netas.toString(), mermaPorcentaje: n.merma?.toString() ?? null });
-      }
       if (claves.has("observaciones") && !v.observaciones && f.observaciones) data.observaciones = f.observaciones;
       if (!Object.keys(data).length) continue;
       const antes = Object.fromEntries(Object.keys(data).map((k) => [k, (v as Record<string, unknown>)[k] ?? null]));
       await tx.viaje.update({ where: { id: v.id }, data });
-      if (data.kmReales) await aprenderDistancia(tx, (data.origenId as number) ?? v.origenId, (data.destinoId as number) ?? v.destinoId, data.kmReales as number, usuarioId);
+      if (data.kmCargados) await aprenderDistancia(tx, (data.origenId as number) ?? v.origenId, (data.destinoId as number) ?? v.destinoId, data.kmCargados as number, usuarioId);
       await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: v.id, antes, despues: { ...data, origen: "importación: datos que faltaban" } }, tx);
       r.completados++;
     }
@@ -409,7 +373,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
       const conTarifaChofer = !!tarifa && chofer.modalidadLiquidacion !== "SUELDO_FIJO";
       const importeChofer = conTarifaChofer ? importe : new Decimal(0);
       const pct = conTarifaChofer && chofer.porcentajeComision && Number(chofer.porcentajeComision) > 0 ? new Decimal(chofer.porcentajeComision.toString()) : null;
-      const km = f.km ? Number(numeroPlanilla(f.km)) : null;
+      const km = f.km ? Number(numeroPlanilla(f.km)) : null, kmReales = f.kmReales ? Number(numeroPlanilla(f.kmReales)) : null;
       const estado = unidad ? "FINALIZADO" : "PENDIENTE";
       const viaje = await tx.viaje.create({ data: {
         fecha: new Date(`${f.fecha}T00:00:00.000Z`), estado,
@@ -417,13 +381,12 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         origenId: await buscarOCrear("lugar", f.origen ?? ORIGEN_SIN_ESPECIFICAR),
         destinoId: await buscarOCrear("lugar", f.destino ?? DESTINO_SIN_ESPECIFICAR),
         productoId: f.producto ? await buscarOCrear("producto", f.producto) : null,
-        toneladas: tn, toneladasDestino: tn, kmReales: km, kmCargados: km,
+        toneladas: tn, toneladasDestino: tn, kmCargados: km, kmReales,
         unidadId: unidad?.id ?? null, camionId: unidad?.camionId ?? null, acopladoId: unidad?.acopladoId ?? null, choferId: chofer.id,
         tarifaModalidad: tarifa ? "POR_TONELADA" : null, tarifaValor: tarifa, importe: importe.toString(),
         tarifaChoferModalidad: conTarifaChofer ? "POR_TONELADA" : null, tarifaChoferValor: conTarifaChofer ? tarifa : null, importeChofer: importeChofer.toString(),
         comisionBase: conTarifaChofer ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comisionSobreTarifa(importeChofer, pct).toString(),
         cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO",
-        mercaderiaPropia: !!f.campoId, campoId: f.campoId ?? null, loteId: f.loteId ?? null, mermaPorcentaje: f.mermaPorcentaje ?? null, toneladasNetas: f.toneladasNetas ?? null,
       } });
       await aprenderDistancia(tx, viaje.origenId, viaje.destinoId, km, usuarioId); // FB-100: km del recorrido
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: unidad ? "Importado desde planilla (viaje ya realizado)" : "Importado desde planilla: falta asignar la unidad" } });

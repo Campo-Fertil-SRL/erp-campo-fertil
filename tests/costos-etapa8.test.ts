@@ -41,13 +41,14 @@ describe("rentabilidad integrada", () => {
     ctx.ch2 = (await prisma.chofer.create({ data: { nombre: "Ana", apellido: "Gómez", dni: "20333444", sueldoFijo: "90000" } })).id;
     ctx.cli = (await prisma.cliente.create({ data: { razonSocial: "Cerealera SA" } })).id;
     ctx.cli2 = (await prisma.cliente.create({ data: { razonSocial: "Molino SA" } })).id;
+    const propia = (await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } })).id;
     ctx.flet = (await prisma.proveedor.create({ data: { razonSocial: "Fletes López" } })).id;
     ctx.prov = (await prisma.proveedor.create({ data: { razonSocial: "Estudio contable" } })).id;
     ctx.o = (await prisma.lugar.create({ data: { nombre: "Villaguay" } })).id;
     ctx.dst = (await prisma.lugar.create({ data: { nombre: "Rosario" } })).id;
     const viaje = (o: Record<string, unknown>) => prisma.viaje.create({ data: { clienteId: ctx.cli, origenId: ctx.o, destinoId: ctx.dst, estado: "FINALIZADO", toneladas: "30", ...o } as never });
     ctx.v1 = (await viaje({ fecha: d("2026-08-05"), camionId: ctx.c1, acopladoId: ctx.a1, choferId: ctx.ch1, importe: "1000000", comisionImporte: "100000" })).id;
-    ctx.v2 = (await viaje({ fecha: d("2026-08-15"), camionId: ctx.c1, acopladoId: ctx.a1, choferId: ctx.ch1, importe: "500000", comisionImporte: "50000", mercaderiaPropia: true })).id;
+    ctx.v2 = (await viaje({ fecha: d("2026-08-15"), camionId: ctx.c1, acopladoId: ctx.a1, choferId: ctx.ch1, importe: "500000", comisionImporte: "50000", clienteId: propia })).id;
     ctx.v3 = (await viaje({ fecha: d("2026-08-20"), clienteId: ctx.cli2, tipoTransporte: "CONTRATADO", transportistaId: ctx.flet, importe: "400000", fleteroImporte: "300000" })).id;
     await viaje({ fecha: d("2026-08-21"), camionId: ctx.c1, choferId: ctx.ch1, importe: "999999", estado: "CANCELADO" });
     await prisma.gastoViaje.create({ data: { viajeId: ctx.v1, tipo: "PEAJE", importe: "10000", fecha: d("2026-08-05") } });
@@ -79,7 +80,7 @@ describe("rentabilidad integrada", () => {
     expect([s(v(ctx.v2).flota), s(v(ctx.v2).margen), s(v(ctx.v3).margen)]).toEqual(["116666.67", "183333.33", "100000"]);
     // La suma de los costos de los viajes del camión es exactamente su costo total
     expect(s(v(ctx.v1).costo.add(v(ctx.v2).costo))).toBe("1010000");
-    expect(t.clientes.map((c) => [c.nombre, c.viajes, s(c.margen)])).toEqual([["Cerealera SA", 2, "490000"], ["Molino SA", 1, "100000"]]);
+    expect(t.clientes.map((c) => [c.nombre, c.viajes, s(c.margen)])).toEqual([["Cerealera SA", 1, "306666.67"], ["Campo Fértil", 1, "183333.33"], ["Molino SA", 1, "100000"]]);
     expect(t.circuitos.map((c) => [c.nombre, c.viajes])).toEqual([["Villaguay → Rosario", 3]]);
     expect(t.choferes.map((c) => [c.nombre, s(c.costo)])).toEqual([["Pérez, Juan", "1010000"]]);
     expect(t.fleteros.map((c) => [c.nombre, s(c.costoDirecto)])).toEqual([["Fletes López", "300000"]]);

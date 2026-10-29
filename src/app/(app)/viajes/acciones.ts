@@ -14,7 +14,7 @@ export type EstadoAccion = { errores?: Record<string, string>; mensaje?: string;
 const CAMPOS: (keyof EntradaViaje)[] = [
   "fecha", "clienteId", "origenId", "destinoId", "productoId", "toneladas", "toneladasDestino", "tipoTransporte", "unidadId", "choferId", "transportistaId",
   "tarifaClienteModalidad", "tarifaClienteValor", "tarifaFleteroModalidad", "tarifaFleteroValor", "tarifaChoferModalidad", "tarifaChoferValor",
-  "mercaderiaPropia", "campoId", "loteId", "cosechaId", "mermaPorcentaje", "toneladasNetas", "cartaPorte", "kmCargados", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
+  "cartaPorte", "kmCargados", "kmReales", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
 ];
 
 export async function guardarViajeAccion(id: number | null, _p: EstadoAccion, f: FormData): Promise<EstadoAccion> {

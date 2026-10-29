@@ -30,12 +30,12 @@ describe("FB-097: volver a importar completa lo que le falta al viaje, sin dupli
     expect([a.existente?.numero, a.completar?.map((x) => x.clave), a.errores]).toEqual(["V-00001", ["km", "tarifa", "origen", "destino"], []]);
     // Ya tiene todo (km distinto: se avisa y no se pisa)
     expect(b.errores.join()).toMatch(/no tiene datos nuevos/);
-    expect(b.avisos.join()).toMatch(/km: 300 en el ERP, 310 en la planilla \(queda el del ERP\)/);
+    expect(b.avisos.join()).toMatch(/km CTG\/RTO: 300 en el ERP, 310 en la planilla \(queda el del ERP\)/);
     expect([c.existente, c.errores]).toEqual([null, []]);
     const r = await confirmarImportacionViajes([a, c], actor);
     expect(r).toMatchObject({ ok: true, r: { viajes: 1, completados: 1 } });
     const v = await prisma.viaje.findFirstOrThrow({ where: { cartaPorte: "CP-1" }, include: { origen: true } });
-    expect([v.kmReales, v.tarifaValor?.toString(), v.importe.toString(), v.importeChofer.toString(), v.comisionImporte.toString(), v.origen.nombre]).toEqual([320, "12000", "360000", "360000", "28800", "Campo"]);
+    expect([v.kmCargados, v.tarifaValor?.toString(), v.importe.toString(), v.importeChofer.toString(), v.comisionImporte.toString(), v.origen.nombre]).toEqual([320, "12000", "360000", "360000", "28800", "Campo"]);
     expect(await prisma.viaje.count()).toBe(3);
     expect(await prisma.auditoria.count({ where: { modulo: "viajes", operacion: "EDITAR", registroId: String(v.id) } })).toBe(1);
   });

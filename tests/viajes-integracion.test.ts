@@ -144,37 +144,18 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect(sinFletero.ok).toBe(false);
   });
 
-  it("mercadería propia exige el campo de origen", async () => {
-    const r = await guardarViaje(ida({ mercaderiaPropia: "1" }), null, actor);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errores.loteId).toBeTruthy();
-    const ok = await guardarViaje(ida({ mercaderiaPropia: "1", campoId: String(ctx.campo) }), null, actor);
-    if (!ok.ok) throw new Error(JSON.stringify(ok.errores));
-    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: ok.id } });
-    expect([v.mercaderiaPropia, v.campoId]).toEqual([true, ctx.campo]);
-  });
-
-  it("mercadería propia por campo · lote, con la cosecha de ese lote (FB-052)", async () => {
-    const lote = await prisma.lote.create({ data: { campoId: ctx.campo, nombre: "3", superficie: "100" } });
-    const otroLote = await prisma.lote.create({ data: { campoId: ctx.campo, nombre: "4", superficie: "50" } });
-    const trigo = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Trigo" } });
-    const camp = await prisma.campania.create({ data: { nombre: "Trigo 2026/2027", ciclo: "2026/2027" } });
-    const s1 = await prisma.siembra.create({ data: { nombre: "t3", campaniaId: camp.id, loteId: lote.id, cultivoId: trigo.id, superficieSembrada: "100", estado: "COSECHADA" } });
-    const s2 = await prisma.siembra.create({ data: { nombre: "t4", campaniaId: camp.id, loteId: otroLote.id, cultivoId: trigo.id, superficieSembrada: "50", estado: "COSECHADA" } });
-    const c1 = await prisma.cosecha.create({ data: { siembraId: s1.id, fecha: new Date("2026-09-10T00:00:00Z"), toneladas: "300" } });
-    const c2 = await prisma.cosecha.create({ data: { siembraId: s2.id, fecha: new Date("2026-09-10T00:00:00Z"), toneladas: "150" } });
-    // La cosecha tiene que ser de ese lote
-    const mal = await guardarViaje(ida({ mercaderiaPropia: "1", loteId: String(lote.id), cosechaId: String(c2.id) }), null, actor);
-    expect(mal.ok === false && mal.errores.cosechaId).toMatch(/otro lote/);
-    const ok = await guardarViaje(ida({ mercaderiaPropia: "1", loteId: String(lote.id), cosechaId: String(c1.id) }), null, actor);
-    if (!ok.ok) throw new Error(JSON.stringify(ok.errores));
-    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: ok.id } });
-    expect([v.campoId, v.loteId, v.cosechaId]).toEqual([ctx.campo, lote.id, c1.id]); // el campo sale del lote
-    // Las opciones traen la cosecha activa de cada lote
-    const { opcionesViaje } = await import("@/lib/viajes/consultas");
-    const op = await opcionesViaje();
-    expect(op.cosechas.filter((c) => c.lote === String(lote.id)).map((c) => c.valor)).toEqual([String(c1.id)]);
-    expect(op.lotes.find((l) => l.valor === String(lote.id))?.etiqueta).toBe("La Esperanza · 3");
+  it("km CTG/RTO y km reales (FB-109)", async () => {
+    const r = await guardarViaje(ida({ kmCargados: "320", kmReales: "345" }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const v = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
+    expect([v.kmCargados, v.kmReales]).toEqual([320, 345]);
+    // Se pueden borrar los km reales sin tocar los CTG/RTO
+    const r2 = await guardarViaje(ida({ kmCargados: "320", kmReales: "" }), r.id, actor);
+    if (!r2.ok) throw new Error(JSON.stringify(r2.errores));
+    const v2 = await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } });
+    expect([v2.kmCargados, v2.kmReales]).toEqual([320, null]);
+    const mal = await guardarViaje(ida({ kmReales: "9000" }), null, actor);
+    expect(mal.ok === false && mal.errores.kmReales).toMatch(/máximo/);
   });
 
   it("los viajes de la propia empresa no se facturan (FB-053)", async () => {

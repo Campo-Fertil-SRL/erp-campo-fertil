@@ -125,7 +125,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
                           <td className="text-right">{num(u.ha.toString())}</td>
                           <td className="text-right">{num(u.pct.toString())} %</td>
                           <td className="text-right">{txt(u.costo, moneda)}</td>
-                          <td className="text-right">{txt(u.ingreso, moneda)}{u.porViajes && <span className="block text-xs text-gray-500">{u.porViajes.viajes} viaje(s) · {num(u.porViajes.toneladas.toDecimalPlaces(2).toString())} t netas{u.porViajes.sinPrecio ? <span className="text-amber-700"> · {u.porViajes.sinPrecio} sin pizarra</span> : ""}</span>}</td>
+                          <td className="text-right">{txt(u.ingreso, moneda)}</td>
                           <td className="text-right">{txt(u.costoProduccion, moneda)}</td>
                           <td className={`text-right font-semibold ${neg(u.margen, moneda)}`}>{u.cosechado ? txt(u.margen, moneda) : <span className="text-xs font-normal text-gray-500">sin cosechar ({txt(u.margen, moneda)})</span>}</td>
                         </tr>

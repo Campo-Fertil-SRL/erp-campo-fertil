@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.40.0 — Km CTG/RTO y km reales; se quita la mercadería propia (2026-10-29)
+- **Viajes: dos campos de km** (FB-109): **Km CTG/RTO** (los de la carta de porte; se siguen proponiendo los guardados del recorrido) y **Km reales** (los recorridos de verdad). Los cálculos (comisión por km, km cargados del resultado de camiones, distancias por recorrido) usan los **CTG/RTO**; si faltan, los reales. Se ven en el detalle del viaje y en la exportación.
+- **Importar viajes**: la columna «Kilómetros» (o «Km CTG/RTO») son los km CTG/RTO; se puede agregar una columna «Km reales». Al volver a importar se completan los dos si faltan.
+- **Se quitó «Mercadería propia»** (FB-110) del formulario, de la importación, de los listados y de los reportes agrícolas (el ingreso del lote sale de las cosechas cargadas). No se usaba; las columnas quedan en la base sin uso (no se borró nada).
+
 ## v0.39.0 — Ajustes del chofer en el estado de resultados (FB-102) (2026-10-27)
 - **Ajustes del chofer → «Va a (resultado)»**: Liquidación del chofer, Gastos de viaje o No va al resultado. Se elige al cargar el ajuste y se puede cambiar en la lista de ajustes.
 - **Resultado de camiones**: los ajustes de liquidación suman (o restan, si son en contra) en «Liquidación choferes» —y en el desglose de cada chofer—; los de gastos de viaje, en «Gastos de viajes». Cuentan en el mes de su fecha, repartidos entre los camiones según los viajes del chofer ese mes. Los ajustes ya cargados quedan «sin clasificar» (no entran) y la pantalla avisa cuántos hay en el período.
