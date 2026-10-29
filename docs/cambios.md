@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.40.1 — Suma de la selección al centro; cuenta corriente con su propia barra (2026-10-29)
+## v0.40.1 — Suma al centro, cuenta corriente con barra propia, botones Liquidaciones / Adelantos / Ajustes / Órdenes de pago con filtros (2026-10-29)
+- **Cuenta corriente de choferes: botones «Liquidaciones», «Adelantos», «Ajustes» y «Órdenes de pago»** (FB-119/120). El nuevo **Ajustes** lista los ajustes de todos los choferes: ahí se aclara a qué va cada uno («Va a», se guarda al elegir) o varios juntos (los tildados o todos los de la lista). El «Va a» ya no aparece en la cuenta corriente (solo un aviso si el chofer tiene ajustes sin clasificar, con el enlace).
+- **Filtros por fechas, chofer y estado en las cuatro pantallas**: Liquidaciones (por la fecha de fin del período), Adelantos (situación), Ajustes (pendiente de pago / pagado, y «Va a») y Órdenes de pago (vigente / anulada). Con filtro se ve la cantidad y el total.
 - **Cuenta corriente del chofer con su propia barra para subir y bajar y el encabezado fijo** (FB-118): Fecha / Tipo / Comprobante / Detalle / Importe / Saldo siempre a la vista; un poco más compacta para que entre a lo ancho.
 - **La suma con Ctrl + clic flota abajo y al centro** de la pantalla (FB-117): a la derecha la tapaba el cartel de Netlify. El «Va a» de los ajustes se achica para que la cuenta corriente entre a lo ancho.
 

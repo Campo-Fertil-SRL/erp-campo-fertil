@@ -22,8 +22,9 @@ export default async function CuentasChoferes({ searchParams }: { searchParams: 
     <>
       <Encabezado titulo="Cuenta corriente de choferes" subtitulo="Tildá un chofer para ver su cuenta corriente y liquidar, dar un adelanto o pagarle">
         {/* Listados completos (ya no están en el menú, FB-051) */}
-        {tienePermiso(u, "liquidaciones.ver") && <Link href="/liquidaciones" className="btn-secundario">Todas las liquidaciones</Link>}
+        {tienePermiso(u, "liquidaciones.ver") && <Link href="/liquidaciones" className="btn-secundario">Liquidaciones</Link>}
         {tienePermiso(u, "adelantos.ver") && <Link href="/adelantos" className="btn-secundario">Adelantos</Link>}
+        <Link href="/ajustes-choferes" className="btn-secundario">Ajustes</Link>
         {tienePermiso(u, "pagos_choferes.ver") && <Link href="/pagos-choferes" className="btn-secundario">Órdenes de pago</Link>}
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
