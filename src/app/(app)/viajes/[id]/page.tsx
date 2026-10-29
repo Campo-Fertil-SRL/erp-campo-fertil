@@ -13,7 +13,7 @@ import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { AccionesEstado } from "../AccionesEstado";
 import { FormGasto } from "../FormGasto";
-import { agregarGastoAccion, anularGastoAccion, cambiarEstadoAccion, marcarRetornoAccion } from "../acciones";
+import { agregarGastoAccion, anularGastoAccion, cambiarEstadoAccion, eliminarViajesAccion, marcarRetornoAccion } from "../acciones";
 
 const MOD: Record<string, string> = { POR_TONELADA: "por tonelada", POR_KM: "por km", POR_VIAJE: "por viaje", TONELADA: "por tonelada", FACTURACION: "% de la facturación", VIAJE: "por viaje", KM: "por km" };
 const tarifa = (modalidad: string | null, valor: { toString(): string } | null) =>
@@ -65,6 +65,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
+      {ok?.startsWith("Error") && <Aviso tipo="error">{ok}</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos ya no se editan. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
@@ -166,6 +167,17 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         <section className="tarjeta mt-5 p-4">
           <h2 className="mb-2 text-sm font-semibold">Cancelar el viaje</h2>
           <AccionesEstado accion={cambiarEstadoAccion.bind(null, id)} siguientes={[]} puedeCancelar toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />
+        </section>
+      )}
+      {tienePermiso(u, "viajes.anular") && !v.liquidacionId && !v.facturaId && (
+        <section className="tarjeta mt-5 border-red-100 p-4">
+          <h2 className="mb-2 text-sm font-semibold">Eliminar el viaje</h2>
+          <form action={eliminarViajesAccion} className="flex flex-wrap gap-2">
+            <input type="hidden" name="viaje" value={id} /><input type="hidden" name="volver" value={`/viajes/${id}`} />
+            <input name="motivo" placeholder="Motivo (ej. cargado dos veces)" className="input w-72" required />
+            <button className="btn-peligro">Eliminar el viaje</button>
+          </form>
+          <p className="mt-2 text-xs text-gray-500">Se borra de verdad (queda registrado en la auditoría con todos sus datos). Para dejarlo como cancelado pero visible, usá «Cancelar el viaje». {v.viajeRetorno ? "Tiene viaje de retorno: borrá primero el retorno." : ""}</p>
         </section>
       )}
       <section className="tarjeta mt-5 p-4">

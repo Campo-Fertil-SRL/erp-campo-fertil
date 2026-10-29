@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { distanciaEntre } from "@/lib/viajes/distancias";
-import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
+import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, eliminarViajes, type EntradaViaje } from "@/lib/viajes/servicio";
 import { parsearNumero } from "@/lib/validaciones";
 import { auditar } from "@/lib/auditoria";
 
@@ -158,3 +158,22 @@ export async function cambiarTarifasAccion(id: number, _p: EstadoTarifas, f: For
   return { ok: true, mensaje: "Tarifas actualizadas e importes recalculados." };
 }
 
+
+/** Elimina uno o varios viajes (FB-121): desde la ficha del viaje o desde la lista con los tildados. */
+export async function eliminarViajesAccion(f: FormData) {
+  const u = await requerirPermiso("viajes.anular");
+  const ids = f.getAll("viaje").map(Number);
+  const volver = String(f.get("volver") ?? "");
+  let msg: string;
+  try {
+    const n = await eliminarViajes(ids, String(f.get("motivo") ?? ""), u.id);
+    msg = n === 1 ? "Viaje eliminado." : `${n} viajes eliminados.`;
+  } catch (e) {
+    // Si falla desde la ficha, se vuelve a la ficha con el motivo
+    const desde = volver.startsWith("/viajes/") ? volver : "/viajes";
+    redirect(`${desde}${desde.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`Error: ${(e as Error).message}`)}`);
+  }
+  revalidatePath("/viajes");
+  const lista = volver.startsWith("/viajes?") ? volver : "/viajes";
+  redirect(`${lista}${lista.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
+}

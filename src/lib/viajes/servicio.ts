@@ -556,3 +556,47 @@ export async function cambiarTarifasViaje(id: number, x: EntradaTarifas, usuario
     return { ok: true as const, id };
   });
 }
+
+/**
+ * Elimina viajes de verdad (FB-121), por ejemplo los cargados o importados por error. Todo o nada: si alguno no se
+ * puede borrar, no se borra ninguno y se dice por qué. No se borra un viaje liquidado o facturado (primero se anula
+ * esa liquidación o factura), ni una ida cuyo retorno queda (se borra primero el retorno, o los dos juntos). Las cargas
+ * de combustible y gastos de flota del viaje se conservan sin ese vínculo; sus gastos y su historial se van con él.
+ * Queda en la auditoría con todos sus datos y el motivo.
+ */
+export async function eliminarViajes(ids: number[], motivo: string, usuarioId: number) {
+  const lista = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
+  if (!lista.length) throw new Error("Elegí al menos un viaje");
+  if (!motivo.trim()) throw new Error("Indicá el motivo");
+  return prisma.$transaction(async (tx) => {
+    const viajes = await tx.viaje.findMany({ where: { id: { in: lista } }, include: { viajeRetorno: true, gastos: true, liquidacion: true, factura: true } });
+    if (viajes.length !== lista.length) throw new Error("Algún viaje ya no existe: volvé a abrir la lista");
+    const errores: string[] = [];
+    for (const v of viajes) {
+      const n = numeroViaje(v.numero);
+      if (v.liquidacionId) errores.push(`${n}: está en una liquidación (anulala primero)`);
+      if (v.facturaId) errores.push(`${n}: está facturado (anulá primero la factura)`);
+      else if (await tx.comprobanteClienteItem.findFirst({ where: { viajeId: v.id, comprobante: { estado: { not: "ANULADO" } } } })) errores.push(`${n}: figura en una factura`);
+      if (!v.liquidacionId && await tx.liquidacionItem.findFirst({ where: { viajeId: v.id, liquidacion: { estado: { not: "ANULADA" } } } })) errores.push(`${n}: figura en una liquidación`);
+      if (v.viajeRetorno && !lista.includes(v.viajeRetorno.id)) errores.push(`${n}: tiene el viaje de retorno ${numeroViaje(v.viajeRetorno.numero)} (borralo primero o elegí los dos)`);
+    }
+    if (errores.length) throw new Error(`No se borró ningún viaje. ${errores.join(" · ")}`);
+    // Primero los retornos, después las idas
+    for (const v of [...viajes].sort((a, b) => Number(!!b.viajeIdaId) - Number(!!a.viajeIdaId))) {
+      await tx.cargaCombustible.updateMany({ where: { viajeId: v.id }, data: { viajeId: null } });
+      await tx.gastoFlota.updateMany({ where: { viajeId: v.id }, data: { viajeId: null } });
+      await tx.gastoViaje.deleteMany({ where: { viajeId: v.id } });
+      await tx.historialEstadoViaje.deleteMany({ where: { viajeId: v.id } });
+      await tx.viaje.delete({ where: { id: v.id } });
+      // La ida que queda vuelve a esperar su retorno
+      if (v.viajeIdaId && !lista.includes(v.viajeIdaId)) await tx.viaje.update({ where: { id: v.viajeIdaId }, data: { retornoEstado: "PENDIENTE" } });
+      // Un viaje en curso tenía el camión y el acoplado «En viaje»: vuelven a Disponible si no están en otro viaje
+      if (ESTADOS_ACTIVOS.includes(v.estado as EstadoViaje)) {
+        for (const eq of [v.camionId, v.acopladoId]) if (eq && !(await enOtroViajeActivo(tx, eq, v.id))) await sincronizarEstadoEquipo(tx, eq, "Disponible", `Se eliminó el viaje ${numeroViaje(v.numero)}`, usuarioId);
+      }
+      const { viajeRetorno: _r, liquidacion: _l, factura: _f, ...datos } = v;
+      await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "viajes", registroId: v.id, antes: datos, despues: { motivo: motivo.trim() } }, tx);
+    }
+    return viajes.length;
+  }, { timeout: 120000, maxWait: 20000 });
+}

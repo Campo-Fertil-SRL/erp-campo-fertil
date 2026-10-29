@@ -7,6 +7,7 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
+import { eliminarViajesAccion } from "./acciones";
 
 export const metadata = { title: "Viajes" };
 // Columnas del listado (FB-046): las ocultas se agregan desde «Columnas»
@@ -47,6 +48,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
     prisma.viaje.aggregate({ where: { ...where, estado: where.estado ?? { not: "CANCELADO" } }, _sum: { importe: true, toneladas: true } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const borrar = tienePermiso(u, "viajes.anular");
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "ok" && k !== "vista")) as Record<string, string>, pagina: String(p) })}`;
 
   return (
@@ -56,7 +58,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.crear") && <Link href="/importar/viajes" className="btn-secundario">Importar viajes</Link>}
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
-      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
       <form className="mb-4 flex flex-wrap gap-2">
         {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" />
@@ -81,9 +83,18 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" title="Hasta" />
         <button className="btn-secundario">Filtrar</button>
       </form>
+      {/* Eliminar los viajes tildados (FB-121) */}
+      {borrar && (
+        <form id="borrarViajes" action={eliminarViajesAccion} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="volver" value={`/viajes${qs(pagina)}`} />
+          <span className="text-gray-600">Tildá los viajes cargados por error y</span>
+          <input name="motivo" placeholder="Motivo (ej. importados dos veces)" className="input !py-1 w-64" required />
+          <button className="btn-peligro !py-1">Eliminar los tildados</button>
+        </form>
+      )}
       <TablaVistas
         datos={vistas}
-        columnas={COLUMNAS}
+        columnas={borrar ? [{ clave: "sel", titulo: "", fija: true }, ...COLUMNAS] : COLUMNAS}
         vacio={<Vacio>No hay viajes con estos filtros.</Vacio>}
         pie={paginas > 1 ? `Se muestran ${viajes.length} de ${total}: el orden por columna se aplica a esta página.` : undefined}
         filas={viajes.map((v) => {
@@ -94,6 +105,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
           return {
             id: v.id, clase: v.estado === "CANCELADO" ? "opacity-60" : undefined,
             celdas: {
+              sel: cel(!v.liquidacionId && !v.facturaId ? <input type="checkbox" name="viaje" value={v.id} form="borrarViajes" className="h-4 w-4 accent-marca-600" aria-label={`Tildar ${numeroViaje(v.numero)}`} /> : <span className="text-xs text-gray-400" title="Liquidado o facturado: no se puede eliminar">—</span>, null),
               numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</span>, v.numero),
               fecha: cel(<span className="whitespace-nowrap">{fecha(v.fecha)}</span>, v.fecha),
               cliente: cel(<>{v.cliente.razonSocial}</>, v.cliente.razonSocial),
