@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
+- **Adelantos: filtros por chofer y por situación** (Pendiente / Descontado / Anulado) (FB-113), junto con el de fechas; muestra la cantidad y el total de lo filtrado.
 - **Cuenta corriente del chofer más simple** (FB-112): al entrar a un chofer se ve solo su cuenta corriente. Los botones Adelanto y Ajuste solo cargan uno nuevo (ya no listan los hechos); un adelanto o ajuste ya cargado se abre haciendo clic en su comprobante de la cuenta corriente, para anularlo o clasificarlo («Va a»). La suma con Ctrl + clic queda **flotando abajo de la pantalla** y los renglones elegidos se pintan con el verde de la empresa.
 - **Pago a choferes con varios medios** (FB-111): «+ Agregar otro medio» (ej. cheque + efectivo), cada uno con su importe, su caja o banco y el N° de cheque / referencia. El monto pagado es la suma. Cada medio que sale de una caja o banco deja su movimiento; la orden de pago y su PDF muestran el detalle. Las órdenes ya cargadas quedan con su medio de siempre.
 - **Viajes: dos campos de km** (FB-109): **Km CTG/RTO** (los de la carta de porte; se siguen proponiendo los guardados del recorrido) y **Km reales** (los recorridos de verdad). Los cálculos (comisión por km, km cargados del resultado de camiones, distancias por recorrido) usan los **CTG/RTO**; si faltan, los reales. Se ven en el detalle del viaje y en la exportación.
