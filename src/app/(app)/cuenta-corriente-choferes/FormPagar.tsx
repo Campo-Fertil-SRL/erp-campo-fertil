@@ -43,6 +43,7 @@ export function FormPagar({ accion, items, cuentas, medios, hoy }: { accion: (f:
         {(desde || hasta) && <button type="button" className="btn-secundario" onClick={() => filtrar("", "")}>Ver todo</button>}
         <span className="text-xs text-gray-500">{visibles.length} de {items.length} pendiente(s){desde || hasta ? " en el período" : ""}</span>
       </div>
+      <div className="overflow-x-auto">
       <table className="tabla">
         <thead><tr>
           <th><input type="checkbox" checked={visibles.length > 0 && enUso.length === visibles.length} onChange={(e) => todos(e.target.checked)} className="h-4 w-4 accent-marca-600" aria-label="Tildar todo" /></th>
@@ -63,38 +64,40 @@ export function FormPagar({ accion, items, cuentas, medios, hoy }: { accion: (f:
           })}
         </tbody>
       </table>
-      <p className={`text-base font-semibold ${total < 0 ? "text-red-700" : ""}`}>Total de lo elegido: {pesos(total)}{total < 0 && <span className="block text-sm font-normal">Lo elegido da saldo en contra del chofer: sacá adelantos o ajustes en contra.</span>}</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label><span className="etiqueta">Monto pagado *</span>
-          {varios
-            ? <p className="input bg-gray-50">{pesos(pagado)} <span className="text-xs text-gray-500">(suma de los medios)</span></p>
-            : <CampoMonto name={monto === null ? undefined : "montoPagado"} value={monto === null ? String(Math.max(total, 0).toFixed(2)) : monto} onValor={setMonto} className="input" />}
-        </label>
-        <label><span className="etiqueta">Fecha de pago *</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
-        <label><span className="etiqueta">Descripción del pago</span><input name="observaciones" className="input" maxLength={500} placeholder="Ej. pago sueldo julio" /></label>
       </div>
-      <div className="rounded-md border border-gray-200 p-3">
-        <p className="etiqueta mb-2">Medios de pago</p>
-        <div className="space-y-2">
-          {lineas.map((l) => (
-            <div key={l.k} className="grid items-end gap-2 sm:grid-cols-[10rem_10rem_1fr_10rem_auto]">
-              <label><span className="text-xs text-gray-500">Medio *</span><select name="medMedio" value={l.medio} onChange={(e) => cambiar(l.k, { medio: e.target.value })} className="input">{medios.map((m) => <option key={m}>{m}</option>)}</select></label>
-              <label><span className="text-xs text-gray-500">Importe {varios && "*"}</span>
-                {varios
-                  ? <CampoMonto name="medImporte" value={l.importe} onValor={(v) => cambiar(l.k, { importe: v })} className="input" />
-                  : <><p className="input bg-gray-50 text-gray-500">{pesos(pagado)}</p><input type="hidden" name="medImporte" value="" /></>}
-              </label>
-              <label><span className="text-xs text-gray-500">Sale de (caja o banco)</span><select name="medCuenta" value={l.cuentaId} onChange={(e) => cambiar(l.k, { cuentaId: e.target.value })} className="input"><option value="">Sin registrar en caja/banco</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
-              <label><span className="text-xs text-gray-500">{l.medio === "Cheque" ? "N° de cheque" : "N° / referencia"}</span><input name="medRef" value={l.ref} onChange={(e) => cambiar(l.k, { ref: e.target.value })} className="input" maxLength={60} /></label>
-              {varios ? <button type="button" className="btn-secundario px-2" aria-label="Quitar medio" onClick={() => setLineas((ls) => ls.filter((x) => x.k !== l.k))}>✕</button> : <span />}
-            </div>
-          ))}
+      {/* Total, monto y medios quedan fijos abajo de la pantalla mientras se recorre la lista (FB-116) */}
+      <div className="sticky bottom-0 z-10 -mx-4 space-y-2 rounded-b-lg border-t border-marca-200 bg-white px-4 py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)]">
+        <div className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div><span className="etiqueta">Total de lo elegido</span><p className={`py-2 text-base font-semibold ${total < 0 ? "text-red-700" : ""}`}>{pesos(total)}</p></div>
+          <label className="min-w-0"><span className="etiqueta">Monto pagado *</span>
+            {varios
+              ? <p className="input truncate bg-gray-50" title="Suma de los medios">{pesos(pagado)}</p>
+              : <CampoMonto name={monto === null ? undefined : "montoPagado"} value={monto === null ? String(Math.max(total, 0).toFixed(2)) : monto} onValor={setMonto} className="input" />}
+          </label>
+          <label className="min-w-0"><span className="etiqueta">Fecha de pago *</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
+          <label className="min-w-0"><span className="etiqueta">Descripción del pago</span><input name="observaciones" className="input" maxLength={500} placeholder="Ej. pago sueldo julio" /></label>
         </div>
-        <button type="button" className="mt-2 text-sm text-marca-700 hover:underline" onClick={() => setLineas((ls) => [...(ls.length === 1 && !ls[0].importe ? [{ ...ls[0], importe: pagado > 0 ? pagado.toFixed(2) : "" }] : ls), { k: Math.max(...ls.map((x) => x.k)) + 1, medio: medios.find((m) => m !== ls.at(-1)?.medio) ?? medios[0], importe: "", cuentaId: "", ref: "" }])}>+ Agregar otro medio (ej. cheque + efectivo)</button>
+        {total < 0 && <p className="text-sm text-red-700">Lo elegido da saldo en contra del chofer: sacá adelantos o ajustes en contra.</p>}
+        {lineas.map((l) => (
+          <div key={l.k} className="grid items-end gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto]">
+            <label className="min-w-0"><span className="text-xs text-gray-500">Medio *</span><select name="medMedio" value={l.medio} onChange={(e) => cambiar(l.k, { medio: e.target.value })} className="input">{medios.map((m) => <option key={m}>{m}</option>)}</select></label>
+            <label className="min-w-0"><span className="text-xs text-gray-500">Importe {varios && "*"}</span>
+              {varios
+                ? <CampoMonto name="medImporte" value={l.importe} onValor={(v) => cambiar(l.k, { importe: v })} className="input" />
+                : <><p className="input truncate bg-gray-50 text-gray-500">{pesos(pagado)}</p><input type="hidden" name="medImporte" value="" /></>}
+            </label>
+            <label className="min-w-0"><span className="text-xs text-gray-500">Sale de (caja o banco)</span><select name="medCuenta" value={l.cuentaId} onChange={(e) => cambiar(l.k, { cuentaId: e.target.value })} className="input"><option value="">Sin registrar en caja/banco</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
+            <label className="min-w-0"><span className="text-xs text-gray-500">{l.medio === "Cheque" ? "N° de cheque" : "N° / referencia"}</span><input name="medRef" value={l.ref} onChange={(e) => cambiar(l.k, { ref: e.target.value })} className="input" maxLength={60} /></label>
+            {varios ? <button type="button" className="btn-secundario px-2" aria-label="Quitar medio" onClick={() => setLineas((ls) => ls.filter((x) => x.k !== l.k))}>✕</button> : <span />}
+          </div>
+        ))}
+        {dif > 0 && enUso.length > 0 && <p className="rounded-md bg-amber-50 px-2 py-1 text-sm text-amber-800">Se paga <b>{pesos(dif)}</b> de más: queda en la cuenta del chofer como adelanto (saldo en contra) y se descuenta en el próximo pago.</p>}
+        {dif < 0 && total >= 0 && pagado > 0 && <p className="rounded-md bg-amber-50 px-2 py-1 text-sm text-amber-800">Se paga <b>{pesos(-dif)}</b> menos que lo elegido: lo que falta de lo último elegido queda como un ajuste a favor del chofer (comprobante aparte), pendiente para el próximo pago.</p>}
+        <div className="flex flex-wrap items-center gap-4">
+          <button className="btn-primario" disabled={!enUso.length || total < 0 || !(pagado > 0 || (pagado === 0 && total === 0)) || (varios && lineas.some((l) => !(Number(l.importe) > 0)))}>Registrar orden de pago</button>
+          <button type="button" className="text-sm text-marca-700 hover:underline" onClick={() => setLineas((ls) => [...(ls.length === 1 && !ls[0].importe ? [{ ...ls[0], importe: pagado > 0 ? pagado.toFixed(2) : "" }] : ls), { k: Math.max(...ls.map((x) => x.k)) + 1, medio: medios.find((m) => m !== ls.at(-1)?.medio) ?? medios[0], importe: "", cuentaId: "", ref: "" }])}>+ Agregar otro medio (ej. cheque + efectivo)</button>
+        </div>
       </div>
-      {dif > 0 && enUso.length > 0 && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">Se paga <b>{pesos(dif)}</b> de más: queda en la cuenta del chofer como adelanto (saldo en contra) y se descuenta en el próximo pago.</p>}
-      {dif < 0 && total >= 0 && pagado > 0 && <p className="rounded-md bg-amber-50 p-2 text-sm text-amber-800">Se paga <b>{pesos(-dif)}</b> menos que lo elegido: lo que falta de lo último elegido queda como un ajuste a favor del chofer (comprobante aparte), pendiente para el próximo pago.</p>}
-      <button className="btn-primario" disabled={!enUso.length || total < 0 || !(pagado > 0 || (pagado === 0 && total === 0)) || (varios && lineas.some((l) => !(Number(l.importe) > 0)))}>Registrar orden de pago</button>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
+- **Pago a choferes: total, monto, medios y «Registrar» quedan fijos abajo de la pantalla** (FB-116) mientras se recorre la lista de lo pendiente; más compacto.
 - **Clasificar ajustes desde la cuenta corriente del chofer** (FB-115): cada ajuste muestra su «Va a» en el renglón y se cambia ahí mismo (se guarda al elegir). Si hay ajustes sin clasificar, arriba de la tabla aparece un aviso para clasificarlos **todos juntos** de una vez (pensado para los cargados antes de la clasificación).
 - **Clasificación de ajustes («Va a») se guarda sola al elegirla** (FB-114): antes había que tocar «Guardar» en cada renglón y, si se cambiaban varios y se guardaba uno, los otros no quedaban.
 - **Adelantos: filtros por chofer y por situación** (Pendiente / Descontado / Anulado) (FB-113), junto con el de fechas; muestra la cantidad y el total de lo filtrado.

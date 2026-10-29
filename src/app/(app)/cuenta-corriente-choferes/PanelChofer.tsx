@@ -55,7 +55,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   const listaLiq = (l: { id: number; numero: number; total: unknown }[]) => l.map((b, i) => <span key={b.id}>{i ? ", " : ""}<Link className="underline" href={`/liquidaciones/${b.id}`}>{numeroLiquidacion(b.numero)} ({pesos(b.total)})</Link></span>);
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <section className="tarjeta p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -94,7 +94,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
           </div>
         )}
         {accion === "pago" && tienePermiso(u, "pagos_choferes.crear") && (
-          <div className="mt-4 overflow-x-auto border-t border-gray-200 pt-4">
+          <div className="mt-4 border-t border-gray-200 pt-4">
             <p className="mb-2 text-sm">Elegí qué liquidaciones y ajustes pagar y qué adelantos descontar. Podés filtrar por fechas para tildar solo lo de un período.</p>
             {porLiquidar.revisadas.length > 0 && <p className="mb-2 text-sm text-blue-700">{porLiquidar.revisadas.length} liquidación(es) revisada(s) todavía esperan la aprobación: aparecen acá cuando se aprueban.</p>}
             {items.length === 0 ? <Vacio>No hay nada pendiente de pago. Las liquidaciones aparecen acá cuando están aprobadas.</Vacio> : <FormPagar accion={pagarAccion.bind(null, choferId)} items={items} cuentas={cuentas} medios={MEDIOS_PAGO_CHOFER} hoy={iso(new Date())} />}
