@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.40.1 — Suma de la selección al centro (2026-10-29)
+- **La suma con Ctrl + clic flota abajo y al centro** de la pantalla (FB-117): a la derecha la tapaba el cartel de Netlify. El «Va a» de los ajustes se achica para que la cuenta corriente entre a lo ancho.
+
 ## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
 - **Pago a choferes: total, monto, medios y «Registrar» quedan fijos abajo de la pantalla** (FB-116) mientras se recorre la lista de lo pendiente; más compacto.
 - **Clasificar ajustes desde la cuenta corriente del chofer** (FB-115): cada ajuste muestra su «Va a» en el renglón y se cambia ahí mismo (se guarda al elegir). Si hay ajustes sin clasificar, arriba de la tabla aparece un aviso para clasificarlos **todos juntos** de una vez (pensado para los cargados antes de la clasificación).

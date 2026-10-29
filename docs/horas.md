@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 18 h 39 m | 6 h 16 m | — | 3 h 00 m | **27 h 55 m** |
-| **Total trabajo** | | | | | **33 h 18 m** |
+| **Interactivo** | 18 h 39 m | 6 h 31 m | — | 3 h 00 m | **28 h 10 m** |
+| **Total trabajo** | | | | | **33 h 33 m** |
 | **Usuaria: carga de datos** | | | | | **8 h 50 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -251,6 +251,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-29 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | FB-115: clasificar ajustes en el renglón de la cuenta corriente y todos juntos (se descartó una pantalla aparte a pedido); pruebas y revisión en navegador |
 | 2026-10-29 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | FB-116: pie fijo y compacto en el pago a choferes; revisión en navegador |
 | 2026-10-29 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.40.0 (merge PR #27 tras el backup online de la usuaria) |
+| 2026-10-29 | — | — | 0 h 15 m | Interactivo | Correcciones | 10 | FB-117: suma flotante al centro y ancho del «Va a»; revisión en navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

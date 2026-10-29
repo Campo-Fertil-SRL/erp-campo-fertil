@@ -202,10 +202,10 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                     return href ? <Link className={`text-marca-700 hover:underline ${ver === m.clave ? "font-semibold" : ""}`} href={href}>{m.comprobante}</Link> : m.comprobante;
                   })()}</td>
                   <td>{m.descripcion}{vaA.has(m.clave) && (clasifica ? (
-                    <form action={clasificarAjustesAccion} className="mt-1 flex items-center gap-1 text-xs">
+                    <form action={clasificarAjustesAccion} className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs">
                       <input type="hidden" name="volver" value={base({ accion: accion ?? undefined, ver })} /><input type="hidden" name="id" value={m.clave.slice(1)} />
                       <span className="whitespace-nowrap text-gray-500">Va a:</span>
-                      <SelectAutoGuardar key={vaA.get(m.clave)} name="imputacion" defaultValue={vaA.get(m.clave)} className={`input !py-0.5 w-48 text-xs ${vaA.get(m.clave) ? "" : "!border-amber-400 !bg-amber-50"}`} aria-label="Va a (resultado)"><option value="" disabled>Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</SelectAutoGuardar>
+                      <SelectAutoGuardar key={vaA.get(m.clave)} name="imputacion" defaultValue={vaA.get(m.clave)} className={`input !py-0.5 w-full min-w-0 max-w-[12rem] text-xs ${vaA.get(m.clave) ? "" : "!border-amber-400 !bg-amber-50"}`} aria-label="Va a (resultado)"><option value="" disabled>Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</SelectAutoGuardar>
                     </form>
                   ) : <span className="mt-1 block text-xs text-gray-500">Va a: {IMPUTACIONES_AJUSTE[vaA.get(m.clave)!] ?? "sin clasificar"}</span>)}</td>
                   <td className={`text-right ${m.importe.isNegative() ? "text-red-700" : ""}`}>{pesos(m.importe)}</td>
