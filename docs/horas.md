@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 17 h 59 m | 5 h 26 m | — | 2 h 55 m | **26 h 20 m** |
-| **Total trabajo** | | | | | **31 h 43 m** |
+| **Interactivo** | 17 h 59 m | 5 h 56 m | — | 2 h 55 m | **26 h 50 m** |
+| **Total trabajo** | | | | | **32 h 13 m** |
 | **Usuaria: carga de datos** | | | | | **8 h 50 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -247,6 +247,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-29 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | FB-111: pago a choferes con varios medios (tabla nueva con relleno, formulario, tesorería, detalle y PDF); pruebas y revisión en navegador |
 | 2026-10-29 | — | — | 0 h 35 m | Interactivo | Correcciones | 10 | FB-112: cuenta corriente del chofer sin listas de adelantos/ajustes (detalle por renglón), suma flotante y colores; revisión en navegador |
 | 2026-10-29 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | FB-113: filtros por chofer y situación en Adelantos; revisión en navegador |
+| 2026-10-29 | — | — | 0 h 30 m | Interactivo | Correcciones | 10 | FB-114: clasificación de ajustes que «no toma el cambio»: reproducción en v0.39.0 y v0.40.0, guardado automático al elegir. Consulta: viajes de Campo Fértil en la facturación de camiones |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

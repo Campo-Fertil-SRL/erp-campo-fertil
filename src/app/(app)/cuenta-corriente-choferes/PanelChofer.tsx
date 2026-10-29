@@ -13,6 +13,7 @@ import { anularAdelantoAccion } from "../liquidaciones/acciones";
 import { adelantoAccion, ajusteAccion, anularAjusteAccion, imputacionAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
+import { SelectAutoGuardar } from "@/components/SelectAutoGuardar";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -142,8 +143,8 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
               {tienePermiso(u, "cuenta_corriente_choferes.crear") ? (
                 <form action={imputacionAjusteAccion.bind(null, choferId, ajuste.id)} className="flex gap-1">
                   <input type="hidden" name="ver" value={`j${ajuste.id}`} />
-                  <select name="imputacion" defaultValue={ajuste.imputacion ?? ""} className={`input !py-1 w-56 ${ajuste.imputacion ? "" : "!border-amber-400"}`} aria-label="Va a"><option value="">Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-                  <button className="btn-secundario !py-1">Guardar</button>
+                  <SelectAutoGuardar key={ajuste.imputacion ?? ""} name="imputacion" defaultValue={ajuste.imputacion ?? ""} className={`input !py-1 w-56 ${ajuste.imputacion ? "" : "!border-amber-400"}`} aria-label="Va a"><option value="">Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</SelectAutoGuardar>
+                  <span className="self-center text-xs text-gray-500">se guarda al elegir</span>
                 </form>
               ) : ajuste.imputacion ? IMPUTACIONES_AJUSTE[ajuste.imputacion] : <Insignia color="amber">Sin clasificar</Insignia>}
             </div>
