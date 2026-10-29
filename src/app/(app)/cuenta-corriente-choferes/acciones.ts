@@ -7,7 +7,7 @@ import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, crearAjuste, c
 import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
-const volver = (choferId: number, msg: string, accion?: string) => redirect(`/cuenta-corriente-choferes?chofer=${choferId}${accion ? `&accion=${accion}` : ""}&ok=${encodeURIComponent(msg)}`);
+const volver = (choferId: number, msg: string, accion?: string, ver?: string) => redirect(`/cuenta-corriente-choferes?chofer=${choferId}${accion ? `&accion=${accion}` : ""}${ver && /^[aj]\d+$/.test(ver) ? `&ver=${ver}` : ""}&ok=${encodeURIComponent(msg)}`);
 const ids = (f: FormData, k: string) => f.getAll(k).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
 
 export async function ajusteAccion(choferId: number, f: FormData) {
@@ -33,7 +33,7 @@ export async function imputacionAjusteAccion(choferId: number, ajusteId: number,
   try { await cambiarImputacionAjuste(ajusteId, String(f.get("imputacion") ?? "") || null, u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
   revalidatePath("/resultado-camiones");
-  volver(choferId, msg, "ajuste");
+  volver(choferId, msg, f.get("ver") ? undefined : "ajuste", String(f.get("ver") ?? ""));
 }
 
 export async function anularAjusteAccion(choferId: number, ajusteId: number, f: FormData) {
@@ -41,7 +41,7 @@ export async function anularAjusteAccion(choferId: number, ajusteId: number, f: 
   let msg = "Ajuste anulado.";
   try { await anularAjuste(ajusteId, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
-  volver(choferId, msg, "ajuste");
+  volver(choferId, msg, f.get("ver") ? undefined : "ajuste", String(f.get("ver") ?? ""));
 }
 
 export async function pagarAccion(choferId: number, f: FormData) {

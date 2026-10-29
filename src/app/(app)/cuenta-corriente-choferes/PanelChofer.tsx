@@ -20,16 +20,16 @@ const TIPO: Record<string, { t: string; c: string }> = { LIQUIDACION: { t: "Liqu
 export type AccionPanel = "liquidacion" | "adelanto" | "pago" | "ajuste";
 
 /** Cuenta corriente del chofer elegido, al costado de la lista (FB-042), con los botones de liquidación, adelanto y pago. */
-export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: sHasta }: { u: UsuarioSesion; choferId: number; accion: AccionPanel | null; desde?: string; hasta?: string }) {
+export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: sHasta, ver }: { u: UsuarioSesion; choferId: number; accion: AccionPanel | null; desde?: string; hasta?: string; ver?: string }) {
   const chofer = await prisma.chofer.findUnique({ where: { id: choferId } });
   if (!chofer) return <div className="tarjeta p-4"><Vacio>El chofer no existe.</Vacio></div>;
   const desde = aFecha(sDesde), hasta = aFecha(sHasta);
-  const [cc, pend, porLiquidar, ajustes] = await Promise.all([
-    extractoChofer(choferId, desde, hasta), pendientesDePago(choferId), pendienteDeLiquidar(choferId),
-    accion === "ajuste" ? prisma.ajusteChofer.findMany({ where: { choferId }, orderBy: { fecha: "desc" }, take: 50, include: { pago: true } }) : Promise.resolve([]),
-  ]);
-  // Adelantos del chofer, para verlos y anularlos desde acá (FB-104)
-  const adelantos = accion === "adelanto" ? await prisma.adelantoChofer.findMany({ where: { choferId }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 50, include: { pago: true, liquidacion: true } }) : [];
+  const [cc, pend, porLiquidar] = await Promise.all([extractoChofer(choferId, desde, hasta), pendientesDePago(choferId), pendienteDeLiquidar(choferId)]);
+  // FB-112: los botones solo cargan uno nuevo; un adelanto o ajuste ya hecho se abre desde su renglón de la cuenta
+  // corriente («ver»), para anularlo o (los ajustes) clasificarlo
+  const verId = Number(ver?.slice(1));
+  const adelanto = ver?.startsWith("a") && verId ? await prisma.adelantoChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true, liquidacion: true } }) : null;
+  const ajuste = ver?.startsWith("j") && verId ? await prisma.ajusteChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true } }) : null;
   const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "" }).filter(([, v]) => v)).toString();
@@ -85,32 +85,6 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
             <p className="mt-2 text-xs text-gray-500">Resta del saldo del chofer y se descuenta al pagarle (no cambia la liquidación).</p>
           </div>
         )}
-        {accion === "adelanto" && (
-          <div className="mt-4 overflow-x-auto">
-            {adelantos.length === 0 ? <p className="text-sm text-gray-500">Sin adelantos.</p> : (
-              <table className="tabla">
-                <thead><tr><th>N°</th><th>Fecha</th><th>Concepto</th><th className="text-right">Importe</th><th>Situación</th><th></th></tr></thead>
-                <tbody>
-                  {adelantos.map((a) => (
-                    <tr key={a.id} className={a.anulado ? "opacity-50" : ""}>
-                      <td className="whitespace-nowrap"><a className="text-marca-700 hover:underline" href={`/api/adelantos/${a.id}/pdf`} target="_blank">{numeroComprobante("ADELANTO", a.numero)}</a></td>
-                      <td>{fecha(a.fecha)}</td><td>{a.concepto}</td><td className="text-right">{pesos(a.importe)}</td>
-                      <td>{a.anulado ? <><Insignia color="red">Anulado</Insignia>{a.motivoAnulacion ? <span className="ml-1 text-xs text-gray-600">{a.motivoAnulacion}</span> : null}</> : a.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${a.pago.id}`}>Descontado en {numeroComprobante("PAGO_CHOFER", a.pago.numero)}</Link> : a.liquidacion ? <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${a.liquidacion.id}`}>En {numeroLiquidacion(a.liquidacion.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>}</td>
-                      <td className="text-right">{!a.anulado && !a.pagoId && !a.liquidacionId && tienePermiso(u, "adelantos.anular") && (
-                        <form action={anularAdelantoAccion.bind(null, a.id)} className="flex justify-end gap-1">
-                          <input type="hidden" name="volver" value={base({ accion: "adelanto" })} />
-                          <input name="motivo" placeholder="Motivo" className="input !py-1 w-32 text-xs" required />
-                          <button className="text-xs text-red-700 hover:underline">Anular</button>
-                        </form>
-                      )}{!a.anulado && a.pagoId && <span className="text-xs text-gray-500">Para anularlo, anulá esa orden de pago</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-
         {accion === "pago" && tienePermiso(u, "pagos_choferes.crear") && (
           <div className="mt-4 overflow-x-auto border-t border-gray-200 pt-4">
             <p className="mb-2 text-sm">Elegí qué liquidaciones y ajustes pagar y qué adelantos descontar. Podés filtrar por fechas para tildar solo lo de un período.</p>
@@ -131,33 +105,58 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                 <button className="btn-primario">Agregar ajuste</button>
               </form>
             )}
-            {ajustes.length === 0 ? <p className="text-sm text-gray-500">Sin ajustes.</p> : (
-              <table className="tabla">
-                <thead><tr><th>N°</th><th>Fecha</th><th>Tipo</th><th>Concepto</th><th className="text-right">Importe</th><th>Va a (resultado)</th><th>Situación</th><th></th></tr></thead>
-                <tbody>
-                  {ajustes.map((j) => (
-                    <tr key={j.id} className={j.anulado ? "opacity-50" : ""}>
-                      <td className="whitespace-nowrap"><a className="text-marca-700 hover:underline" href={`/api/ajustes-chofer/${j.id}/pdf`} target="_blank">{numeroComprobante("AJUSTE_CHOFER", j.numero)}</a></td>
-                      <td>{fecha(j.fecha)}</td><td>{j.tipo === "A_FAVOR" ? "A favor" : "En contra"}</td><td>{j.concepto}</td>
-                      <td className="text-right">{j.tipo === "A_FAVOR" ? "" : "− "}{pesos(j.importe)}</td>
-                      <td>{j.anulado ? "—" : tienePermiso(u, "cuenta_corriente_choferes.crear") ? (
-                        <form action={imputacionAjusteAccion.bind(null, choferId, j.id)} className="flex gap-1">
-                          <select name="imputacion" defaultValue={j.imputacion ?? ""} className={`input !py-1 w-48 text-xs ${j.imputacion ? "" : "!border-amber-400"}`} aria-label="Va a"><option value="">Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-                          <button className="text-xs text-marca-700 hover:underline">Guardar</button>
-                        </form>
-                      ) : j.imputacion ? IMPUTACIONES_AJUSTE[j.imputacion] : <Insignia color="amber">Sin clasificar</Insignia>}</td>
-                      <td>{j.anulado ? <Insignia color="red">Anulado</Insignia> : j.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${j.pago.id}`}>En {numeroComprobante("PAGO_CHOFER", j.pago.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>}</td>
-                      <td className="text-right">{!j.anulado && !j.pagoId && tienePermiso(u, "cuenta_corriente_choferes.anular") && (
-                        <form action={anularAjusteAccion.bind(null, choferId, j.id)} className="flex justify-end gap-1"><input name="motivo" placeholder="Motivo" className="input !py-1 w-32 text-xs" required /><button className="text-xs text-red-700 hover:underline">Anular</button></form>
-                      )}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
           </div>
         )}
       </section>
+
+      {adelanto && (
+        <section className="tarjeta p-4 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="font-semibold">Adelanto <a className="text-marca-700 hover:underline" href={`/api/adelantos/${adelanto.id}/pdf`} target="_blank">{numeroComprobante("ADELANTO", adelanto.numero)}</a> · {fecha(adelanto.fecha)} · {pesos(adelanto.importe)}</h3>
+            <Link className="text-xs text-gray-500 hover:underline" href={base({})}>Cerrar ✕</Link>
+          </div>
+          <p className="mt-1">{adelanto.concepto}</p>
+          <p className="mt-1">{adelanto.anulado ? <><Insignia color="red">Anulado</Insignia>{adelanto.motivoAnulacion ? <span className="ml-1 text-xs text-gray-600">{adelanto.motivoAnulacion}</span> : null}</> : adelanto.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${adelanto.pago.id}`}>Descontado en {numeroComprobante("PAGO_CHOFER", adelanto.pago.numero)}</Link> : adelanto.liquidacion ? <Link className="text-marca-700 hover:underline" href={`/liquidaciones/${adelanto.liquidacion.id}`}>En {numeroLiquidacion(adelanto.liquidacion.numero)}</Link> : <Insignia color="amber">Pendiente</Insignia>}</p>
+          {!adelanto.anulado && !adelanto.pagoId && !adelanto.liquidacionId && tienePermiso(u, "adelantos.anular") && (
+            <form action={anularAdelantoAccion.bind(null, adelanto.id)} className="mt-3 flex flex-wrap gap-2">
+              <input type="hidden" name="volver" value={base({ ver: `a${adelanto.id}` })} />
+              <input name="motivo" placeholder="Motivo de la anulación" className="input w-72" required />
+              <button className="btn-peligro">Anular adelanto</button>
+            </form>
+          )}
+          {!adelanto.anulado && adelanto.pagoId && <p className="mt-2 text-xs text-gray-500">Para anularlo, anulá esa orden de pago.</p>}
+        </section>
+      )}
+
+      {ajuste && (
+        <section className="tarjeta p-4 text-sm">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="font-semibold">Ajuste {ajuste.tipo === "A_FAVOR" ? "a favor" : "en contra"} <a className="text-marca-700 hover:underline" href={`/api/ajustes-chofer/${ajuste.id}/pdf`} target="_blank">{numeroComprobante("AJUSTE_CHOFER", ajuste.numero)}</a> · {fecha(ajuste.fecha)} · {ajuste.tipo === "A_FAVOR" ? "" : "− "}{pesos(ajuste.importe)}</h3>
+            <Link className="text-xs text-gray-500 hover:underline" href={base({})}>Cerrar ✕</Link>
+          </div>
+          <p className="mt-1">{ajuste.concepto}</p>
+          <p className="mt-1">{ajuste.anulado ? <><Insignia color="red">Anulado</Insignia>{ajuste.motivoAnulacion ? <span className="ml-1 text-xs text-gray-600">{ajuste.motivoAnulacion}</span> : null}</> : ajuste.pago ? <Link className="text-marca-700 hover:underline" href={`/pagos-choferes/${ajuste.pago.id}`}>En {numeroComprobante("PAGO_CHOFER", ajuste.pago.numero)}</Link> : <Insignia color="amber">Pendiente de pago</Insignia>}</p>
+          {!ajuste.anulado && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span>Va a (resultado):</span>
+              {tienePermiso(u, "cuenta_corriente_choferes.crear") ? (
+                <form action={imputacionAjusteAccion.bind(null, choferId, ajuste.id)} className="flex gap-1">
+                  <input type="hidden" name="ver" value={`j${ajuste.id}`} />
+                  <select name="imputacion" defaultValue={ajuste.imputacion ?? ""} className={`input !py-1 w-56 ${ajuste.imputacion ? "" : "!border-amber-400"}`} aria-label="Va a"><option value="">Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+                  <button className="btn-secundario !py-1">Guardar</button>
+                </form>
+              ) : ajuste.imputacion ? IMPUTACIONES_AJUSTE[ajuste.imputacion] : <Insignia color="amber">Sin clasificar</Insignia>}
+            </div>
+          )}
+          {!ajuste.anulado && !ajuste.pagoId && tienePermiso(u, "cuenta_corriente_choferes.anular") && (
+            <form action={anularAjusteAccion.bind(null, choferId, ajuste.id)} className="mt-3 flex flex-wrap gap-2">
+              <input type="hidden" name="ver" value={`j${ajuste.id}`} />
+              <input name="motivo" placeholder="Motivo de la anulación" className="input w-72" required />
+              <button className="btn-peligro">Anular ajuste</button>
+            </form>
+          )}
+        </section>
+      )}
 
       <section className="tarjeta overflow-x-auto p-4">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -165,6 +164,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
           <form className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="chofer" value={choferId} />
             {accion && <input type="hidden" name="accion" value={accion} />}
+            {ver && <input type="hidden" name="ver" value={ver} />}
             <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sDesde} className="input w-auto" /></label>
             <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sHasta} className="input w-auto" /></label>
             <button className="btn-secundario">Filtrar</button>
@@ -180,7 +180,11 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                 <tr key={m.clave} data-suma-clave={m.clave} data-suma-importe={m.importe.toString()} className="cursor-default">
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPO[m.tipo].c}>{TIPO[m.tipo].t}</Insignia></td>
-                  <td className="whitespace-nowrap">{m.href ? <Link className="text-marca-700 hover:underline" href={m.href}>{m.comprobante}</Link> : m.comprobante}</td>
+                  <td className="whitespace-nowrap">{(() => {
+                    // Adelantos y ajustes se abren acá mismo (FB-112): anular, clasificar, PDF
+                    const href = m.href ?? (m.tipo === "ADELANTO" || m.tipo.startsWith("AJUSTE") ? base({ ver: m.clave }) : null);
+                    return href ? <Link className={`text-marca-700 hover:underline ${ver === m.clave ? "font-semibold" : ""}`} href={href}>{m.comprobante}</Link> : m.comprobante;
+                  })()}</td>
                   <td>{m.descripcion}</td>
                   <td className={`text-right ${m.importe.isNegative() ? "text-red-700" : ""}`}>{pesos(m.importe)}</td>
                   <td className="text-right font-medium">{pesos(m.saldo)}</td>
