@@ -19,7 +19,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/choferes", etiqueta: "Choferes", permiso: "choferes.ver" },
       // Liquidaciones, adelantos y órdenes de pago se manejan desde la cuenta corriente (FB-051)
-      { href: "/cuenta-corriente-choferes", etiqueta: "Cuenta corriente", permiso: "cuenta_corriente_choferes.ver", tambien: ["/liquidaciones", "/adelantos", "/pagos-choferes"] },
+      { href: "/cuenta-corriente-choferes", etiqueta: "Cuenta corriente", permiso: "cuenta_corriente_choferes.ver", tambien: ["/liquidaciones", "/adelantos", "/pagos-choferes", "/ajustes-choferes"] },
     ],
   },
   {

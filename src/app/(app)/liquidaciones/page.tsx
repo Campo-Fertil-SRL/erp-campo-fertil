@@ -17,12 +17,16 @@ const COLUMNAS: ColumnaTV[] = [
   { clave: "total", titulo: "Total", numerica: true }, { clave: "estado", titulo: "Estado" },
 ];
 
-export default async function Liquidaciones({ searchParams }: { searchParams: Promise<{ estado?: string; chofer?: string; vista?: string }> }) {
+export default async function Liquidaciones({ searchParams }: { searchParams: Promise<{ estado?: string; chofer?: string; vista?: string; desde?: string; hasta?: string }> }) {
   const u = await requerirPermisoPagina("liquidaciones.ver");
   const sp = await searchParams;
   const vistas = await vistasPantalla(u, "liquidaciones", sp, "/liquidaciones");
+  // Filtro por fechas (FB-120): liquidaciones cuyo período termina entre Desde y Hasta
+  const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+  const desde = fechaDe(sp.desde), hasta = fechaDe(sp.hasta);
+  const filtrado = !!(sp.estado || sp.chofer || desde || hasta);
   const [liqs, choferes, pendientes] = await Promise.all([
-    prisma.liquidacion.findMany({ where: { ...(sp.estado ? { estado: sp.estado } : {}), ...(sp.chofer ? { choferId: Number(sp.chofer) } : {}) }, include: { chofer: true }, orderBy: { numero: "desc" }, take: 200 }),
+    prisma.liquidacion.findMany({ where: { ...(sp.estado ? { estado: sp.estado } : {}), ...(sp.chofer ? { choferId: Number(sp.chofer) } : {}), ...(desde || hasta ? { hasta: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}) }, include: { chofer: true }, orderBy: { numero: "desc" }, take: filtrado ? 2000 : 200 }),
     prisma.chofer.findMany({ orderBy: { apellido: "asc" } }),
     prisma.viaje.groupBy({ by: ["choferId"], where: { estado: "FINALIZADO", tipoTransporte: "PROPIO", liquidacionId: null, choferId: { not: null } }, _count: true, _sum: { comisionImporte: true } }),
   ]);
@@ -38,11 +42,15 @@ export default async function Liquidaciones({ searchParams }: { searchParams: Pr
           <ul className="space-y-1">{pendientes.map((p) => <li key={p.choferId}><Insignia color="amber">{p._count} viajes</Insignia> {nombre(p.choferId)} — comisión acumulada {pesos(p._sum.comisionImporte ?? 0)}</li>)}</ul>
         </section>
       )}
-      <form className="mb-4 flex flex-wrap gap-2">
+      <form className="mb-4 flex flex-wrap items-end gap-2">
         {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos los estados</option>{ESTADOS_LIQUIDACION.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}</select>
-        <select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto"><option value="">Todos los choferes</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select>
+        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
+        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
+        <label><span className="etiqueta">Chofer</span><select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto"><option value="">Todos</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></label>
+        <label><span className="etiqueta">Estado</span><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option>{ESTADOS_LIQUIDACION.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}</select></label>
         <button className="btn-secundario">Filtrar</button>
+        {filtrado && <Link href="/liquidaciones" className="btn-secundario">Ver todas</Link>}
+        {filtrado && <span className="text-sm text-gray-600">{liqs.length} liquidación(es) · total <b>{pesos(liqs.filter((l) => l.estado !== "ANULADA").reduce((a, l) => a + Number(l.total), 0))}</b> (sin anuladas)</span>}
       </form>
       <TablaVistas
         datos={vistas}

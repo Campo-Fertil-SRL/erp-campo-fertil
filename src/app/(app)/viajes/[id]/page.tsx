@@ -13,7 +13,7 @@ import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { AccionesEstado } from "../AccionesEstado";
 import { FormGasto } from "../FormGasto";
-import { agregarGastoAccion, anularGastoAccion, cambiarEstadoAccion, marcarRetornoAccion } from "../acciones";
+import { agregarGastoAccion, anularGastoAccion, anularViajesAccion, cambiarEstadoAccion, marcarRetornoAccion } from "../acciones";
 
 const MOD: Record<string, string> = { POR_TONELADA: "por tonelada", POR_KM: "por km", POR_VIAJE: "por viaje", TONELADA: "por tonelada", FACTURACION: "% de la facturación", VIAJE: "por viaje", KM: "por km" };
 const tarifa = (modalidad: string | null, valor: { toString(): string } | null) =>
@@ -65,6 +65,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
+      {ok && !MSG[ok] && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos ya no se editan. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
@@ -162,10 +163,16 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         )}
       </section>
 
-      {puedeEditar && !cerrado && tienePermiso(u, "viajes.anular") && (
+      {tienePermiso(u, "viajes.anular") && v.estado !== "CANCELADO" && !v.liquidacionId && !v.facturaId && (
         <section className="tarjeta mt-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Cancelar el viaje</h2>
-          <AccionesEstado accion={cambiarEstadoAccion.bind(null, id)} siguientes={[]} puedeCancelar toneladas={v.toneladas?.toString() ?? ""} toneladasDestino={v.toneladasDestino?.toString() ?? ""} />
+          <h2 className="mb-2 text-sm font-semibold">Anular el viaje</h2>
+          <form action={anularViajesAccion} className="flex flex-wrap gap-2">
+            <input type="hidden" name="viaje" value={id} /><input type="hidden" name="volver" value={`/viajes/${id}`} />
+            {v.viajeRetorno && v.viajeRetorno.estado !== "CANCELADO" && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" name="viaje" value={v.viajeRetorno.id} className="h-4 w-4 accent-marca-600" /> anular también el retorno {numeroViaje(v.viajeRetorno.numero)}</label>}
+            <input name="motivo" placeholder="Motivo (ej. cargado dos veces)" className="input w-72" required />
+            <button className="btn-peligro">Anular el viaje</button>
+          </form>
+          <p className="mt-2 text-xs text-gray-500">Queda visible como «Anulado», con el motivo en su historial, y deja de contar en facturación, liquidaciones y resultados. Un viaje liquidado o facturado no se puede anular: primero se anula esa liquidación o factura.</p>
         </section>
       )}
       <section className="tarjeta mt-5 p-4">

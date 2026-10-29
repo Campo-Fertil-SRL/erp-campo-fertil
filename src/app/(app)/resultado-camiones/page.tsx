@@ -59,7 +59,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
         <button className="btn-primario">Ver</button>
       </form>
 
-      {r.ajustesSinClasificar > 0 && <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{r.ajustesSinClasificar} ajuste(s) de choferes del período sin clasificar: no entran al resultado. Elegí a qué van (liquidación del chofer o gastos de viaje) en la <Link className="underline" href="/cuenta-corriente-choferes">cuenta corriente de cada chofer</Link> («Va a», en cada ajuste).</div>}
+      {r.ajustesSinClasificar > 0 && <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{r.ajustesSinClasificar} ajuste(s) de choferes del período sin clasificar: no entran al resultado. Elegí a qué van (liquidación del chofer o gastos de viaje) en <Link className="underline" href="/ajustes-choferes?ver=sin">Cuenta corriente → Ajustes</Link>.</div>}
       <div className="tarjeta mb-5 overflow-x-auto p-0">
         <table className="tabla">
           <thead>

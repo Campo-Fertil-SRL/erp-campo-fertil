@@ -100,7 +100,7 @@ export async function adelantoAccion(choferId: number, f: FormData) {
   volver(choferId, msg, "adelanto");
 }
 
-/** Clasificación de ajustes desde la cuenta corriente del chofer (FB-115): de a uno o de a muchos; vuelve a donde estaba. */
+/** Clasificación de ajustes (FB-115/119), desde la pantalla Ajustes: de a uno o de a muchos; vuelve a donde estaba. */
 export async function clasificarAjustesAccion(f: FormData) {
   const u = await requerirPermiso("cuenta_corriente_choferes.crear");
   const volverA = String(f.get("volver") ?? "");
@@ -112,7 +112,7 @@ export async function clasificarAjustesAccion(f: FormData) {
   } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
   revalidatePath("/resultado-camiones");
-  const destino = volverA.startsWith("/cuenta-corriente-choferes") ? volverA.replace(/[?&]ok=[^&]*/, "") : "/cuenta-corriente-choferes";
+  const destino = volverA.startsWith("/cuenta-corriente-choferes") || volverA.startsWith("/ajustes-choferes") ? volverA.replace(/[?&]ok=[^&]*/, "") : "/ajustes-choferes";
   redirect(`${destino}${destino.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
 }
 const ids_ = (f: FormData) => ids(f, "id");

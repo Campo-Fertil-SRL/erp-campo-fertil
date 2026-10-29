@@ -556,3 +556,48 @@ export async function cambiarTarifasViaje(id: number, x: EntradaTarifas, usuario
     return { ok: true as const, id };
   });
 }
+
+/**
+ * Anula viajes (FB-121): quedan visibles como «Anulado», con el motivo en su historial, y dejan de contar (facturación,
+ * liquidaciones, resultados). Sirve también para viajes ya finalizados (ej. cargados o importados por error). Todo o
+ * nada: si alguno no se puede anular, no se anula ninguno y se dice por qué. No se anula un viaje liquidado o facturado
+ * (primero se anula esa liquidación o factura), ni una ida cuyo retorno sigue vigente (se anulan los dos juntos o
+ * primero el retorno). Si estaba en curso, el camión y el acoplado vuelven a Disponible.
+ */
+export async function anularViajes(ids: number[], motivo: string, usuarioId: number) {
+  const lista = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
+  if (!lista.length) throw new Error("Elegí al menos un viaje");
+  if (!motivo.trim()) throw new Error("Indicá el motivo");
+  return prisma.$transaction(async (tx) => {
+    const viajes = await tx.viaje.findMany({ where: { id: { in: lista } }, include: { viajeRetorno: true } });
+    if (viajes.length !== lista.length) throw new Error("Algún viaje ya no existe: volvé a abrir la lista");
+    const errores: string[] = [];
+    for (const v of viajes) {
+      const n = numeroViaje(v.numero);
+      if (v.estado === "CANCELADO") errores.push(`${n}: ya está anulado`);
+      if (v.liquidacionId) errores.push(`${n}: está en una liquidación (anulala primero)`);
+      if (v.facturaId) errores.push(`${n}: está facturado (anulá primero la factura)`);
+      else if (await tx.comprobanteClienteItem.findFirst({ where: { viajeId: v.id, comprobante: { estado: { not: "ANULADO" } } } })) errores.push(`${n}: figura en una factura`);
+      if (!v.liquidacionId && await tx.liquidacionItem.findFirst({ where: { viajeId: v.id, liquidacion: { estado: { not: "ANULADA" } } } })) errores.push(`${n}: figura en una liquidación`);
+      if (v.viajeRetorno && v.viajeRetorno.estado !== "CANCELADO" && !lista.includes(v.viajeRetorno.id)) errores.push(`${n}: tiene el viaje de retorno ${numeroViaje(v.viajeRetorno.numero)} (anulá los dos juntos o primero el retorno)`);
+    }
+    if (errores.length) throw new Error(`No se anuló ningún viaje. ${errores.join(" · ")}`);
+    const obs = `Anulado: ${motivo.trim()}`.slice(0, 500);
+    const liberar = new Set<number>();
+    for (const v of viajes) {
+      await tx.viaje.update({ where: { id: v.id }, data: { estado: "CANCELADO" } });
+      await tx.historialEstadoViaje.create({ data: { viajeId: v.id, estado: "CANCELADO", usuarioId, observacion: obs } });
+      await auditar({ usuarioId, operacion: "ANULAR", modulo: "viajes", registroId: v.id, antes: { estado: v.estado }, despues: { estado: "CANCELADO", motivo: motivo.trim() } }, tx);
+      // Un viaje en curso (o un retorno que espera cargar) ocupaba el camión y el acoplado
+      if (ESTADOS_ACTIVOS.includes(v.estado as EstadoViaje) || (v.estado === "PENDIENTE" && v.viajeIdaId)) for (const eq of [v.camionId, v.acopladoId]) if (eq) liberar.add(eq);
+      // Un retorno anulado deja a su ida con «Retorno anulado» (como al cancelarlo, FB-047)
+      if (v.viajeIdaId && !lista.includes(v.viajeIdaId)) {
+        await tx.viaje.update({ where: { id: v.viajeIdaId }, data: { retornoEstado: "ANULADO" } });
+        await tx.viaje.update({ where: { id: v.id }, data: { viajeIdaId: null } });
+      }
+    }
+    // Recién con todos anulados: vuelven a Disponible si no quedaron en otro viaje (el orden no importa)
+    for (const eq of liberar) if (!(await enOtroViajeActivo(tx, eq, 0))) await sincronizarEstadoEquipo(tx, eq, "Disponible", "Viaje anulado", usuarioId);
+    return viajes.length;
+  }, { timeout: 120000, maxWait: 20000 });
+}

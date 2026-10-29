@@ -10,7 +10,7 @@ import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
 import { anularAdelantoAccion } from "../liquidaciones/acciones";
-import { adelantoAccion, ajusteAccion, anularAjusteAccion, clasificarAjustesAccion, imputacionAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
+import { adelantoAccion, ajusteAccion, anularAjusteAccion, imputacionAjusteAccion, liquidarAccion, pagarAccion } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
 import { SelectAutoGuardar } from "@/components/SelectAutoGuardar";
@@ -29,9 +29,8 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
     extractoChofer(choferId, desde, hasta), pendientesDePago(choferId), pendienteDeLiquidar(choferId),
     prisma.ajusteChofer.findMany({ where: { choferId, anulado: false }, select: { id: true, imputacion: true } }),
   ]);
-  // «Va a» de cada ajuste, para clasificarlo desde su renglón de la cuenta corriente (FB-115)
+  // Ajustes sin clasificar del chofer: se avisa y se clasifican en la pantalla Ajustes (FB-119)
   const vaA = new Map(imputaciones.map((j) => [`j${j.id}`, j.imputacion ?? ""]));
-  const clasifica = tienePermiso(u, "cuenta_corriente_choferes.crear");
   const sinClasificar = cc.movimientos.filter((m) => vaA.get(m.clave) === "").map((m) => Number(m.clave.slice(1)));
   // FB-112: los botones solo cargan uno nuevo; un adelanto o ajuste ya hecho se abre desde su renglón de la cuenta
   // corriente («ver»), para anularlo o (los ajustes) clasificarlo
@@ -166,7 +165,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
         </section>
       )}
 
-      <section className="tarjeta overflow-x-auto p-4">
+      <section className="tarjeta p-4">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <h3 className="text-sm font-semibold">Cuenta corriente</h3>
           <form className="flex flex-wrap items-end gap-2">
@@ -178,17 +177,12 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
             <button className="btn-secundario">Filtrar</button>
           </form>
         </div>
-        {clasifica && sinClasificar.length > 0 && (
-          <form action={clasificarAjustesAccion} className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            <input type="hidden" name="volver" value={base({ accion: accion ?? undefined, ver })} /><input type="hidden" name="todos" value={sinClasificar.join(",")} />
-            <span>{sinClasificar.length} ajuste(s) sin clasificar (no entran al resultado). Clasificalos uno por uno en su renglón («Va a») o todos juntos como:</span>
-            <select name="imputacion" required defaultValue="" className="input !py-1 w-auto text-sm"><option value="" disabled>Elegí…</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-            <button className="btn-secundario !py-1">Aplicar a todos</button>
-          </form>
-        )}
+        {sinClasificar.length > 0 && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{sinClasificar.length} ajuste(s) de este chofer sin clasificar (no entran al resultado): aclará a qué van en <Link className="underline" href={`/ajustes-choferes?ver=sin&chofer=${choferId}`}>Ajustes</Link>.</p>}
         {cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
           <SumaSeleccion>
-          <table className="tabla">
+          {/* Con su propia barra para subir y bajar y el encabezado fijo (FB-118) */}
+          <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-100">
+          <table className="tabla [&_td]:px-2 [&_th]:px-2 [&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-marca-50">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Comprobante</th><th>Detalle</th><th className="text-right">Importe</th><th className="text-right">Saldo</th></tr></thead>
             <tbody>
               {desde && <tr><td colSpan={5} className="text-gray-600">Saldo anterior al {fecha(desde)}</td><td className="text-right font-medium">{pesos(cc.saldoAnterior)}</td></tr>}
@@ -201,19 +195,14 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                     const href = m.href ?? (m.tipo === "ADELANTO" || m.tipo.startsWith("AJUSTE") ? base({ ver: m.clave }) : null);
                     return href ? <Link className={`text-marca-700 hover:underline ${ver === m.clave ? "font-semibold" : ""}`} href={href}>{m.comprobante}</Link> : m.comprobante;
                   })()}</td>
-                  <td>{m.descripcion}{vaA.has(m.clave) && (clasifica ? (
-                    <form action={clasificarAjustesAccion} className="mt-1 flex items-center gap-1 text-xs">
-                      <input type="hidden" name="volver" value={base({ accion: accion ?? undefined, ver })} /><input type="hidden" name="id" value={m.clave.slice(1)} />
-                      <span className="whitespace-nowrap text-gray-500">Va a:</span>
-                      <SelectAutoGuardar key={vaA.get(m.clave)} name="imputacion" defaultValue={vaA.get(m.clave)} className={`input !py-0.5 w-48 text-xs ${vaA.get(m.clave) ? "" : "!border-amber-400 !bg-amber-50"}`} aria-label="Va a (resultado)"><option value="" disabled>Sin clasificar</option>{Object.entries(IMPUTACIONES_AJUSTE).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</SelectAutoGuardar>
-                    </form>
-                  ) : <span className="mt-1 block text-xs text-gray-500">Va a: {IMPUTACIONES_AJUSTE[vaA.get(m.clave)!] ?? "sin clasificar"}</span>)}</td>
+                  <td>{m.descripcion}</td>
                   <td className={`text-right ${m.importe.isNegative() ? "text-red-700" : ""}`}>{pesos(m.importe)}</td>
                   <td className="text-right font-medium">{pesos(m.saldo)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
           </SumaSeleccion>
         )}
       </section>

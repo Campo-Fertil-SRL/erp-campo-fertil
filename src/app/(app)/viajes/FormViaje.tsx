@@ -34,10 +34,10 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const [sugeridas, setSugeridas] = useState<Record<string, boolean>>({});
   const [, iniciar] = useTransition();
   const err = estado?.errores ?? {};
-  // Clientes, productos y lugares creados en el momento desde este viaje
-  const [extras, setExtras] = useState<{ clientes: OpcionCombo[]; productos: OpcionCombo[]; lugares: OpcionCombo[] }>({ clientes: [], productos: [], lugares: [] });
-  const listas = { clientes: [...opciones.clientes, ...extras.clientes], productos: [...opciones.productos, ...extras.productos], lugares: [...opciones.lugares, ...extras.lugares] };
-  const crearCon = (tipo: "cliente" | "producto" | "lugar", lista: keyof typeof extras) => async (texto: string) => {
+  // Clientes, productos, lugares y fleteros creados en el momento desde este viaje
+  const [extras, setExtras] = useState<{ clientes: OpcionCombo[]; productos: OpcionCombo[]; lugares: OpcionCombo[]; fleteros: OpcionCombo[] }>({ clientes: [], productos: [], lugares: [], fleteros: [] });
+  const listas = { clientes: [...opciones.clientes, ...extras.clientes], productos: [...opciones.productos, ...extras.productos], lugares: [...opciones.lugares, ...extras.lugares], fleteros: [...opciones.transportistas, ...extras.fleteros] };
+  const crearCon = (tipo: "cliente" | "producto" | "lugar" | "fletero", lista: keyof typeof extras) => async (texto: string) => {
     const r = await crearRapidoAccion(tipo, texto);
     if (r.ok) setExtras((e) => ({ ...e, [lista]: e[lista].some((x) => x.valor === r.opcion.valor) ? e[lista] : [...e[lista], r.opcion] }));
     return r;
@@ -177,7 +177,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={contratado} onChange={() => tocar("tipoTransporte", "CONTRATADO")} /> Equipo de tercero (fletero)</label>
         </div>
         {contratado ? (
-          <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: opciones.transportistas, req: true })}</div>
+          <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2">
