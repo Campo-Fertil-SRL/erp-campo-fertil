@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
+- **Clasificar ajustes desde la cuenta corriente del chofer** (FB-115): cada ajuste muestra su «Va a» en el renglón y se cambia ahí mismo (se guarda al elegir). Si hay ajustes sin clasificar, arriba de la tabla aparece un aviso para clasificarlos **todos juntos** de una vez (pensado para los cargados antes de la clasificación).
 - **Clasificación de ajustes («Va a») se guarda sola al elegirla** (FB-114): antes había que tocar «Guardar» en cada renglón y, si se cambiaban varios y se guardaba uno, los otros no quedaban.
 - **Adelantos: filtros por chofer y por situación** (Pendiente / Descontado / Anulado) (FB-113), junto con el de fechas; muestra la cantidad y el total de lo filtrado.
 - **Cuenta corriente del chofer más simple** (FB-112): al entrar a un chofer se ve solo su cuenta corriente. Los botones Adelanto y Ajuste solo cargan uno nuevo (ya no listan los hechos); un adelanto o ajuste ya cargado se abre haciendo clic en su comprobante de la cuenta corriente, para anularlo o clasificarlo («Va a»). La suma con Ctrl + clic queda **flotando abajo de la pantalla** y los renglones elegidos se pintan con el verde de la empresa.

@@ -124,6 +124,20 @@ export async function cambiarImputacionAjuste(id: number, imputacion: string | n
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "cuenta_corriente_choferes", registroId: id, antes: { imputacion: antes.imputacion }, despues: { imputacion } });
 }
 
+/** Clasifica varios ajustes de una vez (FB-115), por ejemplo los cargados antes de que existiera la clasificación. */
+export async function clasificarAjustes(ids: number[], imputacion: string, usuarioId: number) {
+  if (!IMPUTACIONES_AJUSTE[imputacion]) throw new Error("Elegí a qué van los ajustes");
+  const lista = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))];
+  if (!lista.length) throw new Error("Tildá al menos un ajuste");
+  return prisma.$transaction(async (tx) => {
+    const ajs = await tx.ajusteChofer.findMany({ where: { id: { in: lista }, anulado: false }, select: { id: true, imputacion: true } });
+    const cambian = ajs.filter((a) => a.imputacion !== imputacion);
+    if (cambian.length) await tx.ajusteChofer.updateMany({ where: { id: { in: cambian.map((a) => a.id) } }, data: { imputacion } });
+    for (const a of cambian) await auditar({ usuarioId, operacion: "EDITAR", modulo: "cuenta_corriente_choferes", registroId: a.id, antes: { imputacion: a.imputacion }, despues: { imputacion, origen: "clasificación masiva" } }, tx);
+    return cambian.length;
+  });
+}
+
 export async function anularAjuste(id: number, motivo: string, usuarioId: number) {
   if (!motivo.trim()) throw new Error("Indicá el motivo de la anulación");
   await prisma.$transaction(async (tx) => {

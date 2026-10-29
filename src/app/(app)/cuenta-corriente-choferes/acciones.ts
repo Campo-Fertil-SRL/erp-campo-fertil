@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { parsearNumero } from "@/lib/validaciones";
-import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
+import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, clasificarAjustes, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
 import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -99,3 +99,20 @@ export async function adelantoAccion(choferId: number, f: FormData) {
   revalidatePath("/cuenta-corriente-choferes");
   volver(choferId, msg, "adelanto");
 }
+
+/** Clasificación de ajustes desde la cuenta corriente del chofer (FB-115): de a uno o de a muchos; vuelve a donde estaba. */
+export async function clasificarAjustesAccion(f: FormData) {
+  const u = await requerirPermiso("cuenta_corriente_choferes.crear");
+  const volverA = String(f.get("volver") ?? "");
+  let msg: string;
+  try {
+    const ids = f.get("todos") ? String(f.get("todos")).split(",").map(Number) : ids_(f);
+    const n = await clasificarAjustes(ids, String(f.get("imputacion") ?? ""), u.id);
+    msg = n === 1 ? "1 ajuste clasificado." : `${n} ajustes clasificados.`;
+  } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath("/cuenta-corriente-choferes");
+  revalidatePath("/resultado-camiones");
+  const destino = volverA.startsWith("/cuenta-corriente-choferes") ? volverA.replace(/[?&]ok=[^&]*/, "") : "/cuenta-corriente-choferes";
+  redirect(`${destino}${destino.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
+}
+const ids_ = (f: FormData) => ids(f, "id");
