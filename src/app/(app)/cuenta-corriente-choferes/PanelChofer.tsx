@@ -166,7 +166,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
         </section>
       )}
 
-      <section className="tarjeta overflow-x-auto p-4">
+      <section className="tarjeta p-4">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <h3 className="text-sm font-semibold">Cuenta corriente</h3>
           <form className="flex flex-wrap items-end gap-2">
@@ -188,7 +188,9 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
         )}
         {cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
           <SumaSeleccion>
-          <table className="tabla">
+          {/* Con su propia barra para subir y bajar y el encabezado fijo (FB-118) */}
+          <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-100">
+          <table className="tabla [&_td]:px-2 [&_th]:px-2 [&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-marca-50">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Comprobante</th><th>Detalle</th><th className="text-right">Importe</th><th className="text-right">Saldo</th></tr></thead>
             <tbody>
               {desde && <tr><td colSpan={5} className="text-gray-600">Saldo anterior al {fecha(desde)}</td><td className="text-right font-medium">{pesos(cc.saldoAnterior)}</td></tr>}
@@ -214,6 +216,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
               ))}
             </tbody>
           </table>
+          </div>
           </SumaSeleccion>
         )}
       </section>

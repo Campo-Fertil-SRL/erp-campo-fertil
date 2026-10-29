@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.40.1 — Suma de la selección al centro (2026-10-29)
+## v0.40.1 — Suma de la selección al centro; cuenta corriente con su propia barra (2026-10-29)
+- **Cuenta corriente del chofer con su propia barra para subir y bajar y el encabezado fijo** (FB-118): Fecha / Tipo / Comprobante / Detalle / Importe / Saldo siempre a la vista; un poco más compacta para que entre a lo ancho.
 - **La suma con Ctrl + clic flota abajo y al centro** de la pantalla (FB-117): a la derecha la tapaba el cartel de Netlify. El «Va a» de los ajustes se achica para que la cuenta corriente entre a lo ancho.
 
 ## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
