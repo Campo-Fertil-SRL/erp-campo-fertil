@@ -10,7 +10,7 @@ export const ESTADOS_VIAJE = [
   { codigo: "DESCARGANDO", nombre: "Descargando", color: "purple", estadoEquipo: "Descargando" },
   { codigo: "RETORNANDO", nombre: "Retornando", color: "amber", estadoEquipo: "Regresando" },
   { codigo: "FINALIZADO", nombre: "Finalizado", color: "green", estadoEquipo: "Disponible" },
-  { codigo: "CANCELADO", nombre: "Cancelado", color: "red", estadoEquipo: "Disponible" },
+  { codigo: "CANCELADO", nombre: "Anulado", color: "red", estadoEquipo: "Disponible" },
 ] as const;
 export type EstadoViaje = (typeof ESTADOS_VIAJE)[number]["codigo"];
 

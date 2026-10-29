@@ -144,28 +144,32 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect(sinFletero.ok).toBe(false);
   });
 
-  it("eliminar viajes (FB-121): todo o nada, con retorno y equipos", async () => {
-    const { eliminarViajes } = await import("@/lib/viajes/servicio");
+  it("anular viajes (FB-121): todo o nada, también finalizados, con retorno y equipos", async () => {
+    const { anularViajes } = await import("@/lib/viajes/servicio");
     const r = await guardarViaje(ida({ tieneRetorno: "SI", retornoDestinoId: String(ctx.base) }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     const ret = await prisma.viaje.findFirstOrThrow({ where: { viajeIdaId: r.id } });
-    await prisma.gastoViaje.create({ data: { viajeId: r.id, tipo: "PEAJE", importe: "1000", fecha: new Date("2026-09-20T00:00:00Z") } });
-    await expect(eliminarViajes([r.id], "", actor)).rejects.toThrow(/motivo/);
-    // La ida sola no: tiene su retorno
-    await expect(eliminarViajes([r.id], "duplicado", actor)).rejects.toThrow(/retorno/);
-    // Un viaje liquidado no se borra, y con él no se borra ninguno
+    await expect(anularViajes([r.id], "", actor)).rejects.toThrow(/motivo/);
+    // La ida sola no: tiene su retorno vigente
+    await expect(anularViajes([r.id], "duplicado", actor)).rejects.toThrow(/retorno/);
+    // Un viaje liquidado no se anula, y con él no se anula ninguno
     const otro = await guardarViaje(ida({ unidadId: String(ctx.u2), choferId: String(ctx.chofer2), tieneRetorno: "NO" }), null, actor);
     if (!otro.ok) throw new Error(JSON.stringify(otro.errores));
     const liq = await prisma.liquidacion.create({ data: { numero: 99, choferId: ctx.chofer2, desde: new Date("2026-09-01T00:00:00Z"), hasta: new Date("2026-09-30T00:00:00Z"), estado: "APROBADA" } as never });
     await prisma.viaje.update({ where: { id: otro.id }, data: { liquidacionId: liq.id } });
-    await expect(eliminarViajes([ret.id, r.id, otro.id], "duplicado", actor)).rejects.toThrow(/No se borró ningún viaje.*liquidación/);
-    expect(await prisma.viaje.count({ where: { id: { in: [r.id, ret.id] } } })).toBe(2);
-    // Ida y retorno juntos: se borran, con sus gastos, y el equipo vuelve a Disponible
-    expect(await eliminarViajes([ret.id, r.id], "duplicado", actor)).toBe(2);
-    expect(await prisma.viaje.count({ where: { id: { in: [r.id, ret.id] } } })).toBe(0);
-    expect(await prisma.gastoViaje.count({ where: { viajeId: r.id } })).toBe(0);
+    await expect(anularViajes([ret.id, r.id, otro.id], "duplicado", actor)).rejects.toThrow(/No se anuló ningún viaje.*liquidación/);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("EN_VIAJE");
+    // Ida y retorno juntos: quedan anulados (no se borran), con el motivo, y el equipo vuelve a Disponible
+    expect(await anularViajes([ret.id, r.id], "duplicado", actor)).toBe(2);
+    const vs = await prisma.viaje.findMany({ where: { id: { in: [r.id, ret.id] } }, include: { historial: { orderBy: { id: "desc" }, take: 1 } } });
+    expect(vs.map((v) => [v.estado, v.historial[0].observacion])).toEqual([["CANCELADO", "Anulado: duplicado"], ["CANCELADO", "Anulado: duplicado"]]);
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
-    expect(await prisma.auditoria.count({ where: { modulo: "viajes", operacion: "ELIMINAR" } })).toBe(2);
+    await expect(anularViajes([r.id], "otra vez", actor)).rejects.toThrow(/ya está anulado/);
+    // Un viaje finalizado también se anula
+    const fin = await guardarViaje(ida({ tieneRetorno: "NO", toneladasDestino: "30", fecha: "2026-09-21" }), null, actor);
+    if (!fin.ok) throw new Error(JSON.stringify(fin.errores));
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: fin.id } })).estado).toBe("FINALIZADO");
+    expect(await anularViajes([fin.id], "importado dos veces", actor)).toBe(1);
   });
 
   it("km CTG/RTO y km reales (FB-109)", async () => {
