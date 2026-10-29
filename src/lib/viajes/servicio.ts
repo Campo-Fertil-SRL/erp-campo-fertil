@@ -583,20 +583,21 @@ export async function anularViajes(ids: number[], motivo: string, usuarioId: num
     }
     if (errores.length) throw new Error(`No se anuló ningún viaje. ${errores.join(" · ")}`);
     const obs = `Anulado: ${motivo.trim()}`.slice(0, 500);
+    const liberar = new Set<number>();
     for (const v of viajes) {
       await tx.viaje.update({ where: { id: v.id }, data: { estado: "CANCELADO" } });
       await tx.historialEstadoViaje.create({ data: { viajeId: v.id, estado: "CANCELADO", usuarioId, observacion: obs } });
       await auditar({ usuarioId, operacion: "ANULAR", modulo: "viajes", registroId: v.id, antes: { estado: v.estado }, despues: { estado: "CANCELADO", motivo: motivo.trim() } }, tx);
-      // Un viaje en curso tenía el camión y el acoplado ocupados: vuelven a Disponible si no están en otro viaje
-      if (ESTADOS_ACTIVOS.includes(v.estado as EstadoViaje)) {
-        for (const eq of [v.camionId, v.acopladoId]) if (eq && !(await enOtroViajeActivo(tx, eq, v.id))) await sincronizarEstadoEquipo(tx, eq, "Disponible", `Viaje ${numeroViaje(v.numero)}: anulado`, usuarioId);
-      }
+      // Un viaje en curso (o un retorno que espera cargar) ocupaba el camión y el acoplado
+      if (ESTADOS_ACTIVOS.includes(v.estado as EstadoViaje) || (v.estado === "PENDIENTE" && v.viajeIdaId)) for (const eq of [v.camionId, v.acopladoId]) if (eq) liberar.add(eq);
       // Un retorno anulado deja a su ida con «Retorno anulado» (como al cancelarlo, FB-047)
       if (v.viajeIdaId && !lista.includes(v.viajeIdaId)) {
         await tx.viaje.update({ where: { id: v.viajeIdaId }, data: { retornoEstado: "ANULADO" } });
         await tx.viaje.update({ where: { id: v.id }, data: { viajeIdaId: null } });
       }
     }
+    // Recién con todos anulados: vuelven a Disponible si no quedaron en otro viaje (el orden no importa)
+    for (const eq of liberar) if (!(await enOtroViajeActivo(tx, eq, 0))) await sincronizarEstadoEquipo(tx, eq, "Disponible", "Viaje anulado", usuarioId);
     return viajes.length;
   }, { timeout: 120000, maxWait: 20000 });
 }
