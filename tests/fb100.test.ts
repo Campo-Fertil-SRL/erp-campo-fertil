@@ -22,7 +22,7 @@ describe("FB-100: km por recorrido", () => {
     const r1 = await viaje(ctx.a, ctx.b, { kmCargados: "320" });
     expect(r1.ok).toBe(true);
     const v1 = await prisma.viaje.findUniqueOrThrow({ where: { id: (r1 as { id: number }).id } });
-    expect([v1.kmCargados, v1.kmReales]).toEqual([320, 320]);
+    expect([v1.kmCargados, v1.kmReales]).toEqual([320, null]); // FB-109: los km reales se cargan aparte
     // La vuelta (destino → origen) usa la misma distancia
     expect(await distanciaEntre(ctx.b, ctx.a)).toBe(320);
     // Otro viaje con otros km no cambia la guardada

@@ -205,8 +205,6 @@ function calcularCampo(campo: CampoCompleto, ciclo: string, tabla: TablaCotizaci
 export interface ResultadoUso extends RepartoUso {
   campoId: number; campo: string; loteId: number; lote: string;
   ingreso: Importe; costoProduccion: Importe; costoTotal: Importe; margen: Importe; cosechado: boolean;
-  /** Ingreso por viajes de mercadería propia (FB-085): viajes, toneladas netas y viajes sin precio de pizarra. */
-  porViajes: { viajes: number; toneladas: Decimal; sinPrecio: number } | null;
 }
 
 /** Suma de importes en pesos convertidos uno a uno a dólares con el dólar de su fecha (null si falta alguna cotización). */
@@ -222,50 +220,9 @@ function sumaUsd(items: { ars: Decimal; fecha: Date }[], tabla: TablaCotizacione
 }
 
 /** Ingreso y costo de producción de una siembra en pesos y en dólares (cada movimiento con el dólar de su fecha). */
-const normGrano = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-/** Cultivo → grano de la pizarra de Rosario (null si no cotiza, ej. avena). */
-export function granoDeCultivo(nombre: string): Grano | null {
-  const n = normGrano(nombre);
-  return GRANOS.find((g) => n.startsWith(normGrano(NOMBRE_GRANO[g]))) ?? null;
-}
-
-/**
- * Ingreso de lo cosechado según los viajes de mercadería propia (FB-084/085): toneladas NETAS de cada viaje (después
- * de secado y limpieza; si no se cargaron, lo descargado) × pizarra de Rosario del día del viaje. Cuenta los viajes
- * vinculados a una cosecha de la siembra, o del mismo lote, con el cereal del cultivo y dentro de la campaña.
- */
-export async function ingresoPorViajes(s: { id: number; loteId: number; cultivo: { nombre: string; productoCargaId: number | null }; campania: { ciclo: string | null; nombre: string }; cosechas: { id: number }[] }, tabla: TablaCotizaciones) {
-  const lim = limitesCiclo(cicloDe(s.campania));
-  const viajes = await prisma.viaje.findMany({
-    where: {
-      mercaderiaPropia: true, estado: { not: "CANCELADO" },
-      OR: [
-        ...(s.cosechas.length ? [{ cosechaId: { in: s.cosechas.map((c) => c.id) } }] : []),
-        ...(s.cultivo.productoCargaId && lim ? [{ cosechaId: null, loteId: s.loteId, productoId: s.cultivo.productoCargaId, fecha: { gte: lim.ini, lt: lim.fin } }] : []),
-      ],
-    },
-    select: { id: true, fecha: true, toneladas: true, toneladasDestino: true, toneladasNetas: true },
-  });
-  if (!viajes.length) return null;
-  const grano = granoDeCultivo(s.cultivo.nombre);
-  let tn = new Decimal(0), ars = new Decimal(0), usd: Decimal | null = new Decimal(0), sinPrecio = 0;
-  for (const v of viajes) {
-    const t = d(v.toneladasNetas ?? v.toneladasDestino ?? v.toneladas);
-    tn = tn.add(t);
-    const p = grano ? tabla.al(grano, v.fecha) : null;
-    if (!p) { sinPrecio++; continue; }
-    const imp = r2(t.mul(p.valor));
-    ars = ars.add(imp);
-    const u = enMoneda(imp, v.fecha, "USD", tabla);
-    usd = usd === null || u === null ? null : usd.add(u);
-  }
-  return { viajes: viajes.length, toneladas: tn, ingreso: { ars: r2(ars), usd: usd === null ? null : r2(usd) } as Importe, sinPrecio, grano };
-}
-
 async function resultadoSiembraMonedas(siembraId: number, tabla: TablaCotizaciones, cache: Map<string, Decimal>) {
   const r = await resultadoDeSiembra(siembraId, cache);
   const s = r.siembra;
-  const porViajes = await ingresoPorViajes(s, tabla);
   const ingresos = s.cosechas.map((c) => ({ ars: d(c.ingreso), fecha: c.fecha }));
   const costos: { ars: Decimal; fecha: Date }[] = [
     ...s.labores.map((l) => ({ ars: d(l.costoInsumos).add(d(l.costoServicio)).add(l.cargasCombustible.reduce((a, c) => a.add(d(c.importe)), new Decimal(0))), fecha: l.fecha })),
@@ -275,11 +232,9 @@ async function resultadoSiembraMonedas(siembraId: number, tabla: TablaCotizacion
   // Maquinaria propia: se calcula por campaña; se convierte con el dólar de la última labor (o de hoy)
   if (r.resultado.maquinaria.gt(0)) costos.push({ ars: r.resultado.maquinaria, fecha: s.labores.at(-1)?.fecha ?? new Date() });
   return {
-    // Con viajes de mercadería propia, el ingreso sale de ellos (neto × pizarra del día); si no, de las cosechas cargadas
-    ingreso: porViajes ? porViajes.ingreso : { ars: r.resultado.ingreso, usd: sumaUsd(ingresos, tabla) },
+    ingreso: { ars: r.resultado.ingreso, usd: sumaUsd(ingresos, tabla) },
     costo: { ars: r.resultado.costoTotal, usd: sumaUsd(costos, tabla) },
-    cosechado: s.cosechas.length > 0 || !!porViajes,
-    viajes: porViajes,
+    cosechado: s.cosechas.length > 0,
   };
 }
 
@@ -299,9 +254,9 @@ export async function costosCampania(ciclo: string, opciones: { campoId?: number
     const usos: ResultadoUso[] = [];
     for (const l of reparto.lotes) {
       for (const u of l.usos) {
-        const prod = u.siembraId ? await resultadoSiembraMonedas(u.siembraId, tabla, cache) : { ingreso: cero, costo: cero, cosechado: false, viajes: null };
+        const prod = u.siembraId ? await resultadoSiembraMonedas(u.siembraId, tabla, cache) : { ingreso: cero, costo: cero, cosechado: false };
         const costoTotal = suma(prod.costo, u.costo);
-        usos.push({ ...u, campoId: campo.id, campo: campo.nombre, loteId: l.loteId, lote: l.lote, ingreso: prod.ingreso, costoProduccion: prod.costo, costoTotal, margen: resta(prod.ingreso, costoTotal), cosechado: prod.cosechado, porViajes: prod.viajes ? { viajes: prod.viajes.viajes, toneladas: prod.viajes.toneladas, sinPrecio: prod.viajes.sinPrecio } : null });
+        usos.push({ ...u, campoId: campo.id, campo: campo.nombre, loteId: l.loteId, lote: l.lote, ingreso: prod.ingreso, costoProduccion: prod.costo, costoTotal, margen: resta(prod.ingreso, costoTotal), cosechado: prod.cosechado });
       }
     }
     res.push({ campoId: campo.id, campo: campo.nombre, tenencia: campo.tenencia, costo, reparto, usos });

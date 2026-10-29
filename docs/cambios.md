@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## v0.40.0 — Km CTG/RTO y km reales; pago a choferes con varios medios; se quita la mercadería propia (2026-10-29)
+- **Pago a choferes: total, monto, medios y «Registrar» quedan fijos abajo de la pantalla** (FB-116) mientras se recorre la lista de lo pendiente; más compacto.
+- **Clasificar ajustes desde la cuenta corriente del chofer** (FB-115): cada ajuste muestra su «Va a» en el renglón y se cambia ahí mismo (se guarda al elegir). Si hay ajustes sin clasificar, arriba de la tabla aparece un aviso para clasificarlos **todos juntos** de una vez (pensado para los cargados antes de la clasificación).
+- **Clasificación de ajustes («Va a») se guarda sola al elegirla** (FB-114): antes había que tocar «Guardar» en cada renglón y, si se cambiaban varios y se guardaba uno, los otros no quedaban.
+- **Adelantos: filtros por chofer y por situación** (Pendiente / Descontado / Anulado) (FB-113), junto con el de fechas; muestra la cantidad y el total de lo filtrado.
+- **Cuenta corriente del chofer más simple** (FB-112): al entrar a un chofer se ve solo su cuenta corriente. Los botones Adelanto y Ajuste solo cargan uno nuevo (ya no listan los hechos); un adelanto o ajuste ya cargado se abre haciendo clic en su comprobante de la cuenta corriente, para anularlo o clasificarlo («Va a»). La suma con Ctrl + clic queda **flotando abajo de la pantalla** y los renglones elegidos se pintan con el verde de la empresa.
+- **Pago a choferes con varios medios** (FB-111): «+ Agregar otro medio» (ej. cheque + efectivo), cada uno con su importe, su caja o banco y el N° de cheque / referencia. El monto pagado es la suma. Cada medio que sale de una caja o banco deja su movimiento; la orden de pago y su PDF muestran el detalle. Las órdenes ya cargadas quedan con su medio de siempre.
+- **Viajes: dos campos de km** (FB-109): **Km CTG/RTO** (los de la carta de porte; se siguen proponiendo los guardados del recorrido) y **Km reales** (los recorridos de verdad). Los cálculos (comisión por km, km cargados del resultado de camiones, distancias por recorrido) usan los **CTG/RTO**; si faltan, los reales. Se ven en el detalle del viaje y en la exportación.
+- **Importar viajes**: la columna «Kilómetros» (o «Km CTG/RTO») son los km CTG/RTO; se puede agregar una columna «Km reales». Al volver a importar se completan los dos si faltan.
+- **Se quitó «Mercadería propia»** (FB-110) del formulario, de la importación, de los listados y de los reportes agrícolas (el ingreso del lote sale de las cosechas cargadas). No se usaba; las columnas quedan en la base sin uso (no se borró nada).
+
 ## v0.39.0 — Ajustes del chofer en el estado de resultados (FB-102) (2026-10-27)
 - **Ajustes del chofer → «Va a (resultado)»**: Liquidación del chofer, Gastos de viaje o No va al resultado. Se elige al cargar el ajuste y se puede cambiar en la lista de ajustes.
 - **Resultado de camiones**: los ajustes de liquidación suman (o restan, si son en contra) en «Liquidación choferes» —y en el desglose de cada chofer—; los de gastos de viaje, en «Gastos de viajes». Cuentan en el mes de su fecha, repartidos entre los camiones según los viajes del chofer ese mes. Los ajustes ya cargados quedan «sin clasificar» (no entran) y la pantalla avisa cuántos hay en el período.

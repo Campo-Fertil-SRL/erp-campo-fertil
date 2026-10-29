@@ -119,8 +119,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date } = {
     for (const u of c.usos.filter((x) => x.tipo === "CULTIVO")) {
       const s = siembras.find((x) => x.id === u.siembraId);
       const nombre = `${u.etiqueta} · lote ${u.lote}`;
-      items.push({ linea: "ingreso", ars: u.ingreso.ars, usd: u.ingreso.usd, fecha: null, detalle: u.porViajes ? `${nombre}: ${u.porViajes.viajes} viaje(s), ${u.porViajes.toneladas.toDecimalPlaces(2).toString()} t netas` : `${nombre}: cosechas cargadas` });
-      if (u.porViajes?.sinPrecio) avisos.push(`${nombre}: ${u.porViajes.sinPrecio} viaje(s) sin pizarra del día (no suman ingreso)`);
+      items.push({ linea: "ingreso", ars: u.ingreso.ars, usd: u.ingreso.usd, fecha: null, detalle: `${nombre}: cosechas cargadas` });
       items.push({ linea: "arrendamiento", ars: u.costo.ars, usd: u.costo.usd, fecha: null, detalle: `${nombre}: ${u.ha.toString()} ha` });
       if (!s) continue;
       for (const l of s.labores) {

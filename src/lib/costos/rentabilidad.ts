@@ -198,7 +198,7 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   // Transporte
   // Internos: cosecha propia sin facturar y los viajes de la propia empresa (Campo Fértil SRL, FB-053): no son ingreso;
   // su costo (camión, chofer, combustible) queda como gasto de movimiento interno dentro de Transporte.
-  const internos = t.viajes.filter((x) => (x.v.mercaderiaPropia || x.v.cliente.interno) && !x.v.facturaId);
+  const internos = t.viajes.filter((x) => x.v.cliente.interno && !x.v.facturaId);
   const ingresosFletes = suma(t.viajes, (x) => x.r.ingreso).sub(suma(internos, (x) => x.r.ingreso));
   const contratados = t.viajes.filter((x) => x.v.tipoTransporte === "CONTRATADO");
   const costoCamiones = t.camiones.reduce((a, c) => a.add(c.ind.costo), cero());

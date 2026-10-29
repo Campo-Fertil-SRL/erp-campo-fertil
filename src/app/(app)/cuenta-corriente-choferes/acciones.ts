@@ -3,11 +3,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { parsearNumero } from "@/lib/validaciones";
-import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
+import { anularAjuste, anularPagoChofer, cambiarImputacionAjuste, clasificarAjustes, crearAjuste, crearPagoChofer, pendienteDeLiquidar } from "@/lib/choferes/cuentaCorriente";
 import { crearAdelanto, crearLiquidacion } from "@/lib/liquidaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
-const volver = (choferId: number, msg: string, accion?: string) => redirect(`/cuenta-corriente-choferes?chofer=${choferId}${accion ? `&accion=${accion}` : ""}&ok=${encodeURIComponent(msg)}`);
+const volver = (choferId: number, msg: string, accion?: string, ver?: string) => redirect(`/cuenta-corriente-choferes?chofer=${choferId}${accion ? `&accion=${accion}` : ""}${ver && /^[aj]\d+$/.test(ver) ? `&ver=${ver}` : ""}&ok=${encodeURIComponent(msg)}`);
 const ids = (f: FormData, k: string) => f.getAll(k).map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0);
 
 export async function ajusteAccion(choferId: number, f: FormData) {
@@ -33,7 +33,7 @@ export async function imputacionAjusteAccion(choferId: number, ajusteId: number,
   try { await cambiarImputacionAjuste(ajusteId, String(f.get("imputacion") ?? "") || null, u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
   revalidatePath("/resultado-camiones");
-  volver(choferId, msg, "ajuste");
+  volver(choferId, msg, f.get("ver") ? undefined : "ajuste", String(f.get("ver") ?? ""));
 }
 
 export async function anularAjusteAccion(choferId: number, ajusteId: number, f: FormData) {
@@ -41,7 +41,7 @@ export async function anularAjusteAccion(choferId: number, ajusteId: number, f: 
   let msg = "Ajuste anulado.";
   try { await anularAjuste(ajusteId, String(f.get("motivo") ?? ""), u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
-  volver(choferId, msg, "ajuste");
+  volver(choferId, msg, f.get("ver") ? undefined : "ajuste", String(f.get("ver") ?? ""));
 }
 
 export async function pagarAccion(choferId: number, f: FormData) {
@@ -53,6 +53,8 @@ export async function pagarAccion(choferId: number, f: FormData) {
     id = await crearPagoChofer({
       choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
       montoPagado: String(f.get("montoPagado") ?? "") || null,
+      // Uno o varios medios (FB-111): una fila por medio, en el mismo orden
+      medios: f.getAll("medMedio").map((m, i) => ({ medio: String(m), importe: String(f.getAll("medImporte")[i] ?? ""), cuentaId: Number(f.getAll("medCuenta")[i]) || null, referencia: String(f.getAll("medRef")[i] ?? "") })),
       liquidacionIds: ids(f, "liquidacion"), ajusteIds: ids(f, "ajuste"), adelantoIds: ids(f, "adelanto"),
     }, u.id);
   } catch (e) { volver(choferId, `Error: ${(e as Error).message}`, "pago"); }
@@ -97,3 +99,20 @@ export async function adelantoAccion(choferId: number, f: FormData) {
   revalidatePath("/cuenta-corriente-choferes");
   volver(choferId, msg, "adelanto");
 }
+
+/** Clasificación de ajustes desde la cuenta corriente del chofer (FB-115): de a uno o de a muchos; vuelve a donde estaba. */
+export async function clasificarAjustesAccion(f: FormData) {
+  const u = await requerirPermiso("cuenta_corriente_choferes.crear");
+  const volverA = String(f.get("volver") ?? "");
+  let msg: string;
+  try {
+    const ids = f.get("todos") ? String(f.get("todos")).split(",").map(Number) : ids_(f);
+    const n = await clasificarAjustes(ids, String(f.get("imputacion") ?? ""), u.id);
+    msg = n === 1 ? "1 ajuste clasificado." : `${n} ajustes clasificados.`;
+  } catch (e) { msg = `Error: ${(e as Error).message}`; }
+  revalidatePath("/cuenta-corriente-choferes");
+  revalidatePath("/resultado-camiones");
+  const destino = volverA.startsWith("/cuenta-corriente-choferes") ? volverA.replace(/[?&]ok=[^&]*/, "") : "/cuenta-corriente-choferes";
+  redirect(`${destino}${destino.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
+}
+const ids_ = (f: FormData) => ids(f, "id");

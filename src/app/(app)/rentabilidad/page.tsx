@@ -134,7 +134,7 @@ export default async function Rentabilidad({ searchParams }: { searchParams: Pro
               <tbody>
                 {[...t.viajes].sort((a, b) => a.margen.cmp(b.margen)).slice(0, 300).map((x) => (
                   <tr key={x.v.id}>
-                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${x.v.id}`}>{x.numero}</Link>{x.v.mercaderiaPropia && !x.v.facturaId && <div className="text-xs text-gray-500">cosecha propia (interno)</div>}</td>
+                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${x.v.id}`}>{x.numero}</Link></td>
                     <td className="whitespace-nowrap">{fecha(x.v.fecha)}</td><td>{x.v.cliente.razonSocial}</td><td className="text-xs">{x.v.origen.nombre} → {x.v.destino.nombre}</td>
                     <td className="text-xs">{x.v.tipoTransporte === "CONTRATADO" ? `Fletero: ${x.v.transportista?.razonSocial ?? "—"}` : x.v.camion?.patente ?? x.v.camion?.interno ?? "—"}</td>
                     <td className="text-right">{$(x.r.ingreso)}</td><td className="text-right">{$(x.r.costoTotal)}</td><td className="text-right">{$(x.sueldo)}</td><td className="text-right">{$(x.flota)}</td>

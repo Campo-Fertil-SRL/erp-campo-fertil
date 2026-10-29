@@ -98,18 +98,18 @@ describe("gastos, resultado y comisiones", () => {
     const cam = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } });
     const ch = await prisma.chofer.create({ data: { apellido: "G", nombre: "R", dni: "28123456", porcentajeComision: "8" } });
     const uni = await prisma.unidad.create({ data: { nombre: "Equipo 1", camionId: cam.id } });
-    const campo = (await prisma.siembra.findUniqueOrThrow({ where: { id: c.s1 }, include: { lote: true } })).lote.campoId;
-    const propia = { mercaderiaPropia: "1", campoId: String(campo), cosechaId: String(co.id) };
-    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", unidadId: String(uni.id), choferId: String(ch.id), tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "1000000", ...propia }, null, actor);
+    const v1 = await guardarViaje({ fecha: "2027-04-11", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", unidadId: String(uni.id), choferId: String(ch.id), tarifaClienteModalidad: "POR_VIAJE", tarifaClienteValor: "1000000", tarifaChoferModalidad: "POR_VIAJE", tarifaChoferValor: "1000000" }, null, actor);
     if (!v1.ok) throw new Error(JSON.stringify(v1.errores));
     await agregarGasto(v1.id, { tipo: "PEAJE", descripcion: "", importe: "20000", fecha: "2027-04-11" }, actor);
     // flete contratado (sin camión ni chofer propio)
     const transp = await prisma.proveedor.create({ data: { razonSocial: "Fletes SRL" } });
-    const v2 = await guardarViaje({ fecha: "2027-04-12", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", tipoTransporte: "CONTRATADO", transportistaId: String(transp.id), unidadId: String(uni.id), tarifaFleteroModalidad: "POR_VIAJE", tarifaFleteroValor: "900000", ...propia }, null, actor);
+    const v2 = await guardarViaje({ fecha: "2027-04-12", clienteId: String(cli.id), origenId: String(o.id), destinoId: String(d.id), toneladas: "30", tipoTransporte: "CONTRATADO", transportistaId: String(transp.id), unidadId: String(uni.id), tarifaFleteroModalidad: "POR_VIAJE", tarifaFleteroValor: "900000" }, null, actor);
     if (!v2.ok) throw new Error(JSON.stringify(v2.errores));
     const v2d = await prisma.viaje.findUniqueOrThrow({ where: { id: v2.id } });
     expect([v2d.camionId, v2d.estado]).toEqual([null, "EN_VIAJE"]);
     await cambiarEstadoViaje(v2.id, "FINALIZADO", actor);
+    // Viajes vinculados a la cosecha (vínculo de datos anteriores a FB-109: el formulario ya no lo carga)
+    await prisma.viaje.updateMany({ where: { id: { in: [v1.id, v2.id] } }, data: { cosechaId: co.id } });
 
     const r = await resultadoDeSiembra(c.s1);
     expect(r.resultado.insumos.toString()).toBe("900000");

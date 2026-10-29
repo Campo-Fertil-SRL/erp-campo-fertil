@@ -79,7 +79,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Destino">{v.destino.nombre}</Dato>
             <Dato t="Producto">{v.producto?.nombre ?? "—"}</Dato>
             <Dato t="CTG / N° de remito">{v.cartaPorte ?? "—"}</Dato>
-            <Dato t="Km del viaje">{v.kmCargados ?? v.kmReales ?? "—"}</Dato>
+            <Dato t="Km CTG/RTO">{v.kmCargados ?? "—"}</Dato>
+            <Dato t="Km reales">{v.kmReales ?? "—"}</Dato>
             <Dato t="Toneladas en origen">{tn(v.toneladas)}</Dato>
             <Dato t="Toneladas en destino">{tn(v.toneladasDestino)}</Dato>
             <Dato t="Diferencia destino − origen">{dif ? <span className={dif.diferencia.isNegative() ? "text-red-700" : ""}>{tn(dif.diferencia.toString())} t</span> : "—"}</Dato>
@@ -93,7 +94,6 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
               </>
             )}
             {tienePermiso(u, "facturacion.ver") && <Dato t="Facturación">{v.factura ? <Link className="text-marca-700 hover:underline" href={`/facturas/${v.factura.id}`}>{nombreComprobante(v.factura)}</Link> : v.estado === "FINALIZADO" && Number(v.importe) > 0 ? <Link className="text-marca-700 hover:underline" href={`/facturas/nueva?cliente=${v.clienteId}`}>Sin facturar · facturar</Link> : "—"}</Dato>}
-            <Dato t="Mercadería">{v.mercaderiaPropia ? <>Propia · campo {v.campo ? <Link className="text-marca-700 hover:underline" href={`/campos/${v.campo.id}`}>{v.campo.nombre}</Link> : "—"}{v.lote ? ` · lote ${v.lote.nombre}` : ""}{v.toneladasNetas ? <span className="block text-xs text-gray-600">Neto después de secado y limpieza: <b>{tn(v.toneladasNetas)} t</b>{v.mermaPorcentaje ? ` (merma ${num(v.mermaPorcentaje)} %)` : ""}</span> : <span className="block text-xs text-gray-500">Sin neto cargado (se toma lo descargado)</span>}</> : "De terceros"}</Dato>
             <Dato t="Facturación al cliente">{pesos(v.importe)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">Con IVA {num(ivaCliente.alicuota)} %: <b>{pesos(ivaCliente.total)}</b></span></Dato>
             {v.tipoTransporte === "CONTRATADO" ? (
               <Dato t="A pagar al fletero">{pesos(v.fleteroImporte)} <span className="text-xs text-gray-500">neto sin IVA</span><span className="block text-xs text-gray-600">{ivaFletero.alicuota ? <>Con IVA {num(ivaFletero.alicuota)} %: <b>{pesos(ivaFletero.total)}</b></> : "No factura IVA"}</span></Dato>

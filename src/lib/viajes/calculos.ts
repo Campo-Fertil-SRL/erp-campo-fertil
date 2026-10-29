@@ -195,7 +195,7 @@ export interface KmViaje {
 
 /** Km de un viaje: si no se informó el desglose, un viaje con carga cuenta todo como cargado. */
 export function kmDe(v: KmViaje): { total: number; cargados: number; vacios: number } {
-  const total = v.kmReales ?? v.kmEstimados ?? 0;
+  const total = v.kmReales ?? v.kmCargados ?? v.kmEstimados ?? 0; // FB-109: sin km reales, los CTG/RTO
   const cargados = v.kmCargados ?? (v.kmVacios !== null ? Math.max(0, total - v.kmVacios) : total);
   const vacios = v.kmVacios ?? Math.max(0, total - cargados);
   return { total, cargados, vacios };
@@ -299,26 +299,4 @@ export function comisionViaje(base: string | null, valor: Decimal.Value | null, 
     default:
       return new Decimal(0);
   }
-}
-
-/**
- * Neto de la mercadería propia después del secado y la limpieza (FB-085). Se informa el % de merma (humedad + basura)
- * o las toneladas netas, y el otro valor se calcula sobre lo descargado (o lo cargado si no hay descarga).
- * Si vienen los dos, mandan las toneladas netas (es el dato medido) y el % se recalcula.
- */
-export function netoViaje(v: { toneladas?: Decimal.Value | null; toneladasDestino?: Decimal.Value | null; mermaPorcentaje?: Decimal.Value | null; toneladasNetas?: Decimal.Value | null }):
-  { netas: Decimal | null; merma: Decimal | null; error?: { campo: "mermaPorcentaje" | "toneladasNetas"; mensaje: string } } {
-  const val = (x: Decimal.Value | null | undefined) => (x === null || x === undefined || x === "" ? null : new Decimal(x));
-  const base = val(v.toneladasDestino) ?? val(v.toneladas);
-  const netas = val(v.toneladasNetas), merma = val(v.mermaPorcentaje);
-  if (netas !== null) {
-    if (!netas.gt(0)) return { netas: null, merma: null, error: { campo: "toneladasNetas", mensaje: "Tienen que ser más de 0" } };
-    if (base && netas.gt(base)) return { netas: null, merma: null, error: { campo: "toneladasNetas", mensaje: "No pueden superar lo descargado" } };
-    return { netas: netas.toDecimalPlaces(4), merma: base && base.gt(0) ? new Decimal(1).sub(netas.div(base)).mul(100).toDecimalPlaces(4) : null };
-  }
-  if (merma !== null) {
-    if (merma.isNegative() || merma.gte(100)) return { netas: null, merma: null, error: { campo: "mermaPorcentaje", mensaje: "Entre 0 y 100 %" } };
-    return { netas: base ? base.mul(new Decimal(100).sub(merma)).div(100).toDecimalPlaces(4) : null, merma: merma.toDecimalPlaces(4) };
-  }
-  return { netas: null, merma: null };
 }

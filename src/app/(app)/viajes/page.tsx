@@ -39,7 +39,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
 
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
-    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, campo: true, producto: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
+    prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, producto: true }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     prisma.viaje.count({ where }),
     prisma.unidad.findMany({ orderBy: { nombre: "asc" } }),
     prisma.chofer.findMany({ orderBy: { apellido: "asc" } }),
@@ -96,7 +96,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
             celdas: {
               numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</span>, v.numero),
               fecha: cel(<span className="whitespace-nowrap">{fecha(v.fecha)}</span>, v.fecha),
-              cliente: cel(<>{v.cliente.razonSocial}{v.mercaderiaPropia && <div className="text-xs text-marca-700">Propia · {v.campo?.nombre ?? "—"}</div>}</>, v.cliente.razonSocial),
+              cliente: cel(<>{v.cliente.razonSocial}</>, v.cliente.razonSocial),
               recorrido: cel(`${v.origen.nombre} → ${v.destino.nombre}`),
               origen: cel(v.origen.nombre), destino: cel(v.destino.nombre),
               producto: cel(v.producto?.nombre ?? "—", v.producto?.nombre ?? null),

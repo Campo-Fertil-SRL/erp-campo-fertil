@@ -423,13 +423,6 @@ async function cargarDemoAgro(adminId: number): Promise<string> {
     }
     await prisma.siembra.update({ where: { id: s.id }, data: { hectareasCosechadas: String(s.ha) } });
   }
-  // Viajes demo de maíz desde La Esperanza → vinculados a la primera cosecha de maíz de ese campo
-  const cosechaMaiz = await prisma.cosecha.findFirst({ where: { esDemo: true, siembra: { cultivoId: maiz, campaniaId: c25.id, lote: { campo: { nombre: "[DEMO] La Esperanza" } } } }, orderBy: { id: "asc" } });
-  const esperanza = await prisma.campo.findFirst({ where: { esDemo: true, nombre: "[DEMO] La Esperanza" } });
-  // Todo lo que sale del campo La Esperanza es mercadería propia
-  if (esperanza) await prisma.viaje.updateMany({ where: { esDemo: true, origen: { nombre: "[DEMO] Campo La Esperanza" } }, data: { mercaderiaPropia: true, campoId: esperanza.id } });
-  if (cosechaMaiz) await prisma.viaje.updateMany({ where: { esDemo: true, producto: { nombre: "Maíz" }, origen: { nombre: "[DEMO] Campo La Esperanza" } }, data: { cosechaId: cosechaMaiz.id } });
-
   // Gastos agrícolas prorrateados
   for (const [campania, desc, cat, importe, metodo, campoNombre] of [
     [c25, "[DEMO] Alquiler El Ombú 2025/2026", "Alquiler", "52000000", "HECTAREAS", "[DEMO] El Ombú"],

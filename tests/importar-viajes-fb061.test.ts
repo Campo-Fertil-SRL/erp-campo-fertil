@@ -76,7 +76,7 @@ describe("FB-061: importación de viajes ya realizados", () => {
     const r = await confirmarImportacionViajes(ok, actor);
     expect(r).toMatchObject({ ok: true, r: { viajes: 2, finalizados: 1, pendientes: 1, clientes: 1, lugares: 2 } });
     const viajes = await prisma.viaje.findMany({ orderBy: { numero: "asc" }, include: { origen: true, destino: true, cliente: true } });
-    expect(viajes[0]).toMatchObject({ estado: "FINALIZADO", cartaPorte: "10101", kmReales: 320, retornoEstado: "NO_APLICA" });
+    expect(viajes[0]).toMatchObject({ estado: "FINALIZADO", cartaPorte: "10101", kmCargados: 320, kmReales: null, retornoEstado: "NO_APLICA" });
     expect(viajes[0].toneladasDestino?.toString()).toBe("30.15");
     expect(viajes[0].importe.toString()).toBe("753750");
     expect(viajes[0].comisionImporte.toString()).toBe("60300"); // 8 % de la ficha sobre la misma tarifa

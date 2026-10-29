@@ -6,7 +6,8 @@ const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", curr
 /**
  * Suma de renglones elegidos con Ctrl + clic (Cmd + clic en Mac) (FB-101). Envuelve una tabla cuyas filas tienen
  * `data-suma-clave` y `data-suma-importe`; resalta las elegidas y muestra cantidad, a favor, en contra y neto.
- * Ctrl + clic sobre un enlace sigue abriéndolo en otra pestaña. Esc o «Limpiar» desmarcan todo.
+ * Ctrl + clic sobre un enlace sigue abriéndolo en otra pestaña. Esc o «Limpiar» desmarcan todo. La suma queda flotando
+ * abajo de la pantalla (FB-112), así se ve aunque la tabla sea larga.
  */
 export function SumaSeleccion({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -16,7 +17,7 @@ export function SumaSeleccion({ children }: { children: ReactNode }) {
   useEffect(() => {
     ref.current?.querySelectorAll<HTMLElement>("[data-suma-clave]").forEach((tr) => {
       const on = elegidos.has(tr.dataset.sumaClave!);
-      tr.classList.toggle("!bg-acento-100", on);
+      tr.classList.toggle("!bg-marca-100", on); // color de la empresa, un poco más fuerte que el del mouse
       tr.setAttribute("aria-selected", on ? "true" : "false");
     });
   }, [elegidos]);
@@ -46,7 +47,7 @@ export function SumaSeleccion({ children }: { children: ReactNode }) {
     <div ref={ref} onClick={clic} onMouseDown={(e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }}>
       {children}
       {elegidos.size > 0 ? (
-        <div className="sticky bottom-0 mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md border border-acento-300 bg-acento-50 px-3 py-2 text-sm shadow">
+        <div role="status" className="fixed bottom-4 right-4 z-30 flex w-[min(42rem,calc(100%-2rem))] flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border border-marca-200 bg-white px-4 py-2.5 text-sm shadow-lg">
           <b>{elegidos.size} seleccionado(s)</b>
           <span className="text-green-700">A favor: {pesos(aFavor)}</span>
           <span className="text-red-700">En contra: {pesos(enContra)}</span>
