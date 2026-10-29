@@ -110,7 +110,7 @@ export async function anularGastoAccion(viajeId: number, gastoId: number) {
  * Alta rápida desde el viaje de un cliente, producto u origen/destino que no existe.
  * Queda marcado "revisar" para que el responsable complete la ficha en su maestro.
  */
-export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar", nombre: string): Promise<{ ok: true; opcion: { valor: string; etiqueta: string } } | { ok: false; error: string }> {
+export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar" | "fletero", nombre: string): Promise<{ ok: true; opcion: { valor: string; etiqueta: string } } | { ok: false; error: string }> {
   let u;
   try {
     u = await requerirPermiso(["viajes.crear", "viajes.editar"]);
@@ -127,6 +127,13 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar", 
       let c = await prisma.cliente.findFirst({ where: { razonSocial: igual } });
       if (!c) { c = await prisma.cliente.create({ data: { razonSocial: n, revisar: true } }); await alta("clientes", c.id); }
       return { ok: true, opcion: { valor: String(c.id), etiqueta: c.razonSocial } };
+    }
+    // Fletero (FB-122): proveedor con rubro «Fletero»; su ficha (CUIT, condición fiscal) se completa en Proveedores
+    if (tipo === "fletero") {
+      let f = await prisma.proveedor.findFirst({ where: { razonSocial: igual } });
+      if (!f) { f = await prisma.proveedor.create({ data: { razonSocial: n, rubro: "Fletero", observaciones: "Alta rápida desde un viaje: completar CUIT y condición fiscal" } }); await alta("proveedores", f.id); }
+      else if (!f.activo) return { ok: false, error: `${f.razonSocial} existe pero está dado de baja en Proveedores` };
+      return { ok: true, opcion: { valor: String(f.id), etiqueta: f.razonSocial } };
     }
     if (tipo === "producto") {
       let p = await prisma.productoCarga.findFirst({ where: { nombre: igual } });
