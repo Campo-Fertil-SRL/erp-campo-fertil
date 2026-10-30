@@ -12,6 +12,10 @@ read -r -p "Pegá la dirección de la base de Neon (postgresql://…) y Enter: "
 DB_URL=$(printf '%s' "$DB_URL" | sed -e 's/\x1b\[20[01]~//g' -e 's/\^\[\[20[01]~//g' | tr -d '[:space:][:cntrl:]')
 DB_URL="postgresql://$(printf '%s' "$DB_URL" | sed -E 's#^.*postgres(ql)?://##; s#postgres(ql)?://.*$##')"
 case "$DB_URL" in postgresql://?*@?*) ;; *) echo "[ERP] Eso no parece una dirección postgresql://usuario:clave@servidor/base" >&2; exit 1 ;; esac
+# Las opciones de la dirección (?sslmode=require&…) se reemplazan por la variable PGSSLMODE: así un pegado incompleto
+# o duplicado de esa parte no rompe la conexión (Neon exige SSL)
+DB_URL="${DB_URL%%\?*}"
+export PGSSLMODE=require
 echo "[ERP] 1/3 Copiando los datos de Neon (solo lectura)…"
 salida=$(DB_URL="$DB_URL" scripts/db/backup-db.sh erp_desde_neon | tail -1)
 unset DB_URL
