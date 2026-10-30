@@ -17,8 +17,10 @@ echo   7 - Abrir ERP en el navegador
 echo   8 - Salir
 echo   9 - Preparar esta PC (primera vez)
 echo.
-echo   PRUEBAS ONLINE (Netlify + Neon)
-echo  10 - Backup de la base de pruebas online
+echo   SERVIDOR (erp.campofertilsrl.com)
+echo  10 - Backup del servidor (lo baja a esta PC)
+echo.
+echo   PRUEBAS ONLINE VIEJAS (Netlify + Neon, ya sin uso)
 echo  11 - Restaurar un backup en las pruebas online
 echo  12 - Limpiar las pruebas online (dejar solo choferes, unidades y campos)
 echo.
@@ -35,7 +37,7 @@ if "%op%"=="5" set "S=restaurar"
 if "%op%"=="6" set "S=diagnosticar"
 if "%op%"=="7" set "S=abrir"
 if "%op%"=="9" set "S=preparar"
-if "%op%"=="10" set "S=backup-online"
+if "%op%"=="10" set "S=backup-servidor"
 if "%op%"=="11" set "S=restaurar-online"
 if "%op%"=="12" set "S=limpiar-online"
 if "%op%"=="13" set "S=borrar-campos"

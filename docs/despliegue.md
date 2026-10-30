@@ -194,6 +194,8 @@ Scripts en `scripts/vps/` (como root, en `/opt/erp`):
    `<ip>.sslip.io`; con dominio: `bash scripts/vps/instalar.sh erp.midominio.com.ar` (después del registro A).
 3. **Traer los datos de Neon:** `bash scripts/vps/traer-de-neon.sh` (pide la dirección de Neon sin mostrarla; backup, RESTAURAR, todo o nada).
 4. **Actualizar:** `bash scripts/vps/actualizar.sh` (backup previo + `git pull` + reconstrucción).
+5. **Copia en la PC:** `ERP.bat → 10` hace un backup en el servidor y lo baja a `backups\servidor` por SSH (llave
+   `%USERPROFILE%\.ssh\erp_servidor`; la primera vez se autoriza pegando un comando en la consola web).
 
 ## 6. Dominio
 
