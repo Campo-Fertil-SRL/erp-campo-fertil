@@ -6,7 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 read -r -s -p "Pegá la dirección de la base de Neon (postgresql://…) y Enter: " DB_URL; echo
-case "$DB_URL" in postgresql://*|postgres://*) ;; *) echo "[ERP] Eso no parece una dirección postgresql://" >&2; exit 1 ;; esac
+# La consola web de Hostinger agrega marcas al pegar (ESC[200~ … ESC[201~) y a veces el texto se pega dos veces:
+# se quitan las marcas, los espacios y lo que sobre después de la primera dirección.
+DB_URL=$(printf '%s' "$DB_URL" | sed -e 's/\x1b\[20[01]~//g' -e 's/\^\[\[20[01]~//g' | tr -d '[:space:][:cntrl:]')
+DB_URL="postgresql://$(printf '%s' "$DB_URL" | sed -E 's#^.*postgres(ql)?://##; s#postgres(ql)?://.*$##')"
+case "$DB_URL" in postgresql://?*@?*) ;; *) echo "[ERP] Eso no parece una dirección postgresql://usuario:clave@servidor/base" >&2; exit 1 ;; esac
 echo "[ERP] 1/3 Copiando los datos de Neon (solo lectura)…"
 salida=$(DB_URL="$DB_URL" scripts/db/backup-db.sh erp_desde_neon | tail -1)
 unset DB_URL
