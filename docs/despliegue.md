@@ -185,6 +185,16 @@ docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --bu
 Actualizaciones en el VPS: `git pull && docker compose -f docker-compose.yml -f docker-compose.production.yml up -d --build`
 (previo `pg_dump`). Los backups automáticos funcionan igual en el VPS (servicio `backup`); para la copia externa conviene montar un disco o sincronizar `backups/` con un almacenamiento de objetos.
 
+### Instalación guiada en Hostinger (FB-108)
+Scripts en `scripts/vps/` (como root, en `/opt/erp`):
+1. **Acceso al repositorio (privado):** en la terminal del VPS se crea una clave de solo lectura
+   (`ssh-keygen -t ed25519 -N "" -f ~/.ssh/erp_github`) y su parte pública se agrega como *deploy key* (solo lectura) del repositorio.
+2. **Instalar:** `git clone git@github.com:andylema10-svg/erp-agro-transporte.git /opt/erp && cd /opt/erp && bash scripts/vps/instalar.sh`
+   → Docker, firewall (22/80/443), `.env` con contraseñas aleatorias (chmod 600) y arranque con HTTPS. Sin dominio usa
+   `<ip>.sslip.io`; con dominio: `bash scripts/vps/instalar.sh erp.midominio.com.ar` (después del registro A).
+3. **Traer los datos de Neon:** `bash scripts/vps/traer-de-neon.sh` (pide la dirección de Neon sin mostrarla; backup, RESTAURAR, todo o nada).
+4. **Actualizar:** `bash scripts/vps/actualizar.sh` (backup previo + `git pull` + reconstrucción).
+
 ## 6. Dominio
 
 Comprar el dominio → crear un registro **A** apuntando a la IP del VPS → poner `ERP_DOMINIO=erp.midominio.com.ar`
