@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 20 h 24 m | 7 h 26 m | — | 4 h 30 m | **32 h 20 m** |
-| **Total trabajo** | | | | | **37 h 43 m** |
+| **Interactivo** | 20 h 24 m | 7 h 36 m | — | 5 h 10 m | **33 h 10 m** |
+| **Total trabajo** | | | | | **38 h 33 m** |
 | **Usuaria: carga de datos** | | | | | **8 h 50 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -259,6 +259,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-29 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | FB-122: alta rápida de fletero desde el viaje; revisión en navegador |
 | 2026-10-29 | — | — | 0 h 15 m | Interactivo | Correcciones | 10 | FB-121: prueba de CI fallida al anular ida + retorno (el camión quedaba «En viaje» según el orden); se liberan los equipos al final; consulta de Hostinger (funciones adicionales) |
 | 2026-10-30 | — | — | 1 h 30 m | Interactivo | Despliegue/config. | 10 | FB-108: compra del VPS (destrabe de Hostinger), scripts de instalación / datos desde Neon / actualización, guía paso a paso en la consola web (deploy key, marcas de pegado, PostgreSQL 18 de Neon), instalación y restauración verificadas, backup manual |
+| 2026-10-30 | — | — | 0 h 10 m | Interactivo | Correcciones | 10 | FB-123: solo la versión abajo del menú |
+| 2026-10-30 | — | — | 0 h 40 m | Interactivo | Despliegue/config. | 10 | FB-108/124: dominio erp.campofertilsrl.com (registro A en Enom, HTTPS), mudanza final de datos y redirección de Netlify al servidor nuevo |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

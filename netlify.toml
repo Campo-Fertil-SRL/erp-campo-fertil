@@ -49,3 +49,11 @@
     # 1 hora (antes 7 días): el logo cambió y los navegadores tienen que tomar el nuevo; además las pantallas piden
     # el logo con «?v=versión», así cada versión nueva lo vuelve a descargar (FB-073)
     Cache-Control = "public, max-age=3600"
+
+# FB-124: el ERP se mudó al servidor propio (https://erp.campofertilsrl.com). Toda dirección de Netlify lleva allá
+# (302 temporal: si hiciera falta volver atrás, alcanza con sacar este bloque).
+[[redirects]]
+  from = "/*"
+  to = "https://erp.campofertilsrl.com/:splat"
+  status = 302
+  force = true

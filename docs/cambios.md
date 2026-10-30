@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.41.1 — Mudanza al servidor propio; solo la versión abajo del menú (2026-10-30)
+- **El ERP se mudó a https://erp.campofertilsrl.com** (servidor propio en Hostinger, FB-108/124). La dirección vieja de Netlify lleva sola a la nueva; los usuarios y contraseñas son los mismos.
+- **Abajo del menú (y en el login y Configuración) se ve solo la versión** (FB-123), sin «Etapa 10». En el servidor de producción no se muestra el entorno; en las pruebas sí (para no confundirlas).
+
 ## v0.41.0 — Anular viajes (también finalizados); botones Liquidaciones / Adelantos / Ajustes / Órdenes de pago con filtros; suma al centro; cuenta corriente con barra propia (2026-10-29)
 - **Fletero nuevo desde el viaje** (FB-122): con «Equipo de tercero», en «Fletero» se escribe el nombre y, si no existe, «+ Crear». Queda como proveedor con rubro «Fletero» (su CUIT y condición fiscal se completan después en Proveedores).
 - **Anular viajes, también los finalizados** (FB-121): desde la ficha del viaje («Anular el viaje», con motivo; si tiene retorno, se puede anular junto) o desde la lista de Viajes tildando varios y «Anular los tildados». Quedan visibles como **Anulado** (antes «Cancelado»), con el motivo en su historial, y dejan de contar en facturación, liquidaciones y resultados. Sirve para los viajes importados (entran finalizados). Todo o nada: no se anula un viaje liquidado o facturado (primero se anula esa liquidación o factura), ni una ida sin su retorno. Si estaba en curso, el camión y el acoplado vuelven a Disponible. Nada se borra.
