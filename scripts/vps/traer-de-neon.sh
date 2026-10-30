@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Trae los datos de las pruebas online (Neon) al ERP del VPS (FB-108). Solo LEE Neon. En el VPS: backup de seguridad
 # de lo que haya, confirmación escribiendo RESTAURAR y restauración todo o nada; después la app aplica sola las
-# migraciones que falten. La dirección de Neon se pide sin mostrarla y no se guarda en ningún archivo.
+# migraciones que falten. La dirección de Neon se pide en la consola y no se guarda en ningún archivo.
 # Uso (como root, en la carpeta del proyecto):  bash scripts/vps/traer-de-neon.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-read -r -s -p "Pegá la dirección de la base de Neon (postgresql://…) y Enter: " DB_URL; echo
+# Se ve al pegarla (en la consola web, sin verla parecía que no se pegaba); después se borra de la pantalla
+read -r -p "Pegá la dirección de la base de Neon (postgresql://…) y Enter: " DB_URL; clear
 # La consola web de Hostinger agrega marcas al pegar (ESC[200~ … ESC[201~) y a veces el texto se pega dos veces:
 # se quitan las marcas, los espacios y lo que sobre después de la primera dirección.
 DB_URL=$(printf '%s' "$DB_URL" | sed -e 's/\x1b\[20[01]~//g' -e 's/\^\[\[20[01]~//g' | tr -d '[:space:][:cntrl:]')
