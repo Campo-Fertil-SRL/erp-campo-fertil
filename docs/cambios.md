@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.41.1 — Solo la versión abajo del menú (2026-10-30)
+## v0.41.1 — Mudanza al servidor propio; solo la versión abajo del menú (2026-10-30)
+- **El ERP se mudó a https://erp.campofertilsrl.com** (servidor propio en Hostinger, FB-108/124). La dirección vieja de Netlify lleva sola a la nueva; los usuarios y contraseñas son los mismos.
 - **Abajo del menú (y en el login y Configuración) se ve solo la versión** (FB-123), sin «Etapa 10». En el servidor de producción no se muestra el entorno; en las pruebas sí (para no confundirlas).
 
 ## v0.41.0 — Anular viajes (también finalizados); botones Liquidaciones / Adelantos / Ajustes / Órdenes de pago con filtros; suma al centro; cuenta corriente con barra propia (2026-10-29)
