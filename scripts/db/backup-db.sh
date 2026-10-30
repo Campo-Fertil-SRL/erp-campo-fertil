@@ -14,8 +14,11 @@ if [ -n "${DB_URL:-}" ]; then
   if command -v pg_dump >/dev/null && { [ "${PG_LOCAL:-}" = "1" ] || [ "$(pg_dump --version | grep -oE "[0-9]+" | head -1)" -ge 17 ]; }; then
     pg_dump "$DB_URL" "${opts[@]}" -f "$archivo"
   else
-    # Sin pg_dump 17 en la máquina: se usa el de la imagen oficial de PostgreSQL (misma versión para todos)
-    docker run --rm -e DB_URL -v "$(pwd)/$DIR:/salida" postgres:17-alpine sh -c "pg_dump \"\$DB_URL\" ${opts[*]} -f /salida/$(basename "$archivo")"
+    # Sin pg_dump 17 en la máquina: se usa el de la imagen oficial de PostgreSQL. pg_dump no copia una base más nueva
+    # que él (ej. Neon con PostgreSQL 18), así que se usa la imagen de la versión del servidor si es 17 o más.
+    ver=$(docker run --rm -e DB_URL postgres:17-alpine sh -c 'psql "$DB_URL" -Atc "SHOW server_version_num"' 2>/dev/null | tr -dc '0-9' || true)
+    mayor=$(( ${ver:-170000} / 10000 )); [ "$mayor" -ge 17 ] || mayor=17
+    docker run --rm -e DB_URL -v "$(pwd)/$DIR:/salida" "postgres:${mayor}-alpine" sh -c "pg_dump \"\$DB_URL\" ${opts[*]} -f /salida/$(basename "$archivo")"
   fi
 else
   docker compose exec -T db pg_dump -U erp -d erp "${opts[@]}" > "$archivo"
