@@ -27,33 +27,21 @@ if ($yaConectado) {
     $reconectar = (Read-Host '  ¿Conectarlo de nuevo con otra cuenta? (escribí SI para cambiarla, o ENTER para seguir con la misma)') -ceq 'SI'
 }
 if (-not $yaConectado -or $reconectar) {
-    [void](Remoto "rclone config delete gdrive 2>/dev/null; rm -f /tmp/erp-rclone.log")
-    # Túnel: el navegador de esta PC habla con el servidor por SSH (puerto 53682, solo en esta PC)
-    $argsTunel = @('-N', '-L', '53682:127.0.0.1:53682', '-i', ('"{0}"' -f $script:Llave), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ExitOnForwardFailure=yes', $script:Servidor)
-    $tunel = Start-Process 'ssh' -ArgumentList $argsTunel -PassThru -WindowStyle Hidden
-    try {
-        # rclone espera el permiso de Google en el servidor (en segundo plano) con acceso solo a lo que crea el ERP
-        [void](Remoto "setsid nohup rclone config create gdrive drive scope=drive.file config_change_team_drive=false < /dev/null > /tmp/erp-rclone.log 2>&1 &")
-        $url = $null
-        for ($i = 0; $i -lt 30 -and -not $url; $i++) {
-            Start-Sleep -Seconds 2
-            $url = [regex]::Match((Remoto 'cat /tmp/erp-rclone.log 2>/dev/null').Salida, 'http://127\.0\.0\.1:53682/auth\?state=[A-Za-z0-9_-]+').Value
-        }
-        if (-not $url) { ERR 'El servidor no generó el enlace de Google.'; Info (Remoto 'tail -5 /tmp/erp-rclone.log').Salida; Fin 1 }
-        Write-Host ''
-        Write-Host '  Se abre el navegador: iniciá sesión con la cuenta de Google donde querés los backups y tocá «Permitir».' -ForegroundColor White
-        Write-Host "  Si no se abre solo, copiá este enlace en el navegador: $url" -ForegroundColor Yellow
-        Start-Process $url
-        $listo = $false
-        for ($i = 0; $i -lt 100 -and -not $listo; $i++) {  # hasta ~5 minutos
-            Start-Sleep -Seconds 3
-            $listo = (Remoto "rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 && echo si").Salida -match 'si'
-        }
-        if (-not $listo) { ERR 'No llegó el permiso de Google (¿se cerró el navegador sin tocar «Permitir»?). Volvé a intentar con ERP.bat → 14.'; Fin 1 }
-        OK 'Google Drive conectado'
-    } finally {
-        if ($tunel -and -not $tunel.HasExited) { Stop-Process -Id $tunel.Id -Force -ErrorAction SilentlyContinue }
-    }
+    # Restos de un intento anterior: un túnel viejo en esta PC o un rclone esperando en el servidor
+    Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '53682' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    [void](Remoto "pkill -f 'rclone config creat[e] gdrive' 2>/dev/null; rclone config delete gdrive 2>/dev/null; true")
+    Write-Host ''
+    Write-Host '  Ahora aparece un enlace que empieza con http://127.0.0.1:53682/auth…' -ForegroundColor White
+    Write-Host '  Abrilo: Ctrl + clic sobre el enlace (o copialo y pegalo en el navegador).' -ForegroundColor White
+    Write-Host '  Iniciá sesión con la cuenta de Google donde querés los backups y tocá «Permitir».' -ForegroundColor White
+    Write-Host '  Cuando el navegador diga «Success», esta ventana sigue sola.' -ForegroundColor White
+    Write-Host ''
+    # Una sola conexión: el túnel (el navegador de esta PC habla con el servidor por el puerto 53682) y rclone
+    # esperando el permiso de Google (acceso solo a lo que crea el ERP). Se ve todo en esta ventana.
+    & ssh -t -i $script:Llave -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -L 53682:127.0.0.1:53682 $script:Servidor 'rclone config create gdrive drive scope=drive.file config_is_local=true config_change_team_drive=false'
+    $listo = (Remoto "rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 && echo si").Salida -match 'si'
+    if (-not $listo) { ERR 'No quedó conectado Google Drive (¿se cerró el navegador sin tocar «Permitir»?). Volvé a intentar con ERP.bat → 14.'; Fin 1 }
+    OK 'Google Drive conectado'
 }
 
 Paso '4/4 Programando el backup diario y haciendo la primera subida'
