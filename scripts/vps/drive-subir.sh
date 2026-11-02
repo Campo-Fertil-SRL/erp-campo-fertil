@@ -8,7 +8,7 @@ cd "$(dirname "$0")/../.."
 CARPETA="${ERP_DRIVE_CARPETA:-Backups ERP}"
 DIAS="${ERP_DRIVE_DIAS:-30}"
 estado() { printf 'resultado=%s\nfecha=%s\nmensaje=%s\n' "$1" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$2" > backups/estado-drive.txt; echo "[ERP] $2"; }
-command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -q '^gdrive:$' || { estado error "Google Drive no está conectado (ERP.bat → 14)"; exit 1; }
+command -v rclone >/dev/null && rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 || { estado error "Google Drive no está conectado (ERP.bat → 14)"; exit 1; }
 salida=$(scripts/db/backup-db.sh erp_drive 2>&1) || { estado error "Falló el backup: $(echo "$salida" | tail -1)"; exit 1; }
 archivo=$(echo "$salida" | grep -oE 'backups/erp_drive_[^ ]+\.sql' | tail -1)
 [ -n "$archivo" ] || { estado error "No se encontró el backup recién hecho"; exit 1; }

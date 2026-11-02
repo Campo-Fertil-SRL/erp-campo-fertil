@@ -3,7 +3,7 @@
 # crea la carpeta, programa el cron (todas las noches, 00:30 hora de Argentina) y hace la primera subida.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-rclone listremotes | grep -q '^gdrive:$' || { echo "[ERP] Google Drive no está conectado." >&2; exit 1; }
+rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 || { echo "[ERP] Google Drive no está conectado." >&2; exit 1; }
 rclone mkdir "gdrive:${ERP_DRIVE_CARPETA:-Backups ERP}"
 cat > /etc/cron.d/erp-drive <<CRON
 # Backup diario del ERP a Google Drive (scripts/vps/drive-subir.sh)

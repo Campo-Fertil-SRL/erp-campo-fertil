@@ -19,7 +19,8 @@ if ($r.Codigo -ne 0) { ERR 'No se pudo preparar el servidor.'; Fin 1 }
 OK 'Servidor listo'
 
 Paso '3/4 Conectando con tu Google Drive'
-$yaConectado = (Remoto "rclone listremotes 2>/dev/null | grep -qx 'gdrive:' && echo si").Salida -match 'si'
+# Conectado = el Drive responde (un intento anterior a medias deja el remoto creado pero sin permiso)
+$yaConectado = (Remoto "rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 && echo si").Salida -match 'si'
 $reconectar = $false
 if ($yaConectado) {
     Info 'El servidor ya está conectado con un Google Drive.'
@@ -46,7 +47,7 @@ if (-not $yaConectado -or $reconectar) {
         $listo = $false
         for ($i = 0; $i -lt 100 -and -not $listo; $i++) {  # hasta ~5 minutos
             Start-Sleep -Seconds 3
-            $listo = (Remoto "rclone listremotes 2>/dev/null | grep -qx 'gdrive:' && echo si").Salida -match 'si'
+            $listo = (Remoto "rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 && echo si").Salida -match 'si'
         }
         if (-not $listo) { ERR 'No llegó el permiso de Google (¿se cerró el navegador sin tocar «Permitir»?). Volvé a intentar con ERP.bat → 14.'; Fin 1 }
         OK 'Google Drive conectado'
