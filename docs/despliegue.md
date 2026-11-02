@@ -196,8 +196,8 @@ Scripts en `scripts/vps/` (como root, en `/opt/erp`):
 4. **Actualizar:** `bash scripts/vps/actualizar.sh` (backup previo + `git pull` + reconstrucción).
 5. **Copia en la PC:** `ERP.bat → 10` hace un backup en el servidor y lo baja a `backups\servidor` por SSH (llave
    `%USERPROFILE%\.ssh\erp_servidor`; la primera vez se autoriza pegando un comando en la consola web).
-6. **Backup diario a Google Drive:** `ERP.bat → 14` (una vez) conecta el Drive con rclone (inicio de sesión de Google
-   por túnel SSH a la PC, acceso solo a lo que crea el ERP) y programa `scripts/vps/drive-subir.sh` todas las noches
+6. **Backup diario a Google Drive:** `ERP.bat → 14` (una vez) conecta el Drive con rclone (el permiso de Google se pide
+   en la PC con rclone para Windows y se pasa al servidor por SSH; acceso solo a lo que crea el ERP) y programa `scripts/vps/drive-subir.sh` todas las noches
    (00:30 AR) → carpeta «Backups ERP», 30 días. Estado: `backups/estado-drive.txt`; registro: `/var/log/erp-drive.log`.
 
 ## 6. Dominio

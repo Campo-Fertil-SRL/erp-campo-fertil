@@ -16,8 +16,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | Modo | Desarrollo | Correcciones | Pruebas autom. | Despliegue/config. | Total |
 |---|---|---|---|---|---|
 | **Autónomo** | 2 h 52 m | 0 h 11 m | 1 h 40 m | 0 h 40 m | **5 h 23 m** |
-| **Interactivo** | 20 h 24 m | 7 h 36 m | — | 6 h 50 m | **34 h 50 m** |
-| **Total trabajo** | | | | | **40 h 13 m** |
+| **Interactivo** | 20 h 24 m | 8 h 21 m | — | 6 h 50 m | **35 h 35 m** |
+| **Total trabajo** | | | | | **40 h 58 m** |
 | **Usuaria: carga de datos** | | | | | **8 h 50 m** |
 | **Usuaria: pruebas y consultas** | | | | | en curso desde el 28/09 00:24 |
 | Espera (no contabilizada) | | | | | 0 h 17 m + tiempo de pruebas de la usuaria |
@@ -264,6 +264,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-10-30 | — | — | 0 h 15 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.41.1 (merge PR #29), actualización del VPS y guía para cambiar la contraseña de Neon |
 | 2026-10-30 | — | — | 0 h 35 m | Interactivo | Despliegue/config. | 10 | FB-125: ERP.bat → 10 baja a la PC el backup del servidor (SSH con llave propia, verificación, retención) |
 | 2026-11-02 | — | — | 0 h 50 m | Interactivo | Despliegue/config. | 10 | FB-126: backup diario del servidor a Google Drive (rclone, OAuth por túnel SSH, cron, verificación); consultas (abrir el ERP y la conversación en otra PC, backups del viernes) |
+| 2026-11-02 | — | — | 0 h 45 m | Interactivo | Correcciones | 10 | FB-126: ajustes de la conexión con Google Drive (remoto a medias, sesión visible, permiso pedido en la PC, puerto ocupado); primera subida confirmada |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
