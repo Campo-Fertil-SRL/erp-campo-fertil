@@ -80,7 +80,7 @@ export async function pendientesDePago(choferId: number, db: Tx | typeof prisma 
 
 /** Saldo y pendientes de todos los choferes activos (listado de cuentas corrientes). */
 export async function resumenChoferes() {
-  const choferes = await prisma.chofer.findMany({ where: { activo: true }, orderBy: [{ apellido: "asc" }, { nombre: "asc" }] });
+  const choferes = await prisma.chofer.findMany({ where: { activo: true }, orderBy: { numero: "asc" } });
   return Promise.all(choferes.map(async (c) => {
     const [e, p] = await Promise.all([extractoChofer(c.id), pendientesDePago(c.id)]);
     return { chofer: c, saldo: e.saldo, liquidacionesAPagar: p.liquidaciones.length, adelantosSinDescontar: p.adelantos.length };

@@ -28,7 +28,7 @@ export interface EntradaComprobanteCliente {
 /** Viajes que se pueden facturar a un cliente: finalizados, con importe y todavía sin factura. */
 export function viajesFacturables(clienteId: number, tx: Tx | typeof prisma = prisma) {
   return tx.viaje.findMany({
-    where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, cliente: { interno: false } }, // los de la propia empresa no se facturan (FB-053)
+    where: { clienteId, estado: "FINALIZADO", facturaId: null, importe: { gt: 0 }, movimientoInterno: false, cliente: { interno: false } }, // los de la propia empresa no se facturan (FB-053)
     include: { origen: true, destino: true, producto: true },
     orderBy: [{ fecha: "asc" }, { numero: "asc" }],
   });
@@ -111,7 +111,7 @@ export async function emitirComprobanteCliente(e: EntradaComprobanteCliente, usu
       await bloquear(tx, LOCK_VENTAS);
       // Viajes: se revalidan dentro de la transacción (un viaje se factura una sola vez).
       const viajes = viajeIds.length ? await tx.viaje.findMany({ where: { id: { in: viajeIds } }, include: { origen: true, destino: true, producto: true, cliente: { select: { interno: true } } } }) : [];
-      if (viajes.some((v) => v.cliente.interno)) throw new ErrorFinanzas({ viajes: "Los viajes de la propia empresa (movimiento interno) no se facturan" });
+      if (viajes.some((v) => v.cliente.interno || v.movimientoInterno)) throw new ErrorFinanzas({ viajes: "Los viajes de la propia empresa (movimiento interno) no se facturan" });
       const ev: Errores = {};
       for (const vid of viajeIds) {
         const v = viajes.find((x) => x.id === vid);

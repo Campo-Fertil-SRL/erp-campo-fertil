@@ -458,6 +458,7 @@ model HistorialEstadoEquipo {
 
 model Chofer {
   id                   Int       @id @default(autoincrement())
+  numero               Int       @unique @default(autoincrement()) // FB-129: N° de chofer propio (1 - Albornoz), correlativo
   nombre               String
   apellido             String
   dni                  String    @unique
@@ -679,11 +680,18 @@ model Viaje {
   transportistaId  Int?       @map("transportista_id")
   transportista    Proveedor? @relation("ViajeTransportista", fields: [transportistaId], references: [id])
 
-  cartaPorte    String?  @map("carta_porte") // N° de CTG (carta de porte electrónica) o de remito (FB-026)
-  observaciones String?
-  esDemo        Boolean  @default(false) @map("es_demo")
-  creadoEn      DateTime @default(now()) @map("creado_en")
-  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+  cartaPorte        String?  @map("carta_porte") // N° de CTG (carta de porte electrónica) o de remito (FB-026)
+  // FB-130: tarifa llena (el chofer/fletero cobra la tarifa del cliente) o un % de ella; null = viajes anteriores
+  // (tarifa del chofer/fletero cargada aparte)
+  tarifaLlena       Boolean? @map("tarifa_llena")
+  porcentajeTarifa  Decimal? @map("porcentaje_tarifa") @db.Decimal(5, 2)
+  aforo             Boolean  @default(false) // FB-131: se afora (solo informativo)
+  // FB-132: movimiento interno (no se factura ni suma como ingreso); su RTO sale del talonario interno «2026-01»
+  movimientoInterno Boolean  @default(false) @map("movimiento_interno")
+  observaciones     String?
+  esDemo            Boolean  @default(false) @map("es_demo")
+  creadoEn          DateTime @default(now()) @map("creado_en")
+  actualizadoEn     DateTime @updatedAt @map("actualizado_en")
 
   gastos            GastoViaje[]
   historial         HistorialEstadoViaje[]
@@ -1835,6 +1843,7 @@ model AmortizacionCamion {
   equipo       Equipo   @relation(fields: [equipoId], references: [id])
   desde        DateTime @db.Date // primer día del mes desde el que rige
   valorMensual Decimal  @map("valor_mensual") @db.Decimal(14, 2)
+  cuotas       Int? // FB-134: cantidad de meses que se repite (null = hasta que se cargue otro)
   usuarioId    Int?     @map("usuario_id")
   creadoEn     DateTime @default(now()) @map("creado_en")
 

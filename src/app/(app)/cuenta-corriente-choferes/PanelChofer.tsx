@@ -46,7 +46,6 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
     ...pend.adelantos.map((a) => ({ id: a.id, tipo: "adelanto" as const, texto: `Adelanto ${numeroComprobante("ADELANTO", a.numero)}: ${a.concepto}`, importe: -Number(a.importe), fecha: iso(a.fecha) })),
   ].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const botones: { a: AccionPanel; texto: string; permiso: string }[] = [
-    { a: "liquidacion", texto: "Liquidación", permiso: "liquidaciones.ver" },
     { a: "adelanto", texto: "Adelanto", permiso: "adelantos.crear" },
     { a: "pago", texto: "Pago", permiso: "pagos_choferes.crear" },
     { a: "ajuste", texto: "Ajuste", permiso: "cuenta_corriente_choferes.ver" },

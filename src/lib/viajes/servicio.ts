@@ -34,6 +34,10 @@ export interface EntradaViaje {
   cartaPorte?: string; // N° de CTG o de remito
   kmCargados?: string; // FB-100/109: km CTG/RTO (los de la carta de porte; se proponen los del recorrido)
   kmReales?: string; // FB-109: km reales recorridos
+  tarifaLlena?: string; // FB-130: "SI" (el chofer/fletero cobra la tarifa del cliente) | "NO" (un %) | "" (tarifa aparte)
+  porcentajeTarifa?: string; // FB-130: % de la tarifa del cliente que se le paga, si no es llena
+  aforo?: string; // FB-131: "1" si se afora (informativo)
+  movimientoInterno?: string; // FB-132: "1" si es movimiento interno (RTO del talonario interno)
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
   retornoOrigenId?: string;
   retornoDestinoId?: string;
@@ -62,6 +66,10 @@ type Datos = {
   cartaPorte: string | null;
   kmCargados: number | null;
   kmReales: number | null;
+  tarifaLlena: boolean | null;
+  porcentajeTarifa: string | null;
+  aforo: boolean;
+  movimientoInterno: boolean;
   tieneRetorno: "SI" | "NO" | null;
   retornoOrigenId: number | null;
   retornoDestinoId: number | null;
@@ -123,6 +131,10 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
     kmCargados: entero(x.kmCargados, "kmCargados", e),
     kmReales: entero(x.kmReales, "kmReales", e),
+    tarifaLlena: x.tarifaLlena === "SI" ? true : x.tarifaLlena === "NO" ? false : null,
+    porcentajeTarifa: decimal(x.porcentajeTarifa, "porcentajeTarifa", e),
+    aforo: x.aforo === "1" || x.aforo === "on" || x.aforo === "true",
+    movimientoInterno: x.movimientoInterno === "1" || x.movimientoInterno === "on" || x.movimientoInterno === "true",
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
     retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
     retornoDestinoId: entero(x.retornoDestinoId, "retornoDestinoId", e),
@@ -138,6 +150,15 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     datos.transportistaId = null;
     datos.tarifaFleteroValor = null;
   }
+  // FB-130: con «tarifa llena» el chofer (o el fletero) cobra la tarifa del cliente; si no, el % indicado de ella
+  if (datos.tarifaLlena !== null) {
+    const pct = datos.tarifaLlena ? new Decimal(100) : datos.porcentajeTarifa ? new Decimal(datos.porcentajeTarifa) : null;
+    if (!datos.tarifaLlena && (!pct || !pct.gt(0) || pct.gt(100))) e.porcentajeTarifa = "Indicá el % que se paga (más de 0 y hasta 100)";
+    const valor = datos.tarifaClienteValor && pct && pct.gt(0) ? new Decimal(datos.tarifaClienteValor).mul(pct).div(100).toDecimalPlaces(2).toString() : null;
+    if (datos.tipoTransporte === "CONTRATADO") { datos.tarifaFleteroModalidad = datos.tarifaClienteModalidad; datos.tarifaFleteroValor = valor; }
+    else { datos.tarifaChoferModalidad = datos.tarifaClienteModalidad; datos.tarifaChoferValor = valor; }
+    if (datos.tarifaLlena) datos.porcentajeTarifa = null;
+  } else datos.porcentajeTarifa = null;
   if (!datos.tarifaClienteValor) datos.tarifaClienteModalidad = null;
   if (!datos.tarifaFleteroValor) datos.tarifaFleteroModalidad = null;
   if (!datos.tarifaChoferValor) datos.tarifaChoferModalidad = null;
@@ -318,6 +339,11 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       : datos.tieneRetorno === "NO" ? (actual?.retornoEstado === "VACIO" ? "VACIO" : "SIN_RETORNO")
       : actual?.retornoEstado ?? (destino?.zona?.requiereRetorno ? "PENDIENTE" : "NO_APLICA");
 
+    // FB-132: un movimiento interno lleva el RTO del talonario interno (año-correlativo, ej. 2026-01): se asigna al
+    // marcarlo (o si quedó sin número); después se respeta el que tenga
+    let cartaPorte = entrada.cartaPorte === undefined && actual ? actual.cartaPorte : datos.cartaPorte; // sin el campo, no se borra
+    if (entrada.movimientoInterno !== undefined && datos.movimientoInterno && (!actual?.movimientoInterno || !cartaPorte)) cartaPorte = await siguienteRtoInterno(tx, datos.fecha);
+
     const data = {
       fecha: datos.fecha, clienteId: datos.clienteId, origenId: datos.origenId, destinoId: datos.destinoId, productoId: datos.productoId,
       toneladas: datos.toneladas, toneladasDestino: datos.toneladasDestino, unidadId: datos.unidadId, camionId, acopladoId, choferId: datos.choferId,
@@ -326,10 +352,13 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       tarifaChoferModalidad: datos.tarifaChoferModalidad, tarifaChoferValor: datos.tarifaChoferValor, importeChofer: importeChofer.toString(),
       comisionReglaId: null, comisionBase: datos.tarifaChoferModalidad ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comision.toString(),
       comisionPorcentaje: null,
-      cartaPorte: datos.cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
+      cartaPorte, observaciones: datos.observaciones, viajeIdaId: datos.viajeIdaId, retornoEstado, estado,
       // Km CTG/RTO (FB-100) y km reales (FB-109): si el formulario no manda el campo, no se tocan los que ya tenía el viaje
       ...(entrada.kmCargados !== undefined ? { kmCargados: datos.kmCargados } : {}),
       ...(entrada.kmReales !== undefined ? { kmReales: datos.kmReales } : {}),
+      ...(entrada.tarifaLlena !== undefined ? { tarifaLlena: datos.tarifaLlena, porcentajeTarifa: datos.porcentajeTarifa } : {}),
+      ...(entrada.aforo !== undefined ? { aforo: datos.aforo } : {}),
+      ...(entrada.movimientoInterno !== undefined ? { movimientoInterno: datos.movimientoInterno } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
@@ -454,6 +483,16 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
       await tx.viaje.update({ where: { id }, data: { viajeIdaId: null } });
     }
   });
+}
+
+/** Próximo RTO interno del año del viaje (FB-132): «2026-01», «2026-02»… vuelve a 1 cada año. */
+export async function siguienteRtoInterno(tx: Tx, fecha: Date): Promise<string> {
+  const anio = fecha.getUTCFullYear();
+  // Bloqueo dentro de la transacción: dos viajes internos a la vez nunca toman el mismo número
+  await tx.$queryRawUnsafe(`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('rto_interno'))) t`);
+  const r = await tx.$queryRawUnsafe<{ n: number | null }[]>(
+    `SELECT MAX(split_part("carta_porte", '-', 2)::int) AS n FROM "viajes" WHERE "movimiento_interno" AND "carta_porte" ~ $1`, `^${anio}-[0-9]+$`);
+  return `${anio}-${String((r[0]?.n ?? 0) + 1).padStart(2, "0")}`;
 }
 
 /** Marca manualmente el retorno de un viaje de ida (vacío / sin retorno / pendiente). */

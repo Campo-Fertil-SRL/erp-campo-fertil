@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v0.42.0 — Viajes: tarifa llena o %, se afora, movimiento interno con RTO propio; N° de chofer; amortización por meses (2026-11-02)
+- **Tarifa al chofer/fletero: «¿Se paga tarifa llena?»** (FB-130). «Sí, llena»: cobra la misma tarifa que el cliente. «No, un %»: se escribe el % y cobra esa parte de la tarifa del cliente (ej. 85 %). También se puede dejar «Tarifa aparte» y cargarla a mano como siempre. Se ve en el detalle y en la exportación. Los viajes importados quedan como tarifa llena.
+- **«Se afora»** (FB-131): tilde informativo en el viaje.
+- **«Movimiento interno»** (FB-132): no se factura ni suma como ingreso en los resultados. Su RTO sale de un talonario interno por año (**2026-01, 2026-02…**, vuelve a 1 cada año); se asigna solo al guardar.
+- **Cada chofer tiene su número** (FB-129): «1 - Albornoz». Se asigna solo al crearlo (los ya cargados se numeraron por orden de alta). Aparece en la lista de choferes, en los viajes y en la cuenta corriente.
+- **Rentabilidad → Camiones y Estado de resultados de camiones** (FB-133): más espacio entre camión y camión, y debajo de la patente el chofer de ese camión (el de su equipo o, si no tiene, el chofer habitual).
+- **Amortizaciones con cantidad de meses** (FB-134): además de «desde el mes», se puede indicar cuántos meses se repite; vacío = hasta que se cargue otro valor.
+- **Cuenta corriente del chofer: se quitó el botón «Liquidación»** (FB-135), que traía todo lo pendiente sin preguntar. Las liquidaciones se arman desde el botón «Liquidaciones» de arriba, eligiendo el período.
+
 ## v0.41.1 — Mudanza al servidor propio; solo la versión abajo del menú (2026-10-30)
 - **El ERP se mudó a https://erp.campofertilsrl.com** (servidor propio en Hostinger, FB-108/124). La dirección vieja de Netlify lleva sola a la nueva; los usuarios y contraseñas son los mismos.
 - **Abajo del menú (y en el login y Configuración) se ve solo la versión** (FB-123), sin «Etapa 10». En el servidor de producción no se muestra el entorno; en las pruebas sí (para no confundirlas).

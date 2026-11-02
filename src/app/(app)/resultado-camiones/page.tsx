@@ -9,6 +9,7 @@ import { LINEAS, amortizacionesVigentes, amortizacionDelMes, resultadoCamiones }
 import { num, pesosEnteros } from "@/lib/formato";
 import { Decimal } from "decimal.js";
 import { guardarAmortizacionAccion } from "./acciones";
+import { choferesDeCamiones } from "@/lib/flota/choferCamion";
 
 export const metadata = { title: "Resultado de camiones" };
 
@@ -32,6 +33,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
   ]);
   const puedeAmort = tienePermiso(u, "gastos_flota.crear");
   const camion = camiones.find((c) => c.id === camionId);
+  const choferCamion = await choferesDeCamiones(camiones.map((c) => c.id)); // FB-133
   const inicioMes = new Date(`${actual}-01T00:00:00Z`);
   const desglose = sp.desglose === "1";
   const linkDesglose = `/resultado-camiones?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? {} : { desglose: "1" }) })}`;
@@ -41,7 +43,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
 
   return (
     <>
-      <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${camion.interno}${camion.patente ? ` (${camion.patente})` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
+      <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${camion.interno}${camion.patente ? ` (${camion.patente})` : ""}${choferCamion.get(camion.id) ? ` · Chofer: ${choferCamion.get(camion.id)}` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/importar/gastos-flota" className="btn-secundario">Importar gastos</Link>}
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/gastos-flota/nuevo" className="btn-secundario">+ Gasto a mano</Link>}
         {tienePermiso(u, "km_equipos.ver") && <Link href="/km-equipos" className="btn-secundario">Km por mes</Link>}
@@ -49,9 +51,9 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
 
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
         <label className="block"><span className="etiqueta">Camión</span>
-          <select name="camion" defaultValue={camionId ?? ""} className="input w-56">
+          <select name="camion" defaultValue={camionId ?? ""} className="input w-80">
             <option value="">Flota completa</option>
-            {camiones.map((c) => <option key={c.id} value={c.id}>{c.interno}{c.patente ? ` · ${c.patente}` : ""}{c.activo ? "" : " (inactivo)"}</option>)}
+            {camiones.map((c) => <option key={c.id} value={c.id}>{c.interno}{c.patente ? ` · ${c.patente}` : ""}{choferCamion.get(c.id) ? ` — ${choferCamion.get(c.id)}` : ""}{c.activo ? "" : " (inactivo)"}</option>)}
           </select>
         </label>
         <label className="block"><span className="etiqueta">Desde</span><input type="month" name="desde" defaultValue={desde} className="input w-40" /></label>
@@ -123,25 +125,26 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
 
       <section className="tarjeta p-4">
         <h2 className="mb-1 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Amortizaciones</h2>
-        <p className="mb-3 text-sm text-gray-600">Valor mensual de cada camión: se repite todos los meses hasta que cargues uno nuevo (los meses anteriores no cambian). Para dejar de amortizar, cargá 0.</p>
+        <p className="mb-3 text-sm text-gray-600">Valor mensual de cada camión desde el mes que elijas: se repite la cantidad de meses indicada o, si la dejás vacía, todos los meses hasta que cargues uno nuevo (los meses anteriores no cambian). Para dejar de amortizar, cargá 0.</p>
         {puedeAmort && (
           <div className="mb-3 rounded-md border border-dashed border-marca-300 p-3">
             <FormRapido accion={guardarAmortizacionAccion} boton="Guardar" campos={[
               { nombre: "equipoId", etiqueta: "Camión", tipo: "opcion", requerido: true, opciones: amort.map((c) => ({ valor: String(c.id), etiqueta: `${c.interno}${c.patente ? ` · ${c.patente}` : ""}` })), ancho: "w-56" },
               { nombre: "desde", etiqueta: "Desde el mes", tipo: "mes", requerido: true, valor: actual, ancho: "w-44" },
               { nombre: "valor", etiqueta: "Valor mensual ($)", tipo: "numero", requerido: true, ancho: "w-40" },
+              { nombre: "cuotas", etiqueta: "Cantidad de meses (opcional)", tipo: "numero", ancho: "w-48" },
             ]} />
           </div>
         )}
         <div className="overflow-x-auto">
-          <table className="tabla">
+          <table className="tabla [&_tbody_td]:py-3 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-200">
             <thead><tr><th>Camión</th><th className="text-right">Este mes</th><th>Historial</th></tr></thead>
             <tbody>
               {amort.map((c) => (
                 <tr key={c.id}>
-                  <td className="font-medium">{c.interno}{c.patente ? ` · ${c.patente}` : ""}</td>
+                  <td className="font-medium">{c.interno}{c.patente ? ` · ${c.patente}` : ""}<div className="whitespace-nowrap text-xs font-normal text-gray-600">{choferCamion.get(c.id) ?? "Sin chofer asignado"}</div></td>
                   <td className="text-right">{c.historial.length ? pesosEnteros(amortizacionDelMes(c.historial, inicioMes).toString()) : <span className="text-xs text-gray-500">sin cargar</span>}</td>
-                  <td className="text-xs text-gray-600">{c.historial.map((h) => `desde ${etiquetaMes(mesDe(h.desde))}: ${pesosEnteros(h.valorMensual.toString())}`).join(" · ") || "—"}</td>
+                  <td className="text-xs text-gray-600">{c.historial.map((h) => `desde ${etiquetaMes(mesDe(h.desde))}: ${pesosEnteros(h.valorMensual.toString())}${h.cuotas ? ` × ${h.cuotas} mes(es)` : ""}`).join(" · ") || "—"}</td>
                 </tr>
               ))}
             </tbody>

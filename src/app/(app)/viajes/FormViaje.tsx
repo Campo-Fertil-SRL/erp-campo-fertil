@@ -153,7 +153,15 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Sel({ k: "productoId", label: "Producto", lista: listas.productos, crear: crearCon("producto", "productos") })}
           {Sel({ k: "origenId", label: "Origen", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
           {Sel({ k: "destinoId", label: "Destino", lista: listas.lugares, req: true, crear: crearCon("lugar", "lugares") })}
-          {Inp({ k: "cartaPorte", label: "CTG / N° de remito", ph: "N° de carta de porte o remito" })}
+          <div>
+            {Inp({ k: "cartaPorte", label: v.movimientoInterno === "1" ? "RTO interno" : "CTG / N° de remito", ph: v.movimientoInterno === "1" ? "Se asigna solo al guardar (ej. 2026-01)" : "N° de carta de porte o remito" })}
+            {/* FB-132 y FB-131 */}
+            <div className="mt-2 flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-1.5"><input type="checkbox" name="movimientoInterno" value="1" checked={v.movimientoInterno === "1"} onChange={(e) => tocar("movimientoInterno", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> Movimiento interno</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" name="aforo" value="1" checked={v.aforo === "1"} onChange={(e) => tocar("aforo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> Se afora</label>
+            </div>
+            {v.movimientoInterno === "1" && <p className="mt-1 text-xs text-gray-500">No se factura ni suma como ingreso. Si no tiene número, al guardar toma el próximo del talonario interno del año.</p>}
+          </div>
           <div>
             {Inp({ k: "kmCargados", label: "Km CTG/RTO", modo: "numeric", ph: "Se proponen los del recorrido" })}
             {sugeridas.kmCargados && v.kmCargados && <p className="mt-1 text-xs text-marca-700">Km guardados de este recorrido: podés cambiarlos.</p>}
@@ -194,9 +202,31 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
 
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Tarifas del viaje</legend>
+        {/* FB-130: tarifa llena (el chofer/fletero cobra la del cliente) o un % de ella */}
+        <div className="mb-3 flex flex-wrap items-end gap-4 text-sm">
+          <span className="font-medium">¿Se paga tarifa llena {contratado ? "al fletero" : "al chofer"}?</span>
+          <label className="flex items-center gap-1.5"><input type="radio" name="tarifaLlena" value="SI" checked={v.tarifaLlena === "SI"} onChange={() => tocar("tarifaLlena", "SI")} className="h-4 w-4 accent-marca-600" /> Sí, llena</label>
+          <label className="flex items-center gap-1.5"><input type="radio" name="tarifaLlena" value="NO" checked={v.tarifaLlena === "NO"} onChange={() => tocar("tarifaLlena", "NO")} className="h-4 w-4 accent-marca-600" /> No, un %</label>
+          {v.tarifaLlena === "NO" && <label className="flex items-center gap-1.5">% que se paga <input name="porcentajeTarifa" inputMode="decimal" value={v.porcentajeTarifa ?? ""} onChange={(e) => tocar("porcentajeTarifa", e.target.value)} className={`input !w-24 ${err.porcentajeTarifa ? "!border-red-400" : ""}`} placeholder="Ej. 90" /></label>}
+          {!v.tarifaLlena && <label className="flex items-center gap-1.5 text-gray-500"><input type="radio" name="tarifaLlena" value="" checked onChange={() => tocar("tarifaLlena", "")} className="h-4 w-4" /> Tarifa aparte (viaje anterior)</label>}
+        </div>
+        {err.porcentajeTarifa && <p className="-mt-2 mb-2 text-xs text-red-600">{err.porcentajeTarifa}</p>}
         <div className="grid gap-4 md:grid-cols-2">
           {Tarifa({ pref: "tarifaCliente", titulo: "Tarifa cliente", modos: MOD_TARIFA, importe: impCliente, ayuda: "Lo que se le factura al cliente." })}
-          {contratado
+          {v.tarifaLlena === "SI" || v.tarifaLlena === "NO" ? (() => {
+            const pct = v.tarifaLlena === "SI" ? 100 : n(v.porcentajeTarifa);
+            const val = n(v.tarifaClienteValor);
+            const valor = val !== null && pct !== null ? Math.round(val * pct) / 100 : null;
+            const imp = valor === null ? null : calc(v.tarifaClienteModalidad || "POR_TONELADA", String(valor), null);
+            return (
+              <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                <p className="mb-2 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">{contratado ? "Tarifa fletero" : "Tarifa chofer"}</p>
+                <p className="text-sm">{valor === null ? "Cargá la tarifa del cliente" + (v.tarifaLlena === "NO" ? " y el %" : "") : <>{pesos(valor)} {(v.tarifaClienteModalidad || "POR_TONELADA") === "POR_VIAJE" ? "por viaje" : "por tonelada"} <span className="text-gray-500">({v.tarifaLlena === "SI" ? "tarifa llena" : `${pct} % de la del cliente`})</span></>}</p>
+                <p className="mt-2 text-sm">Importe neto (sin IVA): <b>{imp === null ? "—" : pesos(imp)}</b></p>
+                <p className="text-xs text-gray-500">{contratado ? "Lo que se le paga al fletero (costo del viaje)." : "Monto del chofer por el viaje (neto). En su liquidación se le aplica el % de comisión de su ficha."}</p>
+              </div>
+            );
+          })() : contratado
             ? Tarifa({ pref: "tarifaFletero", titulo: "Tarifa fletero", modos: MOD_TARIFA, importe: impFletero, ayuda: "Lo que se le paga al fletero (costo del viaje)." })
             : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Monto que le corresponde al chofer por el viaje (neto). En su liquidación se le aplica el % de comisión de su ficha." })}
         </div>

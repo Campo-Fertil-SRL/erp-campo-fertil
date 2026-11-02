@@ -17,7 +17,7 @@ const normalizar = (s: string) =>
 
 /** Campos que se pueden importar (los calculados por el sistema se omiten). */
 export function camposImportables(def: EntidadDef): CampoDef[] {
-  return def.campos.filter((c) => !(c.soloAlta && c.ayuda?.toLowerCase().includes("calcula")));
+  return def.campos.filter((c) => !c.soloLectura && !(c.soloAlta && c.ayuda?.toLowerCase().includes("calcula")));
 }
 
 /** Plantilla CSV (separador ;, lista para abrir con Excel) con los títulos de las columnas y una fila de ayuda. */

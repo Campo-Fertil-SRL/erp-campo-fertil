@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Decimal } from "decimal.js";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { num, pesos, fecha } from "@/lib/formato";
+import { choferesDeCamiones } from "@/lib/flota/choferCamion";
 import { analisisTransporte, estadoResultados, type AnalisisTransporte } from "@/lib/costos/rentabilidad";
 import { periodoDe, periodosRapidos } from "@/lib/costos/periodo";
 import { Encabezado, Kpi, Vacio } from "@/components/ui";
@@ -23,6 +24,7 @@ export default async function Rentabilidad({ searchParams }: { searchParams: Pro
   const p = periodoDe(sp);
   const er = vista === "resumen" ? await estadoResultados(p.desde, p.hasta) : null;
   const t: AnalisisTransporte = er ? er.transporte : await analisisTransporte(p.desde, p.hasta);
+  const choferCamion = vista === "camiones" ? await choferesDeCamiones(t.camiones.map((c) => c.equipo.id)) : new Map<number, string>(); // FB-133
   const tab = (v: string, n: string) => <Link key={v} href={`/rentabilidad?vista=${v}&${p.qs}`} className={`-mb-px border-b-2 px-3 py-2 font-titulo text-sm font-semibold uppercase tracking-wide ${vista === v ? "border-acento-500 text-marca-900" : "border-transparent text-gray-500 hover:text-marca-700"}`}>{n}</Link>;
   const ingresos = t.viajes.reduce((a, x) => a.add(x.r.ingreso), new Decimal(0));
   return (
@@ -78,12 +80,12 @@ export default async function Rentabilidad({ searchParams }: { searchParams: Pro
       {vista === "camiones" && (
         <section className="tarjeta overflow-x-auto">
           {t.camiones.length === 0 ? <Vacio>No hay camiones.</Vacio> : (
-            <table className="tabla">
+            <table className="tabla [&_tbody_td]:py-3 [&_tbody_tr]:border-b [&_tbody_tr]:border-gray-200">
               <thead><tr><th>Camión</th><th className="text-right">Viajes</th><th className="text-right">Km</th><th className="text-right">Ingresos</th><th className="text-right">Chofer</th><th className="text-right">Combustible</th><th className="text-right">Peajes y viaje</th><th className="text-right">Manten.</th><th className="text-right">Cubiertas</th><th className="text-right">Seguros e imp.</th><th className="text-right">Otros</th><th className="text-right">Margen</th><th className="text-right">Costo/km</th><th className="text-right">Ingreso/km</th><th className="text-right">Días trab. / parado</th><th className="text-right">% productivo</th></tr></thead>
               <tbody>
                 {t.camiones.map((c) => (
                   <tr key={c.equipo.id}>
-                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/rentabilidad/camiones/${c.equipo.id}?${p.qs}`}>{c.equipo.patente ?? c.equipo.interno}</Link></td>
+                    <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/rentabilidad/camiones/${c.equipo.id}?${p.qs}`}>{c.equipo.patente ?? c.equipo.interno}</Link><div className="whitespace-nowrap text-xs font-normal text-gray-600">{choferCamion.get(c.equipo.id) ?? "Sin chofer asignado"}</div></td>
                     <td className="text-right">{c.viajes}</td><td className="text-right">{num(c.km)}</td>
                     <td className="text-right">{$(c.comp.ingresos)}</td><td className="text-right">{$(c.comp.chofer)}</td><td className="text-right">{$(c.comp.combustible)}</td>
                     <td className="text-right">{$(c.comp.peajes.add(c.comp.viaticos).add(c.comp.gastosViaje))}</td><td className="text-right">{$(c.comp.mantenimiento)}</td><td className="text-right">{$(c.comp.cubiertas)}</td>

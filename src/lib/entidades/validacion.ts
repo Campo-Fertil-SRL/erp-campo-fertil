@@ -109,7 +109,7 @@ export function validarEntidad(def: EntidadDef, valores: Valores, modo: "alta" |
   const datos: Datos = {};
   const errores: Errores = {};
   for (const campo of def.campos) {
-    if (modo === "edicion" && campo.soloAlta) continue;
+    if ((modo === "edicion" && campo.soloAlta) || campo.soloLectura) continue;
     const { valor, error } = convertir(campo, valores[campo.nombre]);
     datos[campo.nombre] = valor;
     if (error) errores[campo.nombre] = error;
