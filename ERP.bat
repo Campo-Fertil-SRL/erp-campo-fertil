@@ -19,6 +19,7 @@ echo   9 - Preparar esta PC (primera vez)
 echo.
 echo   SERVIDOR (erp.campofertilsrl.com)
 echo  10 - Backup del servidor (lo baja a esta PC)
+echo  14 - Backup diario del servidor a Google Drive (configurar una vez)
 echo.
 echo   PRUEBAS ONLINE VIEJAS (Netlify + Neon, ya sin uso)
 echo  11 - Restaurar un backup en las pruebas online
@@ -41,6 +42,7 @@ if "%op%"=="10" set "S=backup-servidor"
 if "%op%"=="11" set "S=restaurar-online"
 if "%op%"=="12" set "S=limpiar-online"
 if "%op%"=="13" set "S=borrar-campos"
+if "%op%"=="14" set "S=drive-servidor"
 if "%op%"=="8" exit /b 0
 if not defined S goto menu
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\%S%-erp.ps1"
