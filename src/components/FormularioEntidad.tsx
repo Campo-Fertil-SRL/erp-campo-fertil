@@ -49,7 +49,7 @@ export function FormularioEntidad({ def, valores, opciones, accion, modo, soloLe
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {s.campos.map((c) => (
               <Campo key={c.nombre} c={c} valor={vals[c.nombre] ?? ""} opciones={opciones[c.nombre] ?? c.opciones ?? []}
-                error={errores[c.nombre]} deshabilitado={soloLectura || (modo === "edicion" && !!c.soloAlta)} />
+                error={errores[c.nombre]} deshabilitado={soloLectura || !!c.soloLectura || (modo === "edicion" && !!c.soloAlta)} />
             ))}
           </div>
         </fieldset>

@@ -95,7 +95,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   for (const ch of choferes) {
     const sueldo = sueldoProrrateado(ch.sueldoFijo!.toString(), dias);
     const susViajes = propios.filter((v) => v.choferId === ch.id);
-    if (!susViajes.length) { sueldosSinViajes.push({ chofer: `${ch.apellido}, ${ch.nombre}`, importe: sueldo }); continue; }
+    if (!susViajes.length) { sueldosSinViajes.push({ chofer: `${ch.numero} - ${ch.apellido}, ${ch.nombre}`, importe: sueldo }); continue; }
     for (const [vid, parte] of repartir(sueldo, new Map(susViajes.map((v) => [v.id, 1])))) {
       const x = porViaje.get(vid)!;
       x.sueldo = x.sueldo.add(parte);
@@ -173,7 +173,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
     camiones: filasCamion.sort((a, b) => Number(b.viajes > 0 || !b.ind.costo.isZero()) - Number(a.viajes > 0 || !a.ind.costo.isZero()) || b.ind.margen.cmp(a.ind.margen)),
     viajes: filasViaje,
     clientes: agrupar((x) => String(x.v.clienteId), (x) => x.v.cliente.razonSocial),
-    choferes: agrupar((x) => (x.v.choferId ? String(x.v.choferId) : null), (x) => (x.v.chofer ? `${x.v.chofer.apellido}, ${x.v.chofer.nombre}` : "—")),
+    choferes: agrupar((x) => (x.v.choferId ? String(x.v.choferId) : null), (x) => (x.v.chofer ? `${x.v.chofer.numero} - ${x.v.chofer.apellido}, ${x.v.chofer.nombre}` : "—")),
     circuitos: agrupar((x) => `${x.v.origenId}-${x.v.destinoId}`, (x) => `${x.v.origen.nombre} → ${x.v.destino.nombre}`),
     fleteros: agrupar((x) => (x.v.tipoTransporte === "CONTRATADO" && x.v.transportistaId ? String(x.v.transportistaId) : null), (x) => x.v.transportista?.razonSocial ?? "—"),
     sinAsignar: { acoplados: acopladosSinAsignar, sueldos: sueldosSinViajes },
@@ -198,7 +198,7 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   // Transporte
   // Internos: cosecha propia sin facturar y los viajes de la propia empresa (Campo Fértil SRL, FB-053): no son ingreso;
   // su costo (camión, chofer, combustible) queda como gasto de movimiento interno dentro de Transporte.
-  const internos = t.viajes.filter((x) => x.v.cliente.interno && !x.v.facturaId);
+  const internos = t.viajes.filter((x) => (x.v.cliente.interno || x.v.movimientoInterno) && !x.v.facturaId);
   const ingresosFletes = suma(t.viajes, (x) => x.r.ingreso).sub(suma(internos, (x) => x.r.ingreso));
   const contratados = t.viajes.filter((x) => x.v.tipoTransporte === "CONTRATADO");
   const costoCamiones = t.camiones.reduce((a, c) => a.add(c.ind.costo), cero());

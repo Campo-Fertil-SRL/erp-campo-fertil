@@ -70,7 +70,7 @@ describe("rentabilidad integrada", () => {
     expect([s(c1.ind.costo), s(c1.ind.margen), c1.km, s(c1.ind.costoKm), s(c1.ind.ingresoKm), c1.ind.diasTrabajando, c1.ind.productivoPorc]).toEqual(["1010000", "490000", 1500, "673.33", "1000", 2, 6.7]);
     const c2 = t.camiones.find((c) => c.equipo.id === ctx.c2)!;
     expect([s(c2.ind.costo), s(c2.ind.margen), c2.viajes]).toEqual(["50000", "-50000", 0]);
-    expect(t.sinAsignar.sueldos.map((x) => [x.chofer, s(x.importe)])).toEqual([["Gómez, Ana", "90000"]]);
+    expect(t.sinAsignar.sueldos.map((x) => [x.chofer, s(x.importe)])).toEqual([["2 - Gómez, Ana", "90000"]]);
   });
 
   it("viajes con costo completo: directos + sueldo + costos de flota repartidos por facturación; agrupado por cliente y circuito", async () => {
@@ -82,7 +82,7 @@ describe("rentabilidad integrada", () => {
     expect(s(v(ctx.v1).costo.add(v(ctx.v2).costo))).toBe("1010000");
     expect(t.clientes.map((c) => [c.nombre, c.viajes, s(c.margen)])).toEqual([["Cerealera SA", 1, "306666.67"], ["Campo Fértil", 1, "183333.33"], ["Molino SA", 1, "100000"]]);
     expect(t.circuitos.map((c) => [c.nombre, c.viajes])).toEqual([["Villaguay → Rosario", 3]]);
-    expect(t.choferes.map((c) => [c.nombre, s(c.costo)])).toEqual([["Pérez, Juan", "1010000"]]);
+    expect(t.choferes.map((c) => [c.nombre, s(c.costo)])).toEqual([["1 - Pérez, Juan", "1010000"]]);
     expect(t.fleteros.map((c) => [c.nombre, s(c.costoDirecto)])).toEqual([["Fletes López", "300000"]]);
   });
 

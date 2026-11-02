@@ -8,7 +8,7 @@
 // · Gastos de flota por categoría (leyes sociales, seguro, patente, rastreo, revisión técnica, otros), combustible,
 //   mantenimientos (repuestos + mano de obra o servicio completo, y cubiertas) — los del acoplado van al tractor con
 //   el que viajó ese mes (o al de su equipo).
-// · Amortización: valor mensual cargado a mano por camión, que se repite hasta que se carga uno nuevo.
+// · Amortización: valor mensual cargado a mano por camión desde un mes, por una cantidad de meses o hasta que se carga uno nuevo.
 // · Indicador: litros de gasoil / km recorrido (km informados por mes, FB-088; si no hay, por el odómetro de las cargas).
 // · Km cargados (FB-099): suma de los km cargados de los viajes del mes (o los reales, si el viaje no los tiene) y su
 //   % sobre los km recorridos del mes.
@@ -46,10 +46,15 @@ export function lineaDeGasto(categoria: string): Linea {
 const vacias = (): Lineas => Object.fromEntries(LINEAS.map(([k]) => [k, cero()])) as Lineas;
 export const resultadoDe = (l: Lineas) => COSTOS.reduce((a, k) => a.sub(l[k]), l.facturacion);
 
-/** Valor de amortización que rige en un mes: el último cargado con «desde» hasta ese mes. */
-export function amortizacionDelMes(registros: { desde: Date; valorMensual: { toString(): string } }[], mes: Date): Decimal {
+/** Meses entre el inicio de «desde» y el de «mes» (0 = el mismo mes). */
+const mesesDesde = (desde: Date, mes: Date) => (mes.getUTCFullYear() - desde.getUTCFullYear()) * 12 + mes.getUTCMonth() - desde.getUTCMonth();
+
+/** Valor de amortización que rige en un mes: el último cargado con «desde» hasta ese mes; si se cargó por una
+ *  cantidad de meses (FB-134), después de la última cuota ya no amortiza. */
+export function amortizacionDelMes(registros: { desde: Date; valorMensual: { toString(): string }; cuotas?: number | null }[], mes: Date): Decimal {
   const r = registros.filter((x) => x.desde.getTime() <= mes.getTime()).sort((a, b) => b.desde.getTime() - a.desde.getTime())[0];
-  return r ? dec(r.valorMensual) : cero();
+  if (!r || (r.cuotas && mesesDesde(r.desde, mes) >= r.cuotas)) return cero();
+  return dec(r.valorMensual);
 }
 
 /** "2026-07" → primer y último día del mes (UTC). */
@@ -99,7 +104,7 @@ async function mesPorCamion(mes: string) {
   // Viajes: facturación a terceros, comisión del chofer, gastos y peajes
   for (const v of viajes) {
     const t = v.camionId!;
-    if (!v.cliente.interno) sumar(t, "facturacion", dec(v.importe));
+    if (!v.cliente.interno && !v.movimientoInterno) sumar(t, "facturacion", dec(v.importe)); // FB-132: el interno no se factura
     sumar(t, "liquidacionChoferes", dec(v.comisionImporte));
     if (v.choferId) liq.push({ camionId: t, choferId: v.choferId, comision: dec(v.comisionImporte), sueldo: cero(), ajustes: cero(), viajes: 1 });
     for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe));
@@ -193,7 +198,7 @@ export async function resultadoCamiones(desde: string, hasta: string, camionId?:
   const total = vacias();
   const choferesTotal = new Map<number, LiqChofer>();
   for (const m of meses) for (const [id, x] of m.choferes) { const c = choferesTotal.get(id) ?? { comision: cero(), sueldo: cero(), ajustes: cero(), viajes: 0 }; choferesTotal.set(id, { comision: c.comision.add(x.comision), sueldo: c.sueldo.add(x.sueldo), ajustes: c.ajustes.add(x.ajustes), viajes: c.viajes + x.viajes }); }
-  const nombres = new Map((await prisma.chofer.findMany({ where: { id: { in: [...choferesTotal.keys()] } }, select: { id: true, apellido: true, nombre: true } })).map((c) => [c.id, `${c.apellido}, ${c.nombre}`]));
+  const nombres = new Map((await prisma.chofer.findMany({ where: { id: { in: [...choferesTotal.keys()] } }, select: { id: true, numero: true, apellido: true, nombre: true } })).map((c) => [c.id, { numero: c.numero, nombre: `${c.numero} - ${c.apellido}, ${c.nombre}` }]));
   for (const m of meses) for (const [k] of LINEAS) total[k] = total[k].add(m.lineas[k]);
   const km = meses.reduce((a, m) => a + m.km, 0), litros = meses.reduce((a, m) => a.add(m.litros), cero());
   const kmCargadosTotal = meses.reduce((a, m) => a + m.kmCargados, 0);
@@ -203,8 +208,8 @@ export async function resultadoCamiones(desde: string, hasta: string, camionId?:
   return {
     ajustesSinClasificar,
     meses, total: { lineas: total, resultado: resultadoDe(total), km, litros, litrosKm: litrosKm(litros, km), viajes: meses.reduce((a, m) => a + m.viajes, 0), kmCargados: kmCargadosTotal, pctCargados: pctKm(kmCargadosTotal, km), choferes: choferesTotal },
-    // Choferes con algo en el período, ordenados por apellido
-    choferes: [...choferesTotal.keys()].map((id) => ({ id, nombre: nombres.get(id) ?? `Chofer ${id}` })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    // Choferes con algo en el período, por su número (FB-129)
+    choferes: [...choferesTotal.keys()].map((id) => ({ id, numero: nombres.get(id)?.numero ?? 0, nombre: nombres.get(id)?.nombre ?? `Chofer ${id}` })).sort((a, b) => a.numero - b.numero),
   };
 }
 

@@ -386,6 +386,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         tarifaModalidad: tarifa ? "POR_TONELADA" : null, tarifaValor: tarifa, importe: importe.toString(),
         tarifaChoferModalidad: conTarifaChofer ? "POR_TONELADA" : null, tarifaChoferValor: conTarifaChofer ? tarifa : null, importeChofer: importeChofer.toString(),
         comisionBase: conTarifaChofer ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comisionSobreTarifa(importeChofer, pct).toString(),
+        tarifaLlena: conTarifaChofer ? true : null, // FB-129: la planilla paga tarifa llena
         cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO",
       } });
       await aprenderDistancia(tx, viaje.origenId, viaje.destinoId, km, usuarioId); // FB-100: km del recorrido

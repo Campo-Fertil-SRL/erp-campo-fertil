@@ -52,6 +52,8 @@ export interface CampoDef {
   seccion?: string;
   /** No editable desde el formulario al editar (ej. estado de equipo: se cambia con historial) */
   soloAlta?: boolean;
+  /** Lo asigna el sistema (ej. N° de chofer, FB-129): se muestra pero no se carga ni se importa */
+  soloLectura?: boolean;
   /** Ocupa el ancho completo en el formulario */
   ancho?: boolean;
 }

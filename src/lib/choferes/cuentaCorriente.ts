@@ -66,6 +66,14 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
   return { movimientos: lista, saldoAnterior, saldo: movs.reduce((a, m) => a.add(m.importe), new Decimal(0)) };
 }
 
+/** Solo lo pendiente de pago (FB-136): liquidaciones a pagar, ajustes y adelantos sin orden de pago, con su propio
+ *  saldo acumulado. */
+export function soloPendiente(movimientos: MovimientoCC[], pend: Awaited<ReturnType<typeof pendientesDePago>>): MovimientoCC[] {
+  const claves = new Set([...pend.liquidaciones.map((l) => `l${l.id}`), ...pend.ajustes.map((j) => `j${j.id}`), ...pend.adelantos.map((a) => `a${a.id}`)]);
+  let s = new Decimal(0);
+  return movimientos.filter((m) => claves.has(m.clave)).map((m) => ({ ...m, saldo: (s = s.add(m.importe)) }));
+}
+
 const fmt = (x: Date) => x.toISOString().slice(0, 10).split("-").reverse().join("/");
 
 /** Lo que se puede elegir para pagar: liquidaciones revisadas o aprobadas sin pagar, ajustes y adelantos sin orden de pago. */
@@ -80,7 +88,7 @@ export async function pendientesDePago(choferId: number, db: Tx | typeof prisma 
 
 /** Saldo y pendientes de todos los choferes activos (listado de cuentas corrientes). */
 export async function resumenChoferes() {
-  const choferes = await prisma.chofer.findMany({ where: { activo: true }, orderBy: [{ apellido: "asc" }, { nombre: "asc" }] });
+  const choferes = await prisma.chofer.findMany({ where: { activo: true }, orderBy: { numero: "asc" } });
   return Promise.all(choferes.map(async (c) => {
     const [e, p] = await Promise.all([extractoChofer(c.id), pendientesDePago(c.id)]);
     return { chofer: c, saldo: e.saldo, liquidacionesAPagar: p.liquidaciones.length, adelantosSinDescontar: p.adelantos.length };

@@ -7,7 +7,7 @@ export async function opcionesViaje() {
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { camion: { include: { estado: true } }, acoplado: true } }),
-    prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: { apellido: "asc" } }),
+    prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: { numero: "asc" } }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
   ]);
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
@@ -21,7 +21,7 @@ export async function opcionesViaje() {
       chofer: String(u.choferId ?? u.camion.choferHabitualId ?? ""),
     })),
     choferes: choferes.map((c) => ({
-      ...o(c.id, `${c.apellido}, ${c.nombre}`),
+      ...o(c.id, `${c.numero} - ${c.apellido}, ${c.nombre}`),
       unidad: String(unidades.find((u) => u.choferId === c.id)?.id ?? unidades.find((u) => !u.choferId && u.camion.choferHabitualId === c.id)?.id ?? ""),
     })),
     transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),

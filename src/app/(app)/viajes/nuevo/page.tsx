@@ -11,7 +11,8 @@ export const metadata = { title: "Nuevo viaje" };
 export default async function NuevoViaje({ searchParams }: { searchParams: Promise<{ retornoDe?: string }> }) {
   await requerirPermisoPagina("viajes.crear");
   const opciones = await opcionesViaje();
-  const valores: Record<string, string> = { fecha: new Date().toISOString().slice(0, 10) };
+  // Los viajes nuevos arrancan con tarifa llena (FB-130)
+  const valores: Record<string, string> = { fecha: new Date().toISOString().slice(0, 10), tarifaLlena: "SI" };
   const idaId = Number((await searchParams).retornoDe);
   const ida = idaId ? await prisma.viaje.findUnique({ where: { id: idaId } }) : null;
   if (ida) {

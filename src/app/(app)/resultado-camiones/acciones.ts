@@ -16,6 +16,9 @@ export async function guardarAmortizacionAccion(_p: EstadoRapido, f: FormData): 
     const equipoId = Number(t(f, "equipoId"));
     const mes = t(f, "desde");
     const valor = parsearNumero(t(f, "valor"));
+    const cuotasTxt = t(f, "cuotas");
+    const cuotas = cuotasTxt ? Number(cuotasTxt) : null; // FB-134: cantidad de meses (vacío = hasta que se cargue otra)
+    if (cuotas !== null && (!Number.isInteger(cuotas) || cuotas < 1 || cuotas > 600)) return { mensaje: "Cantidad de meses inválida", errores: { cuotas: "Número entero de meses (vacío = sin límite)" } };
     if (!equipoId) return { mensaje: "Elegí el camión", errores: { equipoId: "Obligatorio" } };
     if (!/^\d{4}-\d{2}$/.test(mes)) return { mensaje: "Elegí el mes desde el que rige", errores: { desde: "Obligatorio" } };
     if (valor === null || valor === "NaN" || new Decimal(valor).isNegative()) return { mensaje: "Valor inválido", errores: { valor: "Número (0 para dejar de amortizar)" } };
@@ -23,9 +26,9 @@ export async function guardarAmortizacionAccion(_p: EstadoRapido, f: FormData): 
     if (!camion) return { mensaje: "Camión inexistente" };
     const desde = new Date(`${mes}-01T00:00:00Z`);
     const antes = await prisma.amortizacionCamion.findUnique({ where: { equipoId_desde: { equipoId, desde } } });
-    const a = await prisma.amortizacionCamion.upsert({ where: { equipoId_desde: { equipoId, desde } }, create: { equipoId, desde, valorMensual: valor, usuarioId: u.id }, update: { valorMensual: valor, usuarioId: u.id } });
+    const a = await prisma.amortizacionCamion.upsert({ where: { equipoId_desde: { equipoId, desde } }, create: { equipoId, desde, valorMensual: valor, cuotas, usuarioId: u.id }, update: { valorMensual: valor, cuotas, usuarioId: u.id } });
     await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "gastos_flota", registroId: a.id, antes, despues: { amortizacion: a } });
     revalidatePath("/resultado-camiones");
-    return { ok: true, mensaje: `Amortización de ${camion.interno} guardada desde ${mes.split("-").reverse().join("/")}.` };
+    return { ok: true, mensaje: `Amortización de ${camion.interno} guardada desde ${mes.split("-").reverse().join("/")}${cuotas ? `, por ${cuotas} mes(es)` : ""}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }

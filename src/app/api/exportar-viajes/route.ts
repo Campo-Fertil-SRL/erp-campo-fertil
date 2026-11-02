@@ -28,6 +28,7 @@ export async function GET(req: Request) {
       "N°", "Fecha", "Estado", "CTG / N° de remito", "Cliente", "Origen", "Destino", "Producto", "Toneladas origen", "Toneladas destino", "Diferencia (t)",
       "Transporte", "Equipo", "Tractor", "Acoplado", "Chofer", "Fletero", "Km CTG/RTO", "Km reales",
       "Tarifa cliente", "Facturación neta (sin IVA)", "Facturación con IVA", "Tarifa fletero", "Importe fletero neto (sin IVA)", "Importe fletero con IVA", "Tarifa chofer", "Importe chofer (neto)", "Comisión chofer", "Gastos", "Retorno de",
+      "Movimiento interno", "Se afora", "Tarifa llena al chofer/fletero", "% de tarifa",
     ],
     viajes.map((v) => [
       numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cartaPorte ?? "", v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "",
@@ -39,6 +40,7 @@ export async function GET(req: Request) {
       v.tarifaChoferValor ? `${n(v.tarifaChoferValor)} ${v.tarifaChoferModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : v.comisionValor ? `${n(v.comisionValor)} ${{ TONELADA: "por t", FACTURACION: "%", VIAJE: "por viaje", KM: "por km" }[v.comisionBase ?? ""] ?? ""}` : "",
       v.tarifaChoferModalidad ? n(v.importeChofer) : "", n(v.comisionImporte),
       n(v.gastos.reduce((a, g) => a + Number(g.importe), 0)), v.viajeIda ? numeroViaje(v.viajeIda.numero) : "",
+      v.movimientoInterno ? "Sí" : "No", v.aforo ? "Sí" : "No", v.tarifaLlena === true ? "Sí" : v.tarifaLlena === false ? "No" : "", v.tarifaLlena === false ? n(v.porcentajeTarifa) : "",
     ]),
   );
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "viajes", despues: { registros: viajes.length } });

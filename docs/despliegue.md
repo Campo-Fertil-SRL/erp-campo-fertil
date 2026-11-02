@@ -193,7 +193,8 @@ Scripts en `scripts/vps/` (como root, en `/opt/erp`):
    → Docker, firewall (22/80/443), `.env` con contraseñas aleatorias (chmod 600) y arranque con HTTPS. Sin dominio usa
    `<ip>.sslip.io`; con dominio: `bash scripts/vps/instalar.sh erp.midominio.com.ar` (después del registro A).
 3. **Traer los datos de Neon:** `bash scripts/vps/traer-de-neon.sh` (pide la dirección de Neon sin mostrarla; backup, RESTAURAR, todo o nada).
-4. **Actualizar:** `bash scripts/vps/actualizar.sh` (backup previo + `git pull` + reconstrucción).
+4. **Actualizar:** `bash scripts/vps/actualizar.sh` (backup previo verificado —se guardan los últimos 10 y se copia a Google Drive si está conectado— + `git pull` + reconstrucción).
+   **Automático (FB-137):** `bash scripts/vps/auto-activar.sh` (una sola vez) programa `/etc/cron.d/erp-actualizar`: cada 5 minutos `scripts/vps/auto-actualizar.sh` mira si `main` tiene algo nuevo; si es código, corre `actualizar.sh` (backup + actualización); si es solo documentación (`[sin-online]`), solo baja los archivos. Resultado en `backups/estado-actualizacion.txt` y `/var/log/erp-actualizar.log`. Para desactivarla: `rm /etc/cron.d/erp-actualizar`.
 5. **Copia en la PC:** `ERP.bat → 10` hace un backup en el servidor y lo baja a `backups\servidor` por SSH (llave
    `%USERPROFILE%\.ssh\erp_servidor`; la primera vez se autoriza pegando un comando en la consola web).
 6. **Backup diario a Google Drive:** `ERP.bat → 14` (una vez) conecta el Drive con rclone (el permiso de Google se pide

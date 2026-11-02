@@ -288,10 +288,11 @@ export const ENTIDADES: EntidadDef[] = [
     modelo: "chofer",
     permiso: "choferes",
     etiqueta: ["apellido", "nombre"],
-    orden: { apellido: "asc" },
+    orden: { numero: "asc" },
     busqueda: ["apellido", "nombre", "dni"],
-    columnas: ["apellido", "nombre", "dni", "licenciaCategoria", "licenciaVencimiento", "modalidadLiquidacion", "estado"],
+    columnas: ["numero", "apellido", "nombre", "dni", "licenciaCategoria", "licenciaVencimiento", "modalidadLiquidacion", "estado"],
     campos: [
+      { nombre: "numero", etiqueta: "N°", tipo: "entero", soloLectura: true, seccion: "Datos personales", ayuda: "Lo asigna el sistema al crear el chofer (correlativo)" },
       { nombre: "apellido", etiqueta: "Apellido", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "dni", etiqueta: "DNI", tipo: "texto", requerido: true, seccion: "Datos personales" },

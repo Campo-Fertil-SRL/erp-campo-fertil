@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const ch = Number.isInteger(id) ? await prisma.chofer.findUnique({ where: { id } }) : null;
   if (!ch) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
   const sp = new URL(req.url).searchParams;
-  const pdf = await pdfCuentaCorriente(id, aFecha(sp.get("desde")), aFecha(sp.get("hasta")));
+  const pdf = await pdfCuentaCorriente(id, aFecha(sp.get("desde")), aFecha(sp.get("hasta")), sp.get("mostrar") !== "todo");
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "cuenta_corriente_choferes", registroId: id });
   return new NextResponse(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="cuenta-corriente-${ch.apellido.replace(/[^A-Za-z0-9]+/g, "-")}.pdf"` } });
 }
