@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { prisma } from "../db";
 import { fecha, pesos } from "../formato";
 import { numeroComprobante } from "../talonarios";
-import { extractoChofer, renglonesDePago } from "./cuentaCorriente";
+import { extractoChofer, pendientesDePago, renglonesDePago, soloPendiente } from "./cuentaCorriente";
 
 const VERDE = "#2d4505";
 // Las fuentes estándar del PDF no tienen algunos signos: se reemplazan.
@@ -103,19 +103,21 @@ export async function pdfAjuste(id: number): Promise<Buffer> {
   return fin;
 }
 
-export async function pdfCuentaCorriente(choferId: number, desde?: Date | null, hasta?: Date | null): Promise<Buffer> {
+export async function pdfCuentaCorriente(choferId: number, desde?: Date | null, hasta?: Date | null, pendiente = false): Promise<Buffer> {
   const chofer = await prisma.chofer.findUniqueOrThrow({ where: { id: choferId } });
   const e = await extractoChofer(choferId, desde, hasta);
+  if (pendiente) e.movimientos = soloPendiente(e.movimientos, await pendientesDePago(choferId)); // FB-136
   const { doc, fin } = nuevoDoc(`Cuenta corriente ${chofer.apellido}`);
-  encabezado(doc, "Cuenta corriente de chofer", t(`${chofer.apellido}, ${chofer.nombre}`));
-  doc.text(t(`Período: ${desde ? fecha(desde) : "desde el inicio"} al ${hasta ? fecha(hasta) : "hoy"}`), 40).moveDown();
+  encabezado(doc, "Cuenta corriente de chofer", t(`${chofer.numero} - ${chofer.apellido}, ${chofer.nombre}`));
+  doc.text(t(`Período: ${desde ? fecha(desde) : "desde el inicio"} al ${hasta ? fecha(hasta) : "hoy"}${pendiente ? " · solo lo pendiente de pago" : ""}`), 40).moveDown();
   // El tipo va en su columna; el detalle es solo lo cargado como concepto (FB-071)
   const TIPO_MOV: Record<string, string> = { LIQUIDACION: "Liquidación", AJUSTE_FAVOR: "Ajuste a favor", AJUSTE_CONTRA: "Ajuste en contra", ADELANTO: "Adelanto", PAGO: "Pago" };
   const col = [40, 90, 168, 236, 390, 475];
   fila(doc, col, ["Fecha", "Tipo", "Comprobante", "Detalle", "Importe", "Saldo"], true, 4);
-  if (desde) fila(doc, col, ["", "", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 4);
+  if (desde && !pendiente) fila(doc, col, ["", "", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 4);
   for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), TIPO_MOV[m.tipo] ?? m.tipo, m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 4);
   doc.moveDown(0.5);
+  if (pendiente) fila(doc, col, ["", "", "", "Total pendiente", "", pesos(e.movimientos.at(-1)?.saldo ?? 0)], true, 4);
   fila(doc, col, ["", "", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 4);
   doc.end();
   return fin;

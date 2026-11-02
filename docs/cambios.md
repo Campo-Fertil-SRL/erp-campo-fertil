@@ -4,10 +4,10 @@
 - **Tarifa al chofer/fletero: «¿Se paga tarifa llena?»** (FB-130). «Sí, llena»: cobra la misma tarifa que el cliente. «No, un %»: se escribe el % y cobra esa parte de la tarifa del cliente (ej. 85 %). También se puede dejar «Tarifa aparte» y cargarla a mano como siempre. Se ve en el detalle y en la exportación. Los viajes importados quedan como tarifa llena.
 - **«Se afora»** (FB-131): tilde informativo en el viaje.
 - **«Movimiento interno»** (FB-132): no se factura ni suma como ingreso en los resultados. Su RTO sale de un talonario interno por año (**2026-01, 2026-02…**, vuelve a 1 cada año); se asigna solo al guardar.
-- **Cada chofer tiene su número** (FB-129): «1 - Albornoz». Se asigna solo al crearlo (los ya cargados se numeraron por orden de alta). Aparece en la lista de choferes, en los viajes y en la cuenta corriente.
+- **Cada chofer tiene su número** (FB-129): «1 - Albornoz». Se asigna solo al crearlo (los ya cargados se numeraron por orden de alta). Aparece en la lista de choferes, en los viajes, en la cuenta corriente y en los reportes de rentabilidad (camiones, choferes y desglose de la liquidación en el estado de resultados de camiones).
 - **Rentabilidad → Camiones y Estado de resultados de camiones** (FB-133): más espacio entre camión y camión, y debajo de la patente el chofer de ese camión (el de su equipo o, si no tiene, el chofer habitual).
 - **Amortizaciones con cantidad de meses** (FB-134): además de «desde el mes», se puede indicar cuántos meses se repite; vacío = hasta que se cargue otro valor.
-- **Cuenta corriente del chofer: «Solo pendiente» o «Todo»** (FB-136). Por defecto muestra solo lo pendiente de pago (liquidaciones a pagar, ajustes y adelantos sin orden de pago) con su saldo; tildando «Todo» se ve la cuenta corriente completa. El saldo de arriba es siempre el total.
+- **Cuenta corriente del chofer: «Solo pendiente» o «Todo»** (FB-136). Por defecto muestra solo lo pendiente de pago (liquidaciones a pagar, ajustes y adelantos sin orden de pago) con su saldo; tildando «Todo» se ve la cuenta corriente completa. El saldo de arriba es siempre el total. **El PDF respeta la misma opción** (con «Total pendiente» al pie) y muestra el N° de chofer.
 - **Cuenta corriente del chofer: se quitó el botón «Liquidación»** (FB-135), que traía todo lo pendiente sin preguntar. Las liquidaciones se arman desde el botón «Liquidaciones» de arriba, eligiendo el período.
 
 ## v0.41.1 — Mudanza al servidor propio; solo la versión abajo del menú (2026-10-30)

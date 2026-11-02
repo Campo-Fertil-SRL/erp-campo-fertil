@@ -198,7 +198,7 @@ export async function resultadoCamiones(desde: string, hasta: string, camionId?:
   const total = vacias();
   const choferesTotal = new Map<number, LiqChofer>();
   for (const m of meses) for (const [id, x] of m.choferes) { const c = choferesTotal.get(id) ?? { comision: cero(), sueldo: cero(), ajustes: cero(), viajes: 0 }; choferesTotal.set(id, { comision: c.comision.add(x.comision), sueldo: c.sueldo.add(x.sueldo), ajustes: c.ajustes.add(x.ajustes), viajes: c.viajes + x.viajes }); }
-  const nombres = new Map((await prisma.chofer.findMany({ where: { id: { in: [...choferesTotal.keys()] } }, select: { id: true, apellido: true, nombre: true } })).map((c) => [c.id, `${c.apellido}, ${c.nombre}`]));
+  const nombres = new Map((await prisma.chofer.findMany({ where: { id: { in: [...choferesTotal.keys()] } }, select: { id: true, numero: true, apellido: true, nombre: true } })).map((c) => [c.id, { numero: c.numero, nombre: `${c.numero} - ${c.apellido}, ${c.nombre}` }]));
   for (const m of meses) for (const [k] of LINEAS) total[k] = total[k].add(m.lineas[k]);
   const km = meses.reduce((a, m) => a + m.km, 0), litros = meses.reduce((a, m) => a.add(m.litros), cero());
   const kmCargadosTotal = meses.reduce((a, m) => a + m.kmCargados, 0);
@@ -208,8 +208,8 @@ export async function resultadoCamiones(desde: string, hasta: string, camionId?:
   return {
     ajustesSinClasificar,
     meses, total: { lineas: total, resultado: resultadoDe(total), km, litros, litrosKm: litrosKm(litros, km), viajes: meses.reduce((a, m) => a + m.viajes, 0), kmCargados: kmCargadosTotal, pctCargados: pctKm(kmCargadosTotal, km), choferes: choferesTotal },
-    // Choferes con algo en el período, ordenados por apellido
-    choferes: [...choferesTotal.keys()].map((id) => ({ id, nombre: nombres.get(id) ?? `Chofer ${id}` })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    // Choferes con algo en el período, por su número (FB-129)
+    choferes: [...choferesTotal.keys()].map((id) => ({ id, numero: nombres.get(id)?.numero ?? 0, nombre: nombres.get(id)?.nombre ?? `Chofer ${id}` })).sort((a, b) => a.numero - b.numero),
   };
 }
 

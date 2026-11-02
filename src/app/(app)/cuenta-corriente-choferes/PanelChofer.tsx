@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { numeroLiquidacion } from "@/lib/liquidaciones";
 import { numeroComprobante } from "@/lib/talonarios";
-import { extractoChofer, pendientesDePago, pendienteDeLiquidar, MEDIOS_PAGO_CHOFER, IMPUTACIONES_AJUSTE } from "@/lib/choferes/cuentaCorriente";
+import { extractoChofer, soloPendiente, pendientesDePago, pendienteDeLiquidar, MEDIOS_PAGO_CHOFER, IMPUTACIONES_AJUSTE } from "@/lib/choferes/cuentaCorriente";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
@@ -15,7 +15,6 @@ import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
 import { SelectAutoGuardar } from "@/components/SelectAutoGuardar";
 import { RadioAutoEnviar } from "@/components/RadioAutoEnviar";
-import { Decimal } from "decimal.js";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -34,11 +33,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   // FB-136: por defecto solo lo pendiente de pago (liquidaciones a pagar, ajustes y adelantos sin orden de pago), con
   // su propio saldo acumulado; «Todo» muestra la cuenta corriente completa
   const todo = mostrar === "todo";
-  if (!todo) {
-    const claves = new Set([...pend.liquidaciones.map((l) => `l${l.id}`), ...pend.ajustes.map((j) => `j${j.id}`), ...pend.adelantos.map((a) => `a${a.id}`)]);
-    let s = new Decimal(0);
-    cc.movimientos = cc.movimientos.filter((m) => claves.has(m.clave)).map((m) => ({ ...m, saldo: (s = s.add(m.importe)) }));
-  }
+  if (!todo) cc.movimientos = soloPendiente(cc.movimientos, pend);
   // Ajustes sin clasificar del chofer: se avisa y se clasifican en la pantalla Ajustes (FB-119)
   const vaA = new Map(imputaciones.map((j) => [`j${j.id}`, j.imputacion ?? ""]));
   const sinClasificar = imputaciones.filter((j) => vaA.get(`j${j.id}`) === "").map((j) => j.id);
@@ -49,7 +44,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   const ajuste = ver?.startsWith("j") && verId ? await prisma.ajusteChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true } }) : null;
   const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, mostrar: todo ? "todo" : undefined, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
-  const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "" }).filter(([, v]) => v)).toString();
+  const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "", mostrar: todo ? "todo" : "" }).filter(([, v]) => v)).toString();
   const items = [
     ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})`, importe: Number(l.total), fecha: iso(l.hasta) })),
     ...pend.ajustes.map((j) => ({ id: j.id, tipo: "ajuste" as const, texto: `Ajuste ${numeroComprobante("AJUSTE_CHOFER", j.numero)} ${j.tipo === "A_FAVOR" ? "a favor" : "en contra"}: ${j.concepto}`, importe: j.tipo === "A_FAVOR" ? Number(j.importe) : -Number(j.importe), fecha: iso(j.fecha) })),
