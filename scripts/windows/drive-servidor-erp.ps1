@@ -44,6 +44,10 @@ if (-not $yaConectado -or $reconectar) {
         $rclone = Get-ChildItem $dirRclone -Recurse -Filter 'rclone.exe' | Select-Object -First 1
         if (-not $rclone) { ERR 'No se encontró rclone.exe después de descargarlo.'; Fin 1 }
     }
+    # rclone usa el puerto 53682 de esta PC: se cierran restos de intentos anteriores (túneles ssh o rclone esperando)
+    Get-CimInstance Win32_Process -Filter "Name='ssh.exe' OR Name='rclone.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '53682|authorize' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    try { Get-NetTCPConnection -LocalPort 53682 -State Listen -ErrorAction Stop | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; if ($p -and $p.Name -in @('ssh', 'rclone')) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } } } catch { }
+    Start-Sleep -Seconds 1
     Write-Host ''
     Write-Host '  Se abre el navegador: iniciá sesión con la cuenta de Google donde querés los backups y tocá «Permitir».' -ForegroundColor White
     Write-Host '  Cuando diga «Success!», volvé a esta ventana (sigue sola).' -ForegroundColor White
