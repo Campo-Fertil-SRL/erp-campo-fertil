@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.42.1 — Reporte «Rentabilidad por camión»: chofer y km del período (2026-11-02)
+- **Reportes → Rentabilidad por camión** (FB-133): más espacio entre camión y camión y, debajo de la patente, el chofer de ese camión con su número. En el Excel (CSV) va como «patente · chofer».
+- **Km según las fechas del filtro** (FB-138): en ese reporte y en Rentabilidad → Camiones los km salen de «Km por mes» (Flota, los del GPS) de los meses del período, con su total; si el filtro toma solo una parte de un mes, cuenta la parte proporcional a los días (ej. del 1 al 15 de octubre, la mitad de los km de octubre). Si un camión no tiene km por mes cargados, se usa el cuentakilómetros de las cargas de combustible, como antes. Con esos km se calcula también el costo por km.
+- **Estado de resultados de camiones: el desglose de choferes ya no muestra la cantidad de viajes** (FB-139); siguen el sueldo fijo y los ajustes.
+
 ## v0.42.0 — Viajes: tarifa llena o %, se afora, movimiento interno con RTO propio; N° de chofer; amortización por meses (2026-11-02)
 - **Tarifa al chofer/fletero: «¿Se paga tarifa llena?»** (FB-130). «Sí, llena»: cobra la misma tarifa que el cliente. «No, un %»: se escribe el % y cobra esa parte de la tarifa del cliente (ej. 85 %). También se puede dejar «Tarifa aparte» y cargarla a mano como siempre. Se ve en el detalle y en la exportación. Los viajes importados quedan como tarifa llena.
 - **«Se afora»** (FB-131): tilde informativo en el viaje.

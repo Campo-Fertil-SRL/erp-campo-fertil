@@ -11,7 +11,7 @@ export { esNumerica, textoCelda };
 
 /** CSV (Excel en español): números con coma decimal y sin separador de miles; fechas AAAA-MM-DD. */
 export function reporteACsv(r: ResultadoReporte): string {
-  const valor = (v: Celda) => (v === null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v).replace(".", ",") : v);
+  const valor = (v: Celda) => (v === null ? "" : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "number" ? String(v).replace(".", ",") : v.replace(/\n/g, " · "));
   const filas = r.filas.map((f) => f.map(valor));
   if (r.totales) filas.push(r.totales.map(valor));
   return aCsv(r.columnas.map((c) => c.titulo), filas);

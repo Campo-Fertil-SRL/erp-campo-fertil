@@ -37,10 +37,12 @@ export function TablaReporte({ columnas, filas, totales }: { columnas: Columna[]
             })}
           </tr>
         </thead>
-        <tbody>
+        {/* Una celda de texto con un segundo renglón (ej. el chofer debajo del dominio, FB-133) lo muestra más chico, y
+            esas tablas llevan más espacio entre filas */}
+        <tbody className={filas.some((f) => f.some((v) => typeof v === "string" && v.includes("\n"))) ? "[&_td]:py-3 [&_tr]:border-b [&_tr]:border-gray-200" : ""}>
           {vista.map((fila, i) => (
             <tr key={i}>
-              {fila.map((v, j) => <td key={j} className={`${numCls(j)} ${typeof v === "number" && v < 0 && columnas[j].tipo === "pesos" ? "text-red-700" : ""}`}>{textoCelda(v, columnas[j])}</td>)}
+              {fila.map((v, j) => <td key={j} className={`${numCls(j)} ${typeof v === "number" && v < 0 && columnas[j].tipo === "pesos" ? "text-red-700" : ""}`}>{typeof v === "string" && v.includes("\n") ? <>{v.split("\n")[0]}<div className="whitespace-nowrap text-xs text-gray-600">{v.split("\n").slice(1).join(" · ")}</div></> : textoCelda(v, columnas[j])}</td>)}
             </tr>
           ))}
         </tbody>

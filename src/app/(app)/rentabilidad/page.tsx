@@ -98,7 +98,7 @@ export default async function Rentabilidad({ searchParams }: { searchParams: Pro
               </tbody>
             </table>
           )}
-          <p className="p-3 text-xs text-gray-500">Km según el odómetro de las cargas de combustible. Los costos del acoplado se reparten entre los tractores con los que viajó. Días trabajando = días con viaje; % productivo = días con viaje / días del período. Km cargados y vacíos no se calculan porque los viajes no registran km (cambio FB-008).</p>
+          <p className="p-3 text-xs text-gray-500">Km: los informados en «Km por mes» (Flota) según las fechas elegidas (un mes tomado en parte cuenta la parte proporcional a sus días); si un camión no los tiene, el odómetro de las cargas de combustible. Los costos del acoplado se reparten entre los tractores con los que viajó. Días trabajando = días con viaje; % productivo = días con viaje / días del período. Km cargados y vacíos no se calculan porque los viajes no registran km (cambio FB-008).</p>
         </section>
       )}
 

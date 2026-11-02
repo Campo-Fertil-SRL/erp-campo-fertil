@@ -85,7 +85,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
                       const t = r.total.choferes.get(ch.id)!;
                       return (
                         <tr key={ch.id} className="bg-marca-50/40 text-sm">
-                          <td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${ch.id}`}>{ch.nombre}</Link> <span className="text-xs text-gray-500">{t.viajes} viaje(s){t.sueldo.gt(0) ? ` · incluye sueldo fijo ${pesosEnteros(t.sueldo.toString())}` : ""}{!t.ajustes.isZero() ? ` · ajustes ${pesosEnteros(t.ajustes.toString())}` : ""}</span></td>
+                          <td className="sticky left-0 z-10 whitespace-nowrap bg-marca-50 pl-8"><Link className="text-marca-700 hover:underline" href={`/cuenta-corriente-choferes?chofer=${ch.id}`}>{ch.nombre}</Link> <span className="text-xs text-gray-500">{[t.sueldo.gt(0) ? `incluye sueldo fijo ${pesosEnteros(t.sueldo.toString())}` : "", !t.ajustes.isZero() ? `ajustes ${pesosEnteros(t.ajustes.toString())}` : ""].filter(Boolean).join(" · ")}</span></td>
                           {r.meses.map((m) => { const x = m.choferes.get(ch.id); return <Fragment key={m.mes}>{sub(x ? x.comision.add(x.sueldo).add(x.ajustes) : cero)}</Fragment>; })}
                           {sub(t.comision.add(t.sueldo).add(t.ajustes))}
                         </tr>

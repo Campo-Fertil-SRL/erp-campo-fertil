@@ -1,6 +1,7 @@
 // Reportes (Etapa 9): catálogo único. Cada reporte declara sus filtros, el permiso de su módulo y cómo se genera.
 // La misma definición alimenta la vista previa en pantalla, el CSV y el PDF (los números salen de los mismos
 // servicios que usan las pantallas: nunca se recalculan con otra fórmula).
+import { choferesDeCamiones } from "../flota/choferCamion";
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { analisisTransporte, estadoResultados } from "../costos/rentabilidad";
@@ -75,8 +76,9 @@ export const REPORTES: ReporteDef[] = [
     filtros: ["periodo", "camion"],
     async generar(f) {
       const t = await analisisTransporte(f.desde, f.hasta);
+      const choferCamion = await choferesDeCamiones(t.camiones.map((c) => c.equipo.id)); // FB-133: el chofer debajo del dominio
       const columnas: Columna[] = [{ titulo: "Camión" }, { titulo: "Viajes", tipo: "numero" }, { titulo: "Km", tipo: "numero" }, { titulo: "Ingresos", tipo: "pesos" }, { titulo: "Chofer", tipo: "pesos" }, { titulo: "Combustible", tipo: "pesos" }, { titulo: "Peajes y viáticos", tipo: "pesos" }, { titulo: "Mantenimiento", tipo: "pesos" }, { titulo: "Cubiertas", tipo: "pesos" }, { titulo: "Seguros e impuestos", tipo: "pesos" }, { titulo: "Otros", tipo: "pesos" }, { titulo: "Costo total", tipo: "pesos" }, { titulo: "Margen", tipo: "pesos" }, { titulo: "Costo/km", tipo: "pesos" }, { titulo: "% productivo", tipo: "porcentaje" }];
-      const filas: Celda[][] = t.camiones.filter((c) => !f.camion || c.equipo.id === f.camion).map((c) => [patente(c.equipo), c.viajes, c.km, n(c.comp.ingresos), n(c.comp.chofer), n(c.comp.combustible), n(c.comp.peajes.add(c.comp.viaticos).add(c.comp.gastosViaje)), n(c.comp.mantenimiento), n(c.comp.cubiertas), n(c.comp.segurosImpuestos), n(c.comp.otros), n(c.ind.costo), n(c.ind.margen), n(c.ind.costoKm), c.ind.productivoPorc]);
+      const filas: Celda[][] = t.camiones.filter((c) => !f.camion || c.equipo.id === f.camion).map((c) => [`${patente(c.equipo)}\n${choferCamion.get(c.equipo.id) ?? "Sin chofer asignado"}`, c.viajes, c.km, n(c.comp.ingresos), n(c.comp.chofer), n(c.comp.combustible), n(c.comp.peajes.add(c.comp.viaticos).add(c.comp.gastosViaje)), n(c.comp.mantenimiento), n(c.comp.cubiertas), n(c.comp.segurosImpuestos), n(c.comp.otros), n(c.ind.costo), n(c.ind.margen), n(c.ind.costoKm), c.ind.productivoPorc]);
       return { columnas, filas, totales: totales(columnas, filas, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) };
     },
   },
