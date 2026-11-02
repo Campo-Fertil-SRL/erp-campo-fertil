@@ -1,8 +1,8 @@
 ﻿# BACKUP DIARIO A GOOGLE DRIVE (FB-126): conecta el servidor del ERP con tu Google Drive (una sola vez) y deja
 # programado que todas las noches suba solo un backup a la carpeta «Backups ERP» de tu Drive (se conservan 30 días).
-# Pasos: conexión con el servidor (ver _servidor.ps1) → instala rclone en el servidor → abre el navegador para que
-# inicies sesión en Google y permitas el acceso (solo a los archivos que crea el ERP) → programa y hace la primera subida.
-# El inicio de sesión de Google viaja por un túnel SSH a esta PC: no hace falta abrir puertos en el servidor.
+# Pasos: conexión con el servidor (ver _servidor.ps1) → instala rclone en el servidor → rclone en esta PC abre el
+# navegador para que inicies sesión en Google y permitas el acceso (solo a los archivos que crea el ERP) → ese permiso
+# se le pasa al servidor por SSH → programa y hace la primera subida.
 . (Join-Path $PSScriptRoot '_comun.ps1')
 . (Join-Path $PSScriptRoot '_servidor.ps1')
 $log = Iniciar-Log 'drive-servidor'
@@ -27,20 +27,48 @@ if ($yaConectado) {
     $reconectar = (Read-Host '  ¿Conectarlo de nuevo con otra cuenta? (escribí SI para cambiarla, o ENTER para seguir con la misma)') -ceq 'SI'
 }
 if (-not $yaConectado -or $reconectar) {
-    # Restos de un intento anterior: un túnel viejo en esta PC o un rclone esperando en el servidor
-    Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '53682' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-    [void](Remoto "pkill -f 'rclone config creat[e] gdrive' 2>/dev/null; rclone config delete gdrive 2>/dev/null; true")
+    # El permiso de Google se pide en ESTA PC con rclone (abre el navegador solo) y después se le pasa al servidor:
+    # no hacen falta túneles ni enlaces a mano. rclone para Windows se descarga una vez en %LOCALAPPDATA%\erp-rclone.
+    $dirRclone = Join-Path $env:LOCALAPPDATA 'erp-rclone'
+    $rclone = Get-ChildItem $dirRclone -Recurse -Filter 'rclone.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $rclone) {
+        Info 'Descargando rclone para Windows (una sola vez)…'
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            if (-not (Test-Path $dirRclone)) { New-Item -ItemType Directory -Path $dirRclone | Out-Null }
+            $zip = Join-Path $dirRclone 'rclone.zip'
+            Invoke-WebRequest -UseBasicParsing -Uri 'https://downloads.rclone.org/v1.68.2/rclone-v1.68.2-windows-amd64.zip' -OutFile $zip
+            Expand-Archive -Path $zip -DestinationPath $dirRclone -Force
+            Remove-Item $zip -Force
+        } catch { ERR "No se pudo descargar rclone: $($_.Exception.Message)"; Fin 1 }
+        $rclone = Get-ChildItem $dirRclone -Recurse -Filter 'rclone.exe' | Select-Object -First 1
+        if (-not $rclone) { ERR 'No se encontró rclone.exe después de descargarlo.'; Fin 1 }
+    }
     Write-Host ''
-    Write-Host '  Ahora aparece un enlace que empieza con http://127.0.0.1:53682/auth…' -ForegroundColor White
-    Write-Host '  Abrilo: Ctrl + clic sobre el enlace (o copialo y pegalo en el navegador).' -ForegroundColor White
-    Write-Host '  Iniciá sesión con la cuenta de Google donde querés los backups y tocá «Permitir».' -ForegroundColor White
-    Write-Host '  Cuando el navegador diga «Success», esta ventana sigue sola.' -ForegroundColor White
+    Write-Host '  Se abre el navegador: iniciá sesión con la cuenta de Google donde querés los backups y tocá «Permitir».' -ForegroundColor White
+    Write-Host '  Cuando diga «Success!», volvé a esta ventana (sigue sola).' -ForegroundColor White
     Write-Host ''
-    # Una sola conexión: el túnel (el navegador de esta PC habla con el servidor por el puerto 53682) y rclone
-    # esperando el permiso de Google (acceso solo a lo que crea el ERP). Se ve todo en esta ventana.
-    & ssh -t -i $script:Llave -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -L 53682:127.0.0.1:53682 $script:Servidor 'rclone config create gdrive drive scope=drive.file config_is_local=true config_change_team_drive=false'
+    # «eyJzY29wZSI6ImRyaXZlLmZpbGUifQ» = {"scope":"drive.file"}: acceso solo a los archivos que crea el ERP
+    $r = Ejecutar $rclone.FullName @('authorize', 'drive', 'eyJzY29wZSI6ImRyaXZlLmZpbGUifQ')
+    # rclone entrega el permiso entre «--->» y «<---End paste»: como JSON, o (versiones nuevas) en base64 con el JSON adentro
+    $token = $null
+    $bloque = [regex]::Match($r.Salida, '--->\s*(.+?)\s*<---', 'Singleline').Groups[1].Value.Trim()
+    if ($bloque.StartsWith('{')) { $token = $bloque }
+    elseif ($bloque) {
+        try {
+            $b = $bloque.Replace('-', '+').Replace('_', '/'); while ($b.Length % 4) { $b += '=' }
+            $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b))
+            $o = $json | ConvertFrom-Json
+            $token = $(if ($o.token) { [string]$o.token } elseif ($o.access_token) { $json } else { $null })
+        } catch { $token = $null }
+    }
+    if ($token -and $token -notmatch 'access_token') { $token = $null }
+    if (-not $token) { ERR 'No llegó el permiso de Google (¿se cerró el navegador sin tocar «Permitir»?). Volvé a intentar con ERP.bat → 14.'; Info $r.Salida; Fin 1 }
+    # Se pasa al servidor en base64 (sin comillas ni espacios que se rompan en el camino)
+    $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($token.Trim()))
+    [void](Remoto "rclone config delete gdrive 2>/dev/null; t=`$(echo $b64 | base64 -d); rclone config create gdrive drive scope=drive.file config_change_team_drive=false token=`$t --non-interactive >/dev/null 2>&1; true")
     $listo = (Remoto "rclone lsd gdrive: --max-depth 1 >/dev/null 2>&1 && echo si").Salida -match 'si'
-    if (-not $listo) { ERR 'No quedó conectado Google Drive (¿se cerró el navegador sin tocar «Permitir»?). Volvé a intentar con ERP.bat → 14.'; Fin 1 }
+    if (-not $listo) { ERR 'El servidor no pudo usar el permiso de Google. Volvé a intentar con ERP.bat → 14.'; Fin 1 }
     OK 'Google Drive conectado'
 }
 
