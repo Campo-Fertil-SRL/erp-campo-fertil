@@ -72,7 +72,7 @@ describe("reportes con datos", () => {
     expect(cl.filas.map((f) => [f[0], f[1], f[3]])).toEqual([["Molino SA", 1, 400000]]);
     const cam = await reportePorId("rentabilidad-camiones")!.generar({ ...periodo, camion: ctx.c1 });
     expect(cam.filas).toHaveLength(1);
-    expect(cam.filas[0].slice(0, 6)).toEqual(["AB111CD", 1, 0, 1000000, 100000, 300000]);
+    expect(cam.filas[0].slice(0, 6)).toEqual(["AB111CD\nSin chofer asignado", 1, 0, 1000000, 100000, 300000]);
   });
 
   it("combustible y stock valorizado", async () => {

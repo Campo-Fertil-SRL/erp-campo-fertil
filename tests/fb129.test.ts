@@ -67,3 +67,13 @@ describe("FB-134: amortización por cantidad de meses", async () => {
     expect(amortizacionDelMes([{ desde: m("2026-11"), valorMensual: "500", cuotas: null }], m("2030-01")).toNumber()).toBe(500);
   });
 });
+
+describe("FB-138: km del período según el filtro", async () => {
+  const { parteDelMes } = await import("@/lib/costos/rentabilidad");
+  it("mes completo, parte de un mes y fuera del período", () => {
+    const d = (s: string) => new Date(`${s}T00:00:00Z`);
+    expect(parteDelMes("2026-11", d("2026-11-01"), d("2026-11-30"))).toBe(1);
+    expect(parteDelMes("2026-11", d("2026-11-01"), d("2026-11-02"))).toBeCloseTo(2 / 30);
+    expect(parteDelMes("2026-10", d("2026-11-01"), d("2026-11-30"))).toBe(0);
+  });
+});

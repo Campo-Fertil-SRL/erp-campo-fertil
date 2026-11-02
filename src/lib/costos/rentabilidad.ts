@@ -4,6 +4,7 @@
 //   cubiertas → compra al instalarse + reparaciones; gastos de flota; labores e insumos; gastos agrícolas;
 //   estructura → facturas de proveedores marcadas como gasto + gastos directos de caja/banco.
 // Las facturas de proveedores comunes, los pagos y las cobranzas NO son costo/ingreso (son deuda y dinero).
+import { kmInformados, mesIso } from "../flota/kmMensual";
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { resultadoViaje, numeroViaje } from "../viajes/calculos";
@@ -55,6 +56,14 @@ export async function costosFlota(equipoIds: number[], desde: Date, hasta: Date)
 export type AnalisisTransporte = Awaited<ReturnType<typeof analisisTransporte>>;
 
 /** Rentabilidad del transporte en el período: por camión, viaje, chofer, cliente y circuito, con los costos de flota asignados. */
+/** Parte de un mes («2026-11») que cae dentro del período (1 = completo). */
+export function parteDelMes(mes: string, desde: Date, hasta: Date): number {
+  const ini = new Date(`${mes}-01T00:00:00Z`), fin = new Date(Date.UTC(ini.getUTCFullYear(), ini.getUTCMonth() + 1, 0));
+  const a = Math.max(ini.getTime(), Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth(), desde.getUTCDate()));
+  const b = Math.min(fin.getTime(), Date.UTC(hasta.getUTCFullYear(), hasta.getUTCMonth(), hasta.getUTCDate()));
+  return b < a ? 0 : ((b - a) / 86400000 + 1) / fin.getUTCDate();
+}
+
 export async function analisisTransporte(desde: Date, hasta: Date) {
   const dias = diasPeriodo(desde, hasta);
   const [viajes, equipos, unidades, choferes, historial, odoPrevio] = await Promise.all([
@@ -72,6 +81,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   const camiones = equipos.filter((e) => e.categoria === "CAMION");
   const acoplados = equipos.filter((e) => e.categoria === "ACOPLADO");
   const flota = await costosFlota(equipos.map((e) => e.id), desde, hasta);
+  const kmInf = await kmInformados(mesIso(desde), mesIso(hasta));
   const lecturas = await prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { gte: desde, lte: hasta }, odometro: { not: null }, equipoId: { in: camiones.map((c) => c.id) } }, select: { equipoId: true, odometro: true } });
 
   const comp = new Map<number, ComponentesCamion>();
@@ -129,7 +139,10 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   const filasCamion = camiones.map((t) => {
     const c = comp.get(t.id) ?? componentesVacios();
     const susViajes = propios.filter((v) => v.camionId === t.id);
-    const km = kmPorOdometro(lecturas.filter((l) => l.equipoId === t.id).map((l) => l.odometro!), odoPrevio.find((o) => o.equipoId === t.id)?._max.odometro ?? null);
+    // Km: los informados por mes (GPS, FB-088), según las fechas del filtro: un mes tomado en parte cuenta la parte
+    // proporcional a sus días; si el camión no tiene, el odómetro de las cargas
+    const kmMeses = Math.round([...kmInf].filter(([k]) => k.startsWith(`${t.id}|`)).reduce((a, [k, v]) => a + v * parteDelMes(k.split("|")[1], desde, hasta), 0));
+    const km = kmMeses > 0 ? kmMeses : kmPorOdometro(lecturas.filter((l) => l.equipoId === t.id).map((l) => l.odometro!), odoPrevio.find((o) => o.equipoId === t.id)?._max.odometro ?? null);
     const tramos = historial.filter((h) => h.equipoId === t.id).map((h) => ({ desde: h.desde, hasta: h.hasta, cuentaParado: h.estado.cuentaParado }));
     const fin = new Date(Math.min(hasta.getTime() + 86400000, Date.now()));
     const parado = diasParado(tramos, desde, fin);
