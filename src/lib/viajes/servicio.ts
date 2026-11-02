@@ -416,6 +416,22 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
   });
 }
 
+/** Estados del equipo que pone un viaje (los que no son de Flota, como «En taller»). */
+const ESTADOS_EQUIPO_DE_VIAJE = ["Asignado", "Cargando", "En viaje", "Descargando", "Regresando"];
+
+/** FB-140: tractores y acoplados que figuran «En viaje» (o cargando, regresando…) sin ningún viaje en curso quedan
+ *  Disponibles, con su motivo en el historial del equipo. Se corre al abrir el tablero; si no hay nada que reparar,
+ *  no escribe nada. Devuelve cuántos reparó. */
+export async function repararEquiposSinViaje(usuarioId: number): Promise<number> {
+  const trabados = await prisma.equipo.findMany({ where: { activo: true, estado: { nombre: { in: ESTADOS_EQUIPO_DE_VIAJE } } }, select: { id: true } });
+  if (!trabados.length) return 0;
+  return prisma.$transaction(async (tx) => {
+    let n = 0;
+    for (const e of trabados) if (!(await enOtroViajeActivo(tx, e.id, 0))) { await sincronizarEstadoEquipo(tx, e.id, "Disponible", "Sin viaje en curso", usuarioId); n++; }
+    return n;
+  });
+}
+
 /** ¿El tractor o acoplado está en otro viaje en curso, o en un retorno que espera cargar (por ejemplo, el retorno de este)? */
 async function enOtroViajeActivo(tx: Tx, equipoId: number, viajeId: number) {
   return !!(await tx.viaje.findFirst({

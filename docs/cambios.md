@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.42.2 — Ningún camión «En viaje» sin viaje cargado (2026-11-02)
+- **Tablero de transporte** (FB-140): un tractor o acoplado que figuraba «En viaje» (o cargando, regresando…) sin ningún viaje en curso vuelve solo a **Disponible** al abrir el tablero, con el motivo «Sin viaje en curso» en su historial. Eran equipos que habían quedado trabados por un error anterior al anular viajes (corregido en v0.41.0).
+
 ## v0.42.1 — Reporte «Rentabilidad por camión»: chofer y km del período (2026-11-02)
 - **Reportes → Rentabilidad por camión** (FB-133): más espacio entre camión y camión y, debajo de la patente, el chofer de ese camión con su número. En el Excel (CSV) va como «patente · chofer».
 - **Km según las fechas del filtro** (FB-138): en ese reporte y en Rentabilidad → Camiones los km salen de «Km por mes» (Flota, los del GPS) de los meses del período, con su total; si el filtro toma solo una parte de un mes, cuenta la parte proporcional a los días (ej. del 1 al 15 de octubre, la mitad de los km de octubre). Si un camión no tiene km por mes cargados, se usa el cuentakilómetros de las cargas de combustible, como antes. Con esos km se calcula también el costo por km.

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { guardarViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
+import { guardarViaje, repararEquiposSinViaje, cambiarEstadoViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, type EntradaViaje } from "@/lib/viajes/servicio";
 import { alertasTransporte } from "@/lib/viajes/consultas";
 import { resultadoViaje } from "@/lib/viajes/calculos";
 import { limpiar, adminId } from "./helpers";
@@ -327,5 +327,18 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     await cambiarEstadoViaje(vuelta.id, "CANCELADO", actor, { observacion: "se cayó la carga" });
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).retornoEstado).toBe("ANULADO"); // FB-047
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
+  });
+});
+
+describe("FB-140: ningún equipo «En viaje» sin viaje en curso", () => {
+  it("el tablero repara los equipos que quedaron «En viaje» sin viaje en curso", async () => {
+    const r = await guardarViaje(ida(), null, actor);
+    if (!r.ok) throw new Error("no guardó");
+    // Un camión que quedó «En viaje» sin viaje (datos viejos) se repara; uno con viaje en curso no se toca
+    const enViaje = await prisma.estadoEquipo.findFirstOrThrow({ where: { nombre: "En viaje" } });
+    await prisma.equipo.update({ where: { id: ctx.camion2 }, data: { estadoId: enViaje.id } });
+    expect(await repararEquiposSinViaje(actor)).toBe(1);
+    expect([await estadoEquipo(ctx.camion2), await estadoEquipo(ctx.camion)]).toEqual(["Disponible", "En viaje"]);
+    expect(await repararEquiposSinViaje(actor)).toBe(0);
   });
 });
