@@ -12,7 +12,7 @@ const ACCIONES: AccionPanel[] = ["liquidacion", "adelanto", "pago", "ajuste"];
  * Cuenta corriente de choferes (FB-030/FB-042): a la izquierda la lista de choferes con su saldo; al tildar uno,
  * su cuenta corriente aparece al costado, con los botones de liquidación, adelanto, pago y ajuste en la misma pantalla.
  */
-export default async function CuentasChoferes({ searchParams }: { searchParams: Promise<{ chofer?: string; accion?: string; ok?: string; desde?: string; hasta?: string; ver?: string }> }) {
+export default async function CuentasChoferes({ searchParams }: { searchParams: Promise<{ chofer?: string; accion?: string; ok?: string; desde?: string; hasta?: string; ver?: string; mostrar?: string }> }) {
   const u = await requerirPermisoPagina("cuenta_corriente_choferes.ver");
   const sp = await searchParams;
   const filas = await resumenChoferes();
@@ -50,7 +50,7 @@ export default async function CuentasChoferes({ searchParams }: { searchParams: 
             </ul>
           )}
         </nav>
-        {elegido ? <PanelChofer u={u} choferId={elegido} accion={accion} desde={sp.desde} hasta={sp.hasta} ver={/^[aj]\d+$/.test(sp.ver ?? "") ? sp.ver : undefined} /> : (
+        {elegido ? <PanelChofer u={u} choferId={elegido} accion={accion} desde={sp.desde} hasta={sp.hasta} mostrar={sp.mostrar} ver={/^[aj]\d+$/.test(sp.ver ?? "") ? sp.ver : undefined} /> : (
           <div className="tarjeta p-6"><Vacio>Tildá un chofer de la lista para ver su cuenta corriente.</Vacio></div>
         )}
       </div>

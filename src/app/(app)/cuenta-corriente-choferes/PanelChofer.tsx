@@ -14,6 +14,8 @@ import { adelantoAccion, ajusteAccion, anularAjusteAccion, imputacionAjusteAccio
 import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
 import { SelectAutoGuardar } from "@/components/SelectAutoGuardar";
+import { RadioAutoEnviar } from "@/components/RadioAutoEnviar";
+import { Decimal } from "decimal.js";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -21,7 +23,7 @@ const TIPO: Record<string, { t: string; c: string }> = { LIQUIDACION: { t: "Liqu
 export type AccionPanel = "liquidacion" | "adelanto" | "pago" | "ajuste";
 
 /** Cuenta corriente del chofer elegido, al costado de la lista (FB-042), con los botones de liquidación, adelanto y pago. */
-export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: sHasta, ver }: { u: UsuarioSesion; choferId: number; accion: AccionPanel | null; desde?: string; hasta?: string; ver?: string }) {
+export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: sHasta, ver, mostrar }: { u: UsuarioSesion; choferId: number; accion: AccionPanel | null; desde?: string; hasta?: string; ver?: string; mostrar?: string }) {
   const chofer = await prisma.chofer.findUnique({ where: { id: choferId } });
   if (!chofer) return <div className="tarjeta p-4"><Vacio>El chofer no existe.</Vacio></div>;
   const desde = aFecha(sDesde), hasta = aFecha(sHasta);
@@ -29,16 +31,24 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
     extractoChofer(choferId, desde, hasta), pendientesDePago(choferId), pendienteDeLiquidar(choferId),
     prisma.ajusteChofer.findMany({ where: { choferId, anulado: false }, select: { id: true, imputacion: true } }),
   ]);
+  // FB-136: por defecto solo lo pendiente de pago (liquidaciones a pagar, ajustes y adelantos sin orden de pago), con
+  // su propio saldo acumulado; «Todo» muestra la cuenta corriente completa
+  const todo = mostrar === "todo";
+  if (!todo) {
+    const claves = new Set([...pend.liquidaciones.map((l) => `l${l.id}`), ...pend.ajustes.map((j) => `j${j.id}`), ...pend.adelantos.map((a) => `a${a.id}`)]);
+    let s = new Decimal(0);
+    cc.movimientos = cc.movimientos.filter((m) => claves.has(m.clave)).map((m) => ({ ...m, saldo: (s = s.add(m.importe)) }));
+  }
   // Ajustes sin clasificar del chofer: se avisa y se clasifican en la pantalla Ajustes (FB-119)
   const vaA = new Map(imputaciones.map((j) => [`j${j.id}`, j.imputacion ?? ""]));
-  const sinClasificar = cc.movimientos.filter((m) => vaA.get(m.clave) === "").map((m) => Number(m.clave.slice(1)));
+  const sinClasificar = imputaciones.filter((j) => vaA.get(`j${j.id}`) === "").map((j) => j.id);
   // FB-112: los botones solo cargan uno nuevo; un adelanto o ajuste ya hecho se abre desde su renglón de la cuenta
   // corriente («ver»), para anularlo o (los ajustes) clasificarlo
   const verId = Number(ver?.slice(1));
   const adelanto = ver?.startsWith("a") && verId ? await prisma.adelantoChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true, liquidacion: true } }) : null;
   const ajuste = ver?.startsWith("j") && verId ? await prisma.ajusteChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true } }) : null;
   const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
-  const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
+  const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, mostrar: todo ? "todo" : undefined, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "" }).filter(([, v]) => v)).toString();
   const items = [
     ...pend.liquidaciones.map((l) => ({ id: l.id, tipo: "liquidacion" as const, texto: `Liquidación ${numeroLiquidacion(l.numero)} (${fecha(l.desde)} al ${fecha(l.hasta)})`, importe: Number(l.total), fecha: iso(l.hasta) })),
@@ -166,25 +176,29 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
 
       <section className="tarjeta p-4">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-          <h3 className="text-sm font-semibold">Cuenta corriente</h3>
+          <h3 className="text-sm font-semibold">Cuenta corriente{!todo && <span className="ml-1 font-normal text-gray-600">· solo lo pendiente de pago</span>}</h3>
           <form className="flex flex-wrap items-end gap-2">
             <input type="hidden" name="chofer" value={choferId} />
             {accion && <input type="hidden" name="accion" value={accion} />}
             {ver && <input type="hidden" name="ver" value={ver} />}
+            <fieldset className="flex items-center gap-3 self-center pb-1 text-sm">
+              <label className="flex items-center gap-1"><RadioAutoEnviar name="mostrar" value="" defaultChecked={!todo} /> Solo pendiente</label>
+              <label className="flex items-center gap-1"><RadioAutoEnviar name="mostrar" value="todo" defaultChecked={todo} /> Todo</label>
+            </fieldset>
             <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sDesde} className="input w-auto" /></label>
             <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sHasta} className="input w-auto" /></label>
             <button className="btn-secundario">Filtrar</button>
           </form>
         </div>
         {sinClasificar.length > 0 && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{sinClasificar.length} ajuste(s) de este chofer sin clasificar (no entran al resultado): aclará a qué van en <Link className="underline" href={`/ajustes-choferes?ver=sin&chofer=${choferId}`}>Ajustes</Link>.</p>}
-        {cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
+        {cc.movimientos.length === 0 && !todo ? <Vacio>No tiene nada pendiente de pago{desde || hasta ? " en esas fechas" : ""}.</Vacio> : cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
           <SumaSeleccion>
           {/* Con su propia barra para subir y bajar y el encabezado fijo (FB-118) */}
           <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-100">
           <table className="tabla [&_td]:px-2 [&_th]:px-2 [&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-marca-50">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Comprobante</th><th>Detalle</th><th className="text-right">Importe</th><th className="text-right">Saldo</th></tr></thead>
             <tbody>
-              {desde && <tr><td colSpan={5} className="text-gray-600">Saldo anterior al {fecha(desde)}</td><td className="text-right font-medium">{pesos(cc.saldoAnterior)}</td></tr>}
+              {desde && todo && <tr><td colSpan={5} className="text-gray-600">Saldo anterior al {fecha(desde)}</td><td className="text-right font-medium">{pesos(cc.saldoAnterior)}</td></tr>}
               {cc.movimientos.map((m) => (
                 <tr key={m.clave} data-suma-clave={m.clave} data-suma-importe={m.importe.toString()} className="cursor-default">
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
