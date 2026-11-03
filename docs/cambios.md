@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.42.3 — PDF de rentabilidad por camión más espaciado (2026-11-03)
+- **Reportes → Rentabilidad por camión, PDF** (FB-142): más espacio entre equipo y equipo y una línea fina que separa cada uno.
+
 ## v0.42.2 — Ningún camión «En viaje» sin viaje cargado; ingresos de la rentabilidad por camión sin internos (2026-11-02)
 - **Rentabilidad por camión (reporte y pantalla): los viajes a Campo Fértil y los movimientos internos ya no suman como ingreso** (FB-141), igual que en el Estado de resultados de camiones. Su costo (chofer, combustible, etc.) sigue contando para el camión. Así las dos pantallas dan lo mismo.
 - **Tablero de transporte** (FB-140): un tractor o acoplado que figuraba «En viaje» (o cargando, regresando…) sin ningún viaje en curso vuelve solo a **Disponible** al abrir el tablero, con el motivo «Sin viaje en curso» en su historial. Eran equipos que habían quedado trabados por un error anterior al anular viajes (corregido en v0.41.0).
