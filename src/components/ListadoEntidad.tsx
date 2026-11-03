@@ -9,9 +9,9 @@ import { camposConSuperficieRepetida } from "@/lib/agro/superficies";
 import { vistasPantalla } from "@/lib/vistas";
 import type { CeldaTV, ColumnaTV } from "@/lib/tabla";
 import { TablaVistas } from "@/components/TablaVistas";
-import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 
-export type FiltrosPagina = { q?: string; estado?: string; pagina?: string; vista?: string };
+export type FiltrosPagina = { q?: string; estado?: string; pagina?: string; vista?: string; ok?: string };
 
 /**
  * Listado genérico de un maestro (buscador, filtro de activos, paginado, exportar, importar y alta).
@@ -72,6 +72,8 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
           </>
         )}
       </Encabezado>
+      {/* Mensaje de una acción que vuelve al listado (ej. «Se cargaron 12 gastos», FB-143) */}
+      {sp.ok && sp.ok.includes(" ") && <div className="mb-3"><Aviso>{sp.ok.slice(0, 200)}</Aviso></div>}
 
       <form className="mb-4 flex flex-wrap gap-2">
         {Object.entries(fijos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

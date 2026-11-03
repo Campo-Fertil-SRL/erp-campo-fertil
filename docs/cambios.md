@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.42.3 — PDF de rentabilidad por camión más espaciado (2026-11-03)
+## v0.43.0 — Repartir gastos de flota entre vehículos y meses; PDF de rentabilidad por camión más espaciado (2026-11-03)
+- **Nuevo gasto de flota: repartir el gasto** (FB-143). Se tildan uno o varios vehículos (camiones, acoplados u otros equipos, con «Tildar todos»). Con varios, se elige **en partes iguales** o **con el monto de cada uno** (la suma tiene que dar el total). Además se puede **repartir en meses** (ej. 12: un seguro anual queda en 12 cuotas, una por mes desde la fecha). Antes de guardar muestra cuántos gastos se van a cargar. Se crea un gasto por vehículo y por mes («Seguro (cuota 3/12)»), con centavos exactos, y cada uno suma al resultado de su camión en su mes. Un solo vehículo y 1 mes es el gasto de siempre.
 - **Reportes → Rentabilidad por camión, PDF** (FB-142): más espacio entre equipo y equipo y una línea fina que separa cada uno.
 
 ## v0.42.2 — Ningún camión «En viaje» sin viaje cargado; ingresos de la rentabilidad por camión sin internos (2026-11-02)
