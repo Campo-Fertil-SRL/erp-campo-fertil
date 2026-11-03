@@ -35,7 +35,7 @@ export function TarifasViaje({ viajeId, contratado, cliente, chofer, fletero, bl
       <div className="flex flex-wrap items-center gap-2">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar tarifas"}</button>
         <button type="button" onClick={() => setAbierto(false)} className="btn-secundario">Cerrar</button>
-        <span className="text-xs text-gray-500">Se recalculan los importes con las toneladas del viaje. Queda registrado en la auditoría.</span>
+        <span className="text-xs text-gray-500">Se recalculan los importes con las toneladas del viaje (las de aforo, si se afora). Queda registrado en la auditoría.</span>
       </div>
       {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
     </form>

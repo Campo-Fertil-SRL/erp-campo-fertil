@@ -685,7 +685,8 @@ model Viaje {
   // (tarifa del chofer/fletero cargada aparte)
   tarifaLlena       Boolean? @map("tarifa_llena")
   porcentajeTarifa  Decimal? @map("porcentaje_tarifa") @db.Decimal(5, 2)
-  aforo             Boolean  @default(false) // FB-131: se afora (solo informativo)
+  aforo             Boolean  @default(false) // FB-131: se afora
+  toneladasAforo    Decimal? @map("toneladas_aforo") @db.Decimal(12, 4) // FB-144: toneladas a las que se afora: las tarifas por tonelada se calculan sobre ellas
   // FB-132: movimiento interno (no se factura ni suma como ingreso); su RTO sale del talonario interno «2026-01»
   movimientoInterno Boolean  @default(false) @map("movimiento_interno")
   observaciones     String?

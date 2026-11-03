@@ -80,7 +80,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Destino">{v.destino.nombre}</Dato>
             <Dato t="Producto">{v.producto?.nombre ?? "—"}</Dato>
             <Dato t={v.movimientoInterno ? "RTO interno" : "CTG / N° de remito"}>{v.cartaPorte ?? "—"}</Dato>
-            <Dato t="Tipo de viaje">{v.movimientoInterno ? "Movimiento interno (no se factura)" : "Viaje comercial"}{v.aforo && <span className="block text-xs text-gray-600">Se afora</span>}</Dato>
+            <Dato t="Tipo de viaje">{v.movimientoInterno ? "Movimiento interno (no se factura)" : "Viaje comercial"}{v.aforo && <span className="block text-xs text-gray-600">Se afora{v.toneladasAforo ? ` a ${tn(v.toneladasAforo)} t (las tarifas por tonelada se calculan sobre ellas)` : ""}</span>}</Dato>
             <Dato t="Tarifa al chofer/fletero">{v.tarifaLlena === true ? "Tarifa llena" : v.tarifaLlena === false ? `${num(v.porcentajeTarifa)} % de la tarifa` : "Tarifa aparte"}</Dato>
             <Dato t="Km CTG/RTO">{v.kmCargados ?? "—"}</Dato>
             <Dato t="Km reales">{v.kmReales ?? "—"}</Dato>

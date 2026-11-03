@@ -5,7 +5,7 @@ import { siguienteNumero } from "./talonarios";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "./db";
 import { auditar } from "./auditoria";
-import { comisionViaje, numeroViaje, toneladasLiquidables } from "./viajes/calculos";
+import { aforoDe, comisionViaje, numeroViaje, toneladasLiquidables } from "./viajes/calculos";
 import { PORCENTAJE_TARIFA, comisionSobreTarifa, comisionVigente, importesViaje, porcentajeChofer } from "./viajes/servicio";
 import { calcularImporte } from "./viajes/calculos";
 
@@ -157,7 +157,7 @@ export async function actualizarMontos(id: number, usuarioId: number) {
       if (!v) continue;
       if (v.tarifaChoferModalidad) {
         // Monto del chofer con las toneladas actuales y comisión con el % de hoy de la ficha (FB-033)
-        const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino) });
+        const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino, aforoDe(v)) });
         const com = comisionSobreTarifa(ic, pct);
         if (!ic.eq(d(v.importeChofer)) || !com.eq(d(v.comisionImporte)) || (pct?.toString() ?? null) !== (v.comisionValor?.toString() ?? null)) {
           await tx.viaje.update({ where: { id: v.id }, data: { importeChofer: ic.toString(), comisionBase: PORCENTAJE_TARIFA, comisionValor: pct?.toString() ?? null, comisionImporte: com.toString() } });
@@ -172,14 +172,14 @@ export async function actualizarMontos(id: number, usuarioId: number) {
       const base = vigente ? vigente.modalidad : v.comisionBase;
       const valor = vigente ? vigente.valor : v.comisionValor?.toString() ?? null;
       const imp = legado ? null : importesViaje({
-        toneladas: v.toneladas?.toString() ?? null, toneladasDestino: v.toneladasDestino?.toString() ?? null,
+        toneladas: v.toneladas?.toString() ?? null, toneladasDestino: v.toneladasDestino?.toString() ?? null, toneladasAforo: aforoDe(v),
         clienteModalidad: v.tarifaModalidad, clienteValor: v.tarifaValor?.toString() ?? null,
         fleteroModalidad: v.fleteroModalidad, fleteroValor: v.fleteroValor?.toString() ?? null,
         choferModalidad: base, choferValor: valor,
       });
       // La facturación de un viaje ya facturado o cargada a mano no se cambia
       const importe = imp && !v.importeManual && !v.facturaId ? imp.importe : d(v.importe);
-      const comision = imp ? comisionViaje(base, valor, { importe, toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino) }) : d(v.comisionImporte);
+      const comision = imp ? comisionViaje(base, valor, { importe, toneladas: toneladasLiquidables(v.toneladas, v.toneladasDestino, aforoDe(v)) }) : d(v.comisionImporte);
       const cambios = !importe.eq(d(v.importe)) || !comision.eq(d(v.comisionImporte)) || (base ?? null) !== (v.comisionBase ?? null) || (valor === null ? v.comisionValor !== null : !d(valor).eq(d(v.comisionValor ?? "NaN")));
       if (cambios) {
         await tx.viaje.update({ where: { id: v.id }, data: { importe: importe.toString(), comisionBase: base, comisionValor: valor, comisionImporte: comision.toString(), comisionPorcentaje: base === "FACTURACION" ? valor : null } });

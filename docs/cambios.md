@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.43.0 — Repartir gastos de flota entre vehículos y meses; PDF de rentabilidad por camión más espaciado (2026-11-03)
+- **Viajes: toneladas de aforo** (FB-144). Al tildar «Se afora» aparece «Toneladas de aforo»: el monto al cliente y al chofer/fletero (tarifa llena o %) se calcula sobre esas toneladas en lugar de las reales. También al modificar tarifas, al finalizar el viaje y al «Actualizar montos» de una liquidación. Se ve en el detalle del viaje y en la exportación. Si se tilda «Se afora» sin cargar toneladas, se calcula sobre las reales.
 - **Nuevo gasto de flota: repartir el gasto** (FB-143). Se tildan uno o varios vehículos (camiones, acoplados u otros equipos, con «Tildar todos»). Con varios, se elige **en partes iguales** o **con el monto de cada uno** (la suma tiene que dar el total). Además se puede **repartir en meses** (ej. 12: un seguro anual queda en 12 cuotas, una por mes desde la fecha). Antes de guardar muestra cuántos gastos se van a cargar. Se crea un gasto por vehículo y por mes («Seguro (cuota 3/12)»), con centavos exactos, y cada uno suma al resultado de su camión en su mes. Un solo vehículo y 1 mes es el gasto de siempre.
 - **Reportes → Rentabilidad por camión, PDF** (FB-142): más espacio entre equipo y equipo y una línea fina que separa cada uno.
 

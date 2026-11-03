@@ -40,13 +40,18 @@ export const MODALIDADES_CHOFER = [
   { valor: "VIAJE", etiqueta: "$ por viaje" },
 ];
 
-/** Toneladas sobre las que se calculan las tarifas: las de destino (descarga) y, si todavía no están, las de origen. */
-export function toneladasLiquidables(origen: Decimal.Value | { toString(): string } | null | undefined, destino: Decimal.Value | { toString(): string } | null | undefined): string | null {
+/** Toneladas sobre las que se calculan las tarifas: las de aforo si el viaje se afora (FB-144); si no, las de destino
+ *  (descarga) y, si todavía no están, las de origen. */
+export function toneladasLiquidables(origen: Decimal.Value | { toString(): string } | null | undefined, destino: Decimal.Value | { toString(): string } | null | undefined, aforo?: Decimal.Value | { toString(): string } | null): string | null {
+  if (aforo != null && Number(aforo.toString()) > 0) return aforo.toString();
   const v = destino ?? origen;
   return v == null ? null : v.toString();
 }
 
 /** Diferencia destino − origen (merma si es negativa) y su porcentaje sobre origen. */
+/** Toneladas de aforo que rigen para un viaje guardado (solo si está tildado «Se afora»). */
+export const aforoDe = (v: { aforo: boolean; toneladasAforo: { toString(): string } | null }) => (v.aforo && v.toneladasAforo ? v.toneladasAforo.toString() : null);
+
 export function diferenciaToneladas(origen: Decimal.Value | { toString(): string } | null | undefined, destino: Decimal.Value | { toString(): string } | null | undefined) {
   if (origen == null || destino == null) return null;
   const o = new Decimal(origen.toString());
