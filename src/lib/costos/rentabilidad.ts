@@ -92,7 +92,9 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   const porViaje = new Map(viajes.map((v) => [v.id, { v, r: resultadoViaje(v, v.gastos, v.cargasCombustible.reduce((a, c) => a.add(dec(c.importe)), cero())), sueldo: cero(), flota: cero() }]));
   for (const v of propios) {
     const c = de(v.camionId!);
-    c.ingresos = c.ingresos.add(dec(v.importe));
+    // FB-141: igual que el estado de resultados de camiones, los viajes a la propia empresa y los movimientos internos
+    // no son ingreso del camión (su costo sí cuenta)
+    if (!v.cliente.interno && !v.movimientoInterno) c.ingresos = c.ingresos.add(dec(v.importe));
     c.chofer = c.chofer.add(dec(v.comisionImporte));
     for (const g of v.gastos) {
       if (g.tipo === "PEAJE") c.peajes = c.peajes.add(dec(g.importe));

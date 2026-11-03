@@ -66,8 +66,8 @@ describe("rentabilidad integrada", () => {
   it("camión: ingresos menos chofer, combustible, peajes, mantenimiento (con su acoplado) y seguros; por km y días", async () => {
     const t = await analisisTransporte(desde, hasta);
     const c1 = t.camiones.find((c) => c.equipo.id === ctx.c1)!;
-    expect([c1.comp.ingresos, c1.comp.chofer, c1.comp.combustible, c1.comp.peajes, c1.comp.mantenimiento, c1.comp.segurosImpuestos].map(s)).toEqual(["1500000", "450000", "300000", "10000", "190000", "60000"]);
-    expect([s(c1.ind.costo), s(c1.ind.margen), c1.km, s(c1.ind.costoKm), s(c1.ind.ingresoKm), c1.ind.diasTrabajando, c1.ind.productivoPorc]).toEqual(["1010000", "490000", 1500, "673.33", "1000", 2, 6.7]);
+    expect([c1.comp.ingresos, c1.comp.chofer, c1.comp.combustible, c1.comp.peajes, c1.comp.mantenimiento, c1.comp.segurosImpuestos].map(s)).toEqual(["1000000", "450000", "300000", "10000", "190000", "60000"]); // el viaje a Campo Fértil no es ingreso (FB-141); su costo sí
+    expect([s(c1.ind.costo), s(c1.ind.margen), c1.km, s(c1.ind.costoKm), s(c1.ind.ingresoKm), c1.ind.diasTrabajando, c1.ind.productivoPorc]).toEqual(["1010000", "-10000", 1500, "673.33", "666.67", 2, 6.7]);
     const c2 = t.camiones.find((c) => c.equipo.id === ctx.c2)!;
     expect([s(c2.ind.costo), s(c2.ind.margen), c2.viajes]).toEqual(["50000", "-50000", 0]);
     expect(t.sinAsignar.sueldos.map((x) => [x.chofer, s(x.importe)])).toEqual([["2 - Gómez, Ana", "90000"]]);

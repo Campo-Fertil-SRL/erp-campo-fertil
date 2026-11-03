@@ -3,6 +3,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { ESTADOS_ACTIVOS, numeroViaje } from "@/lib/viajes/calculos";
+import { repararEquiposSinViaje } from "@/lib/viajes/servicio";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 
 export const metadata = { title: "Tablero de transporte" };
@@ -12,7 +13,8 @@ const aFecha = (s: string | undefined, def: Date) => (s && /^\d{4}-\d{2}-\d{2}$/
 
 /** Tablero de Transporte (FB-032): estado de cada camión, fletes del período, clientes y retornos. La facturación no se lleva por acá (FB-082). */
 export default async function TableroTransporte({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string }> }) {
-  await requerirPermisoPagina("viajes.ver");
+  const u = await requerirPermisoPagina("viajes.ver");
+  await repararEquiposSinViaje(u.id); // FB-140: ningún camión queda «En viaje» sin un viaje en curso
   const sp = await searchParams;
   const hoy = new Date(`${iso(new Date())}T00:00:00Z`);
   const desde = aFecha(sp.desde, new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)));
