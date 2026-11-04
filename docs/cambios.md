@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.43.1 — Nuevo gasto de flota: elegir la unidad (2026-11-04)
+## v0.43.1 — Nuevo gasto de flota: elegir la unidad; gastos que se repiten cada mes (2026-11-04)
+- **Gastos que se repiten todos los meses, como las amortizaciones** (FB-149): en «Nuevo gasto», en «Meses» se elige **«Repetir el mismo importe cada mes»**: desde la fecha, el mismo importe se carga la cantidad de meses indicada (ej. rastreo satelital de $ 35.000 por mes, 12 meses desde el 01/11/2026 → 12 gastos «Rastreo (mes 3/12)»). La otra opción sigue siendo dividir el total en cuotas.
 - **Nuevo gasto de flota: se elige la unidad (tractor + acoplado)** (FB-148), ej. «AA174HC + AA174HB», en lugar de cada dominio por separado. Aparte se listan solo los tractores y acoplados que no están en ninguna unidad, y los otros equipos. El gasto de una unidad se carga a su tractor, que es donde ya suman los costos del acoplado en el resultado de camiones.
 
 ## v0.43.0 — Repartir gastos de flota entre vehículos y meses; PDF de rentabilidad por camión más espaciado (2026-11-03)
