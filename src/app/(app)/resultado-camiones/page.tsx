@@ -47,6 +47,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
   return (
     <>
       <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${nomCamion(camion)}${choferCamion.get(camion.id) ? ` · Chofer: ${choferCamion.get(camion.id)}` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
+        <a href={`/api/resultado-camiones/pdf?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? { desglose: "1" } : {}) })}`} target="_blank" className="btn-secundario">Descargar PDF</a>
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/importar/gastos-flota" className="btn-secundario">Importar gastos</Link>}
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/gastos-flota/nuevo" className="btn-secundario">+ Gasto a mano</Link>}
         {tienePermiso(u, "km_equipos.ver") && <Link href="/km-equipos" className="btn-secundario">Km por mes</Link>}

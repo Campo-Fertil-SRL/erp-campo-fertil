@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.45.0 — Service y cubiertas por km (estimado); estado de resultados de camiones en PDF (2026-11-05)
+- **Service y cubiertas estimados por km** (FB-155): en Resultado de camiones, sección **«Service y cubiertas por km (estimado)»**, se carga un **$ por km general** para el service y otro para las cubiertas, cada uno desde un mes. Cada mes suma **km del mes × $/km** a cada camión (con los km de «Km por mes» o, si no hay, del odómetro). Sirve hasta tener el dato real: desde el mes en que se carguen los reales, se carga 0 (los meses anteriores no cambian). También cuenta en Rentabilidad.
+- **Nuevo renglón «Cubiertas»** en el estado de resultados de camiones (antes iban dentro de Mantenimientos), que pasa a llamarse **«Mantenimientos (service)»**. En el popup, el estimado aparece como «Service estimado: 9.000 km × $ 120/km».
+- **Estado de resultados de camiones en PDF** (FB-156): botón **«Descargar PDF»** con la misma tabla (camión o flota completa y el período elegidos; con «Ver desglose», también la liquidación por chofer), resultado, margen e indicadores.
+
 ## v0.44.0 — Categorías de gastos de flota configurables; peajes desde Gastos; detalle de cada renglón del resultado (2026-11-04)
 - **Estado de resultados de camiones: clic en un renglón → cómo está compuesto** (FB-151). Se abre una ventana con cada importe que forma esa línea, mes por mes: viajes facturados, comisiones y sueldos de choferes (con la parte que le toca al camión), ajustes, gastos de viajes y peajes, cargas de combustible, mantenimientos y cubiertas, amortización y cada gasto de flota (categoría y descripción). Con «Flota completa» muestra también la unidad. Suma exactamente lo mismo que la tabla. Se cierra con «Cerrar», tocando afuera o con Esc.
 - **El popup es del mes y la línea donde se hace clic** (FB-154): clic en el importe de junio de Facturación → los viajes facturados en junio (por camión, por cliente…). Clic en el nombre del renglón o en el Total → todo el período. Con un camión elegido, no se ofrece el desglose por camión.
