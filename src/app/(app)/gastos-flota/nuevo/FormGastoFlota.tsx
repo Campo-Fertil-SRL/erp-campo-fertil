@@ -5,7 +5,7 @@ import { crearGastoAccion, usoDelMesAccion, type EstadoGasto } from "./acciones"
 import { montoSinFormato } from "@/components/CampoMonto";
 
 const CATEGORIAS: [string, string][] = [["LEYES_SOCIALES", "Leyes sociales"], ["SEGURO", "Seguro"], ["PATENTE", "Patente"], ["RASTREO", "Rastreo satelital"], ["VTV", "Revisión técnica (VTV / RTO)"], ["LAVADO", "Lavado"], ["MULTA", "Multa"], ["OTRO", "Otro"]];
-const GRUPO: Record<string, string> = { CAMION: "Camiones", ACOPLADO: "Acoplados", OTRO: "Otros equipos" };
+const GRUPO: Record<string, string> = { UNIDAD: "Unidades (tractor + acoplado)", CAMION: "Tractores sin unidad", ACOPLADO: "Acoplados sin unidad", OTRO: "Otros equipos" };
 const $ = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
 const cent = (n: number) => Math.round(n * 100) / 100;
 
@@ -71,9 +71,9 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
 
       <section className="tarjeta p-4">
         <h2 className="mb-1 text-sm font-semibold">Vehículo / equipo <span className="text-red-600">*</span></h2>
-        <p className="mb-3 text-xs text-gray-600">Tildá uno o, para repartir el gasto, varios.</p>
+        <p className="mb-3 text-xs text-gray-600">Tildá uno o, para repartir el gasto, varios. El gasto de una unidad se carga a su tractor (en el resultado de camiones suma a la unidad).</p>
         <Err k="equipos" />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {Object.entries(GRUPO).map(([cat, titulo]) => {
             const lista = equipos.filter((e) => e.categoria === cat);
             if (!lista.length) return null;

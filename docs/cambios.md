@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.43.1 — Nuevo gasto de flota: elegir la unidad (2026-11-04)
+- **Nuevo gasto de flota: se elige la unidad (tractor + acoplado)** (FB-148), ej. «AA174HC + AA174HB», en lugar de cada dominio por separado. Aparte se listan solo los tractores y acoplados que no están en ninguna unidad, y los otros equipos. El gasto de una unidad se carga a su tractor, que es donde ya suman los costos del acoplado en el resultado de camiones.
+
 ## v0.43.0 — Repartir gastos de flota entre vehículos y meses; PDF de rentabilidad por camión más espaciado (2026-11-03)
 - **Repartir un gasto «Según el uso del mes» (estimado)** (FB-147): tercera forma de repartir entre vehículos, en proporción a los **km del mes de la fecha** («Km por mes», GPS); si ese mes no tiene km cargados, a la **cantidad de viajes** de cada uno. Antes de guardar muestra los km o viajes de cada vehículo y su parte; si se reparte en meses, usa la misma proporción en todos. Queda anotado en el gasto que es una estimación.
 - **Camiones mostrados como unidad: tractor + acoplado** (FB-146), ej. «AA174HC + AA174HB»: en Estado de resultados de camiones (selector, título y amortizaciones), Rentabilidad (camiones, detalle y viajes), los reportes Rentabilidad por camión / por viaje / Viajes y en el filtro «Camión» de los reportes. Si un tractor o acoplado no está asignado a una unidad, se muestra solo esa parte. En los viajes se usa el acoplado con el que viajó.
