@@ -2,7 +2,13 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { crearGastosRepartidos, type EntradaGastoRepartido } from "@/lib/flota/gastosRepartidos";
+import { crearGastosRepartidos, usoDelMes, type EntradaGastoRepartido } from "@/lib/flota/gastosRepartidos";
+
+/** Uso de los vehículos en el mes de la fecha, para mostrar el reparto estimado antes de guardar (FB-147). */
+export async function usoDelMesAccion(fecha: string, ids: number[]) {
+  await requerirPermiso("gastos_flota.crear");
+  return usoDelMes(fecha, ids.filter((x) => Number.isInteger(x)).slice(0, 200));
+}
 
 export type EstadoGasto = { errores?: Record<string, string>; mensaje?: string } | undefined;
 

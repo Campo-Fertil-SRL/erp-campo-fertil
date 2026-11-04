@@ -16,9 +16,32 @@ export interface EntradaGastoRepartido {
   proveedorId?: number | null;
   observaciones?: string | null;
   importe: string; // total del gasto
-  reparto: "IGUALES" | "MONTOS";
+  reparto: "IGUALES" | "MONTOS" | "USO"; // USO (FB-147): estimado según el uso del mes (km del GPS o viajes)
   equipos: { equipoId: number; importe?: string | null }[]; // con MONTOS, el importe de cada uno
   meses: number; // 1 = sin repartir en meses
+  pesos?: Record<number, number>; // con USO: el peso de cada vehículo (lo calcula el servidor, ver usoDelMes)
+}
+
+/** Uso de cada vehículo en el mes de la fecha (FB-147), para repartir un gasto como estimación: los km informados en
+ *  «Km por mes» (GPS); si ninguno tiene km ese mes, la cantidad de viajes (como tractor o como acoplado). */
+export async function usoDelMes(fecha: string, ids: number[]): Promise<{ fuente: "km" | "viajes" | null; mes: string; pesos: Record<number, number> }> {
+  const mes = fecha.slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(mes) || !ids.length) return { fuente: null, mes, pesos: {} };
+  const ini = new Date(`${mes}-01T00:00:00Z`), fin = new Date(Date.UTC(ini.getUTCFullYear(), ini.getUTCMonth() + 1, 0));
+  const km = await prisma.kmMensualEquipo.findMany({ where: { mes: ini, equipoId: { in: ids } }, select: { equipoId: true, km: true } });
+  if (km.some((k) => k.km > 0)) return { fuente: "km", mes, pesos: Object.fromEntries(ids.map((id) => [id, km.find((k) => k.equipoId === id)?.km ?? 0])) };
+  const viajes = await prisma.viaje.findMany({ where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, OR: [{ camionId: { in: ids } }, { acopladoId: { in: ids } }] }, select: { camionId: true, acopladoId: true } });
+  const pesos = Object.fromEntries(ids.map((id) => [id, viajes.filter((v) => v.camionId === id || v.acopladoId === id).length]));
+  return { fuente: Object.values(pesos).some((n) => n > 0) ? "viajes" : null, mes, pesos };
+}
+
+/** Divide un total en proporción a los pesos, con centavos exactos (la diferencia de redondeo va al último con peso). */
+export function proporcional(total: Decimal, pesos: number[]): Decimal[] {
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  const ultimo = pesos.map((p) => p > 0).lastIndexOf(true);
+  const partes = pesos.map((p) => total.mul(p).div(suma).toDecimalPlaces(2, Decimal.ROUND_DOWN));
+  partes[ultimo] = total.sub(partes.reduce((a, x, i) => (i === ultimo ? a : a.add(x)), new Decimal(0)));
+  return partes;
 }
 
 /** Divide un importe en n partes con centavos exactos: la diferencia de redondeo va a la última. */
@@ -49,7 +72,11 @@ export function planificar(e: EntradaGastoRepartido): { ok: true; plan: Plan } |
   else if (new Set(ids).size !== ids.length) err.equipos = "Hay un vehículo repetido";
   let partes: Decimal[] = [];
   if (total && ids.length && !err.equipos) {
-    if (e.reparto === "MONTOS" && ids.length > 1) {
+    if (e.reparto === "USO" && ids.length > 1) {
+      const pesos = ids.map((id) => e.pesos?.[id] ?? 0);
+      if (!pesos.some((x) => x > 0)) err.equipos = "No hay km ni viajes cargados ese mes para esos vehículos: repartilo en partes iguales o con el monto de cada uno";
+      else partes = proporcional(total, pesos);
+    } else if (e.reparto === "MONTOS" && ids.length > 1) {
       const montos = e.equipos.map((x) => (x.importe && /^\d+(\.\d{1,2})?$/.test(x.importe) ? new Decimal(x.importe) : null));
       if (montos.some((m) => !m || m.isNegative())) err.equipos = "Completá el importe de cada vehículo";
       else if (!montos.reduce<Decimal>((a, m) => a.add(m!), new Decimal(0)).eq(total)) err.equipos = "La suma de los importes de cada vehículo tiene que dar el total";
@@ -63,13 +90,15 @@ export function planificar(e: EntradaGastoRepartido): { ok: true; plan: Plan } |
 }
 
 export async function crearGastosRepartidos(e: EntradaGastoRepartido, usuarioId: number) {
+  let uso: Awaited<ReturnType<typeof usoDelMes>> | null = null;
+  if (e.reparto === "USO" && e.equipos.length > 1) { uso = await usoDelMes(e.fecha, e.equipos.map((x) => x.equipoId)); e = { ...e, pesos: uso.pesos }; } // el servidor calcula los pesos, nunca los toma del formulario
   const r = planificar(e);
   if (!r.ok) return r;
   const equipos = await prisma.equipo.findMany({ where: { id: { in: e.equipos.map((x) => x.equipoId) }, activo: true }, select: { id: true } });
   if (equipos.length !== e.equipos.length) return { ok: false as const, errores: { equipos: "Hay un vehículo inexistente o inactivo" } };
   if (e.proveedorId && !(await prisma.proveedor.findFirst({ where: { id: e.proveedorId, activo: true } }))) return { ok: false as const, errores: { proveedorId: "Proveedor inválido" } };
   const nVeh = e.equipos.length;
-  const ref = [nVeh > 1 ? `repartido entre ${nVeh} vehículos` : "", e.meses > 1 ? `${e.meses} meses` : ""].filter(Boolean).join(", ");
+  const ref = [nVeh > 1 ? `repartido entre ${nVeh} vehículos${uso?.fuente ? ` según ${uso.fuente === "km" ? "los km" : "los viajes"} de ${uso.mes.split("-").reverse().join("/")} (estimado)` : ""}` : "", e.meses > 1 ? `${e.meses} meses` : ""].filter(Boolean).join(", ");
   const ids = await prisma.$transaction(async (tx) => {
     const creados: number[] = [];
     for (const p of r.plan) {

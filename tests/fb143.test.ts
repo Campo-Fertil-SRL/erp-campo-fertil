@@ -42,6 +42,24 @@ describe("FB-143: gastos de flota repartidos", () => {
   });
 });
 
+describe("FB-147: repartir según el uso del mes", () => {
+  it("en proporción a los km del mes; sin km, a los viajes; sin nada, error", async () => {
+    const mes = new Date("2026-03-01T00:00:00Z");
+    await prisma.kmMensualEquipo.createMany({ data: [{ equipoId: ctx.c1, mes, km: 3000 }, { equipoId: ctx.c2, mes, km: 1000 }] });
+    const r = await crearGastosRepartidos({ ...base, fecha: "2026-03-10", importe: "1000", reparto: "USO", equipos: [{ equipoId: ctx.c1 }, { equipoId: ctx.c2 }, { equipoId: ctx.c3 }] }, actor);
+    expect(r.ok && r.ids.length).toBe(2); // el que no anduvo (0 km) no lleva parte
+    const g = await prisma.gastoFlota.findMany({ orderBy: { equipoId: "asc" } });
+    expect(g.map((x) => [x.equipoId, x.importe.toString()])).toEqual([[ctx.c1, "750"], [ctx.c2, "250"]]);
+    expect(g[0].observaciones).toMatch(/según los km de 03\/2026 \(estimado\)/);
+    const cli = (await prisma.cliente.create({ data: { razonSocial: "X" } })).id;
+    const l = (await prisma.lugar.create({ data: { nombre: "L" } })).id;
+    for (const c of [ctx.c1, ctx.c3, ctx.c3]) await prisma.viaje.create({ data: { fecha: new Date("2026-04-05T00:00:00Z"), clienteId: cli, origenId: l, destinoId: l, camionId: c } });
+    await crearGastosRepartidos({ ...base, fecha: "2026-04-10", importe: "900", reparto: "USO", equipos: [{ equipoId: ctx.c1 }, { equipoId: ctx.c3 }] }, actor);
+    expect((await prisma.gastoFlota.findMany({ where: { fecha: new Date("2026-04-10T00:00:00Z") }, orderBy: { equipoId: "asc" } })).map((x) => x.importe.toString())).toEqual(["300", "600"]);
+    expect(await crearGastosRepartidos({ ...base, fecha: "2026-06-10", importe: "900", reparto: "USO", equipos: [{ equipoId: ctx.c1 }, { equipoId: ctx.c3 }] }, actor)).toMatchObject({ ok: false, errores: { equipos: expect.stringMatching(/No hay km ni viajes/) } });
+  });
+});
+
 describe("FB-145: estados que se cambian a mano en tractores y acoplados", async () => {
   const { estadosManualesPermitidos } = await import("@/lib/flota/estados");
   const est = ["Disponible", "En viaje", "Parado", "Mantenimiento", "Fuera de servicio"].map((nombre) => ({ nombre }));

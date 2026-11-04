@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
-import { crearGastoAccion, type EstadoGasto } from "./acciones";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { crearGastoAccion, usoDelMesAccion, type EstadoGasto } from "./acciones";
 import { montoSinFormato } from "@/components/CampoMonto";
 
 const CATEGORIAS: [string, string][] = [["LEYES_SOCIALES", "Leyes sociales"], ["SEGURO", "Seguro"], ["PATENTE", "Patente"], ["RASTREO", "Rastreo satelital"], ["VTV", "Revisión técnica (VTV / RTO)"], ["LAVADO", "Lavado"], ["MULTA", "Multa"], ["OTRO", "Otro"]];
@@ -16,7 +16,8 @@ const cent = (n: number) => Math.round(n * 100) / 100;
 export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: number; nombre: string; categoria: string }[]; proveedores: { id: number; nombre: string }[]; hoy: string }) {
   const [f, setF] = useState({ fecha: hoy, categoria: "", descripcion: "", numeroFactura: "", proveedorId: "", importe: "", observaciones: "", meses: "1" });
   const [sel, setSel] = useState<number[]>([]);
-  const [reparto, setReparto] = useState<"IGUALES" | "MONTOS">("IGUALES");
+  const [reparto, setReparto] = useState<"IGUALES" | "MONTOS" | "USO">("IGUALES");
+  const [uso, setUso] = useState<{ fuente: "km" | "viajes" | null; mes: string; pesos: Record<number, number> } | null>(null);
   const [montos, setMontos] = useState<Record<number, string>>({});
   const [estado, setEstado] = useState<EstadoGasto>();
   const [pend, start] = useTransition();
@@ -25,10 +26,21 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
 
   const total = Number(montoSinFormato(f.importe)) || 0;
   const meses = Math.max(1, Math.floor(Number(f.meses) || 1));
+  // FB-147: con «Según el uso del mes» se consulta el uso (km del GPS o viajes) de los vehículos en el mes de la fecha
+  useEffect(() => {
+    if (reparto !== "USO" || sel.length < 2 || !f.fecha) { setUso(null); return; }
+    let vigente = true;
+    usoDelMesAccion(f.fecha, sel).then((r) => { if (vigente) setUso(r); });
+    return () => { vigente = false; };
+  }, [reparto, sel, f.fecha]);
   const partes = useMemo(() => {
     if (reparto === "MONTOS" && sel.length > 1) return sel.map((id) => Number(montoSinFormato(montos[id] ?? "")) || 0);
+    if (reparto === "USO" && sel.length > 1) {
+      const p = sel.map((id) => uso?.pesos[id] ?? 0), suma = p.reduce((a, b) => a + b, 0);
+      return p.map((x) => (suma > 0 ? cent((total * x) / suma) : 0));
+    }
     return sel.map(() => cent(total / Math.max(sel.length, 1)));
-  }, [sel, reparto, montos, total]);
+  }, [sel, reparto, montos, total, uso]);
   const sumaMontos = cent(partes.reduce((a, b) => a + b, 0));
 
   const tildar = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -83,12 +95,21 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
             <div className="mb-2 flex flex-wrap gap-4 text-sm">
               <span className="font-medium">Repartir entre los {sel.length} vehículos:</span>
               <label className="flex items-center gap-1"><input type="radio" checked={reparto === "IGUALES"} onChange={() => setReparto("IGUALES")} /> En partes iguales</label>
+              <label className="flex items-center gap-1"><input type="radio" checked={reparto === "USO"} onChange={() => setReparto("USO")} /> Según el uso del mes (estimado)</label>
               <label className="flex items-center gap-1"><input type="radio" checked={reparto === "MONTOS"} onChange={() => { setReparto("MONTOS"); setMontos(Object.fromEntries(sel.map((id, i) => [id, montos[id] ?? String(partes[i] || "")]))); }} /> Con el monto de cada uno</label>
             </div>
+            {reparto === "USO" && (
+              <p className="mb-2 text-xs text-gray-600">
+                {!uso ? "Calculando…" : uso.fuente === "km" ? `En proporción a los km de ${uso.mes.split("-").reverse().join("/")} («Km por mes», GPS). Es una estimación.`
+                  : uso.fuente === "viajes" ? `No hay km cargados en ${uso.mes.split("-").reverse().join("/")}: en proporción a la cantidad de viajes de ese mes. Es una estimación.`
+                  : <span className="text-red-700">No hay km ni viajes cargados en {uso.mes.split("-").reverse().join("/")} para estos vehículos: elegí otra forma de repartir.</span>}
+                {uso?.fuente && meses > 1 && " La misma proporción se usa en todos los meses."}
+              </p>
+            )}
             <table className="tabla text-sm">
               <tbody>
                 {sel.map((id, i) => (
-                  <tr key={id}><td>{equipos.find((e) => e.id === id)?.nombre}</td>
+                  <tr key={id}><td>{equipos.find((e) => e.id === id)?.nombre}{reparto === "USO" && uso?.fuente && <span className="ml-2 text-xs text-gray-500">{(uso.pesos[id] ?? 0).toLocaleString("es-AR")} {uso.fuente === "km" ? "km" : "viaje(s)"}</span>}</td>
                     <td className="w-48 text-right">{reparto === "MONTOS" ? <input inputMode="decimal" className="input text-right" value={montos[id] ?? ""} onChange={(e) => setMontos({ ...montos, [id]: e.target.value })} /> : $(partes[i])}</td></tr>
                 ))}
                 <tr className="font-semibold"><td>Suma</td><td className={`text-right ${reparto === "MONTOS" && sumaMontos !== cent(total) ? "text-red-700" : ""}`}>{$(sumaMontos)}{reparto === "MONTOS" && sumaMontos !== cent(total) && <span className="block text-xs font-normal">Tiene que dar {$(total)}</span>}</td></tr>
