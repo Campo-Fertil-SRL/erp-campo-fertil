@@ -15,7 +15,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { costosFlota } from "./rentabilidad";
-import { cero, dec, kmPorOdometro, repartir } from "./calculos";
+import { cero, costoKmDelMes, dec, kmPorOdometro, repartir } from "./calculos";
 import { kmInformados } from "../flota/kmMensual";
 import { lineasPorCategoria } from "../flota/categoriasGasto";
 
@@ -25,7 +25,8 @@ export const LINEAS = [
   ["leyesSociales", "Leyes sociales"],
   ["gastosViaje", "Gastos de viajes"],
   ["combustible", "Combustible"],
-  ["mantenimiento", "Mantenimientos"],
+  ["mantenimiento", "Mantenimientos (service)"],
+  ["cubiertas", "Cubiertas"],
   ["peajes", "Peajes"],
   ["amortizacion", "Amortizaciones"],
   ["gastosFijos", "Gastos fijos (seguro, patente, rastreo)"],
@@ -50,6 +51,8 @@ export function lineaDeGasto(categoria: string, lineas?: Map<string, string>): L
 
 const vacias = (): Lineas => Object.fromEntries(LINEAS.map(([k]) => [k, cero()])) as Lineas;
 export const resultadoDe = (l: Lineas) => COSTOS.reduce((a, k) => a.sub(l[k]), l.facturacion);
+
+export { costoKmDelMes } from "./calculos";
 
 /** Meses entre el inicio de «desde» y el de «mes» (0 = el mismo mes). */
 const mesesDesde = (desde: Date, mes: Date) => (mes.getUTCFullYear() - desde.getUTCFullYear()) * 12 + mes.getUTCMonth() - desde.getUTCMonth();
@@ -86,6 +89,7 @@ export interface ItemDetalle { mes: string; linea: Linea; camionId: number | nul
 async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
   const { ini, fin } = limitesMes(mes);
   const lineasCat = await lineasPorCategoria(); // FB-150
+  const costosKm = await prisma.costoKmEstimado.findMany({ where: { desde: { lte: fin } } }); // FB-155
   const [viajes, equipos, unidades, choferes, ajustes, gastos, amort, cargas, previas] = await Promise.all([
     prisma.viaje.findMany({
       where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } },
@@ -168,7 +172,7 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
     const nCargas = cargas.filter((c) => c.equipoId === id).length;
     imputar(id, "combustible", f.combustible, `Cargas de combustible del mes${nCargas ? ` (${nCargas})` : ""}`, null, "Combustible");
     imputar(id, "mantenimiento", f.mantenimiento, "Mantenimientos del mes", null, "Mantenimientos");
-    imputar(id, "mantenimiento", f.cubiertas, "Cubiertas (compra al instalarlas, reparaciones y recapados)", null, "Cubiertas");
+    imputar(id, "cubiertas", f.cubiertas, "Cubiertas (compra al instalarlas, reparaciones y recapados)", null, "Cubiertas");
   }
   for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe), `${g.categoriaDef?.nombre ?? g.categoria} · ${g.descripcion}`, g.fecha, g.categoriaDef?.nombre ?? g.categoria);
   // Amortizaciones
@@ -183,6 +187,14 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
     const km = informados.get(`${t}|${mes}`) ?? kmPorOdometro(cs.filter((c) => c.odometro !== null).map((c) => c.odometro!), previas.find((p) => p.equipoId === t)?._max.odometro ?? null);
     return [t, { km, litros: cs.reduce((a, c) => a.add(dec(c.litros)), cero()) }];
   }));
+  // FB-155: service y cubiertas estimados = km del mes × $/km general (hasta que haya datos reales: entonces se carga 0)
+  for (const [tipo, linea, nombre] of [["SERVICE", "mantenimiento", "Service"], ["CUBIERTAS", "cubiertas", "Cubiertas"]] as const) {
+    const costoKm = costoKmDelMes(costosKm, ini, tipo);
+    if (costoKm.gt(0)) for (const t of camiones) {
+      const km = indicadores.get(t)?.km ?? 0;
+      if (km > 0) sumar(t, linea, costoKm.mul(km).toDecimalPlaces(2), `${nombre} estimado: ${km.toLocaleString("es-AR")} km × $ ${costoKm.toString()}/km`, null, `${nombre} estimado ($/km)`);
+    }
+  }
   const viajesPorCamion = new Map<number, number>(), kmCargadosPorCamion = new Map<number, number>();
   for (const v of viajes) {
     viajesPorCamion.set(v.camionId!, (viajesPorCamion.get(v.camionId!) ?? 0) + 1);

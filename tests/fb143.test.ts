@@ -98,3 +98,16 @@ describe("FB-150: categorías de gastos de flota", async () => {
     await prisma.categoriaGastoFlota.deleteMany({ where: { codigo: "PEAJE_RUTA_14" } }).catch(() => undefined);
   });
 });
+
+describe("FB-155: service y cubiertas estimados por km", async () => {
+  const { resultadoCamiones, detalleLinea } = await import("@/lib/costos/resultadoCamiones");
+  it("km del mes × $/km desde el mes cargado; 0 deja de usarlo", async () => {
+    const m = (s: string) => new Date(`${s}-01T00:00:00Z`);
+    await prisma.kmMensualEquipo.createMany({ data: [{ equipoId: ctx.c1, mes: m("2026-07"), km: 1000 }, { equipoId: ctx.c1, mes: m("2026-08"), km: 2000 }, { equipoId: ctx.c1, mes: m("2026-09"), km: 3000 }] });
+    await prisma.costoKmEstimado.createMany({ data: [{ tipo: "SERVICE", desde: m("2026-08"), valor: "10" }, { tipo: "CUBIERTAS", desde: m("2026-08"), valor: "5" }, { tipo: "SERVICE", desde: m("2026-09"), valor: "0" }] });
+    const r = await resultadoCamiones("2026-07", "2026-09", ctx.c1);
+    expect(r.meses.map((x) => [x.mes, x.lineas.mantenimiento.toString(), x.lineas.cubiertas.toString()])).toEqual([["2026-07", "0", "0"], ["2026-08", "20000", "10000"], ["2026-09", "0", "15000"]]);
+    const det = await detalleLinea("2026-08", "2026-08", "cubiertas", ctx.c1);
+    expect(det.map((d) => d.concepto)).toEqual(["Cubiertas estimado: 2.000 km × $ 5/km"]);
+  });
+});

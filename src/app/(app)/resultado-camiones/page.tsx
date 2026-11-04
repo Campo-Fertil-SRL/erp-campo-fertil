@@ -5,10 +5,10 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { Encabezado } from "@/components/ui";
 import { FormRapido } from "@/components/FormRapido";
-import { LINEAS, amortizacionesVigentes, amortizacionDelMes, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
+import { LINEAS, amortizacionesVigentes, amortizacionDelMes, costoKmDelMes, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
 import { num, pesosEnteros } from "@/lib/formato";
 import { Decimal } from "decimal.js";
-import { guardarAmortizacionAccion } from "./acciones";
+import { guardarAmortizacionAccion, guardarCostoKmAccion } from "./acciones";
 import { FilaDetalle } from "./FilaDetalle";
 import { choferesDeCamiones, unidadesDeCamiones } from "@/lib/flota/choferCamion";
 
@@ -32,6 +32,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
     resultadoCamiones(desde, hasta, camionId),
     amortizacionesVigentes(),
   ]);
+  const costosKm = await prisma.costoKmEstimado.findMany({ orderBy: { desde: "desc" } }); // FB-155
   const puedeAmort = tienePermiso(u, "gastos_flota.crear");
   const camion = camiones.find((c) => c.id === camionId);
   const [choferCamion, unidad] = await Promise.all([choferesDeCamiones(camiones.map((c) => c.id)), unidadesDeCamiones(camiones.map((c) => c.id))]); // FB-133 / FB-146
@@ -121,7 +122,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
       </div>
       <p className="mb-6 text-xs text-gray-500">
         Tocá el importe de un mes para ver cómo está compuesto ese mes (el nombre del renglón o el total: todo el período). Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
-        Mantenimientos incluye repuestos, mano de obra (o servicio completo) y cubiertas. Los gastos de un acoplado van al tractor con el que viajó ese mes.
+        Mantenimientos (service): los cargados en Flota (repuestos y mano de obra o servicio completo) más el service estimado por km, si hay. Cubiertas: las reales (compra al instalarlas, reparaciones y recapados) más las estimadas por km, si hay. Los gastos de un acoplado van al tractor con el que viajó ese mes.
         Km cargados: suma de los km cargados de los viajes del mes (o los reales, si el viaje no los tiene); % km cargados = km cargados ÷ km recorridos.
         Litros/km: litros cargados ÷ km del mes. Los km son los informados en «Km por mes» (Flota); si un camión no los tiene en ese mes, salen del odómetro de las cargas de combustible.
       </p>
@@ -152,6 +153,32 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* FB-155: service y cubiertas estimados por km, hasta tener el dato real */}
+      <section className="tarjeta mt-5 p-4">
+        <h2 className="mb-1 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Service y cubiertas por km (estimado)</h2>
+        <p className="mb-3 text-sm text-gray-600">Valor general en $ por km, para todos los camiones, desde el mes que elijas: cada mes suma km del mes («Km por mes» o el odómetro) × $/km en «Mantenimientos (service)» o en «Cubiertas». Sirve hasta tener el dato real: desde el mes en que cargues los reales, cargá 0 (los meses anteriores no cambian).</p>
+        {puedeAmort && (
+          <div className="mb-3 rounded-md border border-dashed border-marca-300 p-3">
+            <FormRapido accion={guardarCostoKmAccion} boton="Guardar" campos={[
+              { nombre: "tipo", etiqueta: "Qué es", tipo: "opcion", requerido: true, opciones: [{ valor: "SERVICE", etiqueta: "Service (mantenimiento)" }, { valor: "CUBIERTAS", etiqueta: "Cubiertas" }], ancho: "w-56" },
+              { nombre: "desde", etiqueta: "Desde el mes", tipo: "mes", requerido: true, valor: actual, ancho: "w-44" },
+              { nombre: "valor", etiqueta: "$ por km", tipo: "numero", requerido: true, ancho: "w-40" },
+            ]} />
+          </div>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {([["SERVICE", "Service"], ["CUBIERTAS", "Cubiertas"]] as const).map(([tipo, nombre]) => {
+            const regs = costosKm.filter((c) => c.tipo === tipo);
+            return (
+              <div key={tipo}>
+                <p className="mb-1 text-sm font-semibold">{nombre}: {regs.length ? <>este mes <b>$ {num(costoKmDelMes(regs, inicioMes).toString())}/km</b></> : <span className="font-normal text-gray-500">sin cargar</span>}</p>
+                <p className="text-xs text-gray-600">{regs.map((r) => `desde ${etiquetaMes(mesDe(r.desde))}: $ ${num(r.valor.toString())}/km`).join(" · ") || "—"}</p>
+              </div>
+            );
+          })}
         </div>
       </section>
     </>

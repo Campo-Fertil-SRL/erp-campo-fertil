@@ -65,7 +65,7 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     const ago = r.meses[0];
     expect(Object.fromEntries(Object.entries(ago.lineas).map(([k, v]) => [k, v.toString()]))).toEqual({
       facturacion: "1000000", liquidacionChoferes: "540000", leyesSociales: "80000", gastosViaje: "5000", combustible: "300000",
-      mantenimiento: "190000", peajes: "10000", amortizacion: "100000", gastosFijos: "125000", revisionTecnica: "20000", otros: "0",
+      mantenimiento: "190000", cubiertas: "0", peajes: "10000", amortizacion: "100000", gastosFijos: "125000", revisionTecnica: "20000", otros: "0",
     });
     expect(s(ago.resultado)).toBe("-370000");
     expect([ago.km, s(ago.litros), s(ago.litrosKm), ago.viajes]).toEqual([1500, "200", "0.133", 2]);
