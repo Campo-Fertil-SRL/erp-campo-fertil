@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.44.0 — Categorías de gastos de flota configurables; peajes desde Gastos (2026-11-04)
+## v0.44.0 — Categorías de gastos de flota configurables; peajes desde Gastos; detalle de cada renglón del resultado (2026-11-04)
+- **Estado de resultados de camiones: clic en un renglón → cómo está compuesto** (FB-151). Se abre una ventana con cada importe que forma esa línea, mes por mes: viajes facturados, comisiones y sueldos de choferes (con la parte que le toca al camión), ajustes, gastos de viajes y peajes, cargas de combustible, mantenimientos y cubiertas, amortización y cada gasto de flota (categoría y descripción). Con «Flota completa» muestra también la unidad. Suma exactamente lo mismo que la tabla. Se cierra con «Cerrar», tocando afuera o con Esc.
+- **Gastos de flota: filtro por fechas** (FB-152): «Desde» y «Hasta» junto al buscador, con la cantidad y el total de lo filtrado; «Exportar CSV» respeta el filtro.
 - **Categorías de gastos de flota** (FB-150): se crean y se editan en **Gastos de flota → Categorías**, o directamente desde **Nuevo gasto** con «+ Nueva categoría». Cada categoría dice **a qué línea del resultado de camiones va** (Peajes, Leyes sociales, Gastos fijos, Revisión técnica u Otros gastos). Las de siempre siguen igual (mismas líneas).
 - **Peajes desde Gastos**: viene creada la categoría **«Peaje»**, que suma en la línea **Peajes** del estado de resultados de camiones y en Rentabilidad (junto con los peajes cargados en los viajes). Sirve para cargar, por ejemplo, el resumen mensual de telepeaje por camión, también repartido o importado desde la planilla (en la columna «Tipo de gasto» se puede poner el nombre de cualquier categoría).
 

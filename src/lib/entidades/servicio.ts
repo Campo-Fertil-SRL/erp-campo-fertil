@@ -39,6 +39,8 @@ export interface FiltrosListado {
   pagina?: number;
   porPagina?: number;
   extra?: Record<string, unknown>;
+  desde?: string; // AAAA-MM-DD, con def.filtroFecha (FB-152)
+  hasta?: string;
 }
 
 export function whereListado(def: EntidadDef, f: FiltrosListado) {
@@ -47,6 +49,9 @@ export function whereListado(def: EntidadDef, f: FiltrosListado) {
     if ((f.estado ?? "activos") === "activos") where.activo = true;
     else if (f.estado === "inactivos") where.activo = false;
   }
+  const fecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+  const [d, h] = [fecha(f.desde), fecha(f.hasta)];
+  if (def.filtroFecha && (d || h)) where[def.filtroFecha] = { ...(d ? { gte: d } : {}), ...(h ? { lte: h } : {}) };
   const q = f.q?.trim();
   if (q) {
     where.OR = def.busqueda.map((campo) => ({ [campo]: { contains: q, mode: "insensitive" } }));

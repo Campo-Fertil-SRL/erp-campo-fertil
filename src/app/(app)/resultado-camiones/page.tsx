@@ -9,6 +9,7 @@ import { LINEAS, amortizacionesVigentes, amortizacionDelMes, resultadoCamiones }
 import { num, pesosEnteros } from "@/lib/formato";
 import { Decimal } from "decimal.js";
 import { guardarAmortizacionAccion } from "./acciones";
+import { FilaDetalle } from "./FilaDetalle";
 import { choferesDeCamiones, unidadesDeCamiones } from "@/lib/flota/choferCamion";
 
 export const metadata = { title: "Resultado de camiones" };
@@ -71,14 +72,15 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
           <tbody>
             {LINEAS.map(([k, nombre], i) => (
               <Fragment key={k}>
-                <tr className={i === 0 ? "font-semibold text-marca-900" : ""}>
+                {/* FB-151: clic en el renglón → popup con lo que lo compone */}
+                <FilaDetalle linea={k} nombre={nombre} desde={desde} hasta={hasta} camionId={camionId} className={i === 0 ? "font-semibold text-marca-900" : ""}>
                   <td className="sticky left-0 z-10 whitespace-nowrap bg-white">
                     {i === 0 ? nombre : <span className="text-gray-700">− {nombre}</span>}
                     {k === "liquidacionChoferes" && <Link href={linkDesglose} className="ml-2 text-xs text-marca-700 hover:underline">{desglose ? "Ocultar desglose" : "Ver desglose"}</Link>}
                   </td>
                   {r.meses.map((m) => col(m.lineas[k]))}
                   {col(r.total.lineas[k])}
-                </tr>
+                </FilaDetalle>
                 {/* Desglose de la liquidación de choferes (FB-098): cuánto corresponde a cada chofer en cada mes */}
                 {k === "liquidacionChoferes" && desglose && (
                   <>
@@ -118,7 +120,7 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
         </table>
       </div>
       <p className="mb-6 text-xs text-gray-500">
-        Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
+        Tocá un renglón para ver cómo está compuesto. Facturación: viajes con camión propio a clientes que no son Campo Fértil. Liquidación choferes: comisión de cada viaje (también los internos) y sueldo fijo del mes repartido según los viajes del chofer.
         Mantenimientos incluye repuestos, mano de obra (o servicio completo) y cubiertas. Los gastos de un acoplado van al tractor con el que viajó ese mes.
         Km cargados: suma de los km cargados de los viajes del mes (o los reales, si el viaje no los tiene); % km cargados = km cargados ÷ km recorridos.
         Litros/km: litros cargados ÷ km del mes. Los km son los informados en «Km por mes» (Flota); si un camión no los tiene en ese mes, salen del odómetro de las cargas de combustible.

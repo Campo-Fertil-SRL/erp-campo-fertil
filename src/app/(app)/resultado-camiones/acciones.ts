@@ -6,6 +6,8 @@ import { requerirPermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
+import { LINEAS, detalleLinea, type Linea } from "@/lib/costos/resultadoCamiones";
+import { unidadesDeEquipos } from "@/lib/flota/choferCamion";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -31,4 +33,14 @@ export async function guardarAmortizacionAccion(_p: EstadoRapido, f: FormData): 
     revalidatePath("/resultado-camiones");
     return { ok: true, mensaje: `Amortización de ${camion.interno} guardada desde ${mes.split("-").reverse().join("/")}${cuotas ? `, por ${cuotas} mes(es)` : ""}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
+}
+
+/** Composición de un renglón del estado de resultados, para el popup (FB-151). */
+export async function detalleLineaAccion(desde: string, hasta: string, linea: string, camionId: number | null) {
+  await requerirPermiso("rentabilidad.ver");
+  if (!LINEAS.some(([k]) => k === linea) || !/^\d{4}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}$/.test(hasta)) return { items: [] };
+  const items = await detalleLinea(desde, hasta, linea as Linea, camionId);
+  const ids = [...new Set(items.map((i) => i.camionId).filter((x): x is number => x !== null))];
+  const unidad = await unidadesDeEquipos(ids);
+  return { items: items.map((i) => ({ mes: i.mes, fecha: i.fecha, camion: i.camionId === null ? "Sin camión asignado" : unidad.get(i.camionId) ?? "", concepto: i.concepto, importe: Number(i.importe.toFixed(2)) })) };
 }

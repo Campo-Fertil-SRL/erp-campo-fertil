@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
 import { leerCsv } from "@/lib/importacion";
-import { amortizacionDelMes, lineaDeGasto, mesesEntre, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
+import { LINEAS, amortizacionDelMes, detalleLinea, lineaDeGasto, mesesEntre, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
 import { confirmarImportacionGastos, prepararImportacionGastos, tipoDeGasto } from "@/lib/flota/importarGastos";
 import { limpiar, adminId } from "./helpers";
 
@@ -83,6 +83,16 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     const r2 = await resultadoCamiones("2026-08", "2026-08");
     expect([r2.meses[0].km, r2.meses[0].kmCargados, s(r2.meses[0].pctCargados)]).toEqual([1500, 1200, "80"]);
     expect([r2.total.kmCargados, s(r2.total.pctCargados)]).toEqual([1200, "80"]);
+  });
+
+  it("FB-151: el detalle de cada renglón suma lo mismo que la tabla (flota completa y por camión)", async () => {
+    for (const camion of [null, ctx.c1]) {
+      const r = await resultadoCamiones("2026-08", "2026-09", camion);
+      for (const [k] of LINEAS) {
+        const det = await detalleLinea("2026-08", "2026-09", k, camion);
+        expect([k, det.reduce((a, x) => a.add(x.importe), new Decimal(0)).toFixed(2)]).toEqual([k, r.total.lineas[k].toFixed(2)]);
+      }
+    }
   });
 
   it("por camión: solo lo suyo (el acoplado con el que viajó va al tractor; el sueldo sin viajes no)", async () => {

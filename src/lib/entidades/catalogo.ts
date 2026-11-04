@@ -651,6 +651,7 @@ export const ENTIDADES: EntidadDef[] = [
     genero: "m",
     modelo: "gastoFlota",
     permiso: "gastos_flota",
+    filtroFecha: "fecha", // FB-152
     etiqueta: ["descripcion"],
     orden: { fecha: "desc" },
     busqueda: ["descripcion"],

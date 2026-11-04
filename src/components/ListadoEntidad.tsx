@@ -3,7 +3,9 @@ import { tienePermiso } from "@/lib/auth";
 import type { UsuarioSesion } from "@/lib/auth-core";
 import { permisoDe } from "@/lib/entidades/catalogo";
 import type { EntidadDef } from "@/lib/entidades/tipos";
-import { faltantesFicha, listar } from "@/lib/entidades/servicio";
+import { faltantesFicha, listar, whereListado } from "@/lib/entidades/servicio";
+import { prisma } from "@/lib/db";
+import { pesos } from "@/lib/formato";
 import { formatearCelda } from "@/lib/entidades/presentacion";
 import { camposConSuperficieRepetida } from "@/lib/agro/superficies";
 import { vistasPantalla } from "@/lib/vistas";
@@ -11,7 +13,7 @@ import type { CeldaTV, ColumnaTV } from "@/lib/tabla";
 import { TablaVistas } from "@/components/TablaVistas";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 
-export type FiltrosPagina = { q?: string; estado?: string; pagina?: string; vista?: string; ok?: string };
+export type FiltrosPagina = { q?: string; estado?: string; pagina?: string; vista?: string; ok?: string; desde?: string; hasta?: string };
 
 /**
  * Listado genérico de un maestro (buscador, filtro de activos, paginado, exportar, importar y alta).
@@ -32,7 +34,10 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
   // Columnas y vistas guardadas (FB-046)
   const vistas = await vistasPantalla(u, `entidad:${def.slug}`, sp, ruta ?? `/${def.slug}`, fijos);
-  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1, porPagina: 200 });
+  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1, porPagina: 200, desde: sp.desde, hasta: sp.hasta });
+  // FB-152: con filtro de fechas en gastos de flota, la cantidad y el total de lo filtrado
+  const totalGastos = def.slug === "gastos-flota" && (sp.desde || sp.hasta || sp.q)
+    ? (await prisma.gastoFlota.aggregate({ where: whereListado(def, { q: sp.q, estado, desde: sp.desde, hasta: sp.hasta }) as never, _sum: { importe: true } }))._sum.importe : null;
   // FB-043: campos importados con el total del campo repetido en cada lote
   const superficiesRepetidas = def.slug === "campos" ? (await camposConSuperficieRepetida()).length : 0;
   // Fichas incompletas definidas en el catálogo (ej. clientes creados rápido desde un viaje)
@@ -51,7 +56,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
     const p = new URLSearchParams({ ...fijos, ...(sp.q ? { q: sp.q } : {}), estado, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
     return `?${p}`;
   };
-  const exportar = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), estado });
+  const exportar = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), estado, ...(def.filtroFecha && sp.desde ? { desde: sp.desde } : {}), ...(def.filtroFecha && sp.hasta ? { hasta: sp.hasta } : {}) });
 
   return (
     <>
@@ -86,8 +91,16 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
           <option value="inactivos">Inactivos</option>
           <option value="todos">Todos</option>
         </select>
+        {def.filtroFecha && (
+          <>
+            <label className="flex items-center gap-1 text-sm text-gray-600">Desde <input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
+            <label className="flex items-center gap-1 text-sm text-gray-600">Hasta <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
+          </>
+        )}
         <button className="btn-secundario">Filtrar</button>
+        {def.filtroFecha && (sp.desde || sp.hasta || sp.q) && <a href={`/${def.slug}`} className="self-center text-sm text-marca-700 hover:underline">Limpiar filtros</a>}
       </form>
+      {totalGastos !== null && <p className="-mt-2 mb-3 text-sm text-gray-700">{total} gasto(s) · total <b>{pesos(totalGastos)}</b></p>}
 
       <TablaVistas
         datos={vistas}

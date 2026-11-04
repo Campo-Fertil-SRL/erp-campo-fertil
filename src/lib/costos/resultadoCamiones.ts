@@ -79,21 +79,24 @@ export function mesesEntre(desde: string, hasta: string): string[] {
 export interface LiqChofer { comision: Decimal; sueldo: Decimal; ajustes: Decimal; viajes: number }
 export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal; km: number; litros: Decimal; litrosKm: Decimal | null; viajes: number; kmCargados: number; pctCargados: Decimal | null; choferes: Map<number, LiqChofer> }
 
-/** Estado de resultados de un mes, por camión (tractor). */
-async function mesPorCamion(mes: string) {
+/** Un renglón de lo que compone una línea del resultado (FB-151): para el popup del estado de resultados. */
+export interface ItemDetalle { mes: string; linea: Linea; camionId: number | null; fecha: string | null; concepto: string; importe: Decimal }
+
+/** Estado de resultados de un mes, por camión (tractor). Con `det`, anota además de dónde sale cada importe. */
+async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
   const { ini, fin } = limitesMes(mes);
   const lineasCat = await lineasPorCategoria(); // FB-150
   const [viajes, equipos, unidades, choferes, ajustes, gastos, amort, cargas, previas] = await Promise.all([
     prisma.viaje.findMany({
       where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } },
-      include: { cliente: { select: { interno: true } }, gastos: { where: { anulado: false } } },
+      include: { cliente: { select: { interno: true, razonSocial: true } }, gastos: { where: { anulado: false } }, chofer: { select: { apellido: true, nombre: true } } },
     }),
-    prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, select: { id: true, categoria: true } }),
+    prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, select: { id: true, categoria: true, patente: true, interno: true } }),
     prisma.unidad.findMany({ where: { activo: true }, select: { camionId: true, acopladoId: true } }),
-    prisma.chofer.findMany({ where: { sueldoFijo: { gt: 0 } }, select: { id: true, sueldoFijo: true } }),
+    prisma.chofer.findMany({ where: { sueldoFijo: { gt: 0 } }, select: { id: true, sueldoFijo: true, apellido: true, nombre: true } }),
     // Ajustes del chofer que van al resultado (FB-102)
-    prisma.ajusteChofer.findMany({ where: { anulado: false, fecha: { gte: ini, lte: fin }, imputacion: { in: ["LIQUIDACION", "GASTO_VIAJE"] } }, select: { choferId: true, tipo: true, importe: true, imputacion: true } }),
-    prisma.gastoFlota.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, select: { equipoId: true, categoria: true, importe: true } }),
+    prisma.ajusteChofer.findMany({ where: { anulado: false, fecha: { gte: ini, lte: fin }, imputacion: { in: ["LIQUIDACION", "GASTO_VIAJE"] } }, select: { choferId: true, tipo: true, importe: true, imputacion: true, fecha: true, numero: true, concepto: true, chofer: { select: { apellido: true, nombre: true } } } }),
+    prisma.gastoFlota.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, select: { equipoId: true, categoria: true, importe: true, fecha: true, descripcion: true, categoriaDef: { select: { nombre: true } } } }),
     prisma.amortizacionCamion.findMany({ where: { desde: { lte: fin } } }),
     prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, select: { equipoId: true, litros: true, odometro: true } }),
     prisma.cargaCombustible.groupBy({ by: ["equipoId"], where: { activo: true, fecha: { lt: ini }, odometro: { not: null } }, _max: { odometro: true } }),
@@ -102,26 +105,31 @@ async function mesPorCamion(mes: string) {
   const acoplados = equipos.filter((e) => e.categoria === "ACOPLADO").map((e) => e.id);
   const porCamion = new Map<number, Lineas>();
   const de = (id: number) => { if (!porCamion.has(id)) porCamion.set(id, vacias()); return porCamion.get(id)!; };
-  const sumar = (id: number, l: Linea, v: Decimal) => { const x = de(id); x[l] = x[l].add(v); };
+  const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+  const anotar = (t: number | null, l: Linea, v: Decimal, concepto: string, fecha?: Date | null) => { if (det && !v.isZero()) det.push({ mes, linea: l, camionId: t, fecha: iso(fecha), concepto, importe: v }); };
+  const sumar = (id: number, l: Linea, v: Decimal, concepto?: string, fecha?: Date | null) => { const x = de(id); x[l] = x[l].add(v); if (concepto) anotar(id, l, v, concepto, fecha); };
   const sinAsignar = vacias();
+  const aSinAsignar = (l: Linea, v: Decimal, concepto: string, fecha?: Date | null) => { sinAsignar[l] = sinAsignar[l].add(v); anotar(null, l, v, `${concepto} (sin camión asignado)`, fecha); };
+  const nv = (n: number) => `V-${String(n).padStart(5, "0")}`;
+  const nch = (c: { apellido: string; nombre: string } | null | undefined) => (c ? `${c.apellido}, ${c.nombre}` : "sin chofer");
   // Desglose de la liquidación de choferes (FB-098): camión (null = sin camión en el mes) y chofer
   const liq: { camionId: number | null; choferId: number; comision: Decimal; sueldo: Decimal; ajustes: Decimal; viajes: number }[] = [];
 
   // Viajes: facturación a terceros, comisión del chofer, gastos y peajes
   for (const v of viajes) {
     const t = v.camionId!;
-    if (!v.cliente.interno && !v.movimientoInterno) sumar(t, "facturacion", dec(v.importe)); // FB-132: el interno no se factura
-    sumar(t, "liquidacionChoferes", dec(v.comisionImporte));
+    if (!v.cliente.interno && !v.movimientoInterno) sumar(t, "facturacion", dec(v.importe), `Viaje ${nv(v.numero)} · ${v.cliente.razonSocial}`, v.fecha); // FB-132: el interno no se factura
+    sumar(t, "liquidacionChoferes", dec(v.comisionImporte), `Comisión del viaje ${nv(v.numero)} · ${nch(v.chofer)}`, v.fecha);
     if (v.choferId) liq.push({ camionId: t, choferId: v.choferId, comision: dec(v.comisionImporte), sueldo: cero(), ajustes: cero(), viajes: 1 });
-    for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe));
+    for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe), `${g.tipo === "PEAJE" ? "Peaje" : g.tipo === "VIATICO" ? "Viático" : "Gasto"} del viaje ${nv(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, g.fecha ?? v.fecha);
   }
   // Sueldos fijos del mes (sueldo mensual completo), repartidos entre los camiones según los viajes del chofer
   for (const ch of choferes) {
     const sueldo = dec(ch.sueldoFijo);
     const pesos = new Map<number, number>();
     for (const v of viajes.filter((x) => x.choferId === ch.id)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
-    if (!pesos.size) { sinAsignar.liquidacionChoferes = sinAsignar.liquidacionChoferes.add(sueldo); liq.push({ camionId: null, choferId: ch.id, comision: cero(), sueldo, ajustes: cero(), viajes: 0 }); continue; }
-    for (const [t, parte] of repartir(sueldo, pesos)) { sumar(t, "liquidacionChoferes", parte); liq.push({ camionId: t, choferId: ch.id, comision: cero(), sueldo: parte, ajustes: cero(), viajes: 0 }); }
+    if (!pesos.size) { aSinAsignar("liquidacionChoferes", sueldo, `Sueldo fijo de ${nch(ch)}`); liq.push({ camionId: null, choferId: ch.id, comision: cero(), sueldo, ajustes: cero(), viajes: 0 }); continue; }
+    for (const [t, parte] of repartir(sueldo, pesos)) { sumar(t, "liquidacionChoferes", parte, `Sueldo fijo de ${nch(ch)}${pesos.size > 1 ? ` (parte según sus viajes: ${pesos.get(t)} de ${[...pesos.values()].reduce((a, b) => a + b, 0)})` : ""}`); liq.push({ camionId: t, choferId: ch.id, comision: cero(), sueldo: parte, ajustes: cero(), viajes: 0 }); }
   }
   // Ajustes del chofer (FB-102): a favor suman costo, en contra lo restan; se reparten según sus viajes del mes
   for (const a of ajustes) {
@@ -131,7 +139,8 @@ async function mesPorCamion(mes: string) {
     for (const x of viajes.filter((y) => y.choferId === a.choferId)) pesos.set(x.camionId!, (pesos.get(x.camionId!) ?? 0) + 1);
     const partes = pesos.size ? repartir(v, pesos) : new Map<number | null, Decimal>([[null, v]]);
     for (const [t, parte] of partes) {
-      if (t === null) sinAsignar[linea] = sinAsignar[linea].add(parte); else sumar(t, linea, parte);
+      const conc = `Ajuste AJ-${String(a.numero).padStart(5, "0")} ${a.tipo === "A_FAVOR" ? "a favor" : "en contra"} de ${nch(a.chofer)} · ${a.concepto}${partes.size > 1 ? " (parte)" : ""}`;
+      if (t === null) aSinAsignar(linea, parte, conc, a.fecha); else sumar(t, linea, parte, conc, a.fecha);
       if (linea === "liquidacionChoferes") liq.push({ camionId: t, choferId: a.choferId, comision: cero(), sueldo: cero(), ajustes: parte, viajes: 0 });
     }
   }
@@ -143,24 +152,28 @@ async function mesPorCamion(mes: string) {
     if (!pesos.size) { const u = unidades.find((x) => x.acopladoId === a); if (u) pesos.set(u.camionId, 1); }
     destinoAcoplado.set(a, pesos);
   }
-  const imputar = (equipoId: number, l: Linea, v: Decimal) => {
+  const nombreEq = new Map(equipos.map((e) => [e.id, e.patente ?? e.interno]));
+  const imputar = (equipoId: number, l: Linea, v: Decimal, concepto = "", fecha?: Date | null) => {
     if (v.isZero()) return;
-    if (camiones.includes(equipoId)) return sumar(equipoId, l, v);
+    if (camiones.includes(equipoId)) return sumar(equipoId, l, v, concepto, fecha);
     const pesos = destinoAcoplado.get(equipoId);
-    if (!pesos?.size) { sinAsignar[l] = sinAsignar[l].add(v); return; }
-    for (const [t, parte] of repartir(v, pesos)) sumar(t, l, parte);
+    const conc = `${concepto} · acoplado ${nombreEq.get(equipoId) ?? ""}`;
+    if (!pesos?.size) { aSinAsignar(l, v, conc, fecha); return; }
+    for (const [t, parte] of repartir(v, pesos)) sumar(t, l, parte, `${conc}${pesos.size > 1 ? " (parte según sus viajes)" : ""}`, fecha);
   };
   // Combustible, mantenimientos (y cubiertas) desde el cálculo de flota de siempre
   const flota = await costosFlota([...camiones, ...acoplados], ini, fin);
   for (const [id, f] of flota) {
-    imputar(id, "combustible", f.combustible);
-    imputar(id, "mantenimiento", f.mantenimiento.add(f.cubiertas));
+    const nCargas = cargas.filter((c) => c.equipoId === id).length;
+    imputar(id, "combustible", f.combustible, `Cargas de combustible del mes${nCargas ? ` (${nCargas})` : ""}`);
+    imputar(id, "mantenimiento", f.mantenimiento, "Mantenimientos del mes");
+    imputar(id, "mantenimiento", f.cubiertas, "Cubiertas (compra al instalarlas, reparaciones y recapados)");
   }
-  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe));
+  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe), `${g.categoriaDef?.nombre ?? g.categoria} · ${g.descripcion}`, g.fecha);
   // Amortizaciones
   for (const t of camiones) {
     const v = amortizacionDelMes(amort.filter((a) => a.equipoId === t), ini);
-    if (v.gt(0)) sumar(t, "amortizacion", v);
+    if (v.gt(0)) sumar(t, "amortizacion", v, "Amortización mensual del camión");
   }
   // Litros y km por camión: los km informados por Administración (FB-088) mandan; si no, el odómetro de las cargas
   const informados = await kmInformados(mes, mes);
@@ -226,4 +239,16 @@ export async function amortizacionesVigentes() {
     prisma.amortizacionCamion.findMany({ orderBy: { desde: "desc" } }),
   ]);
   return camiones.map((c) => ({ ...c, historial: regs.filter((r) => r.equipoId === c.id) }));
+}
+
+/** De dónde sale una línea del estado de resultados (FB-151): cada importe que la compone, mes a mes, del camión
+ *  elegido o de toda la flota (con lo que no tiene camión asignado). Mismo cálculo que la tabla. */
+export async function detalleLinea(desde: string, hasta: string, linea: Linea, camionId?: number | null) {
+  const items: ItemDetalle[] = [];
+  for (const mes of mesesEntre(desde, hasta)) {
+    const det: ItemDetalle[] = [];
+    await mesPorCamion(mes, det);
+    items.push(...det.filter((d) => d.linea === linea && (camionId ? d.camionId === camionId : true)));
+  }
+  return items.sort((a, b) => a.mes.localeCompare(b.mes) || (a.fecha ?? "").localeCompare(b.fecha ?? "") || a.concepto.localeCompare(b.concepto));
 }
