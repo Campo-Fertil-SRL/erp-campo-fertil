@@ -33,7 +33,8 @@ const fecha = (f: string) => f.split("-").reverse().join("/");
  * viajes, comisiones, sueldos, ajustes, gastos, cargas de combustible, amortización…
  */
 export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, children }: { linea: string; nombre: string; desde: string; hasta: string; camionId: number | null; className?: string; children: ReactNode }) {
-  const [abierto, setAbierto] = useState(false);
+  // FB-154: el mes de la celda donde se hizo clic (null = todo el período: nombre del renglón o Total)
+  const [abierto, setAbierto] = useState<{ mes: string | null } | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   // FB-153: cada uno elige cómo verlo (se recuerda en este navegador, por renglón)
   const clave = `erp.popupResultado.${linea}`;
@@ -48,8 +49,9 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
     if (!abierto) return;
     let vigente = true;
     setItems(null);
-    detalleLineaAccion(desde, hasta, linea, camionId).then((r) => { if (vigente) setItems(r.items); });
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAbierto(false); };
+    const d = abierto.mes ?? desde, h = abierto.mes ?? hasta;
+    detalleLineaAccion(d, h, linea, camionId).then((r) => { if (vigente) setItems(r.items); });
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAbierto(null); };
     window.addEventListener("keydown", esc);
     return () => { vigente = false; window.removeEventListener("keydown", esc); };
   }, [abierto, desde, hasta, linea, camionId]);
@@ -58,33 +60,40 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
   const opciones: [Vista, string][] = [["detalle", "Detalle"], ...(camionId ? [] : [["camion", "Por camión"] as [Vista, string]]), ...(conGrupo ? [["grupo", `Por ${g}`] as [Vista, string]] : []), ...(conGrupo && !camionId ? [["grupoCamion", `Por ${g} y camión`] as [Vista, string]] : [])];
   const v: Vista = opciones.some(([k]) => k === vista) ? vista : "detalle";
   const titulos = v === "detalle" ? ["Fecha", ...(camionId ? [] : ["Camión"]), "Detalle"] : v === "camion" ? ["Camión"] : v === "grupo" ? [g[0].toUpperCase() + g.slice(1)] : [g[0].toUpperCase() + g.slice(1), "Camión"];
-  const secciones: [string, Item[]][] = !items ? [] : porMes ? [...new Set(items.map((i) => i.mes))].map((m) => [m, items.filter((i) => i.mes === m)]) : [["total", items]];
+  const unMes = !!abierto?.mes || desde === hasta;
+  const separar = porMes && !unMes;
+  const secciones: [string, Item[]][] = !items ? [] : separar ? [...new Set(items.map((i) => i.mes))].map((m) => [m, items.filter((i) => i.mes === m)]) : [["total", items]];
   const total = items?.reduce((a, i) => a + i.importe, 0) ?? 0;
 
   return (
     <>
-      <tr className={`${className ?? ""} cursor-pointer hover:bg-marca-50/60`} title="Clic para ver cómo está compuesto"
-        onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) setAbierto(true); }}>
+      <tr className={`${className ?? ""} cursor-pointer hover:bg-marca-50/60`} title="Clic en un mes para ver cómo está compuesto ese mes (en el nombre o el total: todo el período)"
+        onClick={(e) => {
+          const t = e.target as HTMLElement;
+          if (t.closest("a, button")) return;
+          const mes = t.closest("td")?.getAttribute("data-mes");
+          setAbierto({ mes: mes && mes !== "total" ? mes : null });
+        }}>
         {children}
       </tr>
       {abierto && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setAbierto(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setAbierto(null)}>
           <div className="tarjeta flex max-h-[85vh] w-full max-w-3xl flex-col p-0" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={nombre}>
             <div className="flex items-start justify-between border-b border-gray-100 p-4">
               <div>
                 <h2 className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">{nombre}</h2>
-                <p className="text-xs text-gray-600">Cómo está compuesto{camionId ? "" : " (toda la flota)"} · {items ? `${items.length} renglón(es)` : "calculando…"}</p>
+                <p className="text-xs text-gray-600">{abierto.mes ? etiquetaMes(abierto.mes).toUpperCase() : `Del ${etiquetaMes(desde)} al ${etiquetaMes(hasta)}`} · {camionId ? "este camión" : "toda la flota"} · {items ? `${items.length} renglón(es)` : "calculando…"}</p>
               </div>
-              <button type="button" className="btn-secundario !py-1 text-sm" onClick={() => setAbierto(false)}>Cerrar</button>
+              <button type="button" className="btn-secundario !py-1 text-sm" onClick={() => setAbierto(null)}>Cerrar</button>
             </div>
             {items && items.length > 0 && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-100 px-4 py-2 text-sm">
                 <span className="text-gray-600">Ver:</span>
                 {opciones.map(([k, t]) => <label key={k} className="flex items-center gap-1"><input type="radio" checked={v === k} onChange={() => elegir(k, porMes)} /> {t}</label>)}
-                <span className="ml-auto flex items-center gap-3">
+                {!unMes && <span className="ml-auto flex items-center gap-3">
                   <label className="flex items-center gap-1"><input type="radio" checked={porMes} onChange={() => elegir(v, true)} /> Mes a mes</label>
                   <label className="flex items-center gap-1"><input type="radio" checked={!porMes} onChange={() => elegir(v, false)} /> Todo el período</label>
-                </span>
+                </span>}
               </div>
             )}
             <div className="overflow-auto p-4">
@@ -93,7 +102,7 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
                   <thead><tr>{titulos.map((t) => <th key={t}>{t}</th>)}{v !== "detalle" && <th className="text-right">Cant.</th>}<th className="text-right">Importe</th></tr></thead>
                   {secciones.map(([m, del]) => (
                     <tbody key={m}>
-                      {porMes && <tr className="bg-marca-50 font-semibold text-marca-900"><td colSpan={titulos.length + (v !== "detalle" ? 1 : 0)} className="uppercase">{etiquetaMes(m)}</td><td className="text-right">{$(del.reduce((a, i) => a + i.importe, 0))}</td></tr>}
+                      {separar && <tr className="bg-marca-50 font-semibold text-marca-900"><td colSpan={titulos.length + (v !== "detalle" ? 1 : 0)} className="uppercase">{etiquetaMes(m)}</td><td className="text-right">{$(del.reduce((a, i) => a + i.importe, 0))}</td></tr>}
                       {agrupar(del, v).map((f) => (
                         <tr key={f.clave}>
                           {(v === "detalle" && camionId ? [f.cols[0], f.cols[2]] : f.cols).map((c, k) => <td key={k} className={k === 0 && v === "detalle" ? "whitespace-nowrap" : ""}>{c}</td>)}
