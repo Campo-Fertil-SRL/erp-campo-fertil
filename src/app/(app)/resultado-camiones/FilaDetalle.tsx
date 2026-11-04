@@ -3,7 +3,26 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { detalleLineaAccion } from "./acciones";
 
-type Item = { mes: string; fecha: string | null; camion: string; concepto: string; importe: number };
+type Item = { mes: string; fecha: string | null; camion: string; concepto: string; grupo: string | null; importe: number };
+type Vista = "detalle" | "camion" | "grupo" | "grupoCamion";
+const NOMBRE_GRUPO: Record<string, string> = { facturacion: "cliente", liquidacionChoferes: "chofer" };
+type Fila = { clave: string; cols: string[]; cantidad: number; importe: number };
+
+/** Agrupa los renglones según la vista elegida (FB-153); en «detalle», uno por importe. */
+function agrupar(items: Item[], vista: Vista): Fila[] {
+  if (vista === "detalle") return items.map((i, k) => ({ clave: String(k), cols: [i.fecha ? fecha(i.fecha) : "—", i.camion, i.concepto], cantidad: 1, importe: i.importe }));
+  const m = new Map<string, Fila>();
+  for (const i of items) {
+    const cols = vista === "camion" ? [i.camion] : vista === "grupo" ? [i.grupo ?? "—"] : [i.grupo ?? "—", i.camion];
+    const clave = cols.join("|");
+    const f = m.get(clave) ?? { clave, cols, cantidad: 0, importe: 0 };
+    f.cantidad++; f.importe += i.importe;
+    m.set(clave, f);
+  }
+  return [...m.values()].sort((a, b) => b.importe - a.importe);
+}
+const leer = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const guardar = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
 const $ = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const etiquetaMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
@@ -16,6 +35,15 @@ const fecha = (f: string) => f.split("-").reverse().join("/");
 export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, children }: { linea: string; nombre: string; desde: string; hasta: string; camionId: number | null; className?: string; children: ReactNode }) {
   const [abierto, setAbierto] = useState(false);
   const [items, setItems] = useState<Item[] | null>(null);
+  // FB-153: cada uno elige cómo verlo (se recuerda en este navegador, por renglón)
+  const clave = `erp.popupResultado.${linea}`;
+  const [vista, setVista] = useState<Vista>("detalle");
+  const [porMes, setPorMes] = useState(true);
+  useEffect(() => {
+    const g = leer(clave);
+    if (g) { const [v, p] = g.split("|"); if (["detalle", "camion", "grupo", "grupoCamion"].includes(v)) setVista(v as Vista); setPorMes(p !== "total"); }
+  }, [clave]);
+  const elegir = (v: Vista, p: boolean) => { setVista(v); setPorMes(p); guardar(clave, `${v}|${p ? "mes" : "total"}`); };
   useEffect(() => {
     if (!abierto) return;
     let vigente = true;
@@ -25,7 +53,12 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
     window.addEventListener("keydown", esc);
     return () => { vigente = false; window.removeEventListener("keydown", esc); };
   }, [abierto, desde, hasta, linea, camionId]);
-  const meses = items ? [...new Set(items.map((i) => i.mes))] : [];
+  const conGrupo = !!items?.some((i) => i.grupo);
+  const g = NOMBRE_GRUPO[linea] ?? "tipo";
+  const opciones: [Vista, string][] = [["detalle", "Detalle"], ...(camionId ? [] : [["camion", "Por camión"] as [Vista, string]]), ...(conGrupo ? [["grupo", `Por ${g}`] as [Vista, string]] : []), ...(conGrupo && !camionId ? [["grupoCamion", `Por ${g} y camión`] as [Vista, string]] : [])];
+  const v: Vista = opciones.some(([k]) => k === vista) ? vista : "detalle";
+  const titulos = v === "detalle" ? ["Fecha", ...(camionId ? [] : ["Camión"]), "Detalle"] : v === "camion" ? ["Camión"] : v === "grupo" ? [g[0].toUpperCase() + g.slice(1)] : [g[0].toUpperCase() + g.slice(1), "Camión"];
+  const secciones: [string, Item[]][] = !items ? [] : porMes ? [...new Set(items.map((i) => i.mes))].map((m) => [m, items.filter((i) => i.mes === m)]) : [["total", items]];
   const total = items?.reduce((a, i) => a + i.importe, 0) ?? 0;
 
   return (
@@ -44,27 +77,33 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
               </div>
               <button type="button" className="btn-secundario !py-1 text-sm" onClick={() => setAbierto(false)}>Cerrar</button>
             </div>
+            {items && items.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-gray-100 px-4 py-2 text-sm">
+                <span className="text-gray-600">Ver:</span>
+                {opciones.map(([k, t]) => <label key={k} className="flex items-center gap-1"><input type="radio" checked={v === k} onChange={() => elegir(k, porMes)} /> {t}</label>)}
+                <span className="ml-auto flex items-center gap-3">
+                  <label className="flex items-center gap-1"><input type="radio" checked={porMes} onChange={() => elegir(v, true)} /> Mes a mes</label>
+                  <label className="flex items-center gap-1"><input type="radio" checked={!porMes} onChange={() => elegir(v, false)} /> Todo el período</label>
+                </span>
+              </div>
+            )}
             <div className="overflow-auto p-4">
               {!items ? <p className="text-sm text-gray-500">Calculando…</p> : items.length === 0 ? <p className="text-sm text-gray-500">No hay importes en este período.</p> : (
                 <table className="tabla text-sm">
-                  <thead><tr><th>Fecha</th>{!camionId && <th>Camión</th>}<th>Detalle</th><th className="text-right">Importe</th></tr></thead>
-                  {meses.map((m) => {
-                    const del = items.filter((i) => i.mes === m);
-                    return (
-                      <tbody key={m}>
-                        <tr className="bg-marca-50 font-semibold text-marca-900"><td colSpan={camionId ? 2 : 3} className="uppercase">{etiquetaMes(m)}</td><td className="text-right">{$(del.reduce((a, i) => a + i.importe, 0))}</td></tr>
-                        {del.map((i, k) => (
-                          <tr key={k}>
-                            <td className="whitespace-nowrap">{i.fecha ? fecha(i.fecha) : "—"}</td>
-                            {!camionId && <td className="whitespace-nowrap">{i.camion}</td>}
-                            <td>{i.concepto}</td>
-                            <td className={`whitespace-nowrap text-right ${i.importe < 0 ? "text-red-700" : ""}`}>{$(i.importe)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    );
-                  })}
-                  <tfoot><tr className="border-t-2 font-semibold"><td colSpan={camionId ? 2 : 3}>Total</td><td className="text-right">{$(total)}</td></tr></tfoot>
+                  <thead><tr>{titulos.map((t) => <th key={t}>{t}</th>)}{v !== "detalle" && <th className="text-right">Cant.</th>}<th className="text-right">Importe</th></tr></thead>
+                  {secciones.map(([m, del]) => (
+                    <tbody key={m}>
+                      {porMes && <tr className="bg-marca-50 font-semibold text-marca-900"><td colSpan={titulos.length + (v !== "detalle" ? 1 : 0)} className="uppercase">{etiquetaMes(m)}</td><td className="text-right">{$(del.reduce((a, i) => a + i.importe, 0))}</td></tr>}
+                      {agrupar(del, v).map((f) => (
+                        <tr key={f.clave}>
+                          {(v === "detalle" && camionId ? [f.cols[0], f.cols[2]] : f.cols).map((c, k) => <td key={k} className={k === 0 && v === "detalle" ? "whitespace-nowrap" : ""}>{c}</td>)}
+                          {v !== "detalle" && <td className="text-right">{f.cantidad}</td>}
+                          <td className={`whitespace-nowrap text-right ${f.importe < 0 ? "text-red-700" : ""}`}>{$(f.importe)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  ))}
+                  <tfoot><tr className="border-t-2 font-semibold"><td colSpan={titulos.length + (v !== "detalle" ? 1 : 0)}>Total</td><td className="text-right">{$(total)}</td></tr></tfoot>
                 </table>
               )}
             </div>

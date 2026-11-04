@@ -80,7 +80,7 @@ export interface LiqChofer { comision: Decimal; sueldo: Decimal; ajustes: Decima
 export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal; km: number; litros: Decimal; litrosKm: Decimal | null; viajes: number; kmCargados: number; pctCargados: Decimal | null; choferes: Map<number, LiqChofer> }
 
 /** Un renglón de lo que compone una línea del resultado (FB-151): para el popup del estado de resultados. */
-export interface ItemDetalle { mes: string; linea: Linea; camionId: number | null; fecha: string | null; concepto: string; importe: Decimal }
+export interface ItemDetalle { mes: string; linea: Linea; camionId: number | null; fecha: string | null; concepto: string; importe: Decimal; grupo: string | null } // grupo: cliente, chofer o categoría (para agrupar en el popup)
 
 /** Estado de resultados de un mes, por camión (tractor). Con `det`, anota además de dónde sale cada importe. */
 async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
@@ -106,10 +106,10 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
   const porCamion = new Map<number, Lineas>();
   const de = (id: number) => { if (!porCamion.has(id)) porCamion.set(id, vacias()); return porCamion.get(id)!; };
   const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
-  const anotar = (t: number | null, l: Linea, v: Decimal, concepto: string, fecha?: Date | null) => { if (det && !v.isZero()) det.push({ mes, linea: l, camionId: t, fecha: iso(fecha), concepto, importe: v }); };
-  const sumar = (id: number, l: Linea, v: Decimal, concepto?: string, fecha?: Date | null) => { const x = de(id); x[l] = x[l].add(v); if (concepto) anotar(id, l, v, concepto, fecha); };
+  const anotar = (t: number | null, l: Linea, v: Decimal, concepto: string, fecha?: Date | null, grupo?: string | null) => { if (det && !v.isZero()) det.push({ mes, linea: l, camionId: t, fecha: iso(fecha), concepto, importe: v, grupo: grupo ?? null }); };
+  const sumar = (id: number, l: Linea, v: Decimal, concepto?: string, fecha?: Date | null, grupo?: string | null) => { const x = de(id); x[l] = x[l].add(v); if (concepto) anotar(id, l, v, concepto, fecha, grupo); };
   const sinAsignar = vacias();
-  const aSinAsignar = (l: Linea, v: Decimal, concepto: string, fecha?: Date | null) => { sinAsignar[l] = sinAsignar[l].add(v); anotar(null, l, v, `${concepto} (sin camión asignado)`, fecha); };
+  const aSinAsignar = (l: Linea, v: Decimal, concepto: string, fecha?: Date | null, grupo?: string | null) => { sinAsignar[l] = sinAsignar[l].add(v); anotar(null, l, v, `${concepto} (sin camión asignado)`, fecha, grupo); };
   const nv = (n: number) => `V-${String(n).padStart(5, "0")}`;
   const nch = (c: { apellido: string; nombre: string } | null | undefined) => (c ? `${c.apellido}, ${c.nombre}` : "sin chofer");
   // Desglose de la liquidación de choferes (FB-098): camión (null = sin camión en el mes) y chofer
@@ -118,18 +118,18 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
   // Viajes: facturación a terceros, comisión del chofer, gastos y peajes
   for (const v of viajes) {
     const t = v.camionId!;
-    if (!v.cliente.interno && !v.movimientoInterno) sumar(t, "facturacion", dec(v.importe), `Viaje ${nv(v.numero)} · ${v.cliente.razonSocial}`, v.fecha); // FB-132: el interno no se factura
-    sumar(t, "liquidacionChoferes", dec(v.comisionImporte), `Comisión del viaje ${nv(v.numero)} · ${nch(v.chofer)}`, v.fecha);
+    if (!v.cliente.interno && !v.movimientoInterno) sumar(t, "facturacion", dec(v.importe), `Viaje ${nv(v.numero)} · ${v.cliente.razonSocial}`, v.fecha, v.cliente.razonSocial); // FB-132: el interno no se factura
+    sumar(t, "liquidacionChoferes", dec(v.comisionImporte), `Comisión del viaje ${nv(v.numero)} · ${nch(v.chofer)}`, v.fecha, nch(v.chofer));
     if (v.choferId) liq.push({ camionId: t, choferId: v.choferId, comision: dec(v.comisionImporte), sueldo: cero(), ajustes: cero(), viajes: 1 });
-    for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe), `${g.tipo === "PEAJE" ? "Peaje" : g.tipo === "VIATICO" ? "Viático" : "Gasto"} del viaje ${nv(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, g.fecha ?? v.fecha);
+    for (const g of v.gastos) sumar(t, g.tipo === "PEAJE" ? "peajes" : "gastosViaje", dec(g.importe), `${g.tipo === "PEAJE" ? "Peaje" : g.tipo === "VIATICO" ? "Viático" : "Gasto"} del viaje ${nv(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, g.fecha ?? v.fecha, g.tipo === "PEAJE" ? "Peajes de viajes" : g.tipo === "VIATICO" ? "Viáticos" : "Gastos de viajes");
   }
   // Sueldos fijos del mes (sueldo mensual completo), repartidos entre los camiones según los viajes del chofer
   for (const ch of choferes) {
     const sueldo = dec(ch.sueldoFijo);
     const pesos = new Map<number, number>();
     for (const v of viajes.filter((x) => x.choferId === ch.id)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
-    if (!pesos.size) { aSinAsignar("liquidacionChoferes", sueldo, `Sueldo fijo de ${nch(ch)}`); liq.push({ camionId: null, choferId: ch.id, comision: cero(), sueldo, ajustes: cero(), viajes: 0 }); continue; }
-    for (const [t, parte] of repartir(sueldo, pesos)) { sumar(t, "liquidacionChoferes", parte, `Sueldo fijo de ${nch(ch)}${pesos.size > 1 ? ` (parte según sus viajes: ${pesos.get(t)} de ${[...pesos.values()].reduce((a, b) => a + b, 0)})` : ""}`); liq.push({ camionId: t, choferId: ch.id, comision: cero(), sueldo: parte, ajustes: cero(), viajes: 0 }); }
+    if (!pesos.size) { aSinAsignar("liquidacionChoferes", sueldo, `Sueldo fijo de ${nch(ch)}`, null, nch(ch)); liq.push({ camionId: null, choferId: ch.id, comision: cero(), sueldo, ajustes: cero(), viajes: 0 }); continue; }
+    for (const [t, parte] of repartir(sueldo, pesos)) { sumar(t, "liquidacionChoferes", parte, `Sueldo fijo de ${nch(ch)}${pesos.size > 1 ? ` (parte según sus viajes: ${pesos.get(t)} de ${[...pesos.values()].reduce((a, b) => a + b, 0)})` : ""}`, null, nch(ch)); liq.push({ camionId: t, choferId: ch.id, comision: cero(), sueldo: parte, ajustes: cero(), viajes: 0 }); }
   }
   // Ajustes del chofer (FB-102): a favor suman costo, en contra lo restan; se reparten según sus viajes del mes
   for (const a of ajustes) {
@@ -140,7 +140,8 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
     const partes = pesos.size ? repartir(v, pesos) : new Map<number | null, Decimal>([[null, v]]);
     for (const [t, parte] of partes) {
       const conc = `Ajuste AJ-${String(a.numero).padStart(5, "0")} ${a.tipo === "A_FAVOR" ? "a favor" : "en contra"} de ${nch(a.chofer)} · ${a.concepto}${partes.size > 1 ? " (parte)" : ""}`;
-      if (t === null) aSinAsignar(linea, parte, conc, a.fecha); else sumar(t, linea, parte, conc, a.fecha);
+      const grupo = linea === "liquidacionChoferes" ? nch(a.chofer) : "Ajustes de choferes";
+      if (t === null) aSinAsignar(linea, parte, conc, a.fecha, grupo); else sumar(t, linea, parte, conc, a.fecha, grupo);
       if (linea === "liquidacionChoferes") liq.push({ camionId: t, choferId: a.choferId, comision: cero(), sueldo: cero(), ajustes: parte, viajes: 0 });
     }
   }
@@ -153,27 +154,27 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
     destinoAcoplado.set(a, pesos);
   }
   const nombreEq = new Map(equipos.map((e) => [e.id, e.patente ?? e.interno]));
-  const imputar = (equipoId: number, l: Linea, v: Decimal, concepto = "", fecha?: Date | null) => {
+  const imputar = (equipoId: number, l: Linea, v: Decimal, concepto = "", fecha?: Date | null, grupo?: string | null) => {
     if (v.isZero()) return;
-    if (camiones.includes(equipoId)) return sumar(equipoId, l, v, concepto, fecha);
+    if (camiones.includes(equipoId)) return sumar(equipoId, l, v, concepto, fecha, grupo);
     const pesos = destinoAcoplado.get(equipoId);
     const conc = `${concepto} · acoplado ${nombreEq.get(equipoId) ?? ""}`;
-    if (!pesos?.size) { aSinAsignar(l, v, conc, fecha); return; }
-    for (const [t, parte] of repartir(v, pesos)) sumar(t, l, parte, `${conc}${pesos.size > 1 ? " (parte según sus viajes)" : ""}`, fecha);
+    if (!pesos?.size) { aSinAsignar(l, v, conc, fecha, grupo); return; }
+    for (const [t, parte] of repartir(v, pesos)) sumar(t, l, parte, `${conc}${pesos.size > 1 ? " (parte según sus viajes)" : ""}`, fecha, grupo);
   };
   // Combustible, mantenimientos (y cubiertas) desde el cálculo de flota de siempre
   const flota = await costosFlota([...camiones, ...acoplados], ini, fin);
   for (const [id, f] of flota) {
     const nCargas = cargas.filter((c) => c.equipoId === id).length;
-    imputar(id, "combustible", f.combustible, `Cargas de combustible del mes${nCargas ? ` (${nCargas})` : ""}`);
-    imputar(id, "mantenimiento", f.mantenimiento, "Mantenimientos del mes");
-    imputar(id, "mantenimiento", f.cubiertas, "Cubiertas (compra al instalarlas, reparaciones y recapados)");
+    imputar(id, "combustible", f.combustible, `Cargas de combustible del mes${nCargas ? ` (${nCargas})` : ""}`, null, "Combustible");
+    imputar(id, "mantenimiento", f.mantenimiento, "Mantenimientos del mes", null, "Mantenimientos");
+    imputar(id, "mantenimiento", f.cubiertas, "Cubiertas (compra al instalarlas, reparaciones y recapados)", null, "Cubiertas");
   }
-  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe), `${g.categoriaDef?.nombre ?? g.categoria} · ${g.descripcion}`, g.fecha);
+  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe), `${g.categoriaDef?.nombre ?? g.categoria} · ${g.descripcion}`, g.fecha, g.categoriaDef?.nombre ?? g.categoria);
   // Amortizaciones
   for (const t of camiones) {
     const v = amortizacionDelMes(amort.filter((a) => a.equipoId === t), ini);
-    if (v.gt(0)) sumar(t, "amortizacion", v, "Amortización mensual del camión");
+    if (v.gt(0)) sumar(t, "amortizacion", v, "Amortización mensual del camión", null, "Amortización");
   }
   // Litros y km por camión: los km informados por Administración (FB-088) mandan; si no, el odómetro de las cargas
   const informados = await kmInformados(mes, mes);

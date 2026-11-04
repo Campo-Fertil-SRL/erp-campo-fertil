@@ -42,5 +42,5 @@ export async function detalleLineaAccion(desde: string, hasta: string, linea: st
   const items = await detalleLinea(desde, hasta, linea as Linea, camionId);
   const ids = [...new Set(items.map((i) => i.camionId).filter((x): x is number => x !== null))];
   const unidad = await unidadesDeEquipos(ids);
-  return { items: items.map((i) => ({ mes: i.mes, fecha: i.fecha, camion: i.camionId === null ? "Sin camión asignado" : unidad.get(i.camionId) ?? "", concepto: i.concepto, importe: Number(i.importe.toFixed(2)) })) };
+  return { items: items.map((i) => ({ mes: i.mes, fecha: i.fecha, camion: i.camionId === null ? "Sin camión asignado" : unidad.get(i.camionId) ?? "", concepto: i.concepto, grupo: i.grupo, importe: Number(i.importe.toFixed(2)) })) };
 }
