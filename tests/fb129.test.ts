@@ -77,3 +77,16 @@ describe("FB-138: km del período según el filtro", async () => {
     expect(parteDelMes("2026-10", d("2026-11-01"), d("2026-11-30"))).toBe(0);
   });
 });
+
+describe("FB-144: toneladas de aforo", () => {
+  it("con «Se afora» y toneladas de aforo, cliente y chofer se calculan sobre ellas; sin tilde, sobre las reales", async () => {
+    const v = await leer(await viaje({ tarifaLlena: "NO", porcentajeTarifa: "90", aforo: "1", toneladasAforo: "28", toneladasDestino: "31" }));
+    expect([v.toneladasAforo?.toString(), v.importe.toString(), v.importeChofer.toString()]).toEqual(["28", "280000", "252000"]); // 28 t × 10.000 y × 9.000
+    const sin = await leer(await viaje({ toneladasAforo: "28", toneladasDestino: "31" }));
+    expect([sin.toneladasAforo, sin.importe.toString()]).toEqual([null, "310000"]);
+    // Editar sin mandar el aforo (otra pantalla) conserva el cálculo sobre el aforo
+    await guardarViaje({ fecha: "2026-10-10", clienteId: String(ctx.cli), origenId: String(ctx.a), destinoId: String(ctx.b), toneladas: "30", toneladasDestino: "31", tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: "10000" }, v.id, actor);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: v.id } })).importe.toString()).toBe("280000");
+    expect(await viaje({ aforo: "1", toneladasAforo: "0" })).toMatchObject({ ok: false, errores: { toneladasAforo: expect.any(String) } });
+  });
+});

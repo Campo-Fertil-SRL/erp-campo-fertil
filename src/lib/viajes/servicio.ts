@@ -7,7 +7,7 @@ import { auditar, diferencias } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -36,7 +36,8 @@ export interface EntradaViaje {
   kmReales?: string; // FB-109: km reales recorridos
   tarifaLlena?: string; // FB-130: "SI" (el chofer/fletero cobra la tarifa del cliente) | "NO" (un %) | "" (tarifa aparte)
   porcentajeTarifa?: string; // FB-130: % de la tarifa del cliente que se le paga, si no es llena
-  aforo?: string; // FB-131: "1" si se afora (informativo)
+  aforo?: string; // FB-131: "1" si se afora
+  toneladasAforo?: string; // FB-144: toneladas a las que se afora (las tarifas por tonelada se calculan sobre ellas)
   movimientoInterno?: string; // FB-132: "1" si es movimiento interno (RTO del talonario interno)
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
   retornoOrigenId?: string;
@@ -69,6 +70,7 @@ type Datos = {
   tarifaLlena: boolean | null;
   porcentajeTarifa: string | null;
   aforo: boolean;
+  toneladasAforo: string | null;
   movimientoInterno: boolean;
   tieneRetorno: "SI" | "NO" | null;
   retornoOrigenId: number | null;
@@ -134,6 +136,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     tarifaLlena: x.tarifaLlena === "SI" ? true : x.tarifaLlena === "NO" ? false : null,
     porcentajeTarifa: decimal(x.porcentajeTarifa, "porcentajeTarifa", e),
     aforo: x.aforo === "1" || x.aforo === "on" || x.aforo === "true",
+    toneladasAforo: decimal(x.toneladasAforo, "toneladasAforo", e),
     movimientoInterno: x.movimientoInterno === "1" || x.movimientoInterno === "on" || x.movimientoInterno === "true",
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
     retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
@@ -173,6 +176,9 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
   for (const k of ["toneladas", "toneladasDestino"] as const) if (datos[k] && /\.\d{5,}$/.test(datos[k]!)) e[k] = "Hasta 4 decimales";
   for (const k of ["kmCargados", "kmReales"] as const) if (datos[k] !== null && datos[k]! > 5000) e[k] = "Revisá los km (máximo 5.000)";
   if (datos.toneladas && Number(datos.toneladas) > 80) e.toneladas = "Revisá las toneladas (máximo 80 t)";
+  if (!datos.aforo) datos.toneladasAforo = null;
+  else if (datos.toneladasAforo && (Number(datos.toneladasAforo) <= 0 || Number(datos.toneladasAforo) > 80)) e.toneladasAforo = "Entre 0 y 80 t";
+  else if (datos.toneladasAforo && /\.\d{5,}$/.test(datos.toneladasAforo)) e.toneladasAforo = "Hasta 4 decimales";
   if (datos.toneladasDestino && Number(datos.toneladasDestino) > 80) e.toneladasDestino = "Revisá las toneladas (máximo 80 t)";
   return { datos, errores: e };
 }
@@ -220,12 +226,12 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
 
 /** Importes del viaje a partir de sus tarifas y toneladas (destino, o origen si aún no se descargó). */
 export function importesViaje(t: {
-  toneladas: string | null; toneladasDestino: string | null;
+  toneladas: string | null; toneladasDestino: string | null; toneladasAforo?: string | null;
   clienteModalidad: string | null; clienteValor: string | null;
   fleteroModalidad: string | null; fleteroValor: string | null;
   choferModalidad: string | null; choferValor: string | null;
 }) {
-  const tn = toneladasLiquidables(t.toneladas, t.toneladasDestino);
+  const tn = toneladasLiquidables(t.toneladas, t.toneladasDestino, t.toneladasAforo);
   const importe = calcularImporte(t.clienteModalidad, t.clienteValor, { toneladas: tn });
   const fletero = calcularImporte(t.fleteroModalidad, t.fleteroValor, { toneladas: tn });
   const comision = comisionViaje(t.choferModalidad, t.choferValor, { importe, toneladas: tn });
@@ -304,8 +310,10 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     const camionId = datos.tipoTransporte === "CONTRATADO" ? null : mismoEquipo ? actual!.camionId : unidad?.camionId ?? null;
     const acopladoId = datos.tipoTransporte === "CONTRATADO" ? null : mismoEquipo ? actual!.acopladoId : unidad?.acopladoId ?? null;
 
+    // FB-144: con «Se afora», las tarifas por tonelada van sobre las toneladas de aforo (si no vino el campo, las guardadas)
+    const tnAforo = entrada.aforo !== undefined ? (datos.aforo ? datos.toneladasAforo : null) : actual ? aforoDe(actual) : null;
     const { importe, fletero } = importesViaje({
-      toneladas: datos.toneladas, toneladasDestino: datos.toneladasDestino,
+      toneladas: datos.toneladas, toneladasDestino: datos.toneladasDestino, toneladasAforo: tnAforo,
       clienteModalidad: datos.tarifaClienteModalidad, clienteValor: datos.tarifaClienteValor,
       fleteroModalidad: datos.tarifaFleteroModalidad, fleteroValor: datos.tarifaFleteroValor,
       choferModalidad: null, choferValor: null,
@@ -314,14 +322,14 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     // valores; con modalidades distintas, los importes (si hay toneladas para calcularlos)
     if (datos.tipoTransporte === "PROPIO" && datos.tarifaChoferValor && datos.tarifaClienteValor) {
       const ch = new Decimal(datos.tarifaChoferValor), cl = new Decimal(datos.tarifaClienteValor);
-      const tnT = toneladasLiquidables(datos.toneladas, datos.toneladasDestino);
+      const tnT = toneladasLiquidables(datos.toneladas, datos.toneladasDestino, tnAforo);
       const icl = calcularImporte(datos.tarifaClienteModalidad, datos.tarifaClienteValor, { toneladas: tnT });
       const ich = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: tnT });
       const mayor = datos.tarifaChoferModalidad === datos.tarifaClienteModalidad ? ch.gt(cl) : icl.gt(0) && ich.gt(icl);
       if (mayor) return { ok: false as const, errores: { tarifaChoferValor: "La tarifa del chofer no puede ser mayor que la tarifa del cliente" } };
     }
     // Monto del chofer por el viaje y comisión ESTIMADA con el % de hoy de su ficha (la definitiva, en la liquidación)
-    const importeChofer = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: toneladasLiquidables(datos.toneladas, datos.toneladasDestino) });
+    const importeChofer = calcularImporte(datos.tarifaChoferModalidad, datos.tarifaChoferValor, { toneladas: toneladasLiquidables(datos.toneladas, datos.toneladasDestino, tnAforo) });
     const pct = datos.choferId && datos.tarifaChoferModalidad ? await porcentajeChofer(tx, datos.choferId) : null;
     const comision = comisionSobreTarifa(importeChofer, pct);
 
@@ -357,7 +365,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       ...(entrada.kmCargados !== undefined ? { kmCargados: datos.kmCargados } : {}),
       ...(entrada.kmReales !== undefined ? { kmReales: datos.kmReales } : {}),
       ...(entrada.tarifaLlena !== undefined ? { tarifaLlena: datos.tarifaLlena, porcentajeTarifa: datos.porcentajeTarifa } : {}),
-      ...(entrada.aforo !== undefined ? { aforo: datos.aforo } : {}),
+      ...(entrada.aforo !== undefined ? { aforo: datos.aforo, toneladasAforo: datos.toneladasAforo } : {}),
       ...(entrada.movimientoInterno !== undefined ? { movimientoInterno: datos.movimientoInterno } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
@@ -471,7 +479,7 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
       const legado = v.tarifaModalidad === "POR_KM" || v.comisionBase === "KM"; // viajes viejos por km: se conservan
       if (!legado) {
         const imp = importesViaje({
-          toneladas, toneladasDestino,
+          toneladas, toneladasDestino, toneladasAforo: aforoDe(v),
           clienteModalidad: v.tarifaModalidad, clienteValor: v.tarifaValor?.toString() ?? null,
           fleteroModalidad: v.fleteroModalidad, fleteroValor: v.fleteroValor?.toString() ?? null,
           choferModalidad: v.comisionBase, choferValor: v.comisionValor?.toString() ?? null,
@@ -479,7 +487,7 @@ export async function cambiarEstadoViaje(id: number, nuevo: string, usuarioId: n
         if (!v.importeManual) data.importe = imp.importe.toString();
         data.fleteroImporte = imp.fletero.toString();
         if (v.tarifaChoferModalidad) {
-          const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(toneladas, toneladasDestino) });
+          const ic = calcularImporte(v.tarifaChoferModalidad, v.tarifaChoferValor?.toString() ?? null, { toneladas: toneladasLiquidables(toneladas, toneladasDestino, aforoDe(v)) });
           data.importeChofer = ic.toString();
           data.comisionImporte = comisionSobreTarifa(ic, v.comisionValor).toString();
         } else data.comisionImporte = imp.comision.toString();
@@ -584,7 +592,7 @@ export async function cambiarTarifasViaje(id: number, x: EntradaTarifas, usuario
     if (cambiaChofer && v.liquidacionId) e.tarifaChoferValor = `El viaje ya está en la liquidación L-${String(v.liquidacion?.numero ?? "").padStart(5, "0")}: para cambiar la tarifa del chofer, anulala primero`;
     if (Object.keys(e).length) return { ok: false as const, errores: e };
 
-    const tn = toneladasLiquidables(v.toneladas?.toString() ?? null, v.toneladasDestino?.toString() ?? null);
+    const tn = toneladasLiquidables(v.toneladas?.toString() ?? null, v.toneladasDestino?.toString() ?? null, aforoDe(v));
     const nCli = cambiaCliente ? cli : { modalidad: v.tarifaModalidad ?? "POR_TONELADA", valor: v.tarifaValor?.toString() ?? null };
     const nCho = cambiaChofer ? cho : { modalidad: v.tarifaChoferModalidad ?? "POR_TONELADA", valor: v.tarifaChoferValor?.toString() ?? null };
     // La tarifa del chofer nunca supera la del cliente (FB-048)

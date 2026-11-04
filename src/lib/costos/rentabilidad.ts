@@ -69,7 +69,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   const [viajes, equipos, unidades, choferes, historial, odoPrevio] = await Promise.all([
     prisma.viaje.findMany({
       where: { fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" } },
-      include: { gastos: { where: { anulado: false } }, cargasCombustible: { where: { activo: true } }, cliente: true, chofer: true, origen: true, destino: true, camion: true, transportista: true },
+      include: { gastos: { where: { anulado: false } }, cargasCombustible: { where: { activo: true } }, cliente: true, chofer: true, origen: true, destino: true, camion: true, acoplado: true, transportista: true },
       orderBy: [{ fecha: "asc" }, { numero: "asc" }],
     }),
     prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } } }),

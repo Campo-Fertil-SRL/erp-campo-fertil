@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso, ErrorPermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { crear, actualizar, cambiarActivo } from "@/lib/entidades/servicio";
-import { cambiarEstadoEquipo } from "@/lib/flota/estados";
+import { cambiarEstadoEquipo, estadosManualesPermitidos } from "@/lib/flota/estados";
+import { prisma } from "@/lib/db";
+import { ESTADOS_ACTIVOS } from "@/lib/viajes/calculos";
 import type { Errores } from "@/lib/entidades/validacion";
 
 export type EstadoForm = { errores?: Errores; mensaje?: string; valores?: Record<string, string> } | undefined;
@@ -45,6 +47,16 @@ export async function cambiarEstado(slug: string, equipoId: number, _prev: Estad
     const fechaTxt = String(form.get("fecha") ?? "");
     const fecha = fechaTxt ? new Date(fechaTxt) : undefined;
     if (!estadoId) return { errores: { estadoId: "Elegí un estado" } };
+    // FB-145: tractores y acoplados solo pasan a mano a taller / fuera de servicio (o vuelven de ahí a Disponible)
+    if (slug !== "equipos") {
+      const [eq, estados] = await Promise.all([
+        prisma.equipo.findUniqueOrThrow({ where: { id: equipoId }, include: { estado: true } }),
+        prisma.estadoEquipo.findMany({ where: { activo: true } }),
+      ]);
+      if (!estadosManualesPermitidos(estados, eq.estado.nombre).some((e) => e.id === estadoId)) return { errores: { estadoId: "Ese estado lo cambian los viajes" } };
+      const enViaje = await prisma.viaje.findFirst({ where: { estado: { in: ESTADOS_ACTIVOS }, OR: [{ camionId: equipoId }, { acopladoId: equipoId }] }, select: { numero: true } });
+      if (enViaje) return { errores: { estadoId: `Está en el viaje V-${String(enViaje.numero).padStart(5, "0")} en curso: finalizalo o anulalo primero` } };
+    }
     if (fecha && (Number.isNaN(fecha.getTime()) || fecha > new Date(Date.now() + 60000))) return { errores: { fecha: "Fecha inválida (no puede ser futura)" } };
     await cambiarEstadoEquipo({ equipoId, estadoId, motivo, usuarioId: u.id, fecha });
   } catch (e) {

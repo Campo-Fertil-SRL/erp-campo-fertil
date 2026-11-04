@@ -49,17 +49,22 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
   const anchos = pesosCol.map((p) => (p / total) * ancho);
   const xs = anchos.reduce<number[]>((a, w, i) => [...a, a[i] + w], [izq]);
 
-  const fila = (vals: string[], opts: { negrita?: boolean; fondo?: string } = {}) => {
+  // Filas con un segundo renglón (ej. el chofer debajo del dominio, FB-142): más aire arriba y abajo, y una línea fina
+  // entre una y otra para separar bien cada equipo
+  const aire = r.filas.some((f) => f.some((v) => typeof v === "string" && v.includes("\n"))) ? 6 : 0;
+  const fila = (vals: string[], opts: { negrita?: boolean; fondo?: string; titulo?: boolean } = {}) => {
     doc.font(opts.negrita ? "Helvetica-Bold" : "Helvetica").fontSize(fs);
-    const alto = Math.max(...vals.map((v, i) => doc.heightOfString(v, { width: anchos[i] - 4 }))) + 3;
+    const pad = opts.titulo ? 0 : aire;
+    const alto = Math.max(...vals.map((v, i) => doc.heightOfString(v, { width: anchos[i] - 4 }))) + 3 + pad * 2;
     if (doc.y + alto > H - 36) { doc.addPage(); encabezado(); filaTitulos(); doc.font(opts.negrita ? "Helvetica-Bold" : "Helvetica").fontSize(fs); }
     const y = doc.y;
     if (opts.fondo) doc.rect(izq, y - 1, ancho, alto).fill(opts.fondo);
     doc.fillColor("#111");
-    vals.forEach((v, i) => doc.text(v, xs[i] + 2, y + 1, { width: anchos[i] - 4, align: esNumerica(r.columnas[i]) ? "right" : "left", lineBreak: true }));
+    vals.forEach((v, i) => doc.text(v, xs[i] + 2, y + 1 + pad, { width: anchos[i] - 4, align: esNumerica(r.columnas[i]) ? "right" : "left", lineBreak: true }));
+    if (pad) doc.moveTo(izq, y + alto - 1).lineTo(izq + ancho, y + alto - 1).lineWidth(0.4).strokeColor("#d9d9d9").stroke();
     doc.y = y + alto;
   };
-  const filaTitulos = () => fila(r.columnas.map((c) => t(c.titulo)), { negrita: true, fondo: "#e7f1dd" });
+  const filaTitulos = () => fila(r.columnas.map((c) => t(c.titulo)), { negrita: true, fondo: "#e7f1dd", titulo: true });
 
   encabezado();
   filaTitulos();

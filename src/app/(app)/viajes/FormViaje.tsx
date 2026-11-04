@@ -103,7 +103,8 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const contratado = v.tipoTransporte === "CONTRATADO";
   const tnO = n(v.toneladas);
   const tnD = n(v.toneladasDestino);
-  const tnBase = tnD ?? tnO;
+  const tnAforo = v.aforo === "1" ? n(v.toneladasAforo) : null; // FB-144
+  const tnBase = tnAforo !== null && tnAforo > 0 ? tnAforo : tnD ?? tnO;
   const dif = tnO !== null && tnD !== null ? tnD - tnO : null;
   const calc = (mod: string | undefined, valor: string | undefined, facturacion: number | null) => {
     const val = n(valor);
@@ -169,6 +170,12 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           {Inp({ k: "kmReales", label: "Km reales", modo: "numeric", ph: "Los recorridos de verdad" })}
           {Inp({ k: "toneladas", label: "Toneladas en origen", modo: "decimal", ph: "Ej. 30,50 (hasta 4 decimales)" })}
           {Inp({ k: "toneladasDestino", label: "Toneladas en destino", modo: "decimal", ph: "Al descargar" })}
+          {v.aforo === "1" && (
+            <div>
+              {Inp({ k: "toneladasAforo", label: "Toneladas de aforo", modo: "decimal", ph: "A cuántas toneladas se afora" })}
+              <p className="mt-1 text-xs text-marca-700">El monto al cliente y al chofer/fletero se calcula sobre estas toneladas (en lugar de las reales).</p>
+            </div>
+          )}
           <div>
             <p className="etiqueta">Diferencia destino − origen</p>
             <p className={`rounded-md bg-gray-50 px-3 py-2 text-sm ${dif !== null && dif < 0 ? "text-red-700" : ""}`}>
@@ -231,7 +238,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
             : Tarifa({ pref: "tarifaChofer", titulo: "Tarifa chofer", modos: MOD_CHOFER, importe: impChofer, ayuda: "Monto que le corresponde al chofer por el viaje (neto). En su liquidación se le aplica el % de comisión de su ficha." })}
         </div>
         <p className="mt-3 text-xs text-gray-500">
-          Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t)` : ""}. Quedan guardadas en el viaje.
+          {tnAforo !== null && tnAforo > 0 ? "Se afora: las tarifas por tonelada se calculan sobre las toneladas de aforo" : "Las tarifas por tonelada se calculan sobre las toneladas de destino; mientras no estén cargadas, sobre las de origen"}{tnBase !== null ? ` (hoy: ${tnBase.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} t)` : ""}. Quedan guardadas en el viaje.
         </p>
         <div className="mt-4">
           <label className="etiqueta" htmlFor="observaciones">Observaciones</label>

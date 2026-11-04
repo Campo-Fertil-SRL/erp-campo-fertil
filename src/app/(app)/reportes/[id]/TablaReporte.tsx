@@ -42,7 +42,7 @@ export function TablaReporte({ columnas, filas, totales }: { columnas: Columna[]
         <tbody className={filas.some((f) => f.some((v) => typeof v === "string" && v.includes("\n"))) ? "[&_td]:py-3 [&_tr]:border-b [&_tr]:border-gray-200" : ""}>
           {vista.map((fila, i) => (
             <tr key={i}>
-              {fila.map((v, j) => <td key={j} className={`${numCls(j)} ${typeof v === "number" && v < 0 && columnas[j].tipo === "pesos" ? "text-red-700" : ""}`}>{typeof v === "string" && v.includes("\n") ? <>{v.split("\n")[0]}<div className="whitespace-nowrap text-xs text-gray-600">{v.split("\n").slice(1).join(" · ")}</div></> : textoCelda(v, columnas[j])}</td>)}
+              {fila.map((v, j) => <td key={j} className={`${numCls(j)} ${typeof v === "number" && v < 0 && columnas[j].tipo === "pesos" ? "text-red-700" : ""}`}>{typeof v === "string" && v.includes("\n") ? <><span className="whitespace-nowrap">{v.split("\n")[0]}</span><div className="whitespace-nowrap text-xs text-gray-600">{v.split("\n").slice(1).join(" · ")}</div></> : textoCelda(v, columnas[j])}</td>)}
             </tr>
           ))}
         </tbody>
