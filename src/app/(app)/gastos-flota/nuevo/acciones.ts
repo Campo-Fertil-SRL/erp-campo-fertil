@@ -2,7 +2,18 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
+import { crearCategoriaGasto } from "@/lib/flota/categoriasGasto";
 import { crearGastosRepartidos, usoDelMes, type EntradaGastoRepartido } from "@/lib/flota/gastosRepartidos";
+
+/** Alta rápida de una categoría de gasto desde el nuevo gasto (FB-150). */
+export async function crearCategoriaAccion(nombre: string, linea: string) {
+  try {
+    const u = await requerirPermiso("gastos_flota.crear");
+    const r = await crearCategoriaGasto(nombre, linea, u.id);
+    if (!r.ok) return { ok: false as const, mensaje: Object.values(r.errores).join(" · ") };
+    return { ok: true as const, categoria: { codigo: r.categoria.codigo, nombre: r.categoria.nombre } };
+  } catch (e) { return { ok: false as const, mensaje: (e as Error).message }; }
+}
 
 /** Uso de los vehículos en el mes de la fecha, para mostrar el reparto estimado antes de guardar (FB-147). */
 export async function usoDelMesAccion(fecha: string, ids: number[]) {

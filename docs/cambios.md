@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.44.0 — Categorías de gastos de flota configurables; peajes desde Gastos (2026-11-04)
+- **Categorías de gastos de flota** (FB-150): se crean y se editan en **Gastos de flota → Categorías**, o directamente desde **Nuevo gasto** con «+ Nueva categoría». Cada categoría dice **a qué línea del resultado de camiones va** (Peajes, Leyes sociales, Gastos fijos, Revisión técnica u Otros gastos). Las de siempre siguen igual (mismas líneas).
+- **Peajes desde Gastos**: viene creada la categoría **«Peaje»**, que suma en la línea **Peajes** del estado de resultados de camiones y en Rentabilidad (junto con los peajes cargados en los viajes). Sirve para cargar, por ejemplo, el resumen mensual de telepeaje por camión, también repartido o importado desde la planilla (en la columna «Tipo de gasto» se puede poner el nombre de cualquier categoría).
+
 ## v0.43.1 — Nuevo gasto de flota: elegir la unidad; gastos que se repiten cada mes (2026-11-04)
 - **Gastos que se repiten todos los meses, como las amortizaciones** (FB-149): en «Nuevo gasto», en «Meses» se elige **«Repetir el mismo importe cada mes»**: desde la fecha, el mismo importe se carga la cantidad de meses indicada (ej. rastreo satelital de $ 35.000 por mes, 12 meses desde el 01/11/2026 → 12 gastos «Rastreo (mes 3/12)»). La otra opción sigue siendo dividir el total en cuotas.
 - **Nuevo gasto de flota: se elige la unidad (tractor + acoplado)** (FB-148), ej. «AA174HC + AA174HB», en lugar de cada dominio por separado. Aparte se listan solo los tractores y acoplados que no están en ninguna unidad, y los otros equipos. El gasto de una unidad se carga a su tractor, que es donde ya suman los costos del acoplado en el resultado de camiones.

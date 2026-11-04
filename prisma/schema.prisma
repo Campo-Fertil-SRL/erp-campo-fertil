@@ -1284,12 +1284,28 @@ model EventoCubierta {
   @@map("eventos_cubiertas")
 }
 
+/// Categorías de gastos de flota (FB-150): las crea el usuario; cada una dice a qué línea del estado de resultados de
+/// camiones va (leyesSociales | peajes | gastosFijos | revisionTecnica | otros).
+model CategoriaGastoFlota {
+  id     Int          @id @default(autoincrement())
+  codigo String       @unique // lo que se guarda en gastos_flota.categoria
+  nombre String       @unique
+  linea  String       @default("otros")
+  orden  Int          @default(100)
+  activo Boolean      @default(true)
+  gastos GastoFlota[]
+
+  @@map("categorias_gasto_flota")
+}
+
 model GastoFlota {
   id            Int        @id @default(autoincrement())
   fecha         DateTime   @db.Date
   equipoId      Int        @map("equipo_id")
   equipo        Equipo     @relation(fields: [equipoId], references: [id])
-  categoria     String // SEGURO | PATENTE | VTV | RASTREO | LEYES_SOCIALES | LAVADO | MULTA | OTRO
+  categoria     String // código de la categoría (SEGURO, PATENTE, PEAJE… o una creada por el usuario, FB-150)
+  categoriaId   Int?       @map("categoria_id")
+  categoriaDef  CategoriaGastoFlota? @relation(fields: [categoriaId], references: [id])
   descripcion   String
   numeroFactura String?    @map("numero_factura") // si el gasto lleva factura (FB-081)
   proveedorId   Int?       @map("proveedor_id")
@@ -1305,6 +1321,7 @@ model GastoFlota {
 
   @@index([equipoId, fecha])
   @@index([viajeId])
+  @@index([categoriaId])
   @@map("gastos_flota")
 }
 

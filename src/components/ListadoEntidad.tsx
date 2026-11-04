@@ -57,6 +57,8 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
     <>
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
         {acciones}
+        {def.slug === "gastos-flota" && <Link href="/categorias-gasto-flota" className="btn-secundario">Categorías</Link>}
+        {def.slug === "categorias-gasto-flota" && <Link href="/gastos-flota" className="btn-secundario">Gastos de flota</Link>}
         {def.slug === "campos" && tienePermiso(u, "siembras.ver") && <Link href="/tablero-siembra" className="btn-secundario">Tablero de siembra</Link>}
         {def.slug === "campos" && <Link href="/costos-campos" className="btn-secundario">Costos por campaña</Link>}
         {def.slug === "campos" && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes" className="btn-secundario">Importar lotes por campaña</Link>}
@@ -68,7 +70,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
         {!sinBotonesBase && tienePermiso(u, permisoDe(def, "crear")) && (
           <>
             <Link href={`/importar/${def.slug}`} className="btn-secundario">Importar</Link>
-            <Link href={`/${def.slug}/nuevo`} className="btn-primario">+ Nuevo {def.singular}</Link>
+            <Link href={`/${def.slug}/nuevo`} className="btn-primario">+ {def.genero === "f" ? "Nueva" : "Nuevo"} {def.singular}</Link>
           </>
         )}
       </Encabezado>

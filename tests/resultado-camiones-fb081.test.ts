@@ -14,7 +14,7 @@ describe("FB-081: reglas del estado de resultados de camiones", () => {
     expect(mesesEntre("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
     const regs = [{ desde: d("2026-07-01"), valorMensual: "100000" }, { desde: d("2026-09-01"), valorMensual: "120000" }];
     expect([d("2026-06-01"), d("2026-08-01"), d("2026-09-01"), d("2027-03-01")].map((m) => amortizacionDelMes(regs, m).toString())).toEqual(["0", "100000", "120000", "120000"]);
-    expect(["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "LAVADO"].map(lineaDeGasto)).toEqual(["leyesSociales", "gastosFijos", "gastosFijos", "gastosFijos", "revisionTecnica", "otros"]);
+    expect(["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "LAVADO"].map((c) => lineaDeGasto(c))).toEqual(["leyesSociales", "gastosFijos", "gastosFijos", "gastosFijos", "revisionTecnica", "otros"]);
     expect(["Leyes sociales", "F931", "Seguro", "Rastreo satelital", "GPS", "VTV", "Revisión técnica", "Otros", "cualquier cosa"].map(tipoDeGasto)).toEqual(["LEYES_SOCIALES", "LEYES_SOCIALES", "SEGURO", "RASTREO", "RASTREO", "VTV", "VTV", "OTRO", "?"]);
   });
 });

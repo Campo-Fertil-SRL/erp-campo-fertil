@@ -78,3 +78,23 @@ describe("FB-145: estados que se cambian a mano en tractores y acoplados", async
     expect(estadosManualesPermitidos(est, "Mantenimiento").map((e) => e.nombre)).toEqual(["Disponible", "Mantenimiento", "Fuera de servicio"]);
   });
 });
+
+describe("FB-150: categorías de gastos de flota", async () => {
+  const { crearCategoriaGasto, lineasPorCategoria } = await import("@/lib/flota/categoriasGasto");
+  const { resultadoCamiones } = await import("@/lib/costos/resultadoCamiones");
+  it("Peaje viene creada y suma en Peajes; una categoría nueva va a la línea elegida", async () => {
+    expect((await lineasPorCategoria()).get("PEAJE")).toBe("peajes");
+    const r = await crearCategoriaGasto("Peaje ruta 14", "peajes", actor);
+    expect(r.ok && r.categoria.codigo).toBe("PEAJE_RUTA_14");
+    expect((await crearCategoriaGasto("peaje ruta 14", "otros", actor)).ok).toBe(true); // mismo nombre: la devuelve, no duplica
+    expect(await prisma.categoriaGastoFlota.count({ where: { nombre: { startsWith: "Peaje ruta" } } })).toBe(1);
+    await crearGastosRepartidos({ ...base, fecha: "2026-05-10", categoria: "PEAJE", descripcion: "Telepeaje", importe: "12000", equipos: [{ equipoId: ctx.c1 }] }, actor);
+    await crearGastosRepartidos({ ...base, fecha: "2026-05-11", categoria: "PEAJE_RUTA_14", descripcion: "Ruta 14", importe: "3000", equipos: [{ equipoId: ctx.c1 }] }, actor);
+    const g = await prisma.gastoFlota.findFirstOrThrow({ where: { categoria: "PEAJE" } });
+    expect(g.categoriaId).not.toBeNull();
+    const res = await resultadoCamiones("2026-05", "2026-05", ctx.c1);
+    expect(res.total.lineas.peajes.toString()).toBe("15000");
+    expect(await crearGastosRepartidos({ ...base, categoria: "NO_EXISTE", importe: "10", equipos: [{ equipoId: ctx.c1 }] }, actor)).toMatchObject({ ok: false, errores: { categoria: expect.any(String) } });
+    await prisma.categoriaGastoFlota.deleteMany({ where: { codigo: "PEAJE_RUTA_14" } }).catch(() => undefined);
+  });
+});

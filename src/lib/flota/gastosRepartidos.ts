@@ -5,12 +5,11 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 
-export const CATEGORIAS_GASTO_FLOTA = ["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "LAVADO", "MULTA", "OTRO"];
 export const MAX_MESES = 60;
 
 export interface EntradaGastoRepartido {
   fecha: string; // AAAA-MM-DD del primer mes
-  categoria: string;
+  categoria: string; // código de una categoría activa (FB-150)
   descripcion: string;
   numeroFactura?: string | null;
   proveedorId?: number | null;
@@ -63,7 +62,7 @@ type Plan = { equipoId: number; fecha: Date; importe: Decimal; cuota: number }[]
 export function planificar(e: EntradaGastoRepartido): { ok: true; plan: Plan } | { ok: false; errores: Record<string, string> } {
   const err: Record<string, string> = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.fecha)) err.fecha = "Obligatorio";
-  if (!CATEGORIAS_GASTO_FLOTA.includes(e.categoria)) err.categoria = "Elegí la categoría";
+  if (!e.categoria) err.categoria = "Elegí la categoría";
   if (!e.descripcion.trim()) err.descripcion = "Obligatorio";
   const total = /^\d+(\.\d{1,2})?$/.test(e.importe) ? new Decimal(e.importe) : null;
   if (!total || !total.gt(0)) err.importe = "Importe mayor a 0 (hasta 2 decimales)";
@@ -96,6 +95,8 @@ export async function crearGastosRepartidos(e: EntradaGastoRepartido, usuarioId:
   if (e.reparto === "USO" && e.equipos.length > 1) { uso = await usoDelMes(e.fecha, e.equipos.map((x) => x.equipoId)); e = { ...e, pesos: uso.pesos }; } // el servidor calcula los pesos, nunca los toma del formulario
   const r = planificar(e);
   if (!r.ok) return r;
+  const cat = await prisma.categoriaGastoFlota.findFirst({ where: { codigo: e.categoria, activo: true } });
+  if (!cat) return { ok: false as const, errores: { categoria: "Categoría inexistente o inactiva" } };
   const equipos = await prisma.equipo.findMany({ where: { id: { in: e.equipos.map((x) => x.equipoId) }, activo: true }, select: { id: true } });
   if (equipos.length !== e.equipos.length) return { ok: false as const, errores: { equipos: "Hay un vehículo inexistente o inactivo" } };
   if (e.proveedorId && !(await prisma.proveedor.findFirst({ where: { id: e.proveedorId, activo: true } }))) return { ok: false as const, errores: { proveedorId: "Proveedor inválido" } };
@@ -105,7 +106,7 @@ export async function crearGastosRepartidos(e: EntradaGastoRepartido, usuarioId:
     const creados: number[] = [];
     for (const p of r.plan) {
       const g = await tx.gastoFlota.create({ data: {
-        fecha: p.fecha, equipoId: p.equipoId, categoria: e.categoria, importe: p.importe.toString(),
+        fecha: p.fecha, equipoId: p.equipoId, categoria: cat.codigo, categoriaId: cat.id, importe: p.importe.toString(),
         descripcion: `${e.descripcion.trim()}${e.meses > 1 ? ` (${e.modoMeses === "REPETIR" ? "mes" : "cuota"} ${p.cuota}/${e.meses})` : ""}`.slice(0, 200),
         numeroFactura: e.numeroFactura?.trim() || null, proveedorId: e.proveedorId ?? null,
         observaciones: [e.observaciones?.trim(), ref ? `Gasto de ${new Decimal(e.importe).toFixed(2)}${e.modoMeses === "REPETIR" && e.meses > 1 ? " por mes" : ""} ${ref}` : ""].filter(Boolean).join(" · ") || null,

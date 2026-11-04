@@ -17,6 +17,7 @@ import { prisma } from "../db";
 import { costosFlota } from "./rentabilidad";
 import { cero, dec, kmPorOdometro, repartir } from "./calculos";
 import { kmInformados } from "../flota/kmMensual";
+import { lineasPorCategoria } from "../flota/categoriasGasto";
 
 export const LINEAS = [
   ["facturacion", "Facturación"],
@@ -35,9 +36,13 @@ export type Linea = (typeof LINEAS)[number][0];
 export type Lineas = Record<Linea, Decimal>;
 export const COSTOS: Linea[] = LINEAS.map(([k]) => k).filter((k) => k !== "facturacion");
 
-/** Categoría de gasto de flota → línea del estado de resultados. */
-export function lineaDeGasto(categoria: string): Linea {
+/** Categoría de gasto de flota → línea del estado de resultados: la que tiene configurada la categoría (FB-150) o,
+ *  si no está, la de siempre. */
+export function lineaDeGasto(categoria: string, lineas?: Map<string, string>): Linea {
+  const conf = lineas?.get(categoria);
+  if (conf && LINEAS.some(([k]) => k === conf) && conf !== "facturacion") return conf as Linea;
   if (categoria === "LEYES_SOCIALES") return "leyesSociales";
+  if (categoria === "PEAJE") return "peajes";
   if (["SEGURO", "PATENTE", "RASTREO"].includes(categoria)) return "gastosFijos";
   if (categoria === "VTV") return "revisionTecnica";
   return "otros";
@@ -77,6 +82,7 @@ export interface MesResultado { mes: string; lineas: Lineas; resultado: Decimal;
 /** Estado de resultados de un mes, por camión (tractor). */
 async function mesPorCamion(mes: string) {
   const { ini, fin } = limitesMes(mes);
+  const lineasCat = await lineasPorCategoria(); // FB-150
   const [viajes, equipos, unidades, choferes, ajustes, gastos, amort, cargas, previas] = await Promise.all([
     prisma.viaje.findMany({
       where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } },
@@ -150,7 +156,7 @@ async function mesPorCamion(mes: string) {
     imputar(id, "combustible", f.combustible);
     imputar(id, "mantenimiento", f.mantenimiento.add(f.cubiertas));
   }
-  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria), dec(g.importe));
+  for (const g of gastos) if (camiones.includes(g.equipoId) || acoplados.includes(g.equipoId)) imputar(g.equipoId, lineaDeGasto(g.categoria, lineasCat), dec(g.importe));
   // Amortizaciones
   for (const t of camiones) {
     const v = amortizacionDelMes(amort.filter((a) => a.equipoId === t), ini);

@@ -8,7 +8,7 @@ import { auditar } from "../auditoria";
 import { fechaIsoImport, numeroPlanilla } from "../viajes/importar";
 
 export const MAX_FILAS_GASTOS = 3000;
-export const TIPOS_GASTO: Record<string, string> = { LEYES_SOCIALES: "Leyes sociales", SEGURO: "Seguro", PATENTE: "Patente", RASTREO: "Rastreo satelital", VTV: "Revisión técnica", LAVADO: "Lavado", MULTA: "Multa", OTRO: "Otros" };
+export const TIPOS_GASTO: Record<string, string> = { LEYES_SOCIALES: "Leyes sociales", SEGURO: "Seguro", PATENTE: "Patente", RASTREO: "Rastreo satelital", VTV: "Revisión técnica", LAVADO: "Lavado", MULTA: "Multa", PEAJE: "Peaje", OTRO: "Otros" };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const compacto = (s: string) => norm(s).replace(/ /g, "");
@@ -18,6 +18,7 @@ export function tipoDeGasto(t: string): string | null {
   if (!n) return null;
   if (/ley|social|cargas? soc|f ?931|aporte|contribuc/.test(n)) return "LEYES_SOCIALES";
   if (/seguro|poliza/.test(n)) return "SEGURO";
+  if (/peaje|telepeaje|autopista/.test(n)) return "PEAJE";
   if (/patente|automotor|rentas/.test(n)) return "PATENTE";
   if (/rastreo|satelit|gps|monitoreo/.test(n)) return "RASTREO";
   if (/revision|tecnica|vtv|rto/.test(n)) return "VTV";
@@ -39,7 +40,7 @@ const SIN: [Col, RegExp][] = [
 
 export interface FilaGasto {
   n: number; fechaTexto: string; fecha: string | null; camionTexto: string; equipoId: number | null; equipo?: string;
-  tipoTexto: string; categoria: string | null; importeTexto: string; importe: string | null; numeroFactura: string | null; descripcion: string;
+  tipoTexto: string; categoria: string | null; categoriaNombre?: string; importeTexto: string; importe: string | null; numeroFactura: string | null; descripcion: string;
   errores: string[]; avisos: string[];
 }
 export interface PreviaGastos { columnas: { titulo: string; uso: string }[]; filas: FilaGasto[]; total: string }
@@ -83,6 +84,7 @@ export async function prepararImportacionGastos(matriz: string[][]): Promise<Pre
 
 async function analizar(filas: FilaGasto[], db: Tx | typeof prisma = prisma) {
   const equipos = await db.equipo.findMany({ select: { id: true, interno: true, patente: true, categoria: true, activo: true } });
+  const categorias = await db.categoriaGastoFlota.findMany({ where: { activo: true } }); // FB-150
   const fechas = filas.map((f) => f.fecha).filter((x): x is string => !!x && x !== "?").sort();
   const existentes = fechas.length || filas.some((f) => f.numeroFactura)
     ? await db.gastoFlota.findMany({ where: { activo: true, OR: [...(fechas.length ? [{ fecha: { gte: new Date(`${fechas[0]}T00:00:00Z`), lte: new Date(`${fechas.at(-1)}T00:00:00Z`) } }] : []), { numeroFactura: { in: filas.map((f) => f.numeroFactura).filter((x): x is string => !!x) } }] }, select: { equipoId: true, fecha: true, categoria: true, importe: true, numeroFactura: true } })
@@ -100,8 +102,12 @@ async function analizar(filas: FilaGasto[], db: Tx | typeof prisma = prisma) {
       if (!e) f.errores.push(`no se encontró el camión “${f.camionTexto}” (interno o patente cargados en Flota)`);
       else { f.equipoId = e.id; f.equipo = `${e.interno}${e.patente ? ` (${e.patente})` : ""}`; if (!e.activo) f.avisos.push("el vehículo está inactivo"); if (e.categoria === "OTRO") f.avisos.push("no es un camión ni un acoplado: no entra en el estado de resultados de camiones"); }
     }
+    // FB-150: el tipo puede ser el nombre de cualquier categoría (también las creadas por el usuario); si no, se reconoce
+    const cat = f.tipoTexto ? categorias.find((c) => compacto(c.nombre) === compacto(f.tipoTexto) || compacto(c.codigo) === compacto(f.tipoTexto)) ?? categorias.find((c) => c.codigo === tipoDeGasto(f.tipoTexto)) : undefined;
+    f.categoria = cat ? cat.codigo : f.tipoTexto ? "?" : null;
+    f.categoriaNombre = cat?.nombre;
     if (!f.categoria) f.errores.push("falta el tipo de gasto");
-    else if (f.categoria === "?") f.errores.push(`tipo de gasto “${f.tipoTexto}” desconocido (Leyes sociales, Seguro, Patente, Rastreo satelital, Revisión técnica u Otros)`);
+    else if (f.categoria === "?") f.errores.push(`tipo de gasto “${f.tipoTexto}” desconocido (usá el nombre de una categoría de Gastos de flota → Categorías, o creala)`);
     if (f.importe === null) f.errores.push("falta el importe");
     else if (f.importe === "NaN" || Number(f.importe) <= 0) f.errores.push(`importe inválido “${f.importeTexto}”`);
     if (f.errores.length) continue;
@@ -122,10 +128,11 @@ export async function confirmarImportacionGastos(entrada: FilaGasto[], usuarioId
     const malas = filas.filter((f) => f.errores.length);
     if (malas.length) return { ok: false as const, errores: malas.map((f) => `Fila ${f.n}: ${f.errores.join("; ")}`) };
     let total = 0;
+    const cats = new Map((await tx.categoriaGastoFlota.findMany()).map((c) => [c.codigo, c]));
     for (const f of filas) {
       const g = await tx.gastoFlota.create({ data: {
-        fecha: new Date(`${f.fecha}T00:00:00Z`), equipoId: f.equipoId!, categoria: f.categoria!, importe: f.importe!, numeroFactura: f.numeroFactura,
-        descripcion: f.descripcion || `${TIPOS_GASTO[f.categoria!]}${f.numeroFactura ? ` · factura ${f.numeroFactura}` : ""}`,
+        fecha: new Date(`${f.fecha}T00:00:00Z`), equipoId: f.equipoId!, categoria: f.categoria!, categoriaId: cats.get(f.categoria!)?.id ?? null, importe: f.importe!, numeroFactura: f.numeroFactura,
+        descripcion: f.descripcion || `${cats.get(f.categoria!)?.nombre ?? TIPOS_GASTO[f.categoria!] ?? f.categoria}${f.numeroFactura ? ` · factura ${f.numeroFactura}` : ""}`,
       } });
       total += Number(f.importe);
       await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "gastos_flota", registroId: g.id, despues: g }, tx);
