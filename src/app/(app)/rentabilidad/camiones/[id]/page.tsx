@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { unidadesDeEquipos } from "@/lib/flota/choferCamion";
 import { notFound } from "next/navigation";
 import type { Decimal } from "decimal.js";
 import { requerirPermisoPagina } from "@/lib/auth";
@@ -20,7 +21,7 @@ export default async function RentabilidadCamion({ params, searchParams }: { par
   if (!equipo || equipo.categoria !== "CAMION") notFound();
   const d = await detalleCamion(id, p.desde, p.hasta);
   const f = d.fila;
-  const nombre = equipo.patente ?? equipo.interno;
+  const nombre = (await unidadesDeEquipos([id])).get(id) ?? equipo.patente ?? equipo.interno; // FB-146: tractor + acoplado
   return (
     <>
       <Encabezado titulo={`Rentabilidad · ${nombre}`} subtitulo={`Del ${fecha(p.desde)} al ${fecha(p.hasta)}`} volver={`/rentabilidad?vista=camiones&${p.qs}`} />

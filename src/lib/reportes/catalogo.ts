@@ -1,7 +1,7 @@
 // Reportes (Etapa 9): catálogo único. Cada reporte declara sus filtros, el permiso de su módulo y cómo se genera.
 // La misma definición alimenta la vista previa en pantalla, el CSV y el PDF (los números salen de los mismos
 // servicios que usan las pantallas: nunca se recalculan con otra fórmula).
-import { choferesDeCamiones } from "../flota/choferCamion";
+import { choferesDeCamiones, nombreUnidad, unidadesDeEquipos } from "../flota/choferCamion";
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { analisisTransporte, estadoResultados } from "../costos/rentabilidad";
@@ -65,7 +65,7 @@ export const REPORTES: ReporteDef[] = [
       });
       const columnas: Columna[] = [{ titulo: "Viaje" }, { titulo: "Fecha", tipo: "fecha" }, { titulo: "Estado" }, { titulo: "Cliente" }, { titulo: "Origen" }, { titulo: "Destino" }, { titulo: "Producto" }, { titulo: "Camión" }, { titulo: "Chofer / fletero" }, { titulo: "T origen", tipo: "toneladas" }, { titulo: "T destino", tipo: "toneladas" }, { titulo: "Importe", tipo: "pesos" }, { titulo: "Facturado" }];
       const filas: Celda[][] = viajes.map((v) => [numeroViaje(v.numero), v.fecha, infoEstado(v.estado).nombre, v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? null,
-        v.tipoTransporte === "CONTRATADO" ? "Tercero" : patente(v.camion), v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? null : nombreChofer(v.chofer), n(v.toneladas), n(v.toneladasDestino), v.estado === "CANCELADO" ? 0 : n(v.importe), v.facturaId ? "Sí" : "No"]);
+        v.tipoTransporte === "CONTRATADO" ? "Tercero" : nombreUnidad(v.camion, v.acoplado), v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? null : nombreChofer(v.chofer), n(v.toneladas), n(v.toneladasDestino), v.estado === "CANCELADO" ? 0 : n(v.importe), v.facturaId ? "Sí" : "No"]);
       return { columnas, filas, totales: totales(columnas, filas, [9, 10, 11]), notas: ["Los viajes cancelados figuran con importe 0."] };
     },
   },
@@ -77,8 +77,9 @@ export const REPORTES: ReporteDef[] = [
     async generar(f) {
       const t = await analisisTransporte(f.desde, f.hasta);
       const choferCamion = await choferesDeCamiones(t.camiones.map((c) => c.equipo.id)); // FB-133: el chofer debajo del dominio
+      const unidadCamion = await unidadesDeEquipos(t.camiones.map((c) => c.equipo.id)); // FB-146: tractor + acoplado
       const columnas: Columna[] = [{ titulo: "Camión" }, { titulo: "Viajes", tipo: "numero" }, { titulo: "Km", tipo: "numero" }, { titulo: "Ingresos", tipo: "pesos" }, { titulo: "Chofer", tipo: "pesos" }, { titulo: "Combustible", tipo: "pesos" }, { titulo: "Peajes y viáticos", tipo: "pesos" }, { titulo: "Mantenimiento", tipo: "pesos" }, { titulo: "Cubiertas", tipo: "pesos" }, { titulo: "Seguros e impuestos", tipo: "pesos" }, { titulo: "Otros", tipo: "pesos" }, { titulo: "Costo total", tipo: "pesos" }, { titulo: "Margen", tipo: "pesos" }, { titulo: "Costo/km", tipo: "pesos" }, { titulo: "% productivo", tipo: "porcentaje" }];
-      const filas: Celda[][] = t.camiones.filter((c) => !f.camion || c.equipo.id === f.camion).map((c) => [`${patente(c.equipo)}\n${choferCamion.get(c.equipo.id) ?? "Sin chofer asignado"}`, c.viajes, c.km, n(c.comp.ingresos), n(c.comp.chofer), n(c.comp.combustible), n(c.comp.peajes.add(c.comp.viaticos).add(c.comp.gastosViaje)), n(c.comp.mantenimiento), n(c.comp.cubiertas), n(c.comp.segurosImpuestos), n(c.comp.otros), n(c.ind.costo), n(c.ind.margen), n(c.ind.costoKm), c.ind.productivoPorc]);
+      const filas: Celda[][] = t.camiones.filter((c) => !f.camion || c.equipo.id === f.camion).map((c) => [`${unidadCamion.get(c.equipo.id) ?? patente(c.equipo)}\n${choferCamion.get(c.equipo.id) ?? "Sin chofer asignado"}`, c.viajes, c.km, n(c.comp.ingresos), n(c.comp.chofer), n(c.comp.combustible), n(c.comp.peajes.add(c.comp.viaticos).add(c.comp.gastosViaje)), n(c.comp.mantenimiento), n(c.comp.cubiertas), n(c.comp.segurosImpuestos), n(c.comp.otros), n(c.ind.costo), n(c.ind.margen), n(c.ind.costoKm), c.ind.productivoPorc]);
       return { columnas, filas, totales: totales(columnas, filas, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), notas: ["Ingresos: lo facturado (neto, sin IVA) de los viajes del camión a clientes que no son Campo Fértil, sin los movimientos internos (su costo sí cuenta).", "Km: los de «Km por mes» (Flota) según las fechas elegidas; un mes tomado en parte cuenta la parte proporcional a sus días."] };
     },
   },
@@ -102,7 +103,7 @@ export const REPORTES: ReporteDef[] = [
     async generar(f) {
       const t = await analisisTransporte(f.desde, f.hasta);
       const columnas: Columna[] = [{ titulo: "Viaje" }, { titulo: "Fecha", tipo: "fecha" }, { titulo: "Cliente" }, { titulo: "Recorrido" }, { titulo: "Camión" }, { titulo: "Ingreso", tipo: "pesos" }, { titulo: "Costo directo", tipo: "pesos" }, { titulo: "Sueldo chofer", tipo: "pesos" }, { titulo: "Costos del camión", tipo: "pesos" }, { titulo: "Costo total", tipo: "pesos" }, { titulo: "Margen", tipo: "pesos" }];
-      const filas: Celda[][] = filtrarViajes(t.viajes, f).map((x) => [x.numero, x.v.fecha, x.v.cliente.razonSocial, `${x.v.origen.nombre} → ${x.v.destino.nombre}`, x.v.tipoTransporte === "CONTRATADO" ? x.v.transportista?.razonSocial ?? "Tercero" : patente(x.v.camion), n(x.r.ingreso), n(x.r.costoTotal), n(x.sueldo), n(x.flota), n(x.costo), n(x.margen)]);
+      const filas: Celda[][] = filtrarViajes(t.viajes, f).map((x) => [x.numero, x.v.fecha, x.v.cliente.razonSocial, `${x.v.origen.nombre} → ${x.v.destino.nombre}`, x.v.tipoTransporte === "CONTRATADO" ? x.v.transportista?.razonSocial ?? "Tercero" : nombreUnidad(x.v.camion, x.v.acoplado), n(x.r.ingreso), n(x.r.costoTotal), n(x.sueldo), n(x.flota), n(x.costo), n(x.margen)]);
       return { columnas, filas, totales: totales(columnas, filas, [5, 6, 7, 8, 9, 10]) };
     },
   },

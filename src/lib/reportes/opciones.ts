@@ -1,4 +1,5 @@
 // Opciones de los filtros de reportes (solo se consultan las que el reporte usa).
+import { unidadesDeEquipos } from "../flota/choferCamion";
 import { prisma } from "../db";
 import type { FiltroId } from "./catalogo";
 
@@ -18,6 +19,7 @@ export async function opcionesFiltros(filtros: FiltroId[]): Promise<Partial<Reco
     usa("agronomo") ? prisma.agronomo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }) : [],
   ]);
   const CAT: Record<string, string> = { CAMION: "Camión", ACOPLADO: "Acoplado", OTRO: "Equipo" };
+  const unidad = await unidadesDeEquipos(equipos.filter((e) => e.categoria === "CAMION").map((e) => e.id)); // FB-146
   return {
     campania: campanias,
     campo: campos,
@@ -25,7 +27,7 @@ export async function opcionesFiltros(filtros: FiltroId[]): Promise<Partial<Reco
     cultivo: cultivos,
     cliente: clientes.map((c) => ({ id: c.id, nombre: c.razonSocial })),
     proveedor: proveedores.map((p) => ({ id: p.id, nombre: p.razonSocial })),
-    camion: equipos.map((e) => ({ id: e.id, nombre: `${CAT[e.categoria] ?? e.categoria} ${e.patente ?? e.interno}` })),
+    camion: equipos.map((e) => ({ id: e.id, nombre: `${CAT[e.categoria] ?? e.categoria} ${unidad.get(e.id) ?? e.patente ?? e.interno}` })),
     chofer: choferes.map((c) => ({ id: c.id, nombre: `${c.apellido}, ${c.nombre}` })),
     agronomo: agronomos,
   };

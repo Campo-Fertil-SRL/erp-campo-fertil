@@ -276,6 +276,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-03 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.43.0: FB-144 toneladas de aforo (migración aditiva, cálculo en viaje/tarifas/liquidaciones, pruebas, navegador) |
 | 2026-11-03 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | v0.43.0: FB-145 ficha de camiones y acoplados (orden y sin cambio manual de estado) |
 | 2026-11-04 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | v0.43.0: FB-145 cambio manual solo a taller / fuera de servicio en tractores y acoplados |
+| 2026-11-04 | — | — | 0 h 40 m | Interactivo | Correcciones | 10 | v0.43.0: FB-146 unidad (tractor + acoplado) en pantallas y reportes de camiones |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
