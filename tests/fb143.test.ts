@@ -60,6 +60,16 @@ describe("FB-147: repartir según el uso del mes", () => {
   });
 });
 
+describe("FB-149: repetir el mismo importe cada mes", () => {
+  it("cada mes lleva el importe completo desde la fecha", async () => {
+    const r = await crearGastosRepartidos({ ...base, fecha: "2026-11-01", categoria: "RASTREO", descripcion: "Rastreo", importe: "35000", meses: 3, modoMeses: "REPETIR", equipos: [{ equipoId: ctx.c1 }] }, actor);
+    expect(r.ok && r.ids.length).toBe(3);
+    const g = await prisma.gastoFlota.findMany({ orderBy: { fecha: "asc" } });
+    expect(g.map((x) => [x.fecha.toISOString().slice(0, 10), x.importe.toString(), x.descripcion])).toEqual([["2026-11-01", "35000", "Rastreo (mes 1/3)"], ["2026-12-01", "35000", "Rastreo (mes 2/3)"], ["2027-01-01", "35000", "Rastreo (mes 3/3)"]]);
+    expect(g[0].observaciones).toMatch(/por mes repetido 3 meses desde 01\/11\/2026/);
+  });
+});
+
 describe("FB-145: estados que se cambian a mano en tractores y acoplados", async () => {
   const { estadosManualesPermitidos } = await import("@/lib/flota/estados");
   const est = ["Disponible", "En viaje", "Parado", "Mantenimiento", "Fuera de servicio"].map((nombre) => ({ nombre }));

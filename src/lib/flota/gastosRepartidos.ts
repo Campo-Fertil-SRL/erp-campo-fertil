@@ -19,6 +19,7 @@ export interface EntradaGastoRepartido {
   reparto: "IGUALES" | "MONTOS" | "USO"; // USO (FB-147): estimado según el uso del mes (km del GPS o viajes)
   equipos: { equipoId: number; importe?: string | null }[]; // con MONTOS, el importe de cada uno
   meses: number; // 1 = sin repartir en meses
+  modoMeses?: "DIVIDIR" | "REPETIR"; // FB-149: dividir el total en los meses, o repetir el mismo importe cada mes (como una amortización)
   pesos?: Record<number, number>; // con USO: el peso de cada vehículo (lo calcula el servidor, ver usoDelMes)
 }
 
@@ -85,7 +86,8 @@ export function planificar(e: EntradaGastoRepartido): { ok: true; plan: Plan } |
   }
   if (Object.keys(err).length) return { ok: false, errores: err };
   const plan: Plan = [];
-  ids.forEach((equipoId, i) => dividir(partes[i], e.meses).forEach((importe, k) => plan.push({ equipoId, fecha: sumarMeses(e.fecha, k), importe, cuota: k + 1 })));
+  const repetir = e.modoMeses === "REPETIR";
+  ids.forEach((equipoId, i) => (repetir ? Array.from({ length: e.meses }, () => partes[i]) : dividir(partes[i], e.meses)).forEach((importe, k) => plan.push({ equipoId, fecha: sumarMeses(e.fecha, k), importe, cuota: k + 1 })));
   return { ok: true, plan: plan.filter((p) => p.importe.gt(0)) };
 }
 
@@ -98,15 +100,15 @@ export async function crearGastosRepartidos(e: EntradaGastoRepartido, usuarioId:
   if (equipos.length !== e.equipos.length) return { ok: false as const, errores: { equipos: "Hay un vehículo inexistente o inactivo" } };
   if (e.proveedorId && !(await prisma.proveedor.findFirst({ where: { id: e.proveedorId, activo: true } }))) return { ok: false as const, errores: { proveedorId: "Proveedor inválido" } };
   const nVeh = e.equipos.length;
-  const ref = [nVeh > 1 ? `repartido entre ${nVeh} vehículos${uso?.fuente ? ` según ${uso.fuente === "km" ? "los km" : "los viajes"} de ${uso.mes.split("-").reverse().join("/")} (estimado)` : ""}` : "", e.meses > 1 ? `${e.meses} meses` : ""].filter(Boolean).join(", ");
+  const ref = [nVeh > 1 ? `repartido entre ${nVeh} vehículos${uso?.fuente ? ` según ${uso.fuente === "km" ? "los km" : "los viajes"} de ${uso.mes.split("-").reverse().join("/")} (estimado)` : ""}` : "", e.meses > 1 ? (e.modoMeses === "REPETIR" ? `repetido ${e.meses} meses desde ${e.fecha.split("-").reverse().join("/")}` : `${e.meses} meses`) : ""].filter(Boolean).join(", ");
   const ids = await prisma.$transaction(async (tx) => {
     const creados: number[] = [];
     for (const p of r.plan) {
       const g = await tx.gastoFlota.create({ data: {
         fecha: p.fecha, equipoId: p.equipoId, categoria: e.categoria, importe: p.importe.toString(),
-        descripcion: `${e.descripcion.trim()}${e.meses > 1 ? ` (cuota ${p.cuota}/${e.meses})` : ""}`.slice(0, 200),
+        descripcion: `${e.descripcion.trim()}${e.meses > 1 ? ` (${e.modoMeses === "REPETIR" ? "mes" : "cuota"} ${p.cuota}/${e.meses})` : ""}`.slice(0, 200),
         numeroFactura: e.numeroFactura?.trim() || null, proveedorId: e.proveedorId ?? null,
-        observaciones: [e.observaciones?.trim(), ref ? `Gasto de ${new Decimal(e.importe).toFixed(2)} ${ref}` : ""].filter(Boolean).join(" · ") || null,
+        observaciones: [e.observaciones?.trim(), ref ? `Gasto de ${new Decimal(e.importe).toFixed(2)}${e.modoMeses === "REPETIR" && e.meses > 1 ? " por mes" : ""} ${ref}` : ""].filter(Boolean).join(" · ") || null,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "gastos-flota", registroId: g.id, despues: g }, tx);
       creados.push(g.id);

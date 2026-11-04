@@ -5,7 +5,7 @@ import { crearGastoAccion, usoDelMesAccion, type EstadoGasto } from "./acciones"
 import { montoSinFormato } from "@/components/CampoMonto";
 
 const CATEGORIAS: [string, string][] = [["LEYES_SOCIALES", "Leyes sociales"], ["SEGURO", "Seguro"], ["PATENTE", "Patente"], ["RASTREO", "Rastreo satelital"], ["VTV", "Revisión técnica (VTV / RTO)"], ["LAVADO", "Lavado"], ["MULTA", "Multa"], ["OTRO", "Otro"]];
-const GRUPO: Record<string, string> = { CAMION: "Camiones", ACOPLADO: "Acoplados", OTRO: "Otros equipos" };
+const GRUPO: Record<string, string> = { UNIDAD: "Unidades (tractor + acoplado)", CAMION: "Tractores sin unidad", ACOPLADO: "Acoplados sin unidad", OTRO: "Otros equipos" };
 const $ = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
 const cent = (n: number) => Math.round(n * 100) / 100;
 
@@ -16,6 +16,7 @@ const cent = (n: number) => Math.round(n * 100) / 100;
 export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: number; nombre: string; categoria: string }[]; proveedores: { id: number; nombre: string }[]; hoy: string }) {
   const [f, setF] = useState({ fecha: hoy, categoria: "", descripcion: "", numeroFactura: "", proveedorId: "", importe: "", observaciones: "", meses: "1" });
   const [sel, setSel] = useState<number[]>([]);
+  const [modoMeses, setModoMeses] = useState<"DIVIDIR" | "REPETIR">("DIVIDIR"); // FB-149
   const [reparto, setReparto] = useState<"IGUALES" | "MONTOS" | "USO">("IGUALES");
   const [uso, setUso] = useState<{ fuente: "km" | "viajes" | null; mes: string; pesos: Record<number, number> } | null>(null);
   const [montos, setMontos] = useState<Record<number, string>>({});
@@ -47,7 +48,7 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
   const guardar = () => start(async () => {
     const r = await crearGastoAccion({
       fecha: f.fecha, categoria: f.categoria, descripcion: f.descripcion, numeroFactura: f.numeroFactura || null, observaciones: f.observaciones || null,
-      proveedorId: f.proveedorId ? Number(f.proveedorId) : null, importe: montoSinFormato(f.importe), reparto, meses,
+      proveedorId: f.proveedorId ? Number(f.proveedorId) : null, importe: montoSinFormato(f.importe), reparto, meses, modoMeses,
       equipos: sel.map((id) => ({ equipoId: id, importe: reparto === "MONTOS" ? montoSinFormato(montos[id] ?? "") : null })),
     });
     setEstado(r);
@@ -59,10 +60,10 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); guardar(); }}>
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <section className="tarjeta grid gap-4 p-4 sm:grid-cols-3">
-        <label><span className="etiqueta">Fecha <span className="text-red-600">*</span></span><input type="date" value={f.fecha} onChange={set("fecha")} className={cls("fecha")} /><Err k="fecha" /></label>
+        <label><span className="etiqueta">{modoMeses === "REPETIR" ? "Desde (fecha)" : "Fecha"} <span className="text-red-600">*</span></span><input type="date" value={f.fecha} onChange={set("fecha")} className={cls("fecha")} /><Err k="fecha" /></label>
         <label><span className="etiqueta">Categoría <span className="text-red-600">*</span></span>
           <select value={f.categoria} onChange={set("categoria")} className={cls("categoria")}><option value="">Seleccionar…</option>{CATEGORIAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><Err k="categoria" /></label>
-        <label><span className="etiqueta">Importe total ($) <span className="text-red-600">*</span></span><input inputMode="decimal" value={f.importe} onChange={set("importe")} className={cls("importe")} placeholder="Ej. 900000" /><Err k="importe" /></label>
+        <label><span className="etiqueta">{modoMeses === "REPETIR" && meses > 1 ? "Importe por mes ($)" : "Importe total ($)"} <span className="text-red-600">*</span></span><input inputMode="decimal" value={f.importe} onChange={set("importe")} className={cls("importe")} placeholder="Ej. 900000" /><Err k="importe" /></label>
         <label><span className="etiqueta">Descripción <span className="text-red-600">*</span></span><input value={f.descripcion} onChange={set("descripcion")} className={cls("descripcion")} /><Err k="descripcion" /></label>
         <label><span className="etiqueta">N° de factura</span><input value={f.numeroFactura} onChange={set("numeroFactura")} className="input" /><span className="mt-1 block text-xs text-gray-500">Si el gasto lleva factura</span></label>
         <label><span className="etiqueta">Proveedor</span><select value={f.proveedorId} onChange={set("proveedorId")} className={cls("proveedorId")}><option value="">— Ninguno —</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select><Err k="proveedorId" /></label>
@@ -71,9 +72,9 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
 
       <section className="tarjeta p-4">
         <h2 className="mb-1 text-sm font-semibold">Vehículo / equipo <span className="text-red-600">*</span></h2>
-        <p className="mb-3 text-xs text-gray-600">Tildá uno o, para repartir el gasto, varios.</p>
+        <p className="mb-3 text-xs text-gray-600">Tildá uno o, para repartir el gasto, varios. El gasto de una unidad se carga a su tractor (en el resultado de camiones suma a la unidad).</p>
         <Err k="equipos" />
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2">
           {Object.entries(GRUPO).map(([cat, titulo]) => {
             const lista = equipos.filter((e) => e.categoria === cat);
             if (!lista.length) return null;
@@ -118,16 +119,25 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label><span className="etiqueta">Repartir en meses</span><input inputMode="numeric" value={f.meses} onChange={set("meses")} className={`${cls("meses")} w-28`} /><Err k="meses" /></label>
-          <p className="pb-2 text-xs text-gray-600">1 = todo en el mes de la fecha. Ej. 12: un seguro anual queda en 12 cuotas, una por mes desde la fecha.</p>
+        <div className="mt-4 rounded-md border border-gray-100 p-3">
+          <div className="mb-2 flex flex-wrap gap-4 text-sm">
+            <span className="font-medium">Meses:</span>
+            <label className="flex items-center gap-1"><input type="radio" checked={modoMeses === "DIVIDIR"} onChange={() => setModoMeses("DIVIDIR")} /> Dividir el importe en cuotas</label>
+            <label className="flex items-center gap-1"><input type="radio" checked={modoMeses === "REPETIR"} onChange={() => setModoMeses("REPETIR")} /> Repetir el mismo importe cada mes (como una amortización)</label>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label><span className="etiqueta">{modoMeses === "REPETIR" ? "Cantidad de meses que se repite" : "Repartir en meses"}</span><input inputMode="numeric" value={f.meses} onChange={set("meses")} className={`${cls("meses")} w-28`} /><Err k="meses" /></label>
+            <p className="pb-2 text-xs text-gray-600">{modoMeses === "REPETIR"
+              ? "Se repite el importe todos los meses desde la fecha (ej. rastreo satelital de $ 35.000 por mes, 12 meses desde 01/11/2026). Para cambiarlo más adelante, anulá los meses que no correspondan y cargá el nuevo."
+              : "1 = todo en el mes de la fecha. Ej. 12: un seguro anual queda en 12 cuotas, una por mes desde la fecha."}</p>
+          </div>
         </div>
       </section>
 
       {sel.length > 0 && total > 0 && (
         <p className="rounded-md bg-marca-50 px-3 py-2 text-sm text-marca-900">
           Se van a cargar <b>{sel.length * meses} gasto(s)</b>: {sel.length > 1 ? `${sel.length} vehículos` : "1 vehículo"}{meses > 1 ? ` × ${meses} meses` : ""}
-          {sel.length * meses > 1 && <> · {meses > 1 ? `cada cuota de un vehículo ≈ ${$(cent((partes[0] ?? 0) / meses))}` : `≈ ${$(partes[0] ?? 0)} cada uno`}</>}.
+          {sel.length * meses > 1 && <> · {meses > 1 ? (modoMeses === "REPETIR" ? `${$(partes[0] ?? 0)} por mes${sel.length > 1 ? " el primero" : ""}, total ${$(cent(total * meses))}` : `cada cuota de un vehículo ≈ ${$(cent((partes[0] ?? 0) / meses))}`) : `≈ ${$(partes[0] ?? 0)} cada uno`}</>}.
         </p>
       )}
 
