@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.46.0 — Unificar clientes repetidos; popup por cliente y camión con el camión como título (2026-11-05)
+- **Unificar clientes** (FB-159): en **Clientes → «Unificar clientes»** se elige el cliente que queda (con el nombre correcto) y los repetidos (ej. «Wagner Ruben» → «Wagner»; arriba se sugieren los parecidos). Todos sus viajes, facturas y notas, cobranzas, tarifas y reglas de comisión pasan al que queda, en una sola operación. Los repetidos no se borran: quedan dados de baja y su nombre se recuerda, así una planilla de viajes que traiga «Wagner Ruben» se carga en «Wagner» (lo avisa la vista previa), y el alta rápida desde un viaje también lo respeta. Si el que queda no tenía CUIT, toma el del repetido. Queda en la auditoría.
+- **Popup del resultado de camiones, «Por cliente y camión»** (FB-158): cada camión aparece como título, con su cantidad y subtotal, y debajo la lista de sus clientes.
+
 ## v0.45.0 — Service y cubiertas por km (estimado); estado de resultados de camiones en PDF (2026-11-05)
 - **Service y cubiertas estimados por km** (FB-155): en Resultado de camiones, sección **«Service y cubiertas por km (estimado)»**, se carga un **$ por km general** para el service y otro para las cubiertas, cada uno desde un mes. Cada mes suma **km del mes × $/km** a cada camión (con los km de «Km por mes» o, si no hay, del odómetro). Sirve hasta tener el dato real: desde el mes en que se carguen los reales, se carga 0 (los meses anteriores no cambian). También cuenta en Rentabilidad.
 - **Nuevo renglón «Cubiertas»** en el estado de resultados de camiones (antes iban dentro de Mantenimientos), que pasa a llamarse **«Mantenimientos (service)»**. En el popup, el estimado aparece como «Service estimado: 9.000 km × $ 120/km».

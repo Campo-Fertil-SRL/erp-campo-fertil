@@ -133,6 +133,9 @@ model Cliente {
   condicionFiscal String?  @map("condicion_fiscal")
   observaciones   String?
   revisar         Boolean  @default(false) // creado rápido desde un viaje: falta completar la ficha
+  unificadoEnId   Int?     @map("unificado_en_id") // FB-159: cliente repetido unificado en otro (queda inactivo; su nombre sirve de alias al importar)
+  unificadoEn     Cliente? @relation("ClienteUnificado", fields: [unificadoEnId], references: [id])
+  unificados      Cliente[] @relation("ClienteUnificado")
   activo          Boolean  @default(true)
   esDemo          Boolean  @default(false) @map("es_demo")
   creadoEn        DateTime @default(now()) @map("creado_en")

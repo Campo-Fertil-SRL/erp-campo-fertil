@@ -1,4 +1,5 @@
 "use server";
+import { mapaNombresClientes } from "@/lib/clientes/unificar";
 import { redirect } from "next/navigation";
 import { infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { revalidatePath } from "next/cache";
@@ -125,6 +126,8 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar" |
   try {
     if (tipo === "cliente") {
       let c = await prisma.cliente.findFirst({ where: { razonSocial: igual } });
+      // FB-159: un nombre de cliente unificado lleva al que quedó
+      if (c?.unificadoEnId) { const u = (await mapaNombresClientes()).buscar(c.razonSocial); c = u ? await prisma.cliente.findUnique({ where: { id: u.id } }) : c; }
       if (!c) { c = await prisma.cliente.create({ data: { razonSocial: n, revisar: true } }); await alta("clientes", c.id); }
       return { ok: true, opcion: { valor: String(c.id), etiqueta: c.razonSocial } };
     }
