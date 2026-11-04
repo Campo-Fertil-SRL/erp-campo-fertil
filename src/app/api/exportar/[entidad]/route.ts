@@ -21,7 +21,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ entidad:
   }
   const url = new URL(req.url);
   const estado = (url.searchParams.get("estado") ?? "activos") as "activos" | "inactivos" | "todos";
-  const { filas } = await listar(def, { q: url.searchParams.get("q") ?? undefined, estado, porPagina: 5000 });
+  const { filas } = await listar(def, { q: url.searchParams.get("q") ?? undefined, estado, porPagina: 5000, desde: url.searchParams.get("desde") ?? undefined, hasta: url.searchParams.get("hasta") ?? undefined });
   const campos = def.campos;
   const csv = aCsv(
     [...campos.map((c) => c.etiqueta), "Activo"],

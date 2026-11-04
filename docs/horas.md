@@ -281,6 +281,11 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-04 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.43.0 (merge PR #33) |
 | 2026-11-04 | — | — | 0 h 25 m | Interactivo | Correcciones | 10 | v0.43.1: FB-148 unidades en el nuevo gasto de flota |
 | 2026-11-04 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.43.1: FB-149 gastos que se repiten cada mes desde una fecha |
+| 2026-11-04 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.43.1 (merge PR #34) |
+| 2026-11-04 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.44.0: FB-150 categorías de gastos de flota configurables y peajes desde Gastos (migración aditiva, cálculos, importación, pruebas, navegador) |
+| 2026-11-04 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.44.0: FB-151 popup con la composición de cada renglón del resultado de camiones; FB-152 filtro de fechas en gastos de flota |
+| 2026-11-04 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.44.0: FB-153 popup configurable (por cliente, camión, cliente y camión; mes a mes o período) |
+| 2026-11-04 | — | — | 0 h 25 m | Interactivo | Correcciones | 10 | v0.44.0: FB-154 popup del mes y la línea donde se hace clic |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

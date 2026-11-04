@@ -4,6 +4,7 @@
 //   cubiertas → compra al instalarse + reparaciones; gastos de flota; labores e insumos; gastos agrícolas;
 //   estructura → facturas de proveedores marcadas como gasto + gastos directos de caja/banco.
 // Las facturas de proveedores comunes, los pagos y las cobranzas NO son costo/ingreso (son deuda y dinero).
+import { lineasPorCategoria } from "../flota/categoriasGasto";
 import { kmInformados, mesIso } from "../flota/kmMensual";
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
@@ -12,10 +13,12 @@ import { diasParado } from "../flota/estados";
 import { cero, componentesVacios, costoTotal, dec, diasPeriodo, indicadoresCamion, kmPorOdometro, repartir, sueldoProrrateado, type ComponentesCamion } from "./calculos";
 
 const CAT_SEGUROS = ["SEGURO", "PATENTE", "VTV"];
+const CAT_PROPIAS = ["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "PEAJE", "LAVADO", "MULTA", "OTRO"];
 
 /** Costos de flota (mantenimiento, cubiertas, gastos) y combustible de un conjunto de equipos en el período, por equipo. */
 export async function costosFlota(equipoIds: number[], desde: Date, hasta: Date) {
   const rango = { gte: desde, lte: hasta };
+  const lineasCat = await lineasPorCategoria(); // FB-150
   const [cargas, mants, gastos, inst, eventos] = await Promise.all([
     prisma.cargaCombustible.findMany({ where: { equipoId: { in: equipoIds }, activo: true, fecha: rango } }),
     prisma.mantenimiento.findMany({ where: { equipoId: { in: equipoIds }, anulado: false, fecha: rango } }),
@@ -27,9 +30,9 @@ export async function costosFlota(equipoIds: number[], desde: Date, hasta: Date)
   const primeras = inst.length ? await prisma.instalacionCubierta.groupBy({ by: ["cubiertaId"], where: { cubiertaId: { in: inst.map((i) => i.cubiertaId) } }, _min: { id: true } }) : [];
   const primeraId = new Map(primeras.map((p) => [p.cubiertaId, p._min.id]));
   const ultimasInst = eventos.length ? await prisma.instalacionCubierta.findMany({ where: { cubiertaId: { in: eventos.map((e) => e.cubiertaId) }, equipoId: { in: equipoIds } }, orderBy: { fechaInstalacion: "asc" } }) : [];
-  const res = new Map<number, { combustible: Decimal; combustibleImputado: Decimal; combustibleLabores: Decimal; mantenimiento: Decimal; cubiertas: Decimal; segurosImpuestos: Decimal; otros: Decimal }>();
+  const res = new Map<number, { combustible: Decimal; combustibleImputado: Decimal; combustibleLabores: Decimal; mantenimiento: Decimal; cubiertas: Decimal; segurosImpuestos: Decimal; peajes: Decimal; otros: Decimal }>();
   const de = (id: number) => {
-    if (!res.has(id)) res.set(id, { combustible: cero(), combustibleImputado: cero(), combustibleLabores: cero(), mantenimiento: cero(), cubiertas: cero(), segurosImpuestos: cero(), otros: cero() });
+    if (!res.has(id)) res.set(id, { combustible: cero(), combustibleImputado: cero(), combustibleLabores: cero(), mantenimiento: cero(), cubiertas: cero(), segurosImpuestos: cero(), peajes: cero(), otros: cero() });
     return res.get(id)!;
   };
   for (const c of cargas) {
@@ -42,7 +45,11 @@ export async function costosFlota(equipoIds: number[], desde: Date, hasta: Date)
   for (const g of gastos) {
     if (!g.equipoId) continue;
     const x = de(g.equipoId);
-    if (CAT_SEGUROS.includes(g.categoria)) x.segurosImpuestos = x.segurosImpuestos.add(dec(g.importe));
+    // Peajes cargados como gasto (FB-150) van con los peajes; las categorías creadas por el usuario de gastos fijos o
+    // revisión técnica, con seguros e impuestos; el resto, a otros (las de siempre, igual que antes)
+    const linea = lineasCat.get(g.categoria) ?? (g.categoria === "PEAJE" ? "peajes" : "otros");
+    if (linea === "peajes") x.peajes = x.peajes.add(dec(g.importe));
+    else if (CAT_SEGUROS.includes(g.categoria) || (!CAT_PROPIAS.includes(g.categoria) && ["gastosFijos", "revisionTecnica"].includes(linea))) x.segurosImpuestos = x.segurosImpuestos.add(dec(g.importe));
     else x.otros = x.otros.add(dec(g.importe));
   }
   for (const i of inst) if (primeraId.get(i.cubiertaId) === i.id) de(i.equipoId).cubiertas = de(i.equipoId).cubiertas.add(dec(i.cubierta.costoCompra));
@@ -121,6 +128,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
     c.mantenimiento = c.mantenimiento.add(f.mantenimiento.mul(k).toDecimalPlaces(2));
     c.cubiertas = c.cubiertas.add(f.cubiertas.mul(k).toDecimalPlaces(2));
     c.segurosImpuestos = c.segurosImpuestos.add(f.segurosImpuestos.mul(k).toDecimalPlaces(2));
+    c.peajes = c.peajes.add(f.peajes.mul(k).toDecimalPlaces(2));
     c.otros = c.otros.add(f.otros.mul(k).toDecimalPlaces(2));
   };
   for (const t of camiones) { const f = flota.get(t.id); if (f) sumarFlota(t.id, f); }
@@ -128,7 +136,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   for (const a of acoplados) {
     const f = flota.get(a.id);
     if (!f) continue;
-    const total = f.combustible.add(f.mantenimiento).add(f.cubiertas).add(f.segurosImpuestos).add(f.otros);
+    const total = f.combustible.add(f.mantenimiento).add(f.cubiertas).add(f.segurosImpuestos).add(f.peajes).add(f.otros);
     if (total.isZero()) continue;
     const pesos = new Map<number, number>();
     for (const v of propios.filter((x) => x.acopladoId === a.id)) pesos.set(v.camionId!, (pesos.get(v.camionId!) ?? 0) + 1);
@@ -232,7 +240,7 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   // Maquinaria propia (equipos que no son tractores ni acoplados)
   const maquinas = await prisma.equipo.findMany({ where: { categoria: "OTRO" }, select: { id: true } });
   const fm = await costosFlota(maquinas.map((m) => m.id), desde, hasta);
-  const maq = [...fm.values()].reduce((a, f) => a.add(f.combustible.sub(f.combustibleLabores)).add(f.mantenimiento).add(f.cubiertas).add(f.segurosImpuestos).add(f.otros), cero());
+  const maq = [...fm.values()].reduce((a, f) => a.add(f.combustible.sub(f.combustibleLabores)).add(f.mantenimiento).add(f.cubiertas).add(f.segurosImpuestos).add(f.peajes).add(f.otros), cero());
   // Agricultura (por fecha de cada operación)
   const [labores, cargasLabores, gastosAgro, cosechas] = await Promise.all([
     prisma.labor.findMany({ where: { anulada: false, fecha: rango }, select: { costoServicio: true, costoInsumos: true } }),

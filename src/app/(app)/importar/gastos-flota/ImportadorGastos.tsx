@@ -54,7 +54,7 @@ export function ImportadorGastos() {
                     <tr key={f.n} className={ok ? "" : "bg-red-50/60"}>
                       <td>{ok ? <input type="checkbox" className="h-4 w-4 accent-marca-600" checked={!excluidas.has(f.n)} onChange={(e) => setExcluidas((s) => { const n = new Set(s); if (e.target.checked) n.delete(f.n); else n.add(f.n); return n; })} /> : "—"}</td>
                       <td>{f.n}</td><td className="whitespace-nowrap">{fmtFecha(f.fecha) || f.fechaTexto}</td><td className="font-medium">{f.equipo ?? f.camionTexto}</td>
-                      <td>{f.categoria && TIPOS[f.categoria] ? TIPOS[f.categoria] : f.tipoTexto || "—"}</td>
+                      <td>{f.categoriaNombre ?? (f.categoria && TIPOS[f.categoria] ? TIPOS[f.categoria] : f.tipoTexto || "—")}</td>
                       <td className="text-right tabular-nums">{f.importe ? pesos(f.importe) : f.importeTexto || "—"}</td>
                       <td>{f.numeroFactura ?? "—"}</td>
                       <td className="min-w-64 text-xs">

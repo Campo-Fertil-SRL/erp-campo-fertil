@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { crearGastoAccion, usoDelMesAccion, type EstadoGasto } from "./acciones";
+import { crearCategoriaAccion, crearGastoAccion, usoDelMesAccion, type EstadoGasto } from "./acciones";
 import { montoSinFormato } from "@/components/CampoMonto";
 
-const CATEGORIAS: [string, string][] = [["LEYES_SOCIALES", "Leyes sociales"], ["SEGURO", "Seguro"], ["PATENTE", "Patente"], ["RASTREO", "Rastreo satelital"], ["VTV", "Revisión técnica (VTV / RTO)"], ["LAVADO", "Lavado"], ["MULTA", "Multa"], ["OTRO", "Otro"]];
+const LINEAS: [string, string][] = [["peajes", "Peajes"], ["leyesSociales", "Leyes sociales"], ["gastosFijos", "Gastos fijos (seguro, patente, rastreo)"], ["revisionTecnica", "Revisión técnica"], ["otros", "Otros gastos"]];
 const GRUPO: Record<string, string> = { UNIDAD: "Unidades (tractor + acoplado)", CAMION: "Tractores sin unidad", ACOPLADO: "Acoplados sin unidad", OTRO: "Otros equipos" };
 const $ = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
 const cent = (n: number) => Math.round(n * 100) / 100;
@@ -13,7 +13,9 @@ const cent = (n: number) => Math.round(n * 100) / 100;
  * Nuevo gasto de flota (FB-143): un vehículo como siempre o, tildando varios, repartido entre ellos (partes iguales o el
  * monto de cada uno) y, si se indica, en varios meses. Muestra antes de guardar cuántos gastos se van a crear.
  */
-export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: number; nombre: string; categoria: string }[]; proveedores: { id: number; nombre: string }[]; hoy: string }) {
+export function FormGastoFlota({ equipos, proveedores, categorias: iniciales, hoy }: { equipos: { id: number; nombre: string; categoria: string }[]; proveedores: { id: number; nombre: string }[]; categorias: { codigo: string; nombre: string }[]; hoy: string }) {
+  const [categorias, setCategorias] = useState(iniciales);
+  const [nueva, setNueva] = useState<{ nombre: string; linea: string; error?: string } | null>(null); // FB-150: alta rápida
   const [f, setF] = useState({ fecha: hoy, categoria: "", descripcion: "", numeroFactura: "", proveedorId: "", importe: "", observaciones: "", meses: "1" });
   const [sel, setSel] = useState<number[]>([]);
   const [modoMeses, setModoMeses] = useState<"DIVIDIR" | "REPETIR">("DIVIDIR"); // FB-149
@@ -61,8 +63,24 @@ export function FormGastoFlota({ equipos, proveedores, hoy }: { equipos: { id: n
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <section className="tarjeta grid gap-4 p-4 sm:grid-cols-3">
         <label><span className="etiqueta">{modoMeses === "REPETIR" ? "Desde (fecha)" : "Fecha"} <span className="text-red-600">*</span></span><input type="date" value={f.fecha} onChange={set("fecha")} className={cls("fecha")} /><Err k="fecha" /></label>
-        <label><span className="etiqueta">Categoría <span className="text-red-600">*</span></span>
-          <select value={f.categoria} onChange={set("categoria")} className={cls("categoria")}><option value="">Seleccionar…</option>{CATEGORIAS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><Err k="categoria" /></label>
+        <div><label className="etiqueta" htmlFor="categoria">Categoría <span className="text-red-600">*</span></label>
+          <select id="categoria" value={f.categoria} onChange={set("categoria")} className={cls("categoria")}><option value="">Seleccionar…</option>{categorias.map((c) => <option key={c.codigo} value={c.codigo}>{c.nombre}</option>)}</select><Err k="categoria" />
+          {!nueva ? <button type="button" className="mt-1 text-xs text-marca-700 hover:underline" onClick={() => setNueva({ nombre: "", linea: "otros" })}>+ Nueva categoría</button> : (
+            <span className="mt-2 block space-y-2 rounded-md border border-dashed border-marca-300 p-2">
+              <input className="input" placeholder="Nombre (ej. Peaje)" value={nueva.nombre} onChange={(e) => setNueva({ ...nueva, nombre: e.target.value })} />
+              <select className="input" value={nueva.linea} onChange={(e) => setNueva({ ...nueva, linea: e.target.value })}>{LINEAS.map(([v, t]) => <option key={v} value={v}>Va a: {t}</option>)}</select>
+              {nueva.error && <span className="block text-xs text-red-700">{nueva.error}</span>}
+              <span className="flex gap-2">
+                <button type="button" className="btn-primario !py-1 text-sm" onClick={async () => {
+                  const r = await crearCategoriaAccion(nueva.nombre, nueva.linea);
+                  if (!r.ok) { setNueva({ ...nueva, error: r.mensaje }); return; }
+                  setCategorias((cs) => (cs.some((c) => c.codigo === r.categoria.codigo) ? cs : [...cs, r.categoria]));
+                  setF((x) => ({ ...x, categoria: r.categoria.codigo })); setNueva(null);
+                }}>Crear</button>
+                <button type="button" className="btn-secundario !py-1 text-sm" onClick={() => setNueva(null)}>Cancelar</button>
+              </span>
+            </span>
+          )}</div>
         <label><span className="etiqueta">{modoMeses === "REPETIR" && meses > 1 ? "Importe por mes ($)" : "Importe total ($)"} <span className="text-red-600">*</span></span><input inputMode="decimal" value={f.importe} onChange={set("importe")} className={cls("importe")} placeholder="Ej. 900000" /><Err k="importe" /></label>
         <label><span className="etiqueta">Descripción <span className="text-red-600">*</span></span><input value={f.descripcion} onChange={set("descripcion")} className={cls("descripcion")} /><Err k="descripcion" /></label>
         <label><span className="etiqueta">N° de factura</span><input value={f.numeroFactura} onChange={set("numeroFactura")} className="input" /><span className="mt-1 block text-xs text-gray-500">Si el gasto lleva factura</span></label>

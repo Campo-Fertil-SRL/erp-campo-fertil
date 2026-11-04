@@ -73,6 +73,8 @@ export interface EntidadDef {
   filtroBase?: Record<string, unknown>;
   /** Datos que se agregan siempre al crear (ej. categoría de equipo) */
   datosFijos?: Record<string, unknown>;
+  /** Campo de fecha por el que el listado se puede filtrar «desde / hasta» (FB-152) */
+  filtroFecha?: string;
   /** Campos que forman el nombre visible del registro */
   etiqueta: string[];
   descripcion?: string;

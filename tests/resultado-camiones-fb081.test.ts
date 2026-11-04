@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
 import { leerCsv } from "@/lib/importacion";
-import { amortizacionDelMes, lineaDeGasto, mesesEntre, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
+import { LINEAS, amortizacionDelMes, detalleLinea, lineaDeGasto, mesesEntre, resultadoCamiones } from "@/lib/costos/resultadoCamiones";
 import { confirmarImportacionGastos, prepararImportacionGastos, tipoDeGasto } from "@/lib/flota/importarGastos";
 import { limpiar, adminId } from "./helpers";
 
@@ -14,7 +14,7 @@ describe("FB-081: reglas del estado de resultados de camiones", () => {
     expect(mesesEntre("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
     const regs = [{ desde: d("2026-07-01"), valorMensual: "100000" }, { desde: d("2026-09-01"), valorMensual: "120000" }];
     expect([d("2026-06-01"), d("2026-08-01"), d("2026-09-01"), d("2027-03-01")].map((m) => amortizacionDelMes(regs, m).toString())).toEqual(["0", "100000", "120000", "120000"]);
-    expect(["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "LAVADO"].map(lineaDeGasto)).toEqual(["leyesSociales", "gastosFijos", "gastosFijos", "gastosFijos", "revisionTecnica", "otros"]);
+    expect(["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "LAVADO"].map((c) => lineaDeGasto(c))).toEqual(["leyesSociales", "gastosFijos", "gastosFijos", "gastosFijos", "revisionTecnica", "otros"]);
     expect(["Leyes sociales", "F931", "Seguro", "Rastreo satelital", "GPS", "VTV", "Revisión técnica", "Otros", "cualquier cosa"].map(tipoDeGasto)).toEqual(["LEYES_SOCIALES", "LEYES_SOCIALES", "SEGURO", "RASTREO", "RASTREO", "VTV", "VTV", "OTRO", "?"]);
   });
 });
@@ -83,6 +83,16 @@ describe("FB-081: estado de resultados de camiones mes a mes", () => {
     const r2 = await resultadoCamiones("2026-08", "2026-08");
     expect([r2.meses[0].km, r2.meses[0].kmCargados, s(r2.meses[0].pctCargados)]).toEqual([1500, 1200, "80"]);
     expect([r2.total.kmCargados, s(r2.total.pctCargados)]).toEqual([1200, "80"]);
+  });
+
+  it("FB-151: el detalle de cada renglón suma lo mismo que la tabla (flota completa y por camión)", async () => {
+    for (const camion of [null, ctx.c1]) {
+      const r = await resultadoCamiones("2026-08", "2026-09", camion);
+      for (const [k] of LINEAS) {
+        const det = await detalleLinea("2026-08", "2026-09", k, camion);
+        expect([k, det.reduce((a, x) => a.add(x.importe), new Decimal(0)).toFixed(2)]).toEqual([k, r.total.lineas[k].toFixed(2)]);
+      }
+    }
   });
 
   it("por camión: solo lo suyo (el acoplado con el que viajó va al tractor; el sueldo sin viajes no)", async () => {

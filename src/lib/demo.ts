@@ -529,9 +529,11 @@ async function cargarDemoFlota(adminId: number, camiones: { id: number }[], chof
     nDocs++;
   }
   // Gastos de flota: patentes y seguro del mes
+  const catId = async (codigo: string) => (await prisma.categoriaGastoFlota.findUnique({ where: { codigo } }))?.id ?? null; // FB-150
+  const [catSeguro, catPatente] = [await catId("SEGURO"), await catId("PATENTE")];
   for (const [i, cam] of camiones.entries()) {
-    await prisma.gastoFlota.create({ data: { fecha: dias(-15), equipoId: cam.id, categoria: "SEGURO", descripcion: "Cuota mensual del seguro", proveedorId: seguros, importe: String(210000 + i * 15000), esDemo } });
-    await prisma.gastoFlota.create({ data: { fecha: dias(-40), equipoId: cam.id, categoria: "PATENTE", descripcion: "Patente cuota 5", importe: "145000", esDemo } });
+    await prisma.gastoFlota.create({ data: { fecha: dias(-15), equipoId: cam.id, categoria: "SEGURO", categoriaId: catSeguro, descripcion: "Cuota mensual del seguro", proveedorId: seguros, importe: String(210000 + i * 15000), esDemo } });
+    await prisma.gastoFlota.create({ data: { fecha: dias(-40), equipoId: cam.id, categoria: "PATENTE", categoriaId: catPatente, descripcion: "Patente cuota 5", importe: "145000", esDemo } });
   }
   return `${nCargas} cargas de combustible, ${nMant} mantenimientos, ${codigos.length} cubiertas, ${nDocs} documentos`;
 }

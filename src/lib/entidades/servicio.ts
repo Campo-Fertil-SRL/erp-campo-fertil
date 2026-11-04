@@ -1,5 +1,6 @@
 // Servicio genérico de ABM para las entidades declaradas en catalogo.ts.
 // Toda escritura: valida en servidor, corre en transacción y se audita.
+import { codigoDesdeNombre } from "../flota/categoriasGasto";
 import { intervaloSiembra, validarOcupacion } from "../agro/ocupacion";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
@@ -38,6 +39,8 @@ export interface FiltrosListado {
   pagina?: number;
   porPagina?: number;
   extra?: Record<string, unknown>;
+  desde?: string; // AAAA-MM-DD, con def.filtroFecha (FB-152)
+  hasta?: string;
 }
 
 export function whereListado(def: EntidadDef, f: FiltrosListado) {
@@ -46,6 +49,9 @@ export function whereListado(def: EntidadDef, f: FiltrosListado) {
     if ((f.estado ?? "activos") === "activos") where.activo = true;
     else if (f.estado === "inactivos") where.activo = false;
   }
+  const fecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
+  const [d, h] = [fecha(f.desde), fecha(f.hasta)];
+  if (def.filtroFecha && (d || h)) where[def.filtroFecha] = { ...(d ? { gte: d } : {}), ...(h ? { lte: h } : {}) };
   const q = f.q?.trim();
   if (q) {
     where.OR = def.busqueda.map((campo) => ({ [campo]: { contains: q, mode: "insensitive" } }));
@@ -129,6 +135,13 @@ export function faltantesFicha(def: EntidadDef, reg: Record<string, unknown>): s
 
 /** Reglas que necesitan la base y valores calculados antes de guardar. */
 async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<string, unknown> | null, errores: Errores) {
+  // FB-150: el gasto de flota guarda también el código de su categoría (lo usan los cálculos y las importaciones);
+  // la categoría nueva toma un código único a partir del nombre (no cambia aunque después se renombre)
+  if (def.slug === "gastos-flota" && datos.categoriaId) {
+    const c = await prisma.categoriaGastoFlota.findUnique({ where: { id: datos.categoriaId as number } });
+    if (c) datos.categoria = c.codigo;
+  }
+  if (def.slug === "categorias-gasto-flota" && !actual && typeof datos.nombre === "string") datos.codigo = await codigoDesdeNombre(datos.nombre);
   if (def.slug === "siembras" && !errores.loteId && !errores.campaniaId && !errores.cultivoId) {
     const loteId = (datos.loteId ?? actual?.loteId) as number;
     const [lote, campania, cultivo] = await Promise.all([
