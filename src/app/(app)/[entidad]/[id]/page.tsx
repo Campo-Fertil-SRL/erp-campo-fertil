@@ -65,8 +65,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
         modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
 
       {def.modelo === "equipo" && <div className="mt-6"><SeccionDocumentosEquipo equipoId={id} ruta={`/${def.slug}/${id}`} permisos={u.permisos} /></div>}
-      {/* Tractores y acoplados: el estado lo cambian los viajes (sin cambio manual); otros equipos lo siguen cambiando a mano */}
-      {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar && def.slug === "equipos"} />}
+      {/* Tractores y acoplados: el estado lo cambian los viajes; a mano solo taller / fuera de servicio (FB-145) */}
+      {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
 
       {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}

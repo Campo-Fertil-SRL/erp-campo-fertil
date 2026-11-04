@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { diasParado } from "@/lib/flota/estados";
+import { diasParado, estadosManualesPermitidos } from "@/lib/flota/estados";
 import { fechaHora } from "@/lib/formato";
 import { CambioEstado } from "@/components/CambioEstado";
 import { Insignia } from "@/components/ui";
@@ -34,9 +34,13 @@ export async function SeccionEquipo({ slug, equipoId, puedeEditar }: { slug: str
         <div><p className="text-xs text-gray-500">Días parado (últimos 30 días)</p><p className="font-semibold">{d30}</p></div>
         <div><p className="text-xs text-gray-500">Días parado (año en curso)</p><p className="font-semibold">{dAnio}</p></div>
       </div>
-      {puedeEditar && (
-        <CambioEstado accion={cambiarEstado.bind(null, slug, equipoId)} estados={estados.map((e) => ({ valor: String(e.id), etiqueta: e.nombre }))} actualId={equipo.estadoId} />
-      )}
+      {/* FB-145: en tractores y acoplados el estado lo cambian los viajes; a mano, solo taller o fuera de servicio (y volver a Disponible) */}
+      {puedeEditar && (slug === "equipos"
+        ? <CambioEstado accion={cambiarEstado.bind(null, slug, equipoId)} estados={estados.map((e) => ({ valor: String(e.id), etiqueta: e.nombre }))} actualId={equipo.estadoId} />
+        : <>
+            <p className="mb-2 text-xs text-gray-600">El estado lo cambian los viajes (En viaje / Disponible). A mano solo se marca si entra al taller o queda fuera de servicio{/taller|mantenimiento|fuera de servicio/i.test(equipo.estado.nombre) ? ", y se vuelve a Disponible cuando sale" : ""}.</p>
+            <CambioEstado accion={cambiarEstado.bind(null, slug, equipoId)} estados={estadosManualesPermitidos(estados, equipo.estado.nombre).map((e) => ({ valor: String(e.id), etiqueta: e.nombre }))} actualId={equipo.estadoId} />
+          </>)}
       <details className="mt-4">
         <summary className="cursor-pointer text-sm font-semibold text-gray-700">Historial de estados ({historial.length})</summary>
         <div className="mt-2 overflow-x-auto">
