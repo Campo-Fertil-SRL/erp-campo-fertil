@@ -50,8 +50,8 @@ export async function prepararImportacionLotesSueltos(matriz: Matriz): Promise<P
     .map(({ f, n }) => {
       const v = (c: Col) => l.val(f, c);
       return {
-        n, lote: v("lote").toUpperCase(), campoArchivo: v("campo"), campoId: proponerCampo(v("campo"), campos), hectareas: dec(v("hectareas")), productivas: dec(v("productivas")),
-        observaciones: v("observaciones") || null, textos: Object.fromEntries((Object.keys(NOMBRES) as Col[]).map((c) => [c, v(c)])), errores: [], avisos: [],
+        n, lote: v("lote").slice(0, 60).toUpperCase(), campoArchivo: v("campo").slice(0, 120), campoId: proponerCampo(v("campo"), campos), hectareas: dec(v("hectareas")), productivas: dec(v("productivas")),
+        observaciones: v("observaciones").slice(0, 500) || null, textos: Object.fromEntries((Object.keys(NOMBRES) as Col[]).map((c) => [c, v(c)])), errores: [], avisos: [],
       };
     });
   const primeras = new Map<string, FilaLoteSuelto>();
@@ -90,7 +90,15 @@ export interface ResultadoLotesSueltos { creados: number; actualizados: number }
 
 export async function confirmarImportacionLotesSueltos(entrada: FilaLoteSuelto[], usuarioId: number): Promise<{ ok: true; r: ResultadoLotesSueltos } | { ok: false; errores: string[] }> {
   if (entrada.length > MAX_FILAS_CAMPOS_LOTES) return { ok: false, errores: [`Máximo ${MAX_FILAS_CAMPOS_LOTES} filas`] };
-  const filas: FilaLoteSuelto[] = entrada.map((f) => ({ ...f, campoId: f.campoId ? Number(f.campoId) : null, errores: [], avisos: [] }));
+  // Lo que llega de la pantalla no se da por bueno: tipos, números y largos se vuelven a controlar acá
+  const numero = (v: unknown) => (v === null || v === undefined || v === "" ? null : typeof v === "string" && /^\d{1,9}(\.\d{1,4})?$/.test(v) ? v : "NaN");
+  const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const filas: FilaLoteSuelto[] = entrada.map((f) => ({
+    n: Number(f.n) || 0, lote: texto(f.lote, 60).toUpperCase(), campoArchivo: texto(f.campoArchivo, 120),
+    campoId: Number.isInteger(Number(f.campoId)) && Number(f.campoId) > 0 ? Number(f.campoId) : null,
+    hectareas: numero(f.hectareas), productivas: numero(f.productivas), observaciones: texto(f.observaciones, 500) || null,
+    textos: { hectareas: texto(f.textos?.hectareas, 30), productivas: texto(f.textos?.productivas, 30) }, errores: [], avisos: [],
+  }));
   return prisma.$transaction(async (tx) => {
     await analizar(filas, tx);
     const malas = filas.filter((f) => f.errores.length);

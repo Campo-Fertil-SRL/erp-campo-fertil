@@ -49,6 +49,14 @@ describe("FB-162: campos y lotes por separado", () => {
     // El servidor no confía en lo que manda la pantalla: sin campo, no guarda nada
     const r3 = await confirmarImportacionLotesSueltos([{ ...elegidas[0], lote: "NUEVO", campoId: null }], actor);
     expect(r3.ok).toBe(false);
+    // Datos alterados a mano: números inválidos, tipos raros y textos gigantes no pasan o se recortan
+    const r4 = await confirmarImportacionLotesSueltos([{ ...elegidas[0], lote: "X", hectareas: "abc" }, { ...elegidas[0], lote: "Y", productivas: "1e400", campoId: "1; drop table lotes" as never }], actor);
+    expect(r4.ok).toBe(false);
+    if (!r4.ok) expect(r4.errores.join()).toMatch(/hectáreas inválidas.*\n?.*(elegí a qué campo|productivas inválidas)/s);
+    const r5 = await confirmarImportacionLotesSueltos([{ ...elegidas[0], lote: "Z".repeat(5000), observaciones: "<script>x</script>".repeat(100) }], actor);
+    expect(r5.ok).toBe(true);
+    const z = await prisma.lote.findFirstOrThrow({ where: { nombre: { startsWith: "ZZZ" } } });
+    expect([z.nombre.length, z.observaciones!.length]).toEqual([60, 500]);
   });
 
   it("pasar lotes a otro campo: lo siguen sus viajes y siembras; no deja dos lotes con el mismo nombre", async () => {

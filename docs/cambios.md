@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.48.1 — Revisión de seguridad de la v0.48.0 (2026-11-07)
+- Revisión de seguridad de lo nuevo (Rentabilidad de flota, importar lotes, pasar lotes de campo): todas las pantallas, acciones y exportaciones exigen sesión y el permiso que corresponde (probado sin sesión, con Logística y con Chofer); sin consultas armadas a mano ni claves en el código; Excel y CSV no ejecutan fórmulas.
+- **Importar lotes**: el servidor vuelve a controlar los datos que manda la pantalla (números, campo elegido y largo de los textos) aunque se los altere a mano.
+
 ## v0.48.0 — Rentabilidad de flota (2026-11-07)
 - **Nuevo «Rentabilidad de flota»** (FB-161), en Costos. Estado de resultados operativo de cada **tractor**, **acoplado**, **conjunto tractor + acoplado** o **toda la flota**: A. Ingresos (fletes, retornos, servicios adicionales, otros) − B. Variables (combustible, peajes, viáticos, comisiones, carga y descarga, gastos de retorno, reparaciones en viaje, otros) − C. Fijos (seguros, patentes e impuestos, revisión técnica, mantenimiento, cubiertas, sueldos y cargas fijas, otros) − D. Depreciación = **resultado operativo (EBIT)**, mes a mes. Los gastos generales de flota se muestran aparte.
 - Cuatro vistas: **Estado de resultados**, **Rentabilidad por viaje** (ida + retorno, km cargados y vacíos, ingreso/costo/resultado por km, aviso cuando el regreso vacío vuelve no rentable un viaje), **Comparativo de flota** y **Evolución mensual** (con gráficos). Filtros: período o campaña, tractor, acoplado, chofer, cliente, tipo de viaje y zona. **Exporta a Excel y PDF**.
