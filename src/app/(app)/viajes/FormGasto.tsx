@@ -14,6 +14,8 @@ export function FormGasto({ accion, compacto }: { accion: (p: EstadoAccion, f: F
       <select name="tipo" className="input" defaultValue="PEAJE">
         <option value="PEAJE">Peaje</option>
         <option value="VIATICO">Viático</option>
+        <option value="CARGA_DESCARGA">Carga y descarga</option>
+        <option value="REPARACION">Reparación en viaje</option>
         <option value="OTRO">Otro</option>
       </select>
       <CampoMonto name="importe" placeholder="Importe $" className={`input ${e.importe ? "!border-red-400" : ""}`} />

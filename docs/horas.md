@@ -292,6 +292,11 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-05 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.46.0: FB-158 popup por cliente y camión; FB-159 unificar clientes (migración aditiva, alias en importación, pruebas, navegador) |
 | 2026-11-06 | — | — | 0 h 40 m | Interactivo | Análisis/diseño | 10 | FB-160 Planta: relevamiento de la planilla de ingresos (columnas, fórmulas de servicios, estados, fletes) y propuesta en dos partes |
 | 2026-11-07 | — | — | 2 h 30 m | Interactivo | Desarrollo | 10 | v0.47.0: FB-160 Planta parte 1 (migración aditiva, ingresos, cálculos, servicios, precios, stock, silos, vínculo con viajes, pruebas, navegador) |
+| 2026-11-07 | — | — | 0 h 40 m | Autónomo | Análisis/diseño | 10 | FB-161 Rentabilidad de flota: relevamiento de lo existente (viajes, flota, choferes, gastos, amortizaciones, resultado de camiones) y diseño sin duplicar datos |
+| 2026-11-07 | — | — | 0 h 30 m | Autónomo | Despliegue/config. | 10 | FB-161: migración aditiva (depreciación en equipos, historial tractor + acoplado, gastos compartidos, ingresos de flota, cierres y ajustes, motivo de parada), permisos, parámetro y estados nuevos |
+| 2026-11-07 | — | — | 4 h 10 m | Autónomo | Desarrollo | 10 | v0.48.0: FB-161 motor de rentabilidad (importes trazables por mes), agrupación por tractor/acoplado/conjunto/flota, vista por viaje, cierres y ajustes, gastos compartidos, pantallas y exportación Excel/PDF |
+| 2026-11-07 | — | — | 0 h 45 m | Autónomo | Pruebas automáticas | 10 | FB-161: 12 pruebas con casos controlados (dos acoplados, retorno vacío y cargado, depreciación, gasto compartido, equipo sin viajes, baja, cierre) + suite completa (289) + navegador |
+| 2026-11-07 | — | — | 0 h 20 m | Autónomo | Correcciones | 10 | FB-161: método de depreciación por defecto en fichas existentes, textos de indicadores y del reparto |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

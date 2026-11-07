@@ -234,6 +234,8 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   const contratados = t.viajes.filter((x) => x.v.tipoTransporte === "CONTRATADO");
   const costoCamiones = t.camiones.reduce((a, c) => a.add(c.ind.costo), cero());
   const sueldosSinViajes = t.sinAsignar.sueldos.reduce((a, s) => a.add(s.importe), cero());
+  // FB-161: gastos compartidos entre equipos y generales de flota (se cargan una vez, sin equipo propio)
+  const compartidos = suma(await prisma.gastoCompartidoFlota.findMany({ where: { activo: true, fecha: rango }, select: { importe: true } }), (g) => g.importe);
   const transporte: SeccionResultado = {
     titulo: "Transporte",
     ingresos: [{ nombre: "Fletes a clientes", importe: ingresosFletes, href: `/rentabilidad?vista=clientes&${qs}`, detalle: internos.length ? `No incluye ${internos.length} flete(s) internos (cosecha propia o de la propia empresa): su costo queda como gasto de movimiento interno` : undefined }],
@@ -242,6 +244,7 @@ export async function estadoResultados(desde: Date, hasta: Date) {
       { nombre: "Fleteros (equipos de terceros) y gastos de sus viajes", importe: suma(contratados, (x) => x.r.costoTotal), href: `/rentabilidad?vista=fleteros&${qs}` },
       ...(t.sinAsignar.acoplados.gt(0) ? [{ nombre: "Acoplados sin tractor asignado", importe: t.sinAsignar.acoplados }] : []),
       ...(sueldosSinViajes.gt(0) ? [{ nombre: "Sueldos de choferes sin viajes en el período", importe: sueldosSinViajes, detalle: t.sinAsignar.sueldos.map((s) => s.chofer).join(", ") }] : []),
+      ...(compartidos.gt(0) ? [{ nombre: "Gastos compartidos y generales de flota", importe: compartidos, href: "/rentabilidad-flota/datos#compartidos" }] : []),
     ],
     resultado: cero(),
   };

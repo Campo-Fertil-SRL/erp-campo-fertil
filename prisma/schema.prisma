@@ -149,6 +149,7 @@ model Cliente {
 
   ingresosPlanta IngresoPlanta[] // FB-160: productor de los ingresos a planta
   preciosPlanta  PrecioServicioPlanta[]
+  ingresosFlota  IngresoFlota[] // FB-161
 
   @@map("clientes")
 }
@@ -379,6 +380,7 @@ model EstadoEquipo {
   color        String                  @default("gray")
   orden        Int                     @default(0)
   cuentaParado Boolean                 @default(false) @map("cuenta_parado") // suma a "días parado"
+  motivoParada String?                 @map("motivo_parada") // FB-161: MANTENIMIENTO | ESPERA_CARGA | DOCUMENTACION | OTRO
   activo       Boolean                 @default(true)
   equipos      Equipo[]
   historial    HistorialEstadoEquipo[]
@@ -403,11 +405,25 @@ model Equipo {
   choferHabitualId Int?         @map("chofer_habitual_id")
   choferHabitual   Chofer?      @relation(fields: [choferHabitualId], references: [id])
   observaciones    String?
+  // FB-161: datos para la depreciación (rentabilidad de flota) y la baja del equipo
+  fechaIncorporacion DateTime? @map("fecha_incorporacion") @db.Date
+  valorAdquisicion   Decimal?  @map("valor_adquisicion") @db.Decimal(14, 2)
+  valorResidual      Decimal?  @map("valor_residual") @db.Decimal(14, 2)
+  vidaUtilMeses      Int?      @map("vida_util_meses")
+  metodoDepreciacion String    @default("LINEAL") @map("metodo_depreciacion")
+  valorAsegurado     Decimal?  @map("valor_asegurado") @db.Decimal(14, 2)
+  fechaBaja          DateTime? @map("fecha_baja") @db.Date
+  motivoBaja         String?   @map("motivo_baja") // VENTA | SINIESTRO | DESGUACE | OTRO
   activo           Boolean      @default(true)
   esDemo           Boolean      @default(false) @map("es_demo")
   creadoEn         DateTime     @default(now()) @map("creado_en")
   actualizadoEn    DateTime     @updatedAt @map("actualizado_en")
 
+  asignacionesCamion     AsignacionEquipo[]      @relation("AsignacionCamion")
+  asignacionesAcoplado   AsignacionEquipo[]      @relation("AsignacionAcoplado")
+  gastosCompartidos      GastoCompartidoEquipo[]
+  ingresosFlota          IngresoFlota[]
+  ajustesRentabilidad    AjusteRentabilidad[]
   historialEstados       HistorialEstadoEquipo[]
   labores                Labor[]
   cargasCombustible      CargaCombustible[]
@@ -1310,6 +1326,7 @@ model CategoriaGastoFlota {
   orden  Int          @default(100)
   activo Boolean      @default(true)
   gastos GastoFlota[]
+  gastosCompartidos GastoCompartidoFlota[]
 
   @@map("categorias_gasto_flota")
 }
@@ -2080,4 +2097,118 @@ model IngresoPlanta {
   @@index([productorId, fecha])
   @@index([productoId, siloId])
   @@map("ingresos_planta")
+}
+
+// ───────────────────────── Rentabilidad de flota (FB-161) ─────────────────────────
+
+/// Historial de qué acoplado llevó cada tractor (desde/hasta). Se registra solo al armar o cambiar un equipo
+/// (tractor + acoplado) y se puede corregir a mano. Los viajes guardan además con qué se hicieron.
+model AsignacionEquipo {
+  id            Int       @id @default(autoincrement())
+  camionId      Int       @map("camion_id")
+  camion        Equipo    @relation("AsignacionCamion", fields: [camionId], references: [id])
+  acopladoId    Int?      @map("acoplado_id")
+  acoplado      Equipo?   @relation("AsignacionAcoplado", fields: [acopladoId], references: [id])
+  desde         DateTime  @db.Date
+  hasta         DateTime? @db.Date // null = vigente
+  origen        String    @default("MANUAL") // UNIDAD (automático) | MANUAL
+  observaciones String?
+  activo        Boolean   @default(true)
+  usuarioId     Int?      @map("usuario_id")
+  creadoEn      DateTime  @default(now()) @map("creado_en")
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+
+  @@index([camionId, desde])
+  @@index([acopladoId, desde])
+  @@map("asignaciones_equipo")
+}
+
+/// Gasto de flota compartido entre varios equipos o general de la flota. Se guarda UNA vez (registro original);
+/// el reparto se calcula al consultar según el criterio y queda a la vista (auditable).
+model GastoCompartidoFlota {
+  id            Int                     @id @default(autoincrement())
+  fecha         DateTime                @db.Date
+  categoria     String // código de la categoría de gasto de flota
+  categoriaId   Int?                    @map("categoria_id")
+  categoriaDef  CategoriaGastoFlota?    @relation(fields: [categoriaId], references: [id])
+  descripcion   String
+  importe       Decimal                 @db.Decimal(14, 2)
+  alcance       String                  @default("COMPARTIDO") // COMPARTIDO | GENERAL
+  criterio      String? // KM | VIAJES | DIAS | VALOR_ASEGURADO | MANUAL | IGUALES (solo compartidos)
+  numeroFactura String?                 @map("numero_factura")
+  proveedorId   Int?                    @map("proveedor_id")
+  observaciones String?
+  activo        Boolean                 @default(true)
+  usuarioId     Int?                    @map("usuario_id")
+  creadoEn      DateTime                @default(now()) @map("creado_en")
+  actualizadoEn DateTime                @updatedAt @map("actualizado_en")
+  equipos       GastoCompartidoEquipo[]
+
+  @@index([fecha])
+  @@map("gastos_compartidos_flota")
+}
+
+model GastoCompartidoEquipo {
+  id         Int                  @id @default(autoincrement())
+  gastoId    Int                  @map("gasto_id")
+  gasto      GastoCompartidoFlota @relation(fields: [gastoId], references: [id], onDelete: Cascade)
+  equipoId   Int                  @map("equipo_id")
+  equipo     Equipo               @relation(fields: [equipoId], references: [id])
+  porcentaje Decimal?             @db.Decimal(7, 4) // solo con criterio MANUAL
+
+  @@unique([gastoId, equipoId])
+  @@map("gastos_compartidos_equipos")
+}
+
+/// Ingresos de un equipo que no son fletes: servicios adicionales (estadías, carga, etc.) y otros.
+model IngresoFlota {
+  id            Int      @id @default(autoincrement())
+  fecha         DateTime @db.Date
+  equipoId      Int      @map("equipo_id")
+  equipo        Equipo   @relation(fields: [equipoId], references: [id])
+  tipo          String   @default("SERVICIO_ADICIONAL") // SERVICIO_ADICIONAL | OTRO
+  descripcion   String
+  importe       Decimal  @db.Decimal(14, 2)
+  clienteId     Int?     @map("cliente_id")
+  cliente       Cliente? @relation(fields: [clienteId], references: [id])
+  viajeId       Int?     @map("viaje_id")
+  observaciones String?
+  activo        Boolean  @default(true)
+  esDemo        Boolean  @default(false) @map("es_demo")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@index([equipoId, fecha])
+  @@map("ingresos_flota")
+}
+
+/// Mes cerrado: se guarda la foto de cada importe (con su origen) y el reporte usa esa foto aunque después cambien
+/// los movimientos. Las diferencias posteriores se registran como ajustes.
+model CierreRentabilidad {
+  id            Int      @id @default(autoincrement())
+  mes           String   @unique // AAAA-MM
+  datos         Json
+  observaciones String?
+  usuarioId     Int?     @map("usuario_id")
+  cerradoEn     DateTime @default(now()) @map("cerrado_en")
+
+  @@map("cierres_rentabilidad")
+}
+
+model AjusteRentabilidad {
+  id        Int      @id @default(autoincrement())
+  mes       String // AAAA-MM al que corresponde (un mes cerrado)
+  equipoId  Int?     @map("equipo_id") // null = general de flota
+  equipo    Equipo?  @relation(fields: [equipoId], references: [id])
+  seccion   String // A | B | C | D | G
+  linea     String
+  importe   Decimal  @db.Decimal(14, 2) // con signo: + suma a la línea
+  motivo    String
+  origen    String   @default("MANUAL") // MANUAL | DIFERENCIA_CIERRE
+  anulado   Boolean  @default(false)
+  usuarioId Int?     @map("usuario_id")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  @@index([mes])
+  @@map("ajustes_rentabilidad")
 }

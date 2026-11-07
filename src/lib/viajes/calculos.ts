@@ -184,7 +184,8 @@ export function resultadoViaje(v: { importe: Decimal.Value; comisionImporte: Dec
   const comision = cancelado ? new Decimal(0) : d(v.comisionImporte);
   const peajes = suma("PEAJE");
   const viaticos = suma("VIATICO");
-  const otros = suma("OTRO");
+  // Otros: «Otro» y los tipos agregados después (carga y descarga, reparación en viaje — FB-161)
+  const otros = gastos.filter((g) => !g.anulado && g.tipo !== "PEAJE" && g.tipo !== "VIATICO").reduce((a, g) => a.add(d(g.importe)), new Decimal(0));
   const combustible = d(combustibleCargado); // cargas de combustible imputadas al viaje (Etapa 5)
   const costoTotal = fletero.add(peajes).add(viaticos).add(otros).add(comision).add(combustible);
   const margen = ingreso.sub(costoTotal);

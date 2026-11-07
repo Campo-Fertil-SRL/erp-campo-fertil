@@ -43,6 +43,20 @@ const relEstado = {
   orderBy: { orden: "asc" as const },
 };
 
+// FB-161: datos para la depreciación lineal y la baja del equipo (rentabilidad de flota). Si no se cargan, se usa la
+// amortización mensual cargada a mano (Resultado de camiones).
+const SEC_DEP = "Depreciación y baja (rentabilidad de flota)";
+const camposDepreciacion = [
+  { nombre: "fechaIncorporacion", etiqueta: "Fecha de incorporación", tipo: "fecha", seccion: SEC_DEP, ayuda: "Desde ese mes se deprecia" },
+  { nombre: "valorAdquisicion", etiqueta: "Valor de adquisición ($)", tipo: "dinero", min: 0, seccion: SEC_DEP },
+  { nombre: "valorResidual", etiqueta: "Valor residual ($)", tipo: "dinero", min: 0, seccion: SEC_DEP, ayuda: "Lo que se estima que vale al terminar la vida útil (vacío = 0)" },
+  { nombre: "vidaUtilMeses", etiqueta: "Vida útil (meses)", tipo: "entero", min: 1, max: 600, seccion: SEC_DEP, ayuda: "Ej. 120 = 10 años. Cuota mensual = (adquisición − residual) / meses" },
+  { nombre: "metodoDepreciacion", etiqueta: "Método", tipo: "opcion", opciones: op(["LINEAL", "Lineal"]), seccion: SEC_DEP },
+  { nombre: "valorAsegurado", etiqueta: "Valor asegurado ($)", tipo: "dinero", min: 0, seccion: SEC_DEP, ayuda: "Para repartir gastos compartidos (ej. el seguro de flota) según el valor asegurado" },
+  { nombre: "fechaBaja", etiqueta: "Fecha de baja / venta", tipo: "fecha", seccion: SEC_DEP, ayuda: "Deja de depreciarse después de ese mes" },
+  { nombre: "motivoBaja", etiqueta: "Motivo de la baja", tipo: "opcion", opciones: op(["VENTA", "Venta"], ["SINIESTRO", "Siniestro"], ["DESGUACE", "Desguace"], ["OTRO", "Otro"]), seccion: SEC_DEP },
+] as const;
+
 export const ENTIDADES: EntidadDef[] = [
   {
     slug: "clientes",
@@ -227,6 +241,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "estadoId", etiqueta: "Estado", tipo: "relacion", requerido: true, soloAlta: true, relacion: relEstado, ayuda: "Después lo cambian los viajes; a mano, solo taller o fuera de servicio (desde la ficha)" },
       { nombre: "choferHabitualId", etiqueta: "Chofer habitual", tipo: "relacion", relacion: relChofer, ayuda: "Opcional: si falta, la ficha queda marcada como incompleta" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
+      ...camposDepreciacion,
     ],
   },
   {
@@ -251,6 +266,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "tipoId", etiqueta: "Tipo", tipo: "relacion", relacion: { modelo: "tipoEquipo", include: "tipo", etiqueta: ["nombre"], where: { categoria: "ACOPLADO", activo: true } }, ayuda: "Si queda vacío: el primer tipo de acoplado (ej. Semirremolque tolva)" },
       { nombre: "estadoId", etiqueta: "Estado", tipo: "relacion", requerido: true, soloAlta: true, relacion: relEstado, ayuda: "Después lo cambian los viajes; a mano, solo taller o fuera de servicio (desde la ficha)" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
+      ...camposDepreciacion,
     ],
   },
   {
@@ -664,6 +680,51 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, placeholder: "Ej. Peaje" },
       { nombre: "linea", etiqueta: "Va a la línea del resultado", tipo: "opcion", requerido: true, opciones: op(["peajes", "Peajes"], ["leyesSociales", "Leyes sociales"], ["gastosFijos", "Gastos fijos (seguro, patente, rastreo)"], ["revisionTecnica", "Revisión técnica"], ["otros", "Otros gastos"]) },
       { nombre: "orden", etiqueta: "Orden en las listas", tipo: "entero", min: 0, ayuda: "Menor = más arriba" },
+    ],
+  },
+  {
+    slug: "ingresos-flota",
+    titulo: "Ingresos de flota (servicios adicionales y otros)",
+    singular: "ingreso",
+    genero: "m",
+    modelo: "ingresoFlota",
+    permiso: "rentabilidad_flota",
+    filtroFecha: "fecha",
+    etiqueta: ["descripcion"],
+    orden: { fecha: "desc" },
+    busqueda: ["descripcion"],
+    columnas: ["fecha", "equipoId", "tipo", "descripcion", "clienteId", "importe"],
+    descripcion: "Ingresos de un tractor o acoplado que no son el flete de un viaje (estadías, carga y descarga cobradas aparte, alquiler del equipo…). Suman a los ingresos del equipo en Rentabilidad de flota. Los fletes salen de los viajes: no los cargues acá.",
+    campos: [
+      { nombre: "fecha", etiqueta: "Fecha (devengado)", tipo: "fecha", requerido: true },
+      { nombre: "equipoId", etiqueta: "Tractor o acoplado", tipo: "relacion", requerido: true, relacion: { modelo: "equipo", include: "equipo", etiqueta: ["patente", "interno"], where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, orderBy: { interno: "asc" } } },
+      { nombre: "tipo", etiqueta: "Tipo", tipo: "opcion", requerido: true, opciones: op(["SERVICIO_ADICIONAL", "Servicio adicional"], ["OTRO", "Otro ingreso"]) },
+      { nombre: "descripcion", etiqueta: "Descripción", tipo: "texto", requerido: true },
+      { nombre: "clienteId", etiqueta: "Cliente", tipo: "relacion", relacion: { modelo: "cliente", include: "cliente", etiqueta: ["razonSocial"], where: { activo: true }, orderBy: { razonSocial: "asc" } } },
+      { nombre: "importe", etiqueta: "Importe ($, sin IVA)", tipo: "dinero", requerido: true, min: 0 },
+      { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
+    ],
+  },
+  {
+    slug: "asignaciones-equipo",
+    titulo: "Historial tractor + acoplado",
+    singular: "asociación",
+    genero: "f",
+    modelo: "asignacionEquipo",
+    permiso: "rentabilidad_flota",
+    filtroFecha: "desde",
+    etiqueta: ["desde"],
+    orden: { desde: "desc" },
+    busqueda: ["observaciones"],
+    columnas: ["camionId", "acopladoId", "desde", "hasta", "origen", "observaciones"],
+    descripcion: "Qué acoplado llevó cada tractor y desde/hasta cuándo. Se registra solo al armar o cambiar un equipo (tractor + acoplado); acá se corrige o se completa hacia atrás. Sirve para repartir los costos fijos de cada equipo entre sus conjuntos (por días). Los viajes guardan además con qué se hizo cada uno.",
+    campos: [
+      { nombre: "camionId", etiqueta: "Tractor", tipo: "relacion", requerido: true, relacion: { modelo: "equipo", include: "camion", etiqueta: ["patente", "interno"], where: { categoria: "CAMION" }, orderBy: { interno: "asc" } } },
+      { nombre: "acopladoId", etiqueta: "Acoplado", tipo: "relacion", relacion: { modelo: "equipo", include: "acoplado", etiqueta: ["patente", "interno"], where: { categoria: "ACOPLADO" }, orderBy: { interno: "asc" } }, ayuda: "Vacío = el tractor sin acoplado" },
+      { nombre: "desde", etiqueta: "Desde", tipo: "fecha", requerido: true },
+      { nombre: "hasta", etiqueta: "Hasta", tipo: "fecha", ayuda: "Vacío = sigue vigente" },
+      { nombre: "origen", etiqueta: "Origen", tipo: "opcion", opciones: op(["MANUAL", "Cargada a mano"], ["UNIDAD", "Automática (equipos)"]), soloAlta: true },
+      { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],
   },
   {
