@@ -13,7 +13,7 @@ import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { AccionesEstado } from "../AccionesEstado";
 import { FormGasto } from "../FormGasto";
-import { agregarGastoAccion, anularGastoAccion, anularViajesAccion, cambiarEstadoAccion, marcarRetornoAccion } from "../acciones";
+import { agregarGastoAccion, anularGastoAccion, anularViajesAccion, cambiarEstadoAccion, ingresoPlantaAccion, marcarRetornoAccion } from "../acciones";
 
 const MOD: Record<string, string> = { POR_TONELADA: "por tonelada", POR_KM: "por km", POR_VIAJE: "por viaje", TONELADA: "por tonelada", FACTURACION: "% de la facturación", VIAJE: "por viaje", KM: "por km" };
 const tarifa = (modalidad: string | null, valor: { toString(): string } | null) =>
@@ -65,7 +65,11 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         <Insignia color={e.color}>{e.nombre}</Insignia>
         {/* FB-160: el ingreso a planta que trajo este viaje */}
         {v.ingresoPlanta && !v.ingresoPlanta.anulado ? <Link href={`/planta/${v.ingresoPlanta.id}`} className="btn-secundario">Ingreso a planta I-{String(v.ingresoPlanta.numero).padStart(5, "0")}</Link>
-          : v.estado !== "CANCELADO" && tienePermiso(u, "planta.crear") && <Link href={`/planta/nuevo?viaje=${v.id}`} className="btn-secundario">Registrar ingreso en planta</Link>}
+          : v.vaAPlanta && v.estado !== "CANCELADO" && tienePermiso(u, "planta.crear") && <Link href={`/planta/nuevo?viaje=${v.id}`} className="btn-secundario">Registrar ingreso en planta</Link>}
+        {/* FB-167: «Ingreso en planta» se marca o se quita también con el viaje finalizado (no cambia importes) */}
+        {v.estado !== "CANCELADO" && tienePermiso(u, "viajes.editar") && !(v.ingresoPlanta && !v.ingresoPlanta.anulado) && (
+          <form action={ingresoPlantaAccion.bind(null, v.id)}><input type="hidden" name="marcar" value={v.vaAPlanta ? "" : "1"} /><button className="btn-secundario">{v.vaAPlanta ? "Quitar «Ingreso en planta»" : "Marcar «Ingreso en planta»"}</button></form>
+        )}
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
@@ -84,7 +88,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Destino">{v.destino.nombre}</Dato>
             <Dato t="Producto">{v.producto?.nombre ?? "—"}</Dato>
             <Dato t={v.movimientoInterno ? "RTO interno" : "CTG / N° de remito"}>{v.cartaPorte ?? "—"}</Dato>
-            <Dato t="Tipo de viaje">{v.movimientoInterno ? "Movimiento interno (no se factura)" : "Viaje comercial"}{v.aforo && <span className="block text-xs text-gray-600">Se afora{v.toneladasAforo ? ` a ${tn(v.toneladasAforo)} t (las tarifas por tonelada se calculan sobre ellas)` : ""}</span>}</Dato>
+            <Dato t="Tipo de viaje">{v.movimientoInterno ? "Movimiento interno (no se factura)" : "Viaje comercial"}{v.vaAPlanta && <span className="block text-xs text-gray-600">Ingreso en planta</span>}{v.aforo && <span className="block text-xs text-gray-600">Se afora{v.toneladasAforo ? ` a ${tn(v.toneladasAforo)} t (las tarifas por tonelada se calculan sobre ellas)` : ""}</span>}</Dato>
             <Dato t="Tarifa al chofer/fletero">{v.tarifaLlena === true ? "Tarifa llena" : v.tarifaLlena === false ? `${num(v.porcentajeTarifa)} % de la tarifa` : "Tarifa aparte"}</Dato>
             <Dato t="Km CTG/RTO">{v.kmCargados ?? "—"}</Dato>
             <Dato t="Km reales">{v.kmReales ?? "—"}</Dato>

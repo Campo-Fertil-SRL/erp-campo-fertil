@@ -160,6 +160,8 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
             <div className="mt-2 flex flex-wrap gap-4 text-sm">
               <label className="flex items-center gap-1.5"><input type="checkbox" name="movimientoInterno" value="1" checked={v.movimientoInterno === "1"} onChange={(e) => tocar("movimientoInterno", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> Movimiento interno</label>
               <label className="flex items-center gap-1.5"><input type="checkbox" name="aforo" value="1" checked={v.aforo === "1"} onChange={(e) => tocar("aforo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> Se afora</label>
+              {/* FB-167: descarga en nuestra planta: se ofrece al cargar el ingreso a planta (del mismo cereal) */}
+              <label className="flex items-center gap-1.5"><input type="checkbox" name="vaAPlanta" value="1" checked={v.vaAPlanta === "1"} onChange={(e) => tocar("vaAPlanta", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> Ingreso en planta</label>
             </div>
             {v.movimientoInterno === "1" && <p className="mt-1 text-xs text-gray-500">No se factura ni suma como ingreso. Si no tiene número, al guardar toma el próximo del talonario interno del año.</p>}
           </div>

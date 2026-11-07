@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { calcularIngreso } from "@/lib/planta/calculos";
+import { opcionesIngreso } from "@/lib/planta/consultas";
+import { marcarIngresoPlanta } from "@/lib/viajes/servicio";
 import { anularIngreso, cambiarPreciosServicios, guardarIngreso, preciosPara, stockPlanta } from "@/lib/planta/servicio";
 import { limpiar, adminId } from "./helpers";
 
@@ -57,13 +59,22 @@ describe("FB-160: planta — ingresos", () => {
     expect(await guardarIngreso(base({ humedadFinal: "15" }), null, actor)).toMatchObject({ ok: false, errores: { humedadFinal: expect.any(String) } });
     expect(await guardarIngreso(base({ tipoCambio: "" }), null, actor)).toMatchObject({ ok: false, errores: { tipoCambio: expect.any(String) } });
     const l = (await prisma.lugar.create({ data: { nombre: "Campo" } })).id, p = (await prisma.lugar.create({ data: { nombre: "Planta" } })).id;
-    const v = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: ctx.soja } });
+    const v = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: ctx.soja, vaAPlanta: true } });
+    // FB-167: solo viajes marcados «Ingreso en planta»
+    const sinMarca = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: ctx.soja } });
+    expect(await guardarIngreso(base({ viajeId: String(sinMarca.id) }), null, actor)).toMatchObject({ ok: false, errores: { viajeId: expect.stringMatching(/Ingreso en planta/) } });
+    const op = await opcionesIngreso();
+    expect([op.viajes.some((x) => x.valor === String(v.id)), op.viajes.some((x) => x.valor === String(sinMarca.id))]).toEqual([true, false]);
+    // Se marca desde la ficha aunque esté finalizado; no se puede quitar si ya tiene su ingreso
+    expect(await marcarIngresoPlanta(sinMarca.id, true, actor)).toBeNull();
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: sinMarca.id } })).vaAPlanta).toBe(true);
     // FB-164: el viaje tiene que ser del mismo cereal
     const maiz = (await prisma.productoCarga.upsert({ where: { nombre: "Maíz" }, update: {}, create: { nombre: "Maíz" } })).id;
-    const vm = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: maiz } });
+    const vm = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: maiz, vaAPlanta: true } });
     expect(await guardarIngreso(base({ viajeId: String(vm.id) }), null, actor)).toMatchObject({ ok: false, errores: { viajeId: "El viaje es de otro cereal" } });
     expect((await guardarIngreso(base({ viajeId: String(v.id) }), null, actor)).ok).toBe(true);
     expect(await guardarIngreso(base({ viajeId: String(v.id) }), null, actor)).toMatchObject({ ok: false, errores: { viajeId: expect.stringMatching(/ya tiene el ingreso/) } });
+    expect(await marcarIngresoPlanta(v.id, false, actor)).toMatch(/ya tiene su ingreso/);
   });
 
   it("FB-163: inhibidor de olor (kg sin merma × precio / 1000) y precio del cliente al facturar", async () => {

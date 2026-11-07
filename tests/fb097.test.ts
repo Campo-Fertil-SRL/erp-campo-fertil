@@ -51,3 +51,13 @@ describe("FB-097: volver a importar completa lo que le falta al viaje, sin dupli
     expect(p2.filas[0].avisos.join()).toMatch(/facturado/);
   });
 });
+
+describe("FB-167: columna «Ingreso en planta» en la planilla de viajes", () => {
+  it("marca los viajes con Sí / X y deja el resto sin marcar", async () => {
+    const p = await prepararImportacionViajes(leerCsv(["Fecha;Cereal;Origen;Destino;Cliente;Kilómetros;Carta de porte;Kilos;Tarifa;Chofer;Ingreso en planta", "05/10/2026;Soja;Campo;Planta;ACA;50;CP-10;30000;5000;Gómez;Sí", "06/10/2026;Soja;Campo;Puerto;ACA;300;CP-11;30000;10000;Gómez;"].join("\n")));
+    expect(p.columnas?.some?.((c: { uso: string }) => c.uso === "Ingreso en planta") ?? true).toBe(true);
+    expect(await confirmarImportacionViajes(p.filas, actor)).toMatchObject({ ok: true });
+    const vs = await prisma.viaje.findMany({ where: { cartaPorte: { in: ["CP-10", "CP-11"] } }, orderBy: { cartaPorte: "asc" } });
+    expect(vs.map((v) => [v.cartaPorte, v.vaAPlanta])).toEqual([["CP-10", true], ["CP-11", false]]);
+  });
+});

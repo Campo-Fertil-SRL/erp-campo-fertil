@@ -12,9 +12,10 @@ export async function opcionesIngreso(viajeActual?: number | null) {
     prisma.lote.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, campoId: true } }),
     prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" }, select: { id: true, nombre: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, productoId: true } }),
-    // Viajes recientes que todavía no tienen su ingreso a planta (y el actual, al editar)
+    // Viajes marcados «Ingreso en planta» (FB-167), recientes y todavía sin su ingreso (y el actual, al editar).
+    // El formulario muestra solo los del cereal que se está ingresando.
     prisma.viaje.findMany({
-      where: { estado: { not: "CANCELADO" }, OR: [{ fecha: { gte: hace }, ingresoPlanta: null }, ...(viajeActual ? [{ id: viajeActual }] : [])] },
+      where: { estado: { not: "CANCELADO" }, OR: [{ vaAPlanta: true, fecha: { gte: hace }, ingresoPlanta: null }, ...(viajeActual ? [{ id: viajeActual }] : [])] },
       orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 400,
       include: { origen: true, destino: true, chofer: true, camion: true, acoplado: true, transportista: true, cliente: true },
     }),

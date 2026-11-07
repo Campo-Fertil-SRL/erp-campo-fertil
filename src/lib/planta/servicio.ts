@@ -93,6 +93,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
       const v = await tx.viaje.findUnique({ where: { id: viajeId }, include: { ingresoPlanta: true } });
       if (!v || v.estado === "CANCELADO") ref.viajeId = "Viaje inexistente o anulado";
       else if (v.productoId !== productoId) ref.viajeId = "El viaje es de otro cereal";
+      else if (!v.vaAPlanta && v.id !== actual?.viajeId) ref.viajeId = "El viaje no está marcado «Ingreso en planta»: marcalo en el viaje";
       else if (v.ingresoPlanta && v.ingresoPlanta.id !== ingresoId && !v.ingresoPlanta.anulado) ref.viajeId = `Ese viaje ya tiene el ingreso ${numeroIngreso(v.ingresoPlanta.numero)}`;
     }
     if (Object.keys(ref).length) return { ok: false as const, errores: ref };
