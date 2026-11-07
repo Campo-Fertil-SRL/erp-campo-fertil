@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.49.0 — Planta: inhibidor de olor; precio del cliente al facturar (2026-11-07)
+- **Nuevo servicio «Inhibidor de olor»** (FB-163) en los ingresos a planta: kg sin merma × precio U$D / 1000 (igual que la paritaria y la fumigación), con su precio general en Precios de servicios. Vacío en el ingreso = no se aplicó.
+- **Precios de servicios: se quitó el precio por cliente.** Queda solo el precio general, que se propone en cada ingreso. El precio de cada cliente se ajusta **al facturar**: en **Servicios a productores** se tildan sus ingresos y, junto con «Pasar a Facturado» y el N° de factura, se indica el precio de cada servicio (y, si hace falta, el dólar del día); se recalculan esos ingresos. Lo que se deja vacío queda como estaba. Queda en la auditoría. Los precios por cliente ya cargados no se borran, pero dejan de usarse.
+
 ## v0.48.1 — Revisión de seguridad de la v0.48.0 (2026-11-07)
 - Revisión de seguridad de lo nuevo (Rentabilidad de flota, importar lotes, pasar lotes de campo): todas las pantallas, acciones y exportaciones exigen sesión y el permiso que corresponde (probado sin sesión, con Logística y con Chofer); sin consultas armadas a mano ni claves en el código; Excel y CSV no ejecutan fórmulas.
 - **Librerías actualizadas** para cerrar fallas de seguridad conocidas (solo versiones menores, sin cambios de funcionamiento): Next.js 16.4.5, Prisma 7.10.1, Zod 4.6.7, Vitest 5.1.0 y sus dependencias (sharp, deepmerge-ts, fast-uri, source-map-js, mysql2, vite). `npm audit`: 0 vulnerabilidades.

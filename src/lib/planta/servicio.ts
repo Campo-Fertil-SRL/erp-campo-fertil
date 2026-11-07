@@ -17,7 +17,7 @@ export interface EntradaIngreso {
   kgDeclarado?: string; kgConMermaDeclarado?: string; mermaDeclarada?: string;
   kgSinMerma: string; mermaKg?: string; humedad?: string; humedadFinal?: string; ph?: string; factor?: string;
   siloId?: string; observaciones?: string;
-  precioParitaria?: string; precioSecado?: string; precioFumigacion?: string; tipoCambio?: string;
+  precioParitaria?: string; precioSecado?: string; precioFumigacion?: string; precioInhibidor?: string; tipoCambio?: string;
   estadoServicios?: string; numeroFactura?: string; obsServicios?: string;
 }
 
@@ -35,11 +35,11 @@ function numero(v: string | undefined, campo: string, e: Errores, o: { entero?: 
 }
 const id = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
 
-/** Precio vigente de un servicio para un productor: el suyo propio o, si no tiene, el general. */
-export async function preciosPara(productorId: number | null, db: Tx | typeof prisma = prisma) {
-  const filas = await db.precioServicioPlanta.findMany({ where: { OR: [{ clienteId: null }, ...(productorId ? [{ clienteId: productorId }] : [])] } });
-  const de = (s: string) => (filas.find((f) => f.servicio === s && f.clienteId === productorId && productorId) ?? filas.find((f) => f.servicio === s && f.clienteId === null))?.precioUsd.toString() ?? null;
-  return { PARITARIA: de("PARITARIA"), SECADO: de("SECADO"), FUMIGACION: de("FUMIGACION") };
+/** Precio que se propone para cada servicio: el general (FB-163: el precio de cada cliente se ajusta al facturar). */
+export async function preciosPara(_productorId: number | null = null, db: Tx | typeof prisma = prisma) {
+  const filas = await db.precioServicioPlanta.findMany({ where: { clienteId: null } });
+  const de = (s: string) => filas.find((f) => f.servicio === s)?.precioUsd.toString() ?? null;
+  return { PARITARIA: de("PARITARIA"), SECADO: de("SECADO"), FUMIGACION: de("FUMIGACION"), INHIBIDOR: de("INHIBIDOR") };
 }
 
 export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null, usuarioId: number) {
@@ -64,7 +64,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   if (humedad !== null && humedadFinal !== null && humedadFinal > humedad) e.humedadFinal = "No puede ser mayor que la humedad de entrada";
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
-  const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }) };
+  const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
   const tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
   const estado = x.estadoServicios || "PENDIENTE";
   if (!ESTADOS_SERVICIO.some(([k]) => k === estado)) e.estadoServicios = "Estado inválido";
@@ -99,8 +99,8 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
       kgSinMerma: kgSinMerma!, mermaKg, kgConMerma: c.kgConMerma,
       humedad: humedad?.toString() ?? null, humedadFinal: humedadFinal?.toString() ?? null, puntos: c.puntos?.toString() ?? null,
       ph: ph?.toString() ?? null, factor: factor?.toString() ?? null, siloId, observaciones: txt(x.observaciones, 2000),
-      precioParitaria: precios.precioParitaria?.toString() ?? null, precioSecado: precios.precioSecado?.toString() ?? null, precioFumigacion: precios.precioFumigacion?.toString() ?? null,
-      usdParitaria: c.usdParitaria.toString(), usdSecado: c.usdSecado.toString(), usdFumigacion: c.usdFumigacion.toString(), totalUsd: c.totalUsd.toString(),
+      precioParitaria: precios.precioParitaria?.toString() ?? null, precioSecado: precios.precioSecado?.toString() ?? null, precioFumigacion: precios.precioFumigacion?.toString() ?? null, precioInhibidor: precios.precioInhibidor?.toString() ?? null,
+      usdParitaria: c.usdParitaria.toString(), usdSecado: c.usdSecado.toString(), usdFumigacion: c.usdFumigacion.toString(), usdInhibidor: c.usdInhibidor.toString(), totalUsd: c.totalUsd.toString(),
       tipoCambio: tipoCambio?.toString() ?? null, netoServicios: c.neto.toString(), ivaServicios: c.iva.toString(), totalServicios: c.total.toString(),
       estadoServicios: estado, numeroFactura: txt(x.numeroFactura, 40), obsServicios: txt(x.obsServicios, 1000), usuarioId,
     };
@@ -138,3 +138,39 @@ export async function stockPlanta() {
 }
 
 export { Decimal };
+
+/**
+ * FB-163: precio de los servicios al facturar. Recalcula los servicios de los ingresos elegidos con los precios
+ * indicados (U$D por tonelada; vacío = deja el que tenía) y, si se indica, el dólar oficial del día. Auditado.
+ */
+export async function cambiarPreciosServicios(ids: number[], x: { precioParitaria?: string; precioSecado?: string; precioFumigacion?: string; precioInhibidor?: string; tipoCambio?: string }, usuarioId: number) {
+  const e: Errores = {};
+  const nuevos = {
+    precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }),
+    precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }),
+  };
+  const tc = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
+  if (Object.keys(e).length) return { ok: false as const, mensaje: "Hay un precio o un dólar inválido" };
+  if (Object.values(nuevos).every((v) => v === null) && tc === null) return { ok: true as const, cambiados: 0 };
+  const alicuota = await parametroNumero("IVA_SERVICIOS_PLANTA", 21);
+  return prisma.$transaction(async (tx) => {
+    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false } });
+    for (const i of ingresos) {
+      const vale = (n: number | null, actual: { toString(): string } | null) => (n !== null ? n : actual === null ? null : Number(actual.toString()));
+      const precios = {
+        precioParitaria: vale(nuevos.precioParitaria, i.precioParitaria), precioSecado: vale(nuevos.precioSecado, i.precioSecado),
+        precioFumigacion: vale(nuevos.precioFumigacion, i.precioFumigacion), precioInhibidor: vale(nuevos.precioInhibidor, i.precioInhibidor),
+      };
+      const tipoCambio = tc ?? (i.tipoCambio ? Number(i.tipoCambio.toString()) : null);
+      const c = calcularIngreso({ kgSinMerma: i.kgSinMerma, mermaKg: i.mermaKg, humedad: i.humedad ? Number(i.humedad.toString()) : null, humedadFinal: i.humedadFinal ? Number(i.humedadFinal.toString()) : null, ...precios, tipoCambio, alicuotaIva: alicuota });
+      const data = {
+        precioParitaria: precios.precioParitaria?.toString() ?? null, precioSecado: precios.precioSecado?.toString() ?? null, precioFumigacion: precios.precioFumigacion?.toString() ?? null, precioInhibidor: precios.precioInhibidor?.toString() ?? null,
+        usdParitaria: c.usdParitaria.toString(), usdSecado: c.usdSecado.toString(), usdFumigacion: c.usdFumigacion.toString(), usdInhibidor: c.usdInhibidor.toString(), totalUsd: c.totalUsd.toString(),
+        tipoCambio: tipoCambio?.toString() ?? null, netoServicios: c.neto.toString(), ivaServicios: c.iva.toString(), totalServicios: c.total.toString(),
+      };
+      await tx.ingresoPlanta.update({ where: { id: i.id }, data });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, antes: { precioParitaria: i.precioParitaria, precioSecado: i.precioSecado, precioFumigacion: i.precioFumigacion, precioInhibidor: i.precioInhibidor, tipoCambio: i.tipoCambio, totalServicios: i.totalServicios }, despues: { ...data, motivo: "precio al facturar" } }, tx);
+    }
+    return { ok: true as const, cambiados: ingresos.length };
+  });
+}

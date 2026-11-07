@@ -17,15 +17,16 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const [v, setV] = useState<Record<string, string>>(inicial);
   const err = estado?.errores ?? {};
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
-  const precioDe = (servicio: string, productorId: string) => (o.precios.find((p) => p.servicio === servicio && p.clienteId === productorId) ?? o.precios.find((p) => p.servicio === servicio && !p.clienteId))?.precio ?? "";
-  const elegirProductor = (id: string) => setV((p) => ({ ...p, productorId: id, precioParitaria: precioDe("PARITARIA", id), precioSecado: precioDe("SECADO", id), precioFumigacion: p.precioFumigacion ? precioDe("FUMIGACION", id) : "",
+  // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
+  const precioDe = (servicio: string) => o.precios.find((p) => p.servicio === servicio && !p.clienteId)?.precio ?? "";
+  const elegirProductor = (id: string) => setV((p) => ({ ...p, productorId: id, precioParitaria: p.precioParitaria || precioDe("PARITARIA"), precioSecado: p.precioSecado || precioDe("SECADO"),
     operacion: p.operacion || (o.productores.find((x) => x.valor === id)?.interno ? "PROPIO" : "ACOPIO") }));
   const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
   const elegirViaje = (id: string) => {
     const x = o.viajes.find((y) => y.valor === id);
     setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, cartaPorte: p.cartaPorte || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
   };
-  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
+  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
   const viaje = o.viajes.find((x) => x.valor === v.viajeId);
   const difDeclarado = n(v.kgDeclarado) !== null && n(v.kgSinMerma) !== null ? n(v.kgSinMerma)! - n(v.kgDeclarado)! : null;
 
@@ -97,11 +98,13 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         <legend className="px-1 text-sm font-semibold">Servicios al productor (U$D por tonelada; secado por tonelada y punto)</legend>
         {Campo({ k: "precioParitaria", label: "Paritaria (carga y descarga)", modo: "decimal" })}
         {Campo({ k: "precioSecado", label: "Secado (por punto)", modo: "decimal" })}
-        {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: "Vacío = no se fumigó" })}
+        {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: `Vacío = no se fumigó${precioDe("FUMIGACION") ? ` · general ${precioDe("FUMIGACION")}` : ""}` })}
+        {Campo({ k: "precioInhibidor", label: "Inhibidor de olor", modo: "decimal", ph: `Vacío = no se aplicó${precioDe("INHIBIDOR") ? ` · general ${precioDe("INHIBIDOR")}` : ""}` })}
         {Campo({ k: "tipoCambio", label: "Dólar oficial venta BNA", modo: "decimal" })}
         <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
         <Dato t="Secado">{usd(c.usdSecado)}</Dato>
         <Dato t="Fumigación">{usd(c.usdFumigacion)}</Dato>
+        <Dato t="Inhibidor de olor">{usd(c.usdInhibidor)}</Dato>
         <Dato t="Total servicios">{usd(c.totalUsd)}</Dato>
         <Dato t="Neto en pesos">{$(c.neto)}</Dato>
         <Dato t={`IVA ${o.iva} %`}>{$(c.iva)}</Dato>
