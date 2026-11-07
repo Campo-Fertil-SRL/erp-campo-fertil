@@ -2,6 +2,7 @@
 
 ## v0.48.1 — Revisión de seguridad de la v0.48.0 (2026-11-07)
 - Revisión de seguridad de lo nuevo (Rentabilidad de flota, importar lotes, pasar lotes de campo): todas las pantallas, acciones y exportaciones exigen sesión y el permiso que corresponde (probado sin sesión, con Logística y con Chofer); sin consultas armadas a mano ni claves en el código; Excel y CSV no ejecutan fórmulas.
+- **Librerías actualizadas** para cerrar fallas de seguridad conocidas (solo versiones menores, sin cambios de funcionamiento): Next.js 16.4.5, Prisma 7.10.1, Zod 4.6.7, Vitest 5.1.0 y sus dependencias (sharp, deepmerge-ts, fast-uri, source-map-js, mysql2, vite). `npm audit`: 0 vulnerabilidades.
 - **Importar lotes**: el servidor vuelve a controlar los datos que manda la pantalla (números, campo elegido y largo de los textos) aunque se los altere a mano.
 
 ## v0.48.0 — Rentabilidad de flota (2026-11-07)
