@@ -300,6 +300,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-07 | — | — | 0 h 15 m | Interactivo | Análisis/diseño | 10 | FB-162: análisis del pedido (campos y lotes por separado; lotes con nombres que no coinciden con el campo) |
 | 2026-11-07 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.48.0: FB-162 importar lotes sin campaña eligiendo el campo, campos sin arrendamiento obligatorio, pasar lotes a otro campo, planilla de lotes |
 | 2026-11-07 | — | — | 0 h 20 m | Interactivo | Pruebas automáticas | 10 | FB-162: 3 pruebas nuevas + suite completa (292) + navegador |
+| 2026-11-07 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.48.0 (merge PR #38) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
