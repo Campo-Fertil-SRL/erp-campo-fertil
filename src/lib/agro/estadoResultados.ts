@@ -10,11 +10,14 @@
 //   − Arrendamiento: la parte agrícola del costo del campo (FB-080; la ganadería va aparte).
 //   − Servicios de terceros: labores con contratista que no son de los tipos anteriores, y gastos de esa categoría.
 //   − Comisión de ingenieros: comisiones agrícolas calculadas de las siembras.
+//   − Servicios de planta (FB-165): secado, paritaria, fumigación e inhibidor de los ingresos a planta del cereal propio
+//     de ese campo (no se facturan): neto en pesos, de la campaña del ingreso o, si no tiene, por su fecha.
 // No incluye el flete con camiones propios (está en el resultado de camiones) ni la maquinaria propia.
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { cargarTabla, enMoneda, type TablaCotizaciones } from "../cotizaciones";
 import { costosCampania, separarGanaderia, type Importe } from "./arrendamiento";
+import { limitesCiclo } from "./ocupacion";
 
 const d = (v: { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 const r2 = (v: Decimal) => v.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
@@ -33,6 +36,7 @@ export const LINEAS_AGRO = [
   ["internet", "Internet"],
   ["arrendamiento", "Arrendamiento"],
   ["serviciosTerceros", "Servicios de terceros"],
+  ["planta", "Servicios de planta (secado, paritaria…)"],
   ["comIngenieros", "Comisión ingenieros"],
   ["comFumigadores", "Comisión fumigadores"],
   ["comFertilizadores", "Comisión fertilizadores"],
@@ -98,6 +102,12 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date } = {
     prisma.tarifaLaborHa.findMany(),
     prisma.gastoAgroCiclo.findMany({ where: { ciclo, anulado: false }, include: { campo: true }, orderBy: { fecha: "asc" } }),
   ]);
+  // FB-165: servicios de planta del cereal propio (no se facturan): gasto del campo en la campaña
+  const lim = limitesCiclo(ciclo);
+  const planta = (await prisma.ingresoPlanta.findMany({
+    where: { anulado: false, operacion: "PROPIO", campoId: { not: null }, netoServicios: { gt: 0 } },
+    include: { campania: { select: { ciclo: true, nombre: true } }, producto: { select: { nombre: true } }, lote: { select: { nombre: true } } },
+  })).filter((i) => (i.campania ? (i.campania.ciclo ?? /\d{4}\/\d{4}/.exec(i.campania.nombre)?.[0]) === ciclo : !!lim && i.fecha >= lim.ini && i.fecha < lim.fin));
   const usosCultivo = base.campos.flatMap((c) => c.usos.filter((u) => u.tipo === "CULTIVO" && u.siembraId));
   const siembras = await prisma.siembra.findMany({
     where: { id: { in: usosCultivo.map((u) => u.siembraId!) } },
@@ -153,6 +163,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date } = {
         items.push(item(linea, parte, g.fecha, `${g.descripcion}: ${ha.toString()} de ${haTotal.toString()} ha sembradas (${ha.div(haTotal).mul(100).toDecimalPlaces(1).toString()} %)`, tabla));
       }
     }
+    for (const i of planta.filter((x) => x.campoId === c.campoId))
+      items.push(item("planta", d(i.netoServicios), i.fecha, `Ingreso a planta I-${String(i.numero).padStart(5, "0")} · ${i.producto.nombre}${i.lote ? ` · lote ${i.lote.nombre}` : ""}`, tabla, `/planta/${i.id}`));
     const lineas = Object.fromEntries(LINEAS_AGRO.map(([k]) => {
       const its = items.filter((i) => i.linea === k && !i.ars.isZero());
       return [k, { ars: r2(its.reduce((a, i) => a.add(i.ars), new Decimal(0))), usd: its.some((i) => i.usd === null) ? null : r2(its.reduce((a, i) => a.add(i.usd!), new Decimal(0))), items: its }];

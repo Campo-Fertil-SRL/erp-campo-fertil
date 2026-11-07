@@ -305,6 +305,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-07 | — | — | 0 h 35 m | Interactivo | Despliegue/config. | 10 | v0.48.1: actualización de librerías con fallas de seguridad (versiones menores), pruebas completas, compilación y recorrida de pantallas |
 | 2026-11-07 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.48.1 (merge PR #39) |
 | 2026-11-07 | — | — | 1 h 00 m | Interactivo | Desarrollo | 10 | v0.49.0: FB-163 inhibidor de olor (migración aditiva) y precio del cliente al facturar en Servicios a productores; pruebas y navegador |
+| 2026-11-07 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.49.0: FB-164 ingreso según productor (propio con campo / tercero) y viajes del mismo cereal; FB-165 servicios propios como gasto del campo en el estado agrícola; pruebas y navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

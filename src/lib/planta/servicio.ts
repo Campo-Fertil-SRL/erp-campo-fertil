@@ -4,7 +4,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
-import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES } from "./calculos";
+import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO } from "./calculos";
 
 export type Errores = Record<string, string>;
 export const numeroIngreso = (n: number) => `I-${String(n).padStart(5, "0")}`;
@@ -66,8 +66,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
   const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
   const tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
-  const estado = x.estadoServicios || "PENDIENTE";
-  if (!ESTADOS_SERVICIO.some(([k]) => k === estado)) e.estadoServicios = "Estado inválido";
+  if (x.estadoServicios && !ESTADOS_SERVICIO.some(([k]) => k === x.estadoServicios)) e.estadoServicios = "Estado inválido";
   const siloId = directo ? null : id(x.siloId);
   const viajeId = id(x.viajeId);
   const alicuota = await parametroNumero("IVA_SERVICIOS_PLANTA", 21);
@@ -84,16 +83,23 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
     if (!(await tx.productoCarga.findFirst({ where: { id: productoId!, activo: true } }))) ref.productoId = "Cereal inválido";
     if (!(await tx.cliente.findFirst({ where: { id: productorId!, OR: [{ activo: true }, { id: actual?.productorId ?? 0 }] } }))) ref.productorId = "Productor inválido";
     if (siloId && !(await tx.siloPlanta.findFirst({ where: { id: siloId, activo: true } }))) ref.siloId = "Silo inválido";
+    // FB-164: Campo Fértil (cliente interno) es siempre propio y con su campo; un tercero no es propio ni lleva campo
+    const productor = await tx.cliente.findUnique({ where: { id: productorId! }, select: { interno: true } });
+    if (productor?.interno) {
+      if (x.operacion !== "PROPIO") ref.operacion = "El cereal de Campo Fértil es propio";
+      if (!id(x.campoId)) ref.campoId = "Elegí el campo";
+    } else if (productor && x.operacion === "PROPIO") ref.operacion = "Para un tercero elegí acopio, compra o canje";
     if (viajeId) {
       const v = await tx.viaje.findUnique({ where: { id: viajeId }, include: { ingresoPlanta: true } });
       if (!v || v.estado === "CANCELADO") ref.viajeId = "Viaje inexistente o anulado";
+      else if (v.productoId !== productoId) ref.viajeId = "El viaje es de otro cereal";
       else if (v.ingresoPlanta && v.ingresoPlanta.id !== ingresoId && !v.ingresoPlanta.anulado) ref.viajeId = `Ese viaje ya tiene el ingreso ${numeroIngreso(v.ingresoPlanta.numero)}`;
     }
     if (Object.keys(ref).length) return { ok: false as const, errores: ref };
     const data = {
       fecha: fecha!, fechaCartaPorte: fechaDe(x.fechaCartaPorte), localidad: txt(x.localidad), romaneo: txt(x.romaneo, 40), cartaPorte: txt(x.cartaPorte, 40), ctg: txt(x.ctg, 40),
       productoId: productoId!, productorId: productorId!, operacion: x.operacion,
-      campoId: id(x.campoId), campoTexto: txt(x.campoTexto), loteId: id(x.loteId), campaniaId: id(x.campaniaId),
+      ...(x.operacion === "PROPIO" ? { campoId: id(x.campoId), loteId: id(x.loteId), campaniaId: id(x.campaniaId) } : { campoId: null, loteId: null, campaniaId: null }),
       viajeId, transporte: viajeId ? null : txt(x.transporte), chofer: viajeId ? null : txt(x.chofer), patente: viajeId ? null : txt(x.patente, 20), directo,
       kgDeclarado, kgConMermaDeclarado, mermaDeclarada,
       kgSinMerma: kgSinMerma!, mermaKg, kgConMerma: c.kgConMerma,
@@ -102,7 +108,9 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
       precioParitaria: precios.precioParitaria?.toString() ?? null, precioSecado: precios.precioSecado?.toString() ?? null, precioFumigacion: precios.precioFumigacion?.toString() ?? null, precioInhibidor: precios.precioInhibidor?.toString() ?? null,
       usdParitaria: c.usdParitaria.toString(), usdSecado: c.usdSecado.toString(), usdFumigacion: c.usdFumigacion.toString(), usdInhibidor: c.usdInhibidor.toString(), totalUsd: c.totalUsd.toString(),
       tipoCambio: tipoCambio?.toString() ?? null, netoServicios: c.neto.toString(), ivaServicios: c.iva.toString(), totalServicios: c.total.toString(),
-      estadoServicios: estado, numeroFactura: txt(x.numeroFactura, 40), obsServicios: txt(x.obsServicios, 1000), usuarioId,
+      // FB-165: el estado y la factura se manejan en Servicios a productores; lo propio no se factura (gasto del campo)
+      estadoServicios: x.operacion === "PROPIO" ? ESTADO_INTERNO : x.estadoServicios || (actual && actual.estadoServicios !== ESTADO_INTERNO ? actual.estadoServicios : "PENDIENTE"),
+      numeroFactura: x.operacion === "PROPIO" ? null : x.numeroFactura !== undefined ? txt(x.numeroFactura, 40) : actual?.numeroFactura ?? null, obsServicios: txt(x.obsServicios, 1000), usuarioId,
     };
     const g = actual ? await tx.ingresoPlanta.update({ where: { id: actual.id }, data }) : await tx.ingresoPlanta.create({ data });
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual, despues: g }, tx);
@@ -154,7 +162,7 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
   if (Object.values(nuevos).every((v) => v === null) && tc === null) return { ok: true as const, cambiados: 0 };
   const alicuota = await parametroNumero("IVA_SERVICIOS_PLANTA", 21);
   return prisma.$transaction(async (tx) => {
-    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false } });
+    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false, estadoServicios: { not: ESTADO_INTERNO } } });
     for (const i of ingresos) {
       const vale = (n: number | null, actual: { toString(): string } | null) => (n !== null ? n : actual === null ? null : Number(actual.toString()));
       const precios = {

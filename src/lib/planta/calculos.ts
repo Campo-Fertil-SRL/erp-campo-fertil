@@ -7,6 +7,9 @@ import { Decimal } from "decimal.js";
 
 export const OPERACIONES: [string, string][] = [["PROPIO", "Propio (campo nuestro)"], ["ACOPIO", "Acopio de un tercero (sigue siendo de él)"], ["COMPRA", "Compra a un tercero"], ["CANJE", "Canje con un tercero"]];
 export const ESTADOS_SERVICIO: [string, string][] = [["PENDIENTE", "Pendiente"], ["FACTURADO", "Facturado"], ["COBRADO", "Cobrado"], ["DESCONTADO", "Descontado"]];
+/** FB-165: los servicios del cereal propio (Campo Fértil) no se facturan: son gasto del campo (estado agrícola). */
+export const ESTADO_INTERNO = "INTERNO";
+export const nombreEstadoServicio = (k: string) => (k === ESTADO_INTERNO ? "Propio: gasto del campo" : ESTADOS_SERVICIO.find(([x]) => x === k)?.[1] ?? k);
 export const SERVICIOS: [string, string][] = [["PARITARIA", "Paritaria (carga y descarga)"], ["SECADO", "Secado"], ["FUMIGACION", "Fumigación"], ["INHIBIDOR", "Inhibidor de olor"]];
 
 export interface EntradaCalculo {

@@ -43,7 +43,7 @@ export async function estadoServiciosAccion(f: FormData) {
   const precios = Object.fromEntries(["precioParitaria", "precioSecado", "precioFumigacion", "precioInhibidor", "tipoCambio"].map((k) => [k, String(f.get(k) ?? "")]));
   const rp = await cambiarPreciosServicios(ids, precios, u.id);
   if (!rp.ok) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent(rp.mensaje)}`);
-  const antes = await prisma.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false } });
+  const antes = await prisma.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false, estadoServicios: { not: "INTERNO" } } });
   await prisma.$transaction(async (tx) => {
     for (const i of antes) {
       await tx.ingresoPlanta.update({ where: { id: i.id }, data: { estadoServicios: estado, ...(factura ? { numeroFactura: factura } : {}) } });

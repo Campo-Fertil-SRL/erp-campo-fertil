@@ -16,11 +16,12 @@ export default async function ServiciosPlanta({ searchParams }: { searchParams: 
   const u = await requerirPermisoPagina("planta.ver");
   const sp = await searchParams;
   const estado = ESTADOS_SERVICIO.some(([k]) => k === sp.estado) ? sp.estado : sp.estado === "todos" ? undefined : "PENDIENTE";
-  const where = { anulado: false, totalUsd: { gt: 0 }, ...(sp.productor ? { productorId: Number(sp.productor) } : {}), ...(estado ? { estadoServicios: estado } : {}) };
+  // FB-165: lo de Campo Fértil (propio) no se factura: no aparece acá (va como gasto del campo)
+  const where = { anulado: false, totalUsd: { gt: 0 }, estadoServicios: { not: "INTERNO" }, ...(sp.productor ? { productorId: Number(sp.productor) } : {}), ...(estado ? { estadoServicios: estado } : {}) };
   const [ingresos, productores, resumen] = await Promise.all([
     prisma.ingresoPlanta.findMany({ where, include: { productor: true, producto: true }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], take: 2000 }),
-    prisma.cliente.findMany({ where: { ingresosPlanta: { some: { totalUsd: { gt: 0 } } } }, orderBy: { razonSocial: "asc" } }),
-    prisma.ingresoPlanta.groupBy({ by: ["productorId", "estadoServicios"], where: { anulado: false, totalUsd: { gt: 0 } }, _sum: { totalServicios: true } }),
+    prisma.cliente.findMany({ where: { ingresosPlanta: { some: { totalUsd: { gt: 0 }, estadoServicios: { not: "INTERNO" } } } }, orderBy: { razonSocial: "asc" } }),
+    prisma.ingresoPlanta.groupBy({ by: ["productorId", "estadoServicios"], where: { anulado: false, totalUsd: { gt: 0 }, estadoServicios: { not: "INTERNO" } }, _sum: { totalServicios: true } }),
   ]);
   const volver = `/planta/servicios?${new URLSearchParams(Object.entries({ productor: sp.productor ?? "", estado: sp.estado ?? "" }).filter(([, x]) => x))}`;
   const total = ingresos.reduce((a, i) => a + Number(i.totalServicios), 0);

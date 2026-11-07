@@ -49,12 +49,20 @@ describe("FB-084: estado de resultados agrícola por campo", () => {
       { ciclo: "2026/2027", fecha: f("2026-12-31"), rubro: "INTERNET", descripcion: "Anulado", importe: "999", anulado: true },
     ] });
 
+    // FB-165: servicios de planta del cereal propio de B (no se facturan) = gasto del campo; los de un tercero, no
+    const prod = await prisma.productoCarga.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });
+    const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
+    const ter = await prisma.cliente.create({ data: { razonSocial: "Tercero" } });
+    const ing = (o: Record<string, unknown>) => prisma.ingresoPlanta.create({ data: { fecha: f("2027-04-10"), productoId: prod.id, kgSinMerma: 30000, kgConMerma: 30000, netoServicios: "50000", totalServicios: "60500", ...o } as never });
+    await ing({ productorId: cf.id, operacion: "PROPIO", campoId: b.id, campaniaId: camp.id, estadoServicios: "INTERNO" });
+    await ing({ productorId: ter.id, operacion: "ACOPIO", campoId: b.id });
+    await ing({ productorId: cf.id, operacion: "PROPIO", campoId: b.id, fecha: f("2028-08-10") }); // otra campaña
     await prisma.cotizacion.create({ data: { tipo: "DOLAR", fecha: f("2027-01-15"), valor: "1400", fuente: "MANUAL" } });
     const r = await estadoAgricola("2026/2027", { hoy: f("2027-01-15") });
     const A = r.campos.find((c) => c.campoId === a.id)!, B = r.campos.find((c) => c.campoId === b.id)!;
     const v = (c: typeof A, k: keyof typeof A.lineas) => s(c.lineas[k].ars);
     expect([v(A, "semilla"), v(A, "combustible"), v(A, "comFumigadores"), v(A, "movSuelo"), v(A, "manoObra"), v(A, "luz"), v(A, "arrendamiento")]).toEqual(["3500000", "600000", "900000", "2000000", "2000000", "0", "100000"]);
-    expect([v(B, "manoObra"), v(B, "luz"), v(B, "internet"), v(B, "arrendamiento")]).toEqual(["1000000", "150000", "0", "0"]);
+    expect([v(B, "manoObra"), v(B, "luz"), v(B, "internet"), v(B, "arrendamiento"), v(B, "planta"), v(A, "planta")]).toEqual(["1000000", "150000", "0", "0", "50000", "0"]);
     expect(B.avisos.join()).toMatch(/Arrendamiento: Falta cargar/);
     expect(A.lineas.manoObra.items[0].detalle).toMatch(/100 de 150 ha/);
     expect(s(A.costos.ars)).toBe(String(3500000 + 600000 + 900000 + 2000000 + 2000000 + 100000));
