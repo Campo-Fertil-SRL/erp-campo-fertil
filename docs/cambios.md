@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.52.0 — Ingreso a planta: CTG del viaje, puntos redondeados y dólar BNA propuesto (2026-11-07)
+- **CTG del viaje** (FB-168): al elegir el viaje en un ingreso a planta (o al registrarlo desde el viaje), el campo **CTG** se completa con el CTG / RTO del viaje.
+- **Puntos de humedad redondeados al entero** para el secado: 3,6 → 4; 3,5 → 4; 3,4 → 3. Rige para los ingresos nuevos y los que se editen o se recalculen al facturar; los ya guardados conservan su cálculo.
+- **Dólar oficial venta BNA propuesto**: se completa solo con la cotización del día del ingreso (o la última anterior) que ya trae el sistema, y cambia si se cambia la fecha. Se puede escribir otro valor (queda el escrito); debajo se ve el BNA del día con «usar este». Si se guarda vacío, se toma el BNA del día.
+
 ## v0.51.0 — Viajes con «Ingreso en planta» (2026-11-07)
 - **Nuevo tilde «Ingreso en planta» en el viaje** (FB-167), junto a «Se afora»: marca los viajes que descargan en nuestra planta. En los viajes finalizados (o importados) se marca o se quita desde la ficha del viaje con el botón **«Marcar / Quitar “Ingreso en planta”»** (no cambia importes y queda en la auditoría). La planilla de importación de viajes acepta la columna opcional **«Ingreso en planta»** (Sí / X).
 - **Al cargar un ingreso a planta**, el campo Viaje ofrece **solo los viajes marcados «Ingreso en planta» del mismo cereal** que todavía no tienen su ingreso, y el sistema lo controla al guardar. El botón «Registrar ingreso en planta» de la ficha del viaje aparece en los viajes marcados.

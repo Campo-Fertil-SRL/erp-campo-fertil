@@ -308,6 +308,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-07 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.49.0: FB-164 ingreso según productor (propio con campo / tercero) y viajes del mismo cereal; FB-165 servicios propios como gasto del campo en el estado agrícola; pruebas y navegador |
 | 2026-11-07 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | v0.50.0: FB-166 tipografía Inter centralizada, jerarquía, tablas, contraste y selector de tamaño de letra; revisión en navegador |
 | 2026-11-07 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.51.0: FB-167 «Ingreso en planta» en el viaje (tilde, botón en la ficha, columna de importación, filtro y control en el ingreso a planta; migración aditiva; pruebas y navegador) |
+| 2026-11-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.52.0: FB-168 CTG del viaje en el ingreso, puntos redondeados, dólar BNA propuesto editable; pruebas y navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
