@@ -40,6 +40,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           viajeIda: { include: { destino: true } },
           cosecha: { include: { siembra: true } },
           comisionRegla: true,
+          ingresoPlanta: { select: { id: true, numero: true, anulado: true } }, // FB-160
           liquidacion: true,
           transportista: true,
           viajeRetorno: { include: { gastos: true, destino: true } },
@@ -62,6 +63,9 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
     <>
       <Encabezado titulo={`Viaje ${numeroViaje(v.numero)}`} subtitulo={`${fecha(v.fecha)} · ${v.cliente.razonSocial}`} volver="/viajes">
         <Insignia color={e.color}>{e.nombre}</Insignia>
+        {/* FB-160: el ingreso a planta que trajo este viaje */}
+        {v.ingresoPlanta && !v.ingresoPlanta.anulado ? <Link href={`/planta/${v.ingresoPlanta.id}`} className="btn-secundario">Ingreso a planta I-{String(v.ingresoPlanta.numero).padStart(5, "0")}</Link>
+          : v.estado !== "CANCELADO" && tienePermiso(u, "planta.crear") && <Link href={`/planta/nuevo?viaje=${v.id}`} className="btn-secundario">Registrar ingreso en planta</Link>}
         {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}

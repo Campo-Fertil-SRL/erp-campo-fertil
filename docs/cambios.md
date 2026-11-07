@@ -1,5 +1,15 @@
 # Registro de cambios
 
+## v0.47.0 — Módulo Planta: ingresos de cereal, stock, servicios y precios (2026-11-07)
+- **Nuevo módulo «Planta»** (FB-160), en el menú con: Ingresos, Stock de cereal, Servicios a productores, Silos y Precios de servicios.
+- **Ingresos a planta**, con los datos de la planilla: fecha, fecha de carta de porte, localidad, romaneo, carta de porte, CTG, cereal, productor, campo, transporte, chofer; **lo declarado** por el productor (kg, kg con merma, mermas) y **lo medido por la planta** (kg sin merma, merma, kg con merma = a liquidar, humedad, a cuánto se dejó, puntos, PH, factor de calidad, silo, observaciones). Muestra la diferencia con lo declarado.
+- **De quién es el cereal**: propio (con campo, lote y campaña), **acopio** de un tercero (sigue siendo de él), **compra** o **canje**. **«Directo»**: no entra a planta, no mueve stock.
+- **Flete**: desde un viaje de Transporte (botón **«Registrar ingreso en planta»** en el viaje, que completa los datos) o a cargo del productor (transporte, chofer y patente a mano). Un viaje tiene un solo ingreso.
+- **Servicios al productor**: paritaria y fumigación = kg sin merma × precio / 1000; secado = kg sin merma × precio × puntos / 1000, en U$D, pasados a pesos con el dólar oficial venta BNA, más IVA 21 %. **Lista de precios** general y por cliente (ej. Campo Fértil U$D 3), que se propone en cada ingreso y se puede cambiar ahí.
+- **Servicios a productores**: saldo de cada productor por estado (pendiente, facturado, cobrado, descontado) y la lista de ingresos con sus servicios; se tildan y se pasan de estado (con N° de factura).
+- **Stock de cereal** por cereal, silo y dueño (propio o cada tercero en acopio). Los egresos se agregan en la próxima etapa.
+- **Silos** de la planta y **humedad base** de cada cereal (Productos transportados).
+
 ## v0.46.0 — Unificar clientes repetidos; popup por cliente y camión con el camión como título (2026-11-05)
 - **Unificar clientes** (FB-159): en **Clientes → «Unificar clientes»** se elige el cliente que queda (con el nombre correcto) y los repetidos (ej. «Wagner Ruben» → «Wagner»; arriba se sugieren los parecidos). Todos sus viajes, facturas y notas, cobranzas, tarifas y reglas de comisión pasan al que queda, en una sola operación. Los repetidos no se borran: quedan dados de baja y su nombre se recuerda, así una planilla de viajes que traiga «Wagner Ruben» se carga en «Wagner» (lo avisa la vista previa), y el alta rápida desde un viaje también lo respeta. Si el que queda no tenía CUIT, toma el del repetido. Queda en la auditoría.
 - **Popup del resultado de camiones, «Por cliente y camión»** (FB-158): cada camión aparece como título, con su cantidad y subtotal, y debajo la lista de sus clientes.

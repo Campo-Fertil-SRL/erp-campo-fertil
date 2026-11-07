@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { tienePermiso } from "@/lib/auth-core";
+import { prisma } from "@/lib/db";
+import { Aviso, Encabezado, Insignia } from "@/components/ui";
+import { fecha, fechaInput } from "@/lib/formato";
+import { opcionesIngreso } from "@/lib/planta/consultas";
+import { numeroIngreso } from "@/lib/planta/servicio";
+import { numeroViaje } from "@/lib/viajes/calculos";
+import { FormIngreso } from "../FormIngreso";
+import { anularIngresoAccion, guardarIngresoAccion } from "../acciones";
+
+const MSJ: Record<string, string> = { creado: "Ingreso guardado.", editado: "Cambios guardados.", anulado: "Ingreso anulado." };
+
+export default async function FichaIngreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const u = await requerirPermisoPagina("planta.ver");
+  const id = Number((await params).id);
+  const sp = await searchParams;
+  const i = Number.isInteger(id) ? await prisma.ingresoPlanta.findUnique({ where: { id }, include: { viaje: true, producto: true, productor: true } }) : null;
+  if (!i) notFound();
+  const o = await opcionesIngreso(i.viajeId);
+  const s = (x: unknown) => (x === null || x === undefined ? "" : String(x).replace(".", ","));
+  const valores: Record<string, string> = {
+    fecha: fechaInput(i.fecha), fechaCartaPorte: i.fechaCartaPorte ? fechaInput(i.fechaCartaPorte) : "", localidad: i.localidad ?? "", romaneo: i.romaneo ?? "", cartaPorte: i.cartaPorte ?? "", ctg: i.ctg ?? "",
+    productoId: String(i.productoId), productorId: String(i.productorId), operacion: i.operacion, campoId: s(i.campoId), campoTexto: i.campoTexto ?? "", loteId: s(i.loteId), campaniaId: s(i.campaniaId),
+    viajeId: s(i.viajeId), transporte: i.transporte ?? "", chofer: i.chofer ?? "", patente: i.patente ?? "", directo: i.directo ? "1" : "",
+    kgDeclarado: s(i.kgDeclarado), kgConMermaDeclarado: s(i.kgConMermaDeclarado), mermaDeclarada: s(i.mermaDeclarada),
+    kgSinMerma: String(i.kgSinMerma), mermaKg: String(i.mermaKg), humedad: s(i.humedad), humedadFinal: s(i.humedadFinal), ph: s(i.ph), factor: s(i.factor), siloId: s(i.siloId), observaciones: i.observaciones ?? "",
+    precioParitaria: s(i.precioParitaria), precioSecado: s(i.precioSecado), precioFumigacion: s(i.precioFumigacion), tipoCambio: s(i.tipoCambio),
+    estadoServicios: i.estadoServicios, numeroFactura: i.numeroFactura ?? "", obsServicios: i.obsServicios ?? "",
+  };
+  const puedeEditar = !i.anulado && tienePermiso(u, "planta.editar");
+  return (
+    <>
+      <Encabezado titulo={`Ingreso ${numeroIngreso(i.numero)}`} subtitulo={`${fecha(i.fecha)} · ${i.producto.nombre} · ${i.productor.razonSocial}${i.anulado ? " · ANULADO" : ""}`} volver="/planta">
+        {i.anulado && <Insignia color="red">Anulado</Insignia>}
+      </Encabezado>
+      {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
+      {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {i.anulado && <Aviso tipo="info">Anulado: {i.motivoAnulacion}. No suma stock ni servicios.</Aviso>}
+      {i.viaje && <p className="mb-3 text-sm">Viaje: <Link className="text-marca-700 hover:underline" href={`/viajes/${i.viaje.id}`}>{numeroViaje(i.viaje.numero)}</Link> (flete, tarifa y facturación del flete)</p>}
+      {puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {!i.anulado && tienePermiso(u, "planta.anular") && (
+        <form action={anularIngresoAccion.bind(null, i.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
+          <label className="block flex-1"><span className="etiqueta">Anular el ingreso (deja de sumar stock y servicios)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
+          <button className="btn-peligro">Anular</button>
+        </form>
+      )}
+    </>
+  );
+}

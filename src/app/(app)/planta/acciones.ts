@@ -1,0 +1,67 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { anularIngreso, guardarIngreso, type EntradaIngreso } from "@/lib/planta/servicio";
+import { prisma } from "@/lib/db";
+import { auditar } from "@/lib/auditoria";
+import { parsearNumero } from "@/lib/validaciones";
+import { ESTADOS_SERVICIO, SERVICIOS } from "@/lib/planta/calculos";
+
+export type EstadoIngreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
+
+export async function guardarIngresoAccion(id: number | null, _p: EstadoIngreso, f: FormData): Promise<EstadoIngreso> {
+  const valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
+  let nuevoId: number;
+  try {
+    const u = await requerirPermiso(id ? "planta.editar" : "planta.crear");
+    const r = await guardarIngreso(valores as unknown as EntradaIngreso, id, u.id);
+    if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
+    nuevoId = r.id;
+  } catch (e) { return { mensaje: (e as Error).message, valores }; }
+  revalidatePath("/planta");
+  redirect(`/planta/${nuevoId}?ok=${id ? "editado" : "creado"}`);
+}
+
+export async function anularIngresoAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("planta.anular");
+  const r = await anularIngreso(id, String(f.get("motivo") ?? ""), u.id);
+  if (!r.ok) redirect(`/planta/${id}?error=${encodeURIComponent(r.error)}`);
+  revalidatePath("/planta");
+  redirect(`/planta/${id}?ok=anulado`);
+}
+
+/** Cambia el estado de los servicios de varios ingresos (FB-160): facturado (con N° de factura), cobrado, descontado. */
+export async function estadoServiciosAccion(f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const ids = f.getAll("ingreso").map(Number).filter(Boolean);
+  const estado = String(f.get("estado") ?? "");
+  const factura = String(f.get("numeroFactura") ?? "").trim().slice(0, 40) || null;
+  const volver = String(f.get("volver") ?? "/planta/servicios");
+  if (!ids.length || !ESTADOS_SERVICIO.some(([k]) => k === estado)) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent("Tildá los ingresos y elegí el estado")}`);
+  const antes = await prisma.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false } });
+  await prisma.$transaction(async (tx) => {
+    for (const i of antes) {
+      await tx.ingresoPlanta.update({ where: { id: i.id }, data: { estadoServicios: estado, ...(factura ? { numeroFactura: factura } : {}) } });
+      await auditar({ usuarioId: u.id, operacion: "EDITAR", modulo: "planta", registroId: i.id, antes: { estadoServicios: i.estadoServicios, numeroFactura: i.numeroFactura }, despues: { estadoServicios: estado, numeroFactura: factura ?? i.numeroFactura } }, tx);
+    }
+  });
+  revalidatePath("/planta/servicios");
+  redirect(`${volver}${volver.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`${antes.length} ingreso(s) pasaron a ${ESTADOS_SERVICIO.find(([k]) => k === estado)?.[1]}`)}`);
+}
+
+/** Precio de un servicio (general o de un cliente), en U$D por tonelada (FB-160). Vacío = se borra el precio del cliente. */
+export async function guardarPrecioAccion(f: FormData) {
+  const u = await requerirPermiso("planta.configurar");
+  const servicio = String(f.get("servicio") ?? "");
+  const clienteId = Number(f.get("clienteId")) || null;
+  const p = parsearNumero(String(f.get("precio") ?? ""));
+  if (!SERVICIOS.some(([k]) => k === servicio) || p === "NaN" || (p !== null && Number(p) < 0)) redirect(`/planta/precios?error=${encodeURIComponent("Precio inválido")}`);
+  const actual = await prisma.precioServicioPlanta.findFirst({ where: { servicio, clienteId } });
+  if (p === null) { if (actual && clienteId) await prisma.precioServicioPlanta.delete({ where: { id: actual.id } }); }
+  else if (actual) await prisma.precioServicioPlanta.update({ where: { id: actual.id }, data: { precioUsd: p, usuarioId: u.id } });
+  else await prisma.precioServicioPlanta.create({ data: { servicio, clienteId, precioUsd: p, usuarioId: u.id } });
+  await auditar({ usuarioId: u.id, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: actual?.id, antes: actual, despues: { servicio, clienteId, precioUsd: p } });
+  revalidatePath("/planta/precios");
+  redirect("/planta/precios?ok=1");
+}
