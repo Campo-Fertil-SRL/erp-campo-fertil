@@ -7,6 +7,7 @@ import {
   confirmarImportacionCamposNuevos, confirmarImportacionLotes, prepararImportacionCamposNuevos, prepararImportacionLotes, MAX_FILAS_CAMPOS_LOTES,
   type FilaCampoNuevo, type FilaLote, type PreviaCamposNuevos, type PreviaLotes, type ResultadoCamposNuevos, type ResultadoLotes,
 } from "@/lib/agro/importarCamposLotes";
+import { confirmarImportacionLotesSueltos, prepararImportacionLotesSueltos, type FilaLoteSuelto, type PreviaLotesSueltos, type ResultadoLotesSueltos } from "@/lib/agro/lotesCampos";
 
 export type EstadoAgro = { error?: string; errores?: string[]; previa?: PreviaCamposNuevos | PreviaLotes; archivo?: string; resultado?: ResultadoCamposNuevos | ResultadoLotes } | undefined;
 
@@ -60,6 +61,30 @@ export async function confirmarLotesAccion(_p: EstadoAgro, f: FormData): Promise
     await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: "lotes", despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, ...r.r } });
     revalidatePath("/campos");
     revalidatePath("/siembras");
+    return { resultado: r.r };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
+// ─── FB-162: lotes sin campaña, eligiendo a qué campo corresponde cada uno ───
+export type EstadoLotesSueltos = { error?: string; errores?: string[]; previa?: PreviaLotesSueltos; archivo?: string; resultado?: ResultadoLotesSueltos } | undefined;
+
+export async function revisarLotesSueltosAccion(_p: EstadoLotesSueltos, f: FormData): Promise<EstadoLotesSueltos> {
+  try {
+    await requerirPermiso("lotes.crear");
+    const a = await archivoDe(f, "Lotes");
+    return { previa: await prepararImportacionLotesSueltos(a.matriz), archivo: a.nombre };
+  } catch (e) { return { error: (e as Error).message }; }
+}
+
+export async function confirmarLotesSueltosAccion(_p: EstadoLotesSueltos, f: FormData): Promise<EstadoLotesSueltos> {
+  try {
+    const u = await requerirPermiso("lotes.crear");
+    const filas = filasDe<FilaLoteSuelto>(f);
+    const r = await confirmarImportacionLotesSueltos(filas, u.id);
+    if (!r.ok) return { error: "No se guardó nada: hay filas con errores.", errores: r.errores };
+    await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: "lotes", despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, ...r.r } });
+    revalidatePath("/lotes");
+    revalidatePath("/campos");
     return { resultado: r.r };
   } catch (e) { return { error: (e as Error).message }; }
 }

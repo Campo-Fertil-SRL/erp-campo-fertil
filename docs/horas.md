@@ -297,6 +297,9 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-07 | — | — | 4 h 10 m | Autónomo | Desarrollo | 10 | v0.48.0: FB-161 motor de rentabilidad (importes trazables por mes), agrupación por tractor/acoplado/conjunto/flota, vista por viaje, cierres y ajustes, gastos compartidos, pantallas y exportación Excel/PDF |
 | 2026-11-07 | — | — | 0 h 45 m | Autónomo | Pruebas automáticas | 10 | FB-161: 12 pruebas con casos controlados (dos acoplados, retorno vacío y cargado, depreciación, gasto compartido, equipo sin viajes, baja, cierre) + suite completa (289) + navegador |
 | 2026-11-07 | — | — | 0 h 20 m | Autónomo | Correcciones | 10 | FB-161: método de depreciación por defecto en fichas existentes, textos de indicadores y del reparto |
+| 2026-11-07 | — | — | 0 h 15 m | Interactivo | Análisis/diseño | 10 | FB-162: análisis del pedido (campos y lotes por separado; lotes con nombres que no coinciden con el campo) |
+| 2026-11-07 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.48.0: FB-162 importar lotes sin campaña eligiendo el campo, campos sin arrendamiento obligatorio, pasar lotes a otro campo, planilla de lotes |
+| 2026-11-07 | — | — | 0 h 20 m | Interactivo | Pruebas automáticas | 10 | FB-162: 3 pruebas nuevas + suite completa (292) + navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

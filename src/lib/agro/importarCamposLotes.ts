@@ -16,14 +16,14 @@ import { limitesCiclo } from "./ocupacion";
 export const MAX_FILAS_CAMPOS_LOTES = 2000;
 
 export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/$]+/g, " ").trim();
-const titulo = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : s).trim();
-const dec = (t: string | null) => { const p = numeroPlanilla(t ? t.replace(/^(u\$s|us\$|usd|ars)\s*/i, "") : t); return p === null ? null : p === "NaN" ? "NaN" : p; };
+export const titulo = (s: string) => (s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s(-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : s).trim();
+export const dec = (t: string | null) => { const p = numeroPlanilla(t ? t.replace(/^(u\$s|us\$|usd|ars)\s*/i, "") : t); return p === null ? null : p === "NaN" ? "NaN" : p; };
 
 type Matriz = string[][];
 interface Leida<C extends string> { filas: { f: string[]; n: number }[]; val: (f: string[], c: C) => string; usos: { titulo: string; uso: string }[] }
 
 /** Busca la fila de títulos (puede haber filas de título antes) y devuelve las filas de datos sin las de ejemplo. */
-function leer<C extends string>(matriz: Matriz, sinonimos: [C, RegExp][], nombres: Record<C, string>, obligatorias: C[]): Leida<C> {
+export function leer<C extends string>(matriz: Matriz, sinonimos: [C, RegExp][], nombres: Record<C, string>, obligatorias: C[]): Leida<C> {
   const utiles = matriz.map((f, i) => ({ f, n: i + 1 })).filter(({ f }) => f.some((c) => String(c ?? "").trim() !== ""));
   if (!utiles.length) throw new Error("El archivo está vacío");
   const detectar = (enc: string[]) => {
@@ -82,7 +82,7 @@ const monedaDe = (t: string) => { const n = norm(t); return !n ? null : /usd|u\$
 const granoDe = (t: string): Grano | "?" | null => { const n = norm(t); if (!n) return null; return GRANOS.find((g) => norm(NOMBRE_GRANO[g]) === n) ?? "?"; };
 
 export async function prepararImportacionCamposNuevos(matriz: Matriz): Promise<PreviaCamposNuevos> {
-  const l = leer(matriz, SIN_CAMPO, NOM_CAMPO, ["campo", "hectareas"]);
+  const l = leer(matriz, SIN_CAMPO, NOM_CAMPO, ["campo"]);
   const filas: FilaCampoNuevo[] = l.filas
     .filter(({ f }) => l.val(f, "campo") || l.val(f, "hectareas"))
     .map(({ f, n }) => {
@@ -107,17 +107,20 @@ async function analizarCampos(filas: FilaCampoNuevo[], db: Tx | typeof prisma = 
     f.errores = []; f.avisos = [];
     const t = f.textos;
     if (!f.campo) f.errores.push("falta el nombre del campo");
-    if (f.hectareas === null) f.errores.push("faltan las hectáreas totales");
+    // Lo que falta no impide importar (el campo queda «a revisar» para completarlo); lo que está mal escrito, sí
+    const faltan: string[] = [];
+    if (f.hectareas === null) faltan.push("hectáreas totales");
     else if (f.hectareas === "NaN" || Number(f.hectareas) <= 0) f.errores.push(`hectáreas inválidas “${t.hectareas}”`);
-    if (!f.tenencia) f.errores.push("falta la tenencia (Propio o Alquilado)");
+    if (!f.tenencia) faltan.push("tenencia (queda Propio)");
     else if (f.tenencia === "?") f.errores.push(`tenencia “${t.tenencia}” inválida (Propio o Alquilado)`);
     if (f.inicio === "?") f.errores.push(`inicio del contrato “${t.inicio}” inválido (dd/mm/aaaa)`);
     if (f.vencimiento === "?") f.errores.push(`vencimiento del contrato “${t.vencimiento}” inválido (dd/mm/aaaa)`);
     if (f.inicio && f.vencimiento && f.inicio !== "?" && f.vencimiento !== "?" && f.vencimiento < f.inicio) f.errores.push("el vencimiento es anterior al inicio del contrato");
-    if (!f.forma) f.errores.push("falta la forma del arrendamiento (Monto por ha, Grano por ha o Kilos de carne por ha)");
+    if (!f.forma) faltan.push("forma del arrendamiento");
     else if (f.forma === "?") f.errores.push(`forma del arrendamiento “${t.forma}” inválida (Monto por ha, Grano por ha o Kilos de carne por ha)`);
-    if (f.valorHa === null) f.errores.push("falta el valor por ha");
+    if (f.valorHa === null) faltan.push("valor por ha");
     else if (f.valorHa === "NaN" || Number(f.valorHa) <= 0) f.errores.push(`valor por ha inválido “${t.valor}”`);
+    if (faltan.length) f.avisos.push(`faltan ${faltan.join(", ")}: el campo queda «a revisar» para completarlo`);
     if (f.forma === "MONTO_HA") {
       if (!f.moneda) f.errores.push("falta la moneda (Pesos o USD)");
       else if (f.moneda === "?") f.errores.push(`moneda “${t.moneda}” inválida (Pesos o USD)`);
@@ -126,7 +129,7 @@ async function analizarCampos(filas: FilaCampoNuevo[], db: Tx | typeof prisma = 
       if (!f.grano) f.errores.push("falta el grano (ej. Soja)");
       else if (f.grano === "?") f.errores.push(`grano “${t.grano}” sin pizarra en Rosario (Soja, Maíz, Trigo, Girasol o Sorgo)`);
     }
-    if (f.tenencia === "PROPIO" && !f.errores.length) f.avisos.push("campo propio: el arrendamiento se toma como valor estimado");
+    if (f.tenencia === "PROPIO" && f.forma && !f.errores.length) f.avisos.push("campo propio: el arrendamiento se toma como valor estimado");
     if (f.tenencia === "ALQUILADO" && !f.vencimiento) f.avisos.push("alquilado sin vencimiento del contrato");
     if (f.campo) {
       const k = norm(f.campo);
@@ -161,21 +164,22 @@ export async function confirmarImportacionCamposNuevos(entrada: FilaCampoNuevo[]
         if (!a) { a = await tx.agronomo.create({ data: { nombre: f.agronomo, revisar: true } }); agronomos.push(a); r.agronomos++; await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "agronomos", registroId: a.id, despues: a }, tx); }
         agronomoId = a.id;
       }
+      // Las celdas vacías no borran lo que ya está cargado
       const data = {
-        superficieTotal: f.hectareas!, tenencia: f.tenencia!,
-        arrendamientoForma: f.forma!, arrendamientoValorHa: f.valorHa!,
-        arrendamientoMoneda: f.forma === "MONTO_HA" ? f.moneda : null, arrendamientoGrano: f.forma === "GRANO_HA" ? f.grano : null,
+        ...(f.hectareas ? { superficieTotal: f.hectareas } : {}), ...(f.tenencia ? { tenencia: f.tenencia } : {}),
+        ...(f.forma ? { arrendamientoForma: f.forma, arrendamientoMoneda: f.forma === "MONTO_HA" ? f.moneda : null, arrendamientoGrano: f.forma === "GRANO_HA" ? f.grano : null } : {}),
+        ...(f.valorHa ? { arrendamientoValorHa: f.valorHa } : {}),
         ...(f.ubicacion ? { ubicacion: f.ubicacion } : {}), ...(f.propietario ? { propietario: f.propietario } : {}),
         ...(f.inicio ? { inicioContrato: new Date(`${f.inicio}T00:00:00Z`) } : {}), ...(f.vencimiento ? { vencimientoContrato: new Date(`${f.vencimiento}T00:00:00Z`) } : {}),
         ...(agronomoId ? { agronomoId } : {}), ...(f.observaciones ? { observaciones: f.observaciones } : {}),
       };
       const existente = campos.find((c) => norm(c.nombre) === norm(f.campo));
       if (existente) {
-        const c = await tx.campo.update({ where: { id: existente.id }, data: { ...data, revisar: false } });
+        const c = await tx.campo.update({ where: { id: existente.id }, data: { ...data, revisar: !(existente.superficieTotal ?? f.hectareas) || !(existente.arrendamientoForma ?? f.forma) || !(existente.arrendamientoValorHa ?? f.valorHa) } });
         r.actualizados++;
         await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: c.id, antes: existente, despues: c }, tx);
       } else {
-        const c = await tx.campo.create({ data: { nombre: f.campo, ...data, revisar: !agronomoId } });
+        const c = await tx.campo.create({ data: { nombre: f.campo, ...data, revisar: !agronomoId || !f.hectareas || !f.forma || !f.valorHa } });
         campos.push(c); r.creados++;
         await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: c.id, despues: c }, tx);
       }
