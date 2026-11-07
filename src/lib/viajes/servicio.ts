@@ -533,7 +533,7 @@ export async function marcarRetorno(idaId: number, estado: "VACIO" | "SIN_RETORN
 
 export async function agregarGasto(viajeId: number, g: { tipo: string; descripcion: string; importe: string; fecha: string }, usuarioId: number): Promise<Errores | null> {
   const e: Errores = {};
-  if (!["PEAJE", "VIATICO", "OTRO"].includes(g.tipo)) e.tipo = "Tipo inválido";
+  if (!["PEAJE", "VIATICO", "CARGA_DESCARGA", "REPARACION", "OTRO"].includes(g.tipo)) e.tipo = "Tipo inválido"; // FB-161: carga/descarga y reparación en viaje
   const imp = parsearNumero(g.importe);
   if (!imp || imp === "NaN" || Number(imp) <= 0) e.importe = "Importe inválido";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(g.fecha)) e.fecha = "Fecha inválida";

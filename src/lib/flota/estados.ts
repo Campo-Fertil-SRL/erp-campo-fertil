@@ -68,7 +68,7 @@ export const CATEGORIA_A_SLUG: Record<string, string> = { CAMION: "camiones", AC
 
 /** FB-145: en tractores y acoplados el estado lo cambian los viajes; a mano solo se marca taller (mantenimiento) o
  *  fuera de servicio, y se vuelve a Disponible desde uno de esos. */
-export const esEstadoManual = (nombre: string) => /taller|mantenimiento|fuera de servicio/i.test(nombre);
+export const esEstadoManual = (nombre: string) => /taller|mantenimiento|fuera de servicio|esperando carga|documentaci/i.test(nombre); // FB-161: paradas por espera de carga o documentación
 export function estadosManualesPermitidos<T extends { nombre: string }>(estados: T[], actual: string): T[] {
   return estados.filter((e) => esEstadoManual(e.nombre) || (e.nombre === "Disponible" && esEstadoManual(actual)));
 }

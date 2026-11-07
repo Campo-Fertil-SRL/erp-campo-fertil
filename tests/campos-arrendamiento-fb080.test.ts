@@ -114,7 +114,8 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
   it("importa campos con su arrendamiento y lotes por campaña; reimportar no duplica", async () => {
     const pc = await prepararImportacionCamposNuevos(leerCsv(campos));
     expect(pc.filas.map((x) => x.campo)).toEqual(["La Esperanza", "San Jorge", "El Propio", "Mal"]);
-    expect(pc.filas[3].errores.join()).toMatch(/hectáreas totales.*tenencia.*forma.*valor/s);
+    expect(pc.filas[3].errores.join()).toMatch(/tenencia.*forma.*valor/s);
+    expect(pc.filas[3].avisos.join()).toMatch(/faltan hectáreas totales/);
     const rc = await confirmarImportacionCamposNuevos(pc.filas.filter((x) => !x.errores.length), actor);
     expect(rc.ok && rc.r).toMatchObject({ creados: 3, actualizados: 0, agronomos: 1 });
     const esp = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } });

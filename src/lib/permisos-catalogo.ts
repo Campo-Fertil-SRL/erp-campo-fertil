@@ -74,6 +74,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
   { codigo: "reportes", nombre: "Reportes (cada reporte exige además el permiso de su módulo)", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
+  { codigo: "rentabilidad_flota", nombre: "Rentabilidad de flota (resultado por equipo, por viaje, cierres y ajustes)", grupo: "Costos", acciones: [...ABM, "configurar"] }, // FB-161
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
   { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
@@ -147,7 +148,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
         ...conAcciones(["liquidaciones", "adelantos", "reglas_comision_chofer"], ["ver", "crear", "editar"]),
         "liquidaciones.revisar", // revisa; la aprobación queda para quien tenga liquidaciones.aprobar (FB-040)
         ...conAcciones(["cuenta_corriente_choferes", "pagos_choferes"], ["ver"]),
-        "rentabilidad.ver", "reportes.ver", "reportes.exportar",
+        "rentabilidad.ver", "rentabilidad_flota.ver", "reportes.ver", "reportes.exportar",
         ...conAcciones(["clientes", "proveedores", "campos", "lotes", "campanias"], ["ver"]),
       ];
     case "MANTENIMIENTO":

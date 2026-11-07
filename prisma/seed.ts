@@ -28,17 +28,19 @@ const TIPOS_EQUIPO: [string, string][] = [
   ["Otra maquinaria", "OTRO"],
 ];
 
-// [nombre, color, cuentaParado]
-const ESTADOS_EQUIPO: [string, string, boolean][] = [
+// [nombre, color, cuentaParado, motivo de parada (FB-161)]
+const ESTADOS_EQUIPO: [string, string, boolean, string?][] = [
   ["Disponible", "green", false],
   ["Asignado", "blue", false],
   ["En viaje", "blue", false],
   ["Cargando", "purple", false],
   ["Descargando", "purple", false],
   ["Regresando", "blue", false],
-  ["Parado", "amber", true],
-  ["Mantenimiento", "orange", true],
-  ["Fuera de servicio", "red", true],
+  ["Parado", "amber", true, "OTRO"],
+  ["Mantenimiento", "orange", true, "MANTENIMIENTO"],
+  ["Fuera de servicio", "red", true, "OTRO"],
+  ["Esperando carga", "amber", true, "ESPERA_CARGA"],
+  ["Documentación", "amber", true, "DOCUMENTACION"],
 ];
 
 async function main() {
@@ -94,8 +96,8 @@ async function main() {
   for (const [nombre, categoria] of TIPOS_EQUIPO) {
     await prisma.tipoEquipo.upsert({ where: { nombre }, update: {}, create: { nombre, categoria } });
   }
-  for (const [i, [nombre, color, cuentaParado]] of ESTADOS_EQUIPO.entries()) {
-    await prisma.estadoEquipo.upsert({ where: { nombre }, update: {}, create: { nombre, color, cuentaParado, orden: (i + 1) * 10 } });
+  for (const [i, [nombre, color, cuentaParado, motivoParada]] of ESTADOS_EQUIPO.entries()) {
+    await prisma.estadoEquipo.upsert({ where: { nombre }, update: {}, create: { nombre, color, cuentaParado, motivoParada: motivoParada ?? null, orden: (i + 1) * 10 } });
   }
   // Parámetros configurables
   const PARAMETROS: [string, string, string, string][] = [
@@ -107,6 +109,7 @@ async function main() {
     ["PUNTO_VENTA", "Punto de venta de facturación", "1", "Punto de venta que se propone al emitir comprobantes de venta"],
     ["DIAS_VENCIMIENTO_FACTURA", "Vencimiento de facturas (días)", "30", "Días que se suman a la fecha de la factura para proponer su vencimiento"],
     ["IVA_FLETES", "Alícuota de IVA de fletes (%)", "21", "Alícuota que se propone al facturar viajes"],
+    ["RENTAB_PORC_INGRESO_ACOPLADO", "Rentabilidad de flota: % del flete que gana el acoplado", "0", "Parte del ingreso de cada viaje que se asigna al acoplado en el estado de resultados por acoplado (0 = todo el ingreso es del tractor y el acoplado es un centro de costo). No cambia el resultado del conjunto ni el de la flota"],
   ];
   for (const [clave, nombre, valor, descripcion] of PARAMETROS) {
     await prisma.parametro.upsert({ where: { clave }, update: { nombre, descripcion }, create: { clave, nombre, valor, descripcion } });

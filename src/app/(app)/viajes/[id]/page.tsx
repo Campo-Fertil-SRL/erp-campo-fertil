@@ -18,7 +18,7 @@ import { agregarGastoAccion, anularGastoAccion, anularViajesAccion, cambiarEstad
 const MOD: Record<string, string> = { POR_TONELADA: "por tonelada", POR_KM: "por km", POR_VIAJE: "por viaje", TONELADA: "por tonelada", FACTURACION: "% de la facturación", VIAJE: "por viaje", KM: "por km" };
 const tarifa = (modalidad: string | null, valor: { toString(): string } | null) =>
   !modalidad || valor == null ? "sin tarifa" : modalidad === "FACTURACION" ? `${num(valor.toString())} % de la facturación` : `${pesos(valor.toString())} ${MOD[modalidad] ?? ""}`;
-const TIPO_GASTO: Record<string, string> = { PEAJE: "Peaje", VIATICO: "Viático", OTRO: "Otro" };
+const TIPO_GASTO: Record<string, string> = { PEAJE: "Peaje", VIATICO: "Viático", CARGA_DESCARGA: "Carga y descarga", REPARACION: "Reparación en viaje", OTRO: "Otro" };
 const MSG: Record<string, string> = { creado: "Viaje creado.", editado: "Cambios guardados.", retorno: "Retorno actualizado." };
 
 function Dato({ t, children }: { t: string; children: React.ReactNode }) {

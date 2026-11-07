@@ -18,6 +18,7 @@ import { costosFlota } from "./rentabilidad";
 import { cero, costoKmDelMes, dec, kmPorOdometro, repartir } from "./calculos";
 import { kmInformados } from "../flota/kmMensual";
 import { lineasPorCategoria } from "../flota/categoriasGasto";
+import { repartirGasto, type CriterioReparto } from "../rentabilidadFlota/calculos";
 
 export const LINEAS = [
   ["facturacion", "Facturación"],
@@ -95,7 +96,7 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
       where: { fecha: { gte: ini, lte: fin }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } },
       include: { cliente: { select: { interno: true, razonSocial: true } }, gastos: { where: { anulado: false } }, chofer: { select: { apellido: true, nombre: true } } },
     }),
-    prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, select: { id: true, categoria: true, patente: true, interno: true } }),
+    prisma.equipo.findMany({ where: { categoria: { in: ["CAMION", "ACOPLADO"] } }, select: { id: true, categoria: true, patente: true, interno: true, valorAsegurado: true } }),
     prisma.unidad.findMany({ where: { activo: true }, select: { camionId: true, acopladoId: true } }),
     prisma.chofer.findMany({ where: { sueldoFijo: { gt: 0 } }, select: { id: true, sueldoFijo: true, apellido: true, nombre: true } }),
     // Ajustes del chofer que van al resultado (FB-102)
@@ -106,6 +107,7 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
     prisma.cargaCombustible.groupBy({ by: ["equipoId"], where: { activo: true, fecha: { lt: ini }, odometro: { not: null } }, _max: { odometro: true } }),
   ]);
   const camiones = equipos.filter((e) => e.categoria === "CAMION").map((e) => e.id);
+  const equiposValor = new Map(equipos.map((e) => [e.id, e.valorAsegurado]));
   const acoplados = equipos.filter((e) => e.categoria === "ACOPLADO").map((e) => e.id);
   const porCamion = new Map<number, Lineas>();
   const de = (id: number) => { if (!porCamion.has(id)) porCamion.set(id, vacias()); return porCamion.get(id)!; };
@@ -194,6 +196,20 @@ async function mesPorCamion(mes: string, det?: ItemDetalle[]) {
       const km = indicadores.get(t)?.km ?? 0;
       if (km > 0) sumar(t, linea, costoKm.mul(km).toDecimalPlaces(2), `${nombre} estimado: ${km.toLocaleString("es-AR")} km × $ ${costoKm.toString()}/km`, null, `${nombre} estimado ($/km)`);
     }
+  }
+  // FB-161: gastos compartidos entre equipos (se reparten con el mismo criterio que en Rentabilidad de flota) y
+  // generales de flota (sin camión asignado)
+  const compartidos = await prisma.gastoCompartidoFlota.findMany({ where: { activo: true, fecha: { gte: ini, lte: fin } }, include: { equipos: true, categoriaDef: { select: { nombre: true } } } });
+  for (const g of compartidos) {
+    const linea = lineaDeGasto(g.categoria, lineasCat);
+    const conc = `GC-${String(g.id).padStart(5, "0")} ${g.categoriaDef?.nombre ?? g.categoria} · ${g.descripcion}`;
+    if (g.alcance === "GENERAL" || !g.equipos.length) { aSinAsignar(linea, dec(g.importe), `${conc} (general de flota)`, g.fecha, g.categoriaDef?.nombre ?? g.categoria); continue; }
+    const bases = new Map(g.equipos.map((x) => {
+      const mios = viajes.filter((v) => v.camionId === x.equipoId || v.acopladoId === x.equipoId);
+      const km = indicadores.get(x.equipoId)?.km || informados.get(`${x.equipoId}|${mes}`) || mios.reduce((a, v) => a + (v.kmReales ?? v.kmCargados ?? v.kmEstimados ?? 0), 0);
+      return [x.equipoId, { km, viajes: mios.length, dias: new Set(mios.map((v) => v.fecha.toISOString().slice(0, 10))).size, valorAsegurado: Number(equiposValor.get(x.equipoId) ?? 0), porcentaje: Number(x.porcentaje ?? 0) }];
+    }));
+    for (const [eq, parte] of repartirGasto(g.importe.toString(), (g.criterio ?? "IGUALES") as CriterioReparto, bases).partes) imputar(eq, linea, parte, `${conc} (parte del compartido)`, g.fecha, g.categoriaDef?.nombre ?? g.categoria);
   }
   const viajesPorCamion = new Map<number, number>(), kmCargadosPorCamion = new Map<number, number>();
   for (const v of viajes) {

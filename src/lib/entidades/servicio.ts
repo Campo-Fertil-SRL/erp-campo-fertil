@@ -1,6 +1,7 @@
 // Servicio genérico de ABM para las entidades declaradas en catalogo.ts.
 // Toda escritura: valida en servidor, corre en transacción y se audita.
 import { codigoDesdeNombre } from "../flota/categoriasGasto";
+import { sincronizarAsignacion } from "../rentabilidadFlota/servicio";
 import { intervaloSiembra, validarOcupacion } from "../agro/ocupacion";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
@@ -178,6 +179,20 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     const cultivo = cultivoId ? await prisma.cultivo.findUnique({ where: { id: cultivoId } }) : null;
     if (!datos.nombre) datos.nombre = cultivo ? `${cultivo.nombre} ${datos.ciclo}` : String(datos.ciclo);
   }
+  // FB-161: datos de depreciación completos y coherentes
+  if (def.slug === "camiones" || def.slug === "acoplados") {
+    if (!datos.metodoDepreciacion) datos.metodoDepreciacion = (actual?.metodoDepreciacion as string | undefined) ?? "LINEAL";
+    const v = (k: string) => (datos[k] !== undefined ? datos[k] : actual?.[k]) ?? null;
+    const algunos = ["fechaIncorporacion", "valorAdquisicion", "vidaUtilMeses"].filter((k) => v(k) !== null && v(k) !== "");
+    if (algunos.length && algunos.length < 3) for (const k of ["fechaIncorporacion", "valorAdquisicion", "vidaUtilMeses"]) if (v(k) === null || v(k) === "") errores[k] ??= "Para depreciar hacen falta fecha de incorporación, valor de adquisición y vida útil";
+    if (v("valorResidual") !== null && v("valorAdquisicion") !== null && Number(v("valorResidual")) > Number(v("valorAdquisicion"))) errores.valorResidual ??= "No puede superar el valor de adquisición";
+    if (v("fechaBaja") instanceof Date && v("fechaIncorporacion") instanceof Date && (v("fechaBaja") as Date) < (v("fechaIncorporacion") as Date)) errores.fechaBaja ??= "Es anterior a la incorporación";
+    if (v("motivoBaja") && !v("fechaBaja")) errores.fechaBaja ??= "Indicá la fecha de la baja";
+  }
+  if (def.slug === "asignaciones-equipo" && datos.hasta instanceof Date) {
+    const desde = (datos.desde ?? actual?.desde) as Date | undefined;
+    if (desde && datos.hasta < desde) errores.hasta = "Es anterior a «desde»";
+  }
   if (def.slug === "camiones" || def.slug === "acoplados") {
     const categoria = def.slug === "camiones" ? "CAMION" : "ACOPLADO";
     // Interno y tipo son opcionales: si faltan se completan solos (el interno se conserva al editar).
@@ -274,6 +289,7 @@ export async function actualizar(def: EntidadDef, id: number, valores: Valores, 
       const nuevo = await delegate(tx, def.modelo).update({ where: { id }, data: datos });
       const dif = diferencias(actual, nuevo);
       if (dif.hayCambios) await auditar({ usuarioId, operacion: "EDITAR", modulo: def.slug, registroId: id, antes: dif.antes, despues: dif.despues }, tx);
+      if (def.slug === "unidades") await sincronizarAsignacion(tx, actual as never, nuevo as never, usuarioId); // FB-161
     });
     return { ok: true, id };
   } catch (e) {
@@ -320,12 +336,15 @@ export async function cambiarActivo(def: EntidadDef, id: number, activo: boolean
   if (!actual) throw new Error("Registro inexistente");
   if (actual.activo === activo) return;
   await prisma.$transaction(async (tx) => {
-    await delegate(tx, def.modelo).update({ where: { id }, data: { activo } });
+    const nuevo = await delegate(tx, def.modelo).update({ where: { id }, data: { activo } });
     await auditar({ usuarioId, operacion: activo ? "ACTIVAR" : "DESACTIVAR", modulo: def.slug, registroId: id, antes: { activo: !activo }, despues: { activo } }, tx);
+    if (def.slug === "unidades") await sincronizarAsignacion(tx, actual as never, nuevo as never, usuarioId); // FB-161
   });
 }
 
 async function despuesDeCrear(def: EntidadDef, reg: Record<string, unknown>, usuarioId: number, tx: Tx) {
+  // FB-161: historial de qué acoplado lleva cada tractor
+  if (def.slug === "unidades") await sincronizarAsignacion(tx, null, reg as never, usuarioId);
   if (def.modelo === "equipo") {
     await tx.historialEstadoEquipo.create({
       data: { equipoId: reg.id as number, estadoId: reg.estadoId as number, desde: new Date(), motivo: "Alta del equipo", usuarioId },
