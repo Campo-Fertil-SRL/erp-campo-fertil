@@ -59,7 +59,7 @@ export default async function ResultadoAgricola({ searchParams }: { searchParams
       {!r.campos.length ? <Vacio>No hay campos con siembras o arrendamiento en la campaña {ciclo}.</Vacio> : (
         <div className="tarjeta mb-6 overflow-x-auto p-0">
           <table className="tabla">
-            <thead><tr><th className="sticky left-0 z-10 bg-white">Concepto</th>{r.campos.map((c) => <th key={c.campoId} className="text-right"><Link className="text-marca-700 hover:underline" href={detalle(c.campoId)}>{c.campo}</Link><span className="block text-[11px] font-normal normal-case text-gray-500">{num(c.ha.toString())} ha</span></th>)}<th className="text-right">Total</th></tr></thead>
+            <thead><tr><th className="sticky left-0 z-10 bg-white">Concepto</th>{r.campos.map((c) => <th key={c.campoId} className="text-right"><Link className="text-marca-700 hover:underline" href={detalle(c.campoId)}>{c.campo}</Link><span className="block text-xs font-normal normal-case text-gray-500">{num(c.ha.toString())} ha</span></th>)}<th className="text-right">Total</th></tr></thead>
             <tbody>
               {LINEAS_AGRO.map(([k, nombre], i) => (
                 <tr key={k} className={i === 0 ? "font-semibold text-marca-900" : ""}>

@@ -5,9 +5,9 @@ export function Encabezado({ titulo, subtitulo, children, volver }: { titulo: st
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
         {volver && <Link href={volver} className="mb-1 inline-block text-xs text-marca-600 hover:underline">← Volver</Link>}
-        <h1 className="text-2xl font-semibold uppercase tracking-wide text-marca-900">{titulo}</h1>
+        <h1 className="text-2xl font-semibold text-marca-900">{titulo}</h1>
         <div className="mt-1 h-0.5 w-10 rounded bg-acento-500" />
-        {subtitulo && <p className="text-sm text-gray-500">{subtitulo}</p>}
+        {subtitulo && <p className="mt-1 text-sm text-gray-600">{subtitulo}</p>}
       </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
@@ -31,9 +31,9 @@ export function Insignia({ color = "gray", children }: { color?: string; childre
 export function Kpi({ titulo, valor, detalle, href }: { titulo: string; valor: React.ReactNode; detalle?: React.ReactNode; href?: string }) {
   const cuerpo = (
     <div className="tarjeta h-full min-w-0 p-4 transition hover:border-marca-500">
-      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{titulo}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums text-gray-900 break-words sm:text-2xl">{valor}</p>
-      {detalle && <div className="mt-1 text-xs text-gray-500">{detalle}</div>}
+      <p className="text-xs font-medium text-gray-600">{titulo}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900 break-words sm:text-3xl">{valor}</p>
+      {detalle && <div className="mt-1 text-xs text-gray-600">{detalle}</div>}
     </div>
   );
   return href ? <Link href={href}>{cuerpo}</Link> : cuerpo;
@@ -45,5 +45,5 @@ export function Aviso({ tipo = "ok", children }: { tipo?: "ok" | "error" | "info
 }
 
 export function Vacio({ children }: { children: React.ReactNode }) {
-  return <div className="py-10 text-center text-sm text-gray-500">{children}</div>;
+  return <div className="py-10 text-center text-sm text-gray-600">{children}</div>;
 }

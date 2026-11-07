@@ -48,7 +48,7 @@ export default async function Cotizaciones() {
       {!fechas.length ? <Vacio>Todavía no hay cotizaciones. {puede ? "Tocá «Traer de internet ahora» o cargalas a mano." : ""}</Vacio> : (
         <div className="tarjeta overflow-x-auto p-0">
           <table className="tabla">
-            <thead><tr><th>Fecha</th>{TIPOS.map((t) => <th key={t} className="text-right">{TIPOS_COTIZACION[t].etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-[10px] font-normal normal-case text-gray-500">{TIPOS_COTIZACION[t].unidad}</span></th>)}</tr></thead>
+            <thead><tr><th>Fecha</th>{TIPOS.map((t) => <th key={t} className="text-right">{TIPOS_COTIZACION[t].etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-xs font-normal normal-case text-gray-500">{TIPOS_COTIZACION[t].unidad}</span></th>)}</tr></thead>
             <tbody>
               {fechas.map((k) => (
                 <tr key={k}>

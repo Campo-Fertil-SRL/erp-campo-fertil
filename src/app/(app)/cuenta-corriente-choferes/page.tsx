@@ -37,7 +37,7 @@ export default async function CuentasChoferes({ searchParams }: { searchParams: 
                 return (
                   <li key={f.chofer.id}>
                     <Link href={activo ? "/cuenta-corriente-choferes" : `/cuenta-corriente-choferes?chofer=${f.chofer.id}`} aria-current={activo ? "true" : undefined} className={`flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-marca-50 ${activo ? "bg-marca-50" : ""}`}>
-                      <span aria-hidden className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] leading-none ${activo ? "border-marca-600 bg-marca-600 text-white" : "border-gray-400 bg-white"}`}>{activo ? "✓" : ""}</span>
+                      <span aria-hidden className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs leading-none ${activo ? "border-marca-600 bg-marca-600 text-white" : "border-gray-400 bg-white"}`}>{activo ? "✓" : ""}</span>
                       <span className="min-w-0 flex-1">
                         <span className={`block truncate ${activo ? "font-semibold text-marca-900" : "font-medium"}`}>{f.chofer.numero} - {f.chofer.apellido}, {f.chofer.nombre}</span>
                         {(f.liquidacionesAPagar > 0 || f.adelantosSinDescontar > 0) && <span className="block text-xs text-gray-500">{[f.liquidacionesAPagar ? `${f.liquidacionesAPagar} liq. a pagar` : "", f.adelantosSinDescontar ? `${f.adelantosSinDescontar} adelanto(s)` : ""].filter(Boolean).join(" · ")}</span>}

@@ -3,6 +3,7 @@ import { requerirUsuario, tienePermiso } from "@/lib/auth";
 import { NAVEGACION, PROXIMAMENTE } from "@/lib/nav";
 import { etiquetaVersion, esProduccion } from "@/lib/version";
 import { Sidebar } from "@/components/Sidebar";
+import { TamanoLetra } from "@/components/TamanoLetra";
 import { logout } from "../login/acciones";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {!esProduccion() && (
             <span className="mr-auto ml-12 rounded-full bg-acento-100 px-2.5 py-0.5 text-xs font-medium text-acento-700 md:ml-0">{etiquetaVersion()}</span>
           )}
+          <TamanoLetra />
           <Link href="/mi-cuenta" className="rounded-md px-1.5 py-1 text-right text-sm leading-tight hover:bg-gray-100" title="Mi cuenta: contraseña y sesiones">
             <div className="font-medium">{u.nombre}</div>
             <div className="text-xs text-gray-500">{u.rolNombre}</div>
