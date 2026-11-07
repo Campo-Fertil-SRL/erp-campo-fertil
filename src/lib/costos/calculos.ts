@@ -94,3 +94,9 @@ export function kmPorOdometro(lecturasPeriodo: number[], ultimaAnterior: number 
   const ini = ultimaAnterior ?? Math.min(...lecturasPeriodo);
   return Math.max(0, fin - ini);
 }
+
+/** $/km estimado que rige en un mes (FB-155): el último cargado de ese tipo con «desde» hasta ese mes. */
+export function costoKmDelMes(registros: { tipo?: string; desde: Date; valor: { toString(): string } }[], mes: Date, tipo?: string): Decimal {
+  const r = registros.filter((x) => (!tipo || x.tipo === tipo) && x.desde.getTime() <= mes.getTime()).sort((a, b) => b.desde.getTime() - a.desde.getTime())[0];
+  return r ? dec(r.valor) : cero();
+}

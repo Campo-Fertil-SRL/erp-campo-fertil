@@ -57,6 +57,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "documentacion", nombre: "Documentación y vencimientos", grupo: "Flota", acciones: ABM },
   { codigo: "gastos_flota", nombre: "Gastos de flota", grupo: "Flota", acciones: ABM },
   { codigo: "km_equipos", nombre: "Km por camión y mes (carga e importación, solo Administración)", grupo: "Flota", acciones: ["ver", "editar"] },
+  { codigo: "planta", nombre: "Planta de acopio (ingresos, silos, servicios)", grupo: "Planta", acciones: [...ABM, "configurar", "importar"] }, // FB-160
   { codigo: "viajes", nombre: "Viajes", grupo: "Transporte", acciones: [...ABM, "aprobar"] },
   { codigo: "lugares", nombre: "Orígenes y destinos", grupo: "Transporte", acciones: ABM },
   { codigo: "chofer_app", nombre: "App del chofer (sus viajes)", grupo: "Transporte", acciones: ["ver", "editar"] },
@@ -89,7 +90,7 @@ export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes
 export const permisoHabilitado = (codigo: string) => !MODULOS_DESHABILITADOS.includes(codigo.split(".")[0]);
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
-export const ORDEN_MODULOS = ["General", "Agricultura", "Ganadería", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Costos", "Comercial", "Administración"];
+export const ORDEN_MODULOS = ["General", "Agricultura", "Ganadería", "Planta", "Transporte", "Flota", "Stock", "Compras", "Finanzas", "Costos", "Comercial", "Administración"];
 
 export function modulosConItems() {
   const grupos = [...new Set(MODULOS.map((m) => m.grupo))].sort((a, b) => {

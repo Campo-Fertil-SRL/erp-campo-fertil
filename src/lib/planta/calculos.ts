@@ -1,0 +1,31 @@
+// Cálculos de un ingreso a planta (FB-160), sin base de datos (los usa también el formulario).
+// · Kg con merma (= a liquidar) = kg sin merma − merma.
+// · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos).
+// · Servicios en U$D (precio por tonelada): paritaria y fumigación = kg sin merma × precio / 1000;
+//   secado = kg sin merma × precio × puntos / 1000. En pesos con el dólar oficial venta BNA, más IVA.
+import { Decimal } from "decimal.js";
+
+export const OPERACIONES: [string, string][] = [["PROPIO", "Propio (campo nuestro)"], ["ACOPIO", "Acopio de un tercero (sigue siendo de él)"], ["COMPRA", "Compra a un tercero"], ["CANJE", "Canje con un tercero"]];
+export const ESTADOS_SERVICIO: [string, string][] = [["PENDIENTE", "Pendiente"], ["FACTURADO", "Facturado"], ["COBRADO", "Cobrado"], ["DESCONTADO", "Descontado"]];
+export const SERVICIOS: [string, string][] = [["PARITARIA", "Paritaria (carga y descarga)"], ["SECADO", "Secado"], ["FUMIGACION", "Fumigación"]];
+
+export interface EntradaCalculo {
+  kgSinMerma: number; mermaKg: number; humedad: number | null; humedadFinal: number | null;
+  precioParitaria: number | null; precioSecado: number | null; precioFumigacion: number | null;
+  tipoCambio: number | null; alicuotaIva: number;
+}
+
+const r2 = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+export function calcularIngreso(e: EntradaCalculo) {
+  const kgConMerma = e.kgSinMerma - e.mermaKg;
+  const puntos = e.humedad !== null && e.humedadFinal !== null ? Decimal.max(0, new Decimal(e.humedad).sub(e.humedadFinal)) : null;
+  const t = new Decimal(e.kgSinMerma).div(1000);
+  const usdParitaria = r2(t.mul(e.precioParitaria ?? 0));
+  const usdFumigacion = r2(t.mul(e.precioFumigacion ?? 0));
+  const usdSecado = r2(t.mul(e.precioSecado ?? 0).mul(puntos ?? 0));
+  const totalUsd = usdParitaria.add(usdFumigacion).add(usdSecado);
+  const neto = e.tipoCambio ? r2(totalUsd.mul(e.tipoCambio)) : new Decimal(0);
+  const iva = r2(neto.mul(e.alicuotaIva).div(100));
+  return { kgConMerma, puntos, usdParitaria, usdSecado, usdFumigacion, totalUsd, neto, iva, total: neto.add(iva) };
+}

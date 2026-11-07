@@ -10,7 +10,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { resultadoViaje, numeroViaje } from "../viajes/calculos";
 import { diasParado } from "../flota/estados";
-import { cero, componentesVacios, costoTotal, dec, diasPeriodo, indicadoresCamion, kmPorOdometro, repartir, sueldoProrrateado, type ComponentesCamion } from "./calculos";
+import { cero, componentesVacios, costoKmDelMes, costoTotal, dec, diasPeriodo, indicadoresCamion, kmPorOdometro, repartir, sueldoProrrateado, type ComponentesCamion } from "./calculos";
 
 const CAT_SEGUROS = ["SEGURO", "PATENTE", "VTV"];
 const CAT_PROPIAS = ["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "PEAJE", "LAVADO", "MULTA", "OTRO"];
@@ -89,6 +89,7 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
   const acoplados = equipos.filter((e) => e.categoria === "ACOPLADO");
   const flota = await costosFlota(equipos.map((e) => e.id), desde, hasta);
   const kmInf = await kmInformados(mesIso(desde), mesIso(hasta));
+  const costosKm = await prisma.costoKmEstimado.findMany({ where: { desde: { lte: hasta } } }); // FB-155
   const lecturas = await prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { gte: desde, lte: hasta }, odometro: { not: null }, equipoId: { in: camiones.map((c) => c.id) } }, select: { equipoId: true, odometro: true } });
 
   const comp = new Map<number, ComponentesCamion>();
@@ -153,6 +154,13 @@ export async function analisisTransporte(desde: Date, hasta: Date) {
     // proporcional a sus días; si el camión no tiene, el odómetro de las cargas
     const kmMeses = Math.round([...kmInf].filter(([k]) => k.startsWith(`${t.id}|`)).reduce((a, [k, v]) => a + v * parteDelMes(k.split("|")[1], desde, hasta), 0));
     const km = kmMeses > 0 ? kmMeses : kmPorOdometro(lecturas.filter((l) => l.equipoId === t.id).map((l) => l.odometro!), odoPrevio.find((o) => o.equipoId === t.id)?._max.odometro ?? null);
+    // FB-155: service y cubiertas estimados (km × $/km del mes), igual que en el estado de resultados de camiones
+    for (const [tipo, k] of [["SERVICE", "mantenimiento"], ["CUBIERTAS", "cubiertas"]] as const) {
+      const est = kmMeses > 0
+        ? [...kmInf].filter(([x]) => x.startsWith(`${t.id}|`)).reduce((a, [x, v]) => { const mes = x.split("|")[1]; return a.add(costoKmDelMes(costosKm, new Date(`${mes}-01T00:00:00Z`), tipo).mul(v * parteDelMes(mes, desde, hasta))); }, cero())
+        : costoKmDelMes(costosKm, new Date(Date.UTC(desde.getUTCFullYear(), desde.getUTCMonth(), 1)), tipo).mul(km);
+      if (est.gt(0)) c[k] = c[k].add(est.toDecimalPlaces(2));
+    }
     const tramos = historial.filter((h) => h.equipoId === t.id).map((h) => ({ desde: h.desde, hasta: h.hasta, cuentaParado: h.estado.cuentaParado }));
     const fin = new Date(Math.min(hasta.getTime() + 86400000, Date.now()));
     const parado = diasParado(tramos, desde, fin);

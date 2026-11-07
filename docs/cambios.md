@@ -1,5 +1,25 @@
 # Registro de cambios
 
+## v0.47.0 — Módulo Planta: ingresos de cereal, stock, servicios y precios (2026-11-07)
+- **Nuevo módulo «Planta»** (FB-160), en el menú con: Ingresos, Stock de cereal, Servicios a productores, Silos y Precios de servicios.
+- **Ingresos a planta**, con los datos de la planilla: fecha, fecha de carta de porte, localidad, romaneo, carta de porte, CTG, cereal, productor, campo, transporte, chofer; **lo declarado** por el productor (kg, kg con merma, mermas) y **lo medido por la planta** (kg sin merma, merma, kg con merma = a liquidar, humedad, a cuánto se dejó, puntos, PH, factor de calidad, silo, observaciones). Muestra la diferencia con lo declarado.
+- **De quién es el cereal**: propio (con campo, lote y campaña), **acopio** de un tercero (sigue siendo de él), **compra** o **canje**. **«Directo»**: no entra a planta, no mueve stock.
+- **Flete**: desde un viaje de Transporte (botón **«Registrar ingreso en planta»** en el viaje, que completa los datos) o a cargo del productor (transporte, chofer y patente a mano). Un viaje tiene un solo ingreso.
+- **Servicios al productor**: paritaria y fumigación = kg sin merma × precio / 1000; secado = kg sin merma × precio × puntos / 1000, en U$D, pasados a pesos con el dólar oficial venta BNA, más IVA 21 %. **Lista de precios** general y por cliente (ej. Campo Fértil U$D 3), que se propone en cada ingreso y se puede cambiar ahí.
+- **Servicios a productores**: saldo de cada productor por estado (pendiente, facturado, cobrado, descontado) y la lista de ingresos con sus servicios; se tildan y se pasan de estado (con N° de factura).
+- **Stock de cereal** por cereal, silo y dueño (propio o cada tercero en acopio). Los egresos se agregan en la próxima etapa.
+- **Silos** de la planta y **humedad base** de cada cereal (Productos transportados).
+
+## v0.46.0 — Unificar clientes repetidos; popup por cliente y camión con el camión como título (2026-11-05)
+- **Unificar clientes** (FB-159): en **Clientes → «Unificar clientes»** se elige el cliente que queda (con el nombre correcto) y los repetidos (ej. «Wagner Ruben» → «Wagner»; arriba se sugieren los parecidos). Todos sus viajes, facturas y notas, cobranzas, tarifas y reglas de comisión pasan al que queda, en una sola operación. Los repetidos no se borran: quedan dados de baja y su nombre se recuerda, así una planilla de viajes que traiga «Wagner Ruben» se carga en «Wagner» (lo avisa la vista previa), y el alta rápida desde un viaje también lo respeta. Si el que queda no tenía CUIT, toma el del repetido. Queda en la auditoría.
+- **Popup del resultado de camiones, «Por cliente y camión»** (FB-158): cada camión aparece como título, con su cantidad y subtotal, y debajo la lista de sus clientes.
+
+## v0.45.0 — Service y cubiertas por km (estimado); estado de resultados de camiones en PDF (2026-11-05)
+- **Service y cubiertas estimados por km** (FB-155): en Resultado de camiones, sección **«Service y cubiertas por km (estimado)»**, se carga un **$ por km general** para el service y otro para las cubiertas, cada uno desde un mes. Cada mes suma **km del mes × $/km** a cada camión (con los km de «Km por mes» o, si no hay, del odómetro). Sirve hasta tener el dato real: desde el mes en que se carguen los reales, se carga 0 (los meses anteriores no cambian). También cuenta en Rentabilidad.
+- **Nuevo renglón «Cubiertas»** en el estado de resultados de camiones (antes iban dentro de Mantenimientos), que pasa a llamarse **«Mantenimientos (service)»**. En el popup, el estimado aparece como «Service estimado: 9.000 km × $ 120/km».
+- **ERP.bat → 10 y → 14 ya no quedan colgados en «Conectando con el servidor»** (FB-157): la prueba de conexión se corta a los 45 segundos y explica qué revisar (que el ERP abra, que la red no bloquee el puerto 22, que el servidor esté encendido); las conexiones trabadas se cortan solas a los ~30 segundos. Si es falta de conexión, ya no pide autorizar la llave de nuevo.
+- **Estado de resultados de camiones en PDF** (FB-156): botón **«Descargar PDF»** con la misma tabla (camión o flota completa y el período elegidos; con «Ver desglose», también la liquidación por chofer), resultado, margen e indicadores.
+
 ## v0.44.0 — Categorías de gastos de flota configurables; peajes desde Gastos; detalle de cada renglón del resultado (2026-11-04)
 - **Estado de resultados de camiones: clic en un renglón → cómo está compuesto** (FB-151). Se abre una ventana con cada importe que forma esa línea, mes por mes: viajes facturados, comisiones y sueldos de choferes (con la parte que le toca al camión), ajustes, gastos de viajes y peajes, cargas de combustible, mantenimientos y cubiertas, amortización y cada gasto de flota (categoría y descripción). Con «Flota completa» muestra también la unidad. Suma exactamente lo mismo que la tabla. Se cierra con «Cerrar», tocando afuera o con Esc.
 - **El popup es del mes y la línea donde se hace clic** (FB-154): clic en el importe de junio de Facturación → los viajes facturados en junio (por camión, por cliente…). Clic en el nombre del renglón o en el Total → todo el período. Con un camión elegido, no se ofrece el desglose por camión.

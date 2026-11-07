@@ -44,3 +44,22 @@ export async function detalleLineaAccion(desde: string, hasta: string, linea: st
   const unidad = await unidadesDeEquipos(ids);
   return { items: items.map((i) => ({ mes: i.mes, fecha: i.fecha, camion: i.camionId === null ? "Sin camión asignado" : unidad.get(i.camionId) ?? "", concepto: i.concepto, grupo: i.grupo, importe: Number(i.importe.toFixed(2)) })) };
 }
+
+/** $/km estimado de service o cubiertas desde un mes (FB-155): rige ese mes y los siguientes hasta que se cargue otro; 0 = deja de usarse. */
+export async function guardarCostoKmAccion(_p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("gastos_flota.crear");
+    const tipo = t(f, "tipo");
+    const mes = t(f, "desde");
+    const valor = parsearNumero(t(f, "valor"));
+    if (!["SERVICE", "CUBIERTAS"].includes(tipo)) return { mensaje: "Elegí qué es", errores: { tipo: "Obligatorio" } };
+    if (!/^\d{4}-\d{2}$/.test(mes)) return { mensaje: "Elegí el mes desde el que rige", errores: { desde: "Obligatorio" } };
+    if (valor === null || valor === "NaN" || new Decimal(valor).isNegative()) return { mensaje: "Valor inválido", errores: { valor: "Número ($ por km; 0 para dejar de usarlo)" } };
+    const desde = new Date(`${mes}-01T00:00:00Z`);
+    const antes = await prisma.costoKmEstimado.findUnique({ where: { tipo_desde: { tipo, desde } } });
+    const r = await prisma.costoKmEstimado.upsert({ where: { tipo_desde: { tipo, desde } }, create: { tipo, desde, valor, usuarioId: u.id }, update: { valor, usuarioId: u.id } });
+    await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "gastos_flota", registroId: r.id, antes, despues: { costoKmEstimado: r } });
+    revalidatePath("/resultado-camiones");
+    return { ok: true, mensaje: `${tipo === "SERVICE" ? "Service" : "Cubiertas"}: $ ${valor}/km desde ${mes.split("-").reverse().join("/")}.` };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}

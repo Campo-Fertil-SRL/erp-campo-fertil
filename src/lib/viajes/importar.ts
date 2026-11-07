@@ -8,6 +8,7 @@
 // en una sola transacción: o entran todos los viajes o ninguno.
 // Volver a importar (FB-097): una fila de un viaje ya cargado no lo duplica, pero completa los datos que le faltan
 // (km, tarifa, carta de porte, cereal, origen/destino, observaciones) sin pisar nunca lo cargado.
+import { mapaNombresClientes } from "../clientes/unificar";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -183,8 +184,11 @@ async function analizar(filas: FilaViaje[], db: Db) {
   const existe = (lista: { nombre?: string; razonSocial?: string }[], t: string) => lista.some((x) => norm(x.nombre ?? x.razonSocial ?? "") === norm(t));
   const hoy = new Date().toISOString().slice(0, 10);
   const vistos = new Map<string, number>();
+  const nombresClientes = await mapaNombresClientes(db); // FB-159: nombres de clientes unificados → el que quedó
   for (const f of filas) {
     f.errores = []; f.avisos = []; f.existente = null; f.completar = []; f.unidad = null; f.importe = undefined; f.choferNombre = undefined;
+    const uni = f.cliente ? nombresClientes.buscar(f.cliente) : null;
+    if (uni?.alias) { f.avisos.push(`cliente «${f.cliente}» unificado: se toma como «${uni.razonSocial}»`); f.cliente = uni.razonSocial; }
     f.fecha = f.fechaTexto ? fechaIsoImport(f.fechaTexto) : null;
     if (!f.fechaTexto) f.errores.push("falta la fecha");
     else if (!f.fecha) f.errores.push(`fecha inválida “${f.fechaTexto}” (usá dd/mm/aaaa)`);
@@ -311,8 +315,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
       if (cache.has(k)) return cache.get(k)!;
       let id: number;
       if (tipo === "cliente") {
-        const todos = await tx.cliente.findMany({ select: { id: true, razonSocial: true } });
-        const x = todos.find((c) => norm(c.razonSocial) === norm(texto));
+        const x = (await mapaNombresClientes(tx)).buscar(texto); // FB-159: respeta los clientes unificados
         id = x?.id ?? (r.clientes++, (await tx.cliente.create({ data: { razonSocial: texto.trim().replace(/\s+/g, " "), revisar: true } })).id);
       } else if (tipo === "lugar") {
         const todos = await tx.lugar.findMany({ select: { id: true, nombre: true } });

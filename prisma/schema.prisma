@@ -120,29 +120,35 @@ model Auditoria {
 // ───────────────────────── Comerciales ─────────────────────────
 
 model Cliente {
-  id              Int      @id @default(autoincrement())
-  razonSocial     String   @map("razon_social")
-  interno         Boolean  @default(false) // la propia empresa (Campo Fértil SRL): sus viajes no se facturan, son movimiento interno (FB-053)
-  cuit            String?  @unique
+  id              Int       @id @default(autoincrement())
+  razonSocial     String    @map("razon_social")
+  interno         Boolean   @default(false) // la propia empresa (Campo Fértil SRL): sus viajes no se facturan, son movimiento interno (FB-053)
+  cuit            String?   @unique
   contacto        String?
   direccion       String?
   localidad       String?
   provincia       String?
   telefono        String?
   email           String?
-  condicionFiscal String?  @map("condicion_fiscal")
+  condicionFiscal String?   @map("condicion_fiscal")
   observaciones   String?
-  revisar         Boolean  @default(false) // creado rápido desde un viaje: falta completar la ficha
-  activo          Boolean  @default(true)
-  esDemo          Boolean  @default(false) @map("es_demo")
-  creadoEn        DateTime @default(now()) @map("creado_en")
-  actualizadoEn   DateTime @updatedAt @map("actualizado_en")
+  revisar         Boolean   @default(false) // creado rápido desde un viaje: falta completar la ficha
+  unificadoEnId   Int?      @map("unificado_en_id") // FB-159: cliente repetido unificado en otro (queda inactivo; su nombre sirve de alias al importar)
+  unificadoEn     Cliente?  @relation("ClienteUnificado", fields: [unificadoEnId], references: [id])
+  unificados      Cliente[] @relation("ClienteUnificado")
+  activo          Boolean   @default(true)
+  esDemo          Boolean   @default(false) @map("es_demo")
+  creadoEn        DateTime  @default(now()) @map("creado_en")
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en")
 
   viajes               Viaje[]
   comprobantes         ComprobanteCliente[]
   cobranzas            Cobranza[]
   tarifas              Tarifa[]
   reglasComisionChofer ReglaComisionChofer[]
+
+  ingresosPlanta IngresoPlanta[] // FB-160: productor de los ingresos a planta
+  preciosPlanta  PrecioServicioPlanta[]
 
   @@map("clientes")
 }
@@ -217,6 +223,8 @@ model Campo {
   ordenesCompra      OrdenCompra[]
   pagosArrendamiento PagoArrendamiento[]
   gastosCiclo        GastoAgroCiclo[]
+
+  ingresosPlanta IngresoPlanta[]
 
   @@map("campos")
 }
@@ -315,10 +323,11 @@ model Lote {
   creadoEn             DateTime @default(now()) @map("creado_en")
   actualizadoEn        DateTime @updatedAt @map("actualizado_en")
 
-  siembras      Siembra[]
-  labores       Labor[]
-  usosGanaderos UsoGanadero[]
-  viajes        Viaje[]
+  siembras       Siembra[]
+  labores        Labor[]
+  usosGanaderos  UsoGanadero[]
+  viajes         Viaje[]
+  ingresosPlanta IngresoPlanta[]
 
   @@unique([campoId, nombre])
   @@map("lotes")
@@ -342,6 +351,8 @@ model Campania {
   siembras Siembra[]
   labores  Labor[]
   gastos   GastoAgricola[]
+
+  ingresosPlanta IngresoPlanta[]
 
   @@map("campanias")
 }
@@ -554,12 +565,16 @@ model Lugar {
 model ProductoCarga {
   id                   Int                   @id @default(autoincrement())
   nombre               String                @unique
+  humedadBase          Decimal?              @map("humedad_base") @db.Decimal(5, 2) // FB-160: humedad base del cereal en planta
   revisar              Boolean               @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo               Boolean               @default(true)
   viajes               Viaje[]
   tarifas              Tarifa[]
   cultivos             Cultivo[]
   reglasComisionChofer ReglaComisionChofer[]
+
+  ingresosPlanta IngresoPlanta[]
+  silos          SiloPlanta[]
 
   @@map("productos_carga")
 }
@@ -698,6 +713,7 @@ model Viaje {
   historial         HistorialEstadoViaje[]
   cargasCombustible CargaCombustible[]
   gastosFlota       GastoFlota[]
+  ingresoPlanta     IngresoPlanta? // FB-160: el ingreso a planta que trajo este viaje
 
   @@index([fecha])
   @@index([estado])
@@ -1299,25 +1315,25 @@ model CategoriaGastoFlota {
 }
 
 model GastoFlota {
-  id            Int        @id @default(autoincrement())
-  fecha         DateTime   @db.Date
-  equipoId      Int        @map("equipo_id")
-  equipo        Equipo     @relation(fields: [equipoId], references: [id])
+  id            Int                  @id @default(autoincrement())
+  fecha         DateTime             @db.Date
+  equipoId      Int                  @map("equipo_id")
+  equipo        Equipo               @relation(fields: [equipoId], references: [id])
   categoria     String // código de la categoría (SEGURO, PATENTE, PEAJE… o una creada por el usuario, FB-150)
-  categoriaId   Int?       @map("categoria_id")
+  categoriaId   Int?                 @map("categoria_id")
   categoriaDef  CategoriaGastoFlota? @relation(fields: [categoriaId], references: [id])
   descripcion   String
-  numeroFactura String?    @map("numero_factura") // si el gasto lleva factura (FB-081)
-  proveedorId   Int?       @map("proveedor_id")
-  proveedor     Proveedor? @relation(fields: [proveedorId], references: [id])
-  viajeId       Int?       @map("viaje_id")
-  viaje         Viaje?     @relation(fields: [viajeId], references: [id])
-  importe       Decimal    @db.Decimal(14, 2)
+  numeroFactura String?              @map("numero_factura") // si el gasto lleva factura (FB-081)
+  proveedorId   Int?                 @map("proveedor_id")
+  proveedor     Proveedor?           @relation(fields: [proveedorId], references: [id])
+  viajeId       Int?                 @map("viaje_id")
+  viaje         Viaje?               @relation(fields: [viajeId], references: [id])
+  importe       Decimal              @db.Decimal(14, 2)
   observaciones String?
-  activo        Boolean    @default(true)
-  esDemo        Boolean    @default(false) @map("es_demo")
-  creadoEn      DateTime   @default(now()) @map("creado_en")
-  actualizadoEn DateTime   @updatedAt @map("actualizado_en")
+  activo        Boolean              @default(true)
+  esDemo        Boolean              @default(false) @map("es_demo")
+  creadoEn      DateTime             @default(now()) @map("creado_en")
+  actualizadoEn DateTime             @updatedAt @map("actualizado_en")
 
   @@index([equipoId, fecha])
   @@index([viajeId])
@@ -1548,9 +1564,10 @@ model ComprobanteCliente {
   esDemo                Boolean              @default(false) @map("es_demo")
   creadoEn              DateTime             @default(now()) @map("creado_en")
 
-  items        ComprobanteClienteItem[]
-  viajes       Viaje[]
-  imputaciones ImputacionCobranza[]
+  items          ComprobanteClienteItem[]
+  viajes         Viaje[]
+  imputaciones   ImputacionCobranza[]
+  ingresosPlanta IngresoPlanta[] // FB-160: servicios de planta facturados
 
   @@unique([tipo, letra, puntoVenta, numero])
   @@index([clienteId, fecha])
@@ -1855,6 +1872,20 @@ model VistaPreferida {
 
 /// Amortización mensual de un camión (FB-081): valor cargado a mano que se repite todos los meses desde «desde»
 /// hasta que se carga uno nuevo. Se guarda el historial (nunca se pisa) para que los meses pasados no cambien.
+/// Costos estimados por km (FB-155): valores generales $/km desde un mes, mientras no haya datos reales cargados.
+/// tipo SERVICE suma a Mantenimientos y CUBIERTAS a Cubiertas: km del mes × $/km de cada camión. 0 = deja de usarse.
+model CostoKmEstimado {
+  id        Int      @id @default(autoincrement())
+  tipo      String // SERVICE | CUBIERTAS
+  desde     DateTime @db.Date // primer día del mes desde el que rige
+  valor     Decimal  @db.Decimal(12, 2)
+  usuarioId Int?     @map("usuario_id")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  @@unique([tipo, desde])
+  @@map("costos_km_estimados")
+}
+
 model AmortizacionCamion {
   id           Int      @id @default(autoincrement())
   equipoId     Int      @map("equipo_id")
@@ -1944,4 +1975,109 @@ model Distancia {
 
   @@unique([lugarAId, lugarBId])
   @@map("distancias")
+}
+
+// ——— Planta de acopio (FB-160): silos, precios de servicios e ingresos de cereal ———
+
+/// Silo o celda de la planta.
+model SiloPlanta {
+  id            Int             @id @default(autoincrement())
+  nombre        String          @unique
+  capacidadKg   Int?            @map("capacidad_kg")
+  productoId    Int?            @map("producto_id") // cereal habitual (informativo)
+  producto      ProductoCarga?  @relation(fields: [productoId], references: [id])
+  observaciones String?
+  activo        Boolean         @default(true)
+  ingresos      IngresoPlanta[]
+
+  @@map("silos_planta")
+}
+
+/// Precio de un servicio de planta en U$D por tonelada (secado: por tonelada y por punto de humedad). Sin cliente =
+/// precio general; con cliente = precio propio de ese cliente. Se propone en cada ingreso y ahí se puede cambiar.
+model PrecioServicioPlanta {
+  id            Int      @id @default(autoincrement())
+  servicio      String // PARITARIA | SECADO | FUMIGACION
+  clienteId     Int?     @map("cliente_id")
+  cliente       Cliente? @relation(fields: [clienteId], references: [id])
+  precioUsd     Decimal  @map("precio_usd") @db.Decimal(12, 4)
+  usuarioId     Int?     @map("usuario_id")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@unique([servicio, clienteId])
+  @@map("precios_servicio_planta")
+}
+
+/// Ingreso de cereal a la planta (o «directo» al cliente, que no mueve stock), con lo declarado, lo medido por la
+/// planta y los servicios que se le cobran al productor.
+model IngresoPlanta {
+  id                  Int                 @id @default(autoincrement())
+  numero              Int                 @unique @default(autoincrement())
+  fecha               DateTime            @db.Date
+  fechaCartaPorte     DateTime?           @map("fecha_carta_porte") @db.Date
+  localidad           String?
+  romaneo             String?
+  cartaPorte          String?             @map("carta_porte")
+  ctg                 String?
+  productoId          Int                 @map("producto_id") // cereal
+  producto            ProductoCarga       @relation(fields: [productoId], references: [id])
+  productorId         Int                 @map("productor_id") // cliente (también Campo Fértil, si es propio)
+  productor           Cliente             @relation(fields: [productorId], references: [id])
+  operacion           String // PROPIO | ACOPIO | COMPRA | CANJE
+  campoId             Int?                @map("campo_id")
+  campo               Campo?              @relation(fields: [campoId], references: [id])
+  campoTexto          String?             @map("campo_texto") // campo de un tercero (texto libre)
+  loteId              Int?                @map("lote_id")
+  lote                Lote?               @relation(fields: [loteId], references: [id])
+  campaniaId          Int?                @map("campania_id")
+  campania            Campania?           @relation(fields: [campaniaId], references: [id])
+  viajeId             Int?                @unique @map("viaje_id") // flete propio o de fletero cargado en Transporte
+  viaje               Viaje?              @relation(fields: [viajeId], references: [id])
+  transporte          String? // si el flete lo pone el productor (sin viaje)
+  chofer              String?
+  patente             String?
+  directo             Boolean             @default(false) // no entra a planta: va directo al cliente (no mueve stock)
+  // Declarado por el productor
+  kgDeclarado         Int?                @map("kg_declarado")
+  kgConMermaDeclarado Int?                @map("kg_con_merma_declarado")
+  mermaDeclarada      Int?                @map("merma_declarada")
+  // Medido por la planta
+  kgSinMerma          Int                 @map("kg_sin_merma")
+  mermaKg             Int                 @default(0) @map("merma_kg")
+  kgConMerma          Int                 @map("kg_con_merma") // = kg a liquidar
+  humedad             Decimal?            @db.Decimal(5, 2)
+  humedadFinal        Decimal?            @map("humedad_final") @db.Decimal(5, 2) // a cuánto se dejó (para los puntos)
+  puntos              Decimal?            @db.Decimal(5, 2) // humedad − humedad final
+  ph                  Decimal?            @db.Decimal(6, 2)
+  factor              Decimal?            @db.Decimal(6, 3) // factor de calidad (opcional)
+  siloId              Int?                @map("silo_id")
+  silo                SiloPlanta?         @relation(fields: [siloId], references: [id])
+  observaciones       String?
+  // Servicios (U$D por tonelada; secado por tonelada y punto)
+  precioParitaria     Decimal?            @map("precio_paritaria") @db.Decimal(12, 4)
+  precioSecado        Decimal?            @map("precio_secado") @db.Decimal(12, 4)
+  precioFumigacion    Decimal?            @map("precio_fumigacion") @db.Decimal(12, 4)
+  usdParitaria        Decimal             @default(0) @map("usd_paritaria") @db.Decimal(14, 2)
+  usdSecado           Decimal             @default(0) @map("usd_secado") @db.Decimal(14, 2)
+  usdFumigacion       Decimal             @default(0) @map("usd_fumigacion") @db.Decimal(14, 2)
+  totalUsd            Decimal             @default(0) @map("total_usd") @db.Decimal(14, 2)
+  tipoCambio          Decimal?            @map("tipo_cambio") @db.Decimal(12, 4) // dólar oficial venta BNA
+  netoServicios       Decimal             @default(0) @map("neto_servicios") @db.Decimal(14, 2)
+  ivaServicios        Decimal             @default(0) @map("iva_servicios") @db.Decimal(14, 2)
+  totalServicios      Decimal             @default(0) @map("total_servicios") @db.Decimal(14, 2)
+  estadoServicios     String              @default("PENDIENTE") @map("estado_servicios") // PENDIENTE | FACTURADO | COBRADO | DESCONTADO
+  facturaId           Int?                @map("factura_id")
+  factura             ComprobanteCliente? @relation(fields: [facturaId], references: [id])
+  numeroFactura       String?             @map("numero_factura") // si se facturó por fuera del sistema
+  obsServicios        String?             @map("obs_servicios")
+  anulado             Boolean             @default(false)
+  motivoAnulacion     String?             @map("motivo_anulacion")
+  usuarioId           Int?                @map("usuario_id")
+  creadoEn            DateTime            @default(now()) @map("creado_en")
+  actualizadoEn       DateTime            @updatedAt @map("actualizado_en")
+
+  @@index([fecha])
+  @@index([productorId, fecha])
+  @@index([productoId, siloId])
+  @@map("ingresos_planta")
 }

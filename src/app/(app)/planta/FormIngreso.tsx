@@ -1,0 +1,120 @@
+"use client";
+import Link from "next/link";
+import { useActionState, useMemo, useState } from "react";
+import { Combo } from "@/components/Combo";
+import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES } from "@/lib/planta/calculos";
+import type { OpcionesIngreso } from "@/lib/planta/consultas";
+import type { EstadoIngreso } from "./acciones";
+
+const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
+const kg = (x: number) => x.toLocaleString("es-AR");
+const usd = (x: { toNumber(): number }) => `U$D ${x.toNumber().toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const $ = (x: { toNumber(): number }) => x.toNumber().toLocaleString("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 2 });
+
+/** Ingreso de cereal a planta (FB-160): lo declarado, lo medido por la planta y los servicios, con los cálculos en vivo. */
+export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }: { opciones: OpcionesIngreso; valores: Record<string, string>; accion: (p: EstadoIngreso, f: FormData) => Promise<EstadoIngreso>; cancelar: string }) {
+  const [estado, enviar, pend] = useActionState(accion, undefined);
+  const [v, setV] = useState<Record<string, string>>(inicial);
+  const err = estado?.errores ?? {};
+  const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
+  const precioDe = (servicio: string, productorId: string) => (o.precios.find((p) => p.servicio === servicio && p.clienteId === productorId) ?? o.precios.find((p) => p.servicio === servicio && !p.clienteId))?.precio ?? "";
+  const elegirProductor = (id: string) => setV((p) => ({ ...p, productorId: id, precioParitaria: precioDe("PARITARIA", id), precioSecado: precioDe("SECADO", id), precioFumigacion: p.precioFumigacion ? precioDe("FUMIGACION", id) : "",
+    operacion: p.operacion || (o.productores.find((x) => x.valor === id)?.interno ? "PROPIO" : "ACOPIO") }));
+  const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
+  const elegirViaje = (id: string) => {
+    const x = o.viajes.find((y) => y.valor === id);
+    setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, cartaPorte: p.cartaPorte || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
+  };
+  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
+  const viaje = o.viajes.find((x) => x.valor === v.viajeId);
+  const difDeclarado = n(v.kgDeclarado) !== null && n(v.kgSinMerma) !== null ? n(v.kgSinMerma)! - n(v.kgDeclarado)! : null;
+
+  const Campo = ({ k, label, tipo = "text", ph, modo, ancho }: { k: string; label: string; tipo?: string; ph?: string; modo?: "decimal" | "numeric"; ancho?: string }) => (
+    <label className={`block ${ancho ?? ""}`}><span className="etiqueta">{label}</span>
+      <input name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
+      {err[k] && <span className="mt-1 block text-xs text-red-700">{err[k]}</span>}
+    </label>
+  );
+  const Sel = ({ k, label, lista, vacio = "—", onCambio }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; vacio?: string; onCambio?: (x: string) => void }) => (
+    <label className="block"><span className="etiqueta">{label}</span>
+      <select name={k} value={v[k] ?? ""} onChange={(e) => (onCambio ? onCambio(e.target.value) : set(k, e.target.value))} className={`input ${err[k] ? "!border-red-400" : ""}`}>
+        <option value="">{vacio}</option>{lista.map((x) => <option key={x.valor} value={x.valor}>{x.etiqueta}</option>)}
+      </select>{err[k] && <span className="mt-1 block text-xs text-red-700">{err[k]}</span>}
+    </label>
+  );
+  const Dato = ({ t, children }: { t: string; children: React.ReactNode }) => <div><p className="etiqueta">{t}</p><p className="rounded-md bg-gray-50 px-3 py-2 text-sm font-medium">{children}</p></div>;
+
+  return (
+    <form action={enviar} className="space-y-4">
+      {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Ingreso</legend>
+        {Campo({ k: "fecha", label: "Fecha *", tipo: "date" })}
+        {Sel({ k: "productoId", label: "Cereal *", lista: o.cereales, vacio: "Seleccionar…", onCambio: elegirCereal })}
+        <div className="lg:col-span-2"><Combo id="productorId" name="productorId" label="Productor" opciones={o.productores} valor={v.productorId ?? ""} onChange={elegirProductor} requerido error={err.productorId} /></div>
+        {Sel({ k: "operacion", label: "De quién es el cereal *", lista: OPERACIONES.map(([valor, etiqueta]) => ({ valor, etiqueta })), vacio: "Seleccionar…" })}
+        {v.operacion === "PROPIO" ? (<>{Sel({ k: "campoId", label: "Campo", lista: o.campos })}{Sel({ k: "loteId", label: "Lote", lista: o.lotes.filter((l) => !v.campoId || l.campoId === v.campoId) })}{Sel({ k: "campaniaId", label: "Campaña", lista: o.campanias })}</>)
+          : Campo({ k: "campoTexto", label: "Campo (del productor)", ph: "Opcional" })}
+        <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={v.directo === "1"} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no entra a planta, va directo al cliente (no suma stock)</label>
+      </fieldset>
+
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Flete y documentación</legend>
+        <div className="sm:col-span-2 lg:col-span-4">
+          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder="Escribí el N° de viaje, chofer o CTG… (vacío si el flete lo pone el productor)" />
+          {viaje && <p className="mt-1 text-xs text-marca-700">Transporte: {viaje.transporte}{viaje.chofer ? ` · Chofer: ${viaje.chofer}` : ""}{viaje.patente ? ` · ${viaje.patente}` : ""}. La tarifa, los km y la facturación del flete están en el viaje.</p>}
+        </div>
+        {!v.viajeId && <>{Campo({ k: "transporte", label: "Transporte (a cargo del productor)" })}{Campo({ k: "chofer", label: "Chofer" })}{Campo({ k: "patente", label: "Patente" })}</>}
+        {Campo({ k: "localidad", label: "Localidad" })}
+        {Campo({ k: "romaneo", label: "N° de romaneo" })}
+        {Campo({ k: "cartaPorte", label: "Carta de porte" })}
+        {Campo({ k: "ctg", label: "CTG" })}
+        {Campo({ k: "fechaCartaPorte", label: "Fecha de la carta de porte", tipo: "date" })}
+      </fieldset>
+
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-3">
+        <legend className="px-1 text-sm font-semibold">Declarado por el productor</legend>
+        {Campo({ k: "kgDeclarado", label: "Kg declarados", modo: "numeric" })}
+        {Campo({ k: "kgConMermaDeclarado", label: "Kg con merma declarados", modo: "numeric" })}
+        {Campo({ k: "mermaDeclarada", label: "Mermas declaradas (kg)", modo: "numeric" })}
+      </fieldset>
+
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
+        {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
+        {Campo({ k: "mermaKg", label: "Merma (kg)", modo: "numeric" })}
+        <Dato t="Kg con merma (a liquidar)">{kg(c.kgConMerma)}{difDeclarado !== null && difDeclarado !== 0 && <span className={`ml-2 text-xs ${difDeclarado < 0 ? "text-red-700" : "text-gray-600"}`}>({difDeclarado > 0 ? "+" : ""}{kg(difDeclarado)} kg vs. declarado)</span>}</Dato>
+        {Sel({ k: "siloId", label: "Silo", lista: o.silos, vacio: v.directo === "1" ? "No entra (directo)" : "—" })}
+        {Campo({ k: "humedad", label: "Humedad %", modo: "decimal" })}
+        {Campo({ k: "humedadFinal", label: "Se dejó en (humedad %)", modo: "decimal", ph: "Ej. la base del cereal" })}
+        <Dato t="Puntos de humedad">{c.puntos ? c.puntos.toNumber().toLocaleString("es-AR") : "—"}</Dato>
+        {Campo({ k: "ph", label: "PH", modo: "decimal" })}
+        {Campo({ k: "factor", label: "Factor de calidad (si corresponde)", modo: "decimal" })}
+        <div className="sm:col-span-2 lg:col-span-3">{Campo({ k: "observaciones", label: "Observaciones" })}</div>
+      </fieldset>
+
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-sm font-semibold">Servicios al productor (U$D por tonelada; secado por tonelada y punto)</legend>
+        {Campo({ k: "precioParitaria", label: "Paritaria (carga y descarga)", modo: "decimal" })}
+        {Campo({ k: "precioSecado", label: "Secado (por punto)", modo: "decimal" })}
+        {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: "Vacío = no se fumigó" })}
+        {Campo({ k: "tipoCambio", label: "Dólar oficial venta BNA", modo: "decimal" })}
+        <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
+        <Dato t="Secado">{usd(c.usdSecado)}</Dato>
+        <Dato t="Fumigación">{usd(c.usdFumigacion)}</Dato>
+        <Dato t="Total servicios">{usd(c.totalUsd)}</Dato>
+        <Dato t="Neto en pesos">{$(c.neto)}</Dato>
+        <Dato t={`IVA ${o.iva} %`}>{$(c.iva)}</Dato>
+        <Dato t="Final">{$(c.total)}</Dato>
+        {Sel({ k: "estadoServicios", label: "Estado", lista: ESTADOS_SERVICIO.map(([valor, etiqueta]) => ({ valor, etiqueta })), vacio: "Pendiente" })}
+        {Campo({ k: "numeroFactura", label: "N° de factura" })}
+        <div className="sm:col-span-2 lg:col-span-3">{Campo({ k: "obsServicios", label: "Observaciones de los servicios" })}</div>
+      </fieldset>
+
+      <div className="tarjeta sticky bottom-0 flex gap-2 p-3">
+        <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Guardar ingreso"}</button>
+        <Link href={cancelar} className="btn-secundario">Cancelar</Link>
+      </div>
+    </form>
+  );
+}

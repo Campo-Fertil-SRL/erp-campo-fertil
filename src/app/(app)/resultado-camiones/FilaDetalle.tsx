@@ -59,7 +59,7 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
   const g = NOMBRE_GRUPO[linea] ?? "tipo";
   const opciones: [Vista, string][] = [["detalle", "Detalle"], ...(camionId ? [] : [["camion", "Por camión"] as [Vista, string]]), ...(conGrupo ? [["grupo", `Por ${g}`] as [Vista, string]] : []), ...(conGrupo && !camionId ? [["grupoCamion", `Por ${g} y camión`] as [Vista, string]] : [])];
   const v: Vista = opciones.some(([k]) => k === vista) ? vista : "detalle";
-  const titulos = v === "detalle" ? ["Fecha", ...(camionId ? [] : ["Camión"]), "Detalle"] : v === "camion" ? ["Camión"] : v === "grupo" ? [g[0].toUpperCase() + g.slice(1)] : [g[0].toUpperCase() + g.slice(1), "Camión"];
+  const titulos = v === "detalle" ? ["Fecha", ...(camionId ? [] : ["Camión"]), "Detalle"] : v === "camion" ? ["Camión"] : [g[0].toUpperCase() + g.slice(1)]; // «por cliente y camión»: el camión va como título (FB-158)
   const unMes = !!abierto?.mes || desde === hasta;
   const separar = porMes && !unMes;
   const secciones: [string, Item[]][] = !items ? [] : separar ? [...new Set(items.map((i) => i.mes))].map((m) => [m, items.filter((i) => i.mes === m)]) : [["total", items]];
@@ -103,7 +103,17 @@ export function FilaDetalle({ linea, nombre, desde, hasta, camionId, className, 
                   {secciones.map(([m, del]) => (
                     <tbody key={m}>
                       {separar && <tr className="bg-marca-50 font-semibold text-marca-900"><td colSpan={titulos.length + (v !== "detalle" ? 1 : 0)} className="uppercase">{etiquetaMes(m)}</td><td className="text-right">{$(del.reduce((a, i) => a + i.importe, 0))}</td></tr>}
-                      {agrupar(del, v).map((f) => (
+                      {/* FB-158: por cliente y camión → cada camión como título con su subtotal y debajo sus clientes */}
+                      {v === "grupoCamion" && [...new Set(del.map((i) => i.camion))]
+                        .map((c) => ({ c, filas: del.filter((i) => i.camion === c) }))
+                        .sort((a, b) => b.filas.reduce((x, i) => x + i.importe, 0) - a.filas.reduce((x, i) => x + i.importe, 0))
+                        .map(({ c, filas }) => [
+                          <tr key={`c-${c}`} className="bg-gray-50 font-semibold"><td>{c}</td><td className="text-right">{filas.length}</td><td className="text-right">{$(filas.reduce((x, i) => x + i.importe, 0))}</td></tr>,
+                          ...agrupar(filas, "grupo").map((f) => (
+                            <tr key={`${c}-${f.clave}`}><td className="pl-6">{f.cols[0]}</td><td className="text-right">{f.cantidad}</td><td className={`whitespace-nowrap text-right ${f.importe < 0 ? "text-red-700" : ""}`}>{$(f.importe)}</td></tr>
+                          )),
+                        ])}
+                      {v !== "grupoCamion" && agrupar(del, v).map((f) => (
                         <tr key={f.clave}>
                           {(v === "detalle" && camionId ? [f.cols[0], f.cols[2]] : f.cols).map((c, k) => <td key={k} className={k === 0 && v === "detalle" ? "whitespace-nowrap" : ""}>{c}</td>)}
                           {v !== "detalle" && <td className="text-right">{f.cantidad}</td>}
