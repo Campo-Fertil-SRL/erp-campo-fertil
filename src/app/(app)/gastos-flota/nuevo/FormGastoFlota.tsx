@@ -99,7 +99,7 @@ export function FormGastoFlota({ equipos, proveedores, categorias: iniciales, ho
             return (
               <div key={cat}>
                 <div className="mb-1 flex items-center justify-between text-xs font-semibold uppercase text-marca-800">{titulo}
-                  <button type="button" className="text-[11px] font-normal normal-case text-marca-700 hover:underline" onClick={() => setSel((s) => (lista.every((e) => s.includes(e.id)) ? s.filter((x) => !lista.some((e) => e.id === x)) : [...new Set([...s, ...lista.map((e) => e.id)])]))}>{lista.every((e) => sel.includes(e.id)) ? "Destildar todos" : "Tildar todos"}</button>
+                  <button type="button" className="text-xs font-normal normal-case text-marca-700 hover:underline" onClick={() => setSel((s) => (lista.every((e) => s.includes(e.id)) ? s.filter((x) => !lista.some((e) => e.id === x)) : [...new Set([...s, ...lista.map((e) => e.id)])]))}>{lista.every((e) => sel.includes(e.id)) ? "Destildar todos" : "Tildar todos"}</button>
                 </div>
                 <div className="max-h-56 space-y-1 overflow-auto rounded-md border border-gray-100 p-2">
                   {lista.map((e) => <label key={e.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sel.includes(e.id)} onChange={() => tildar(e.id)} /> {e.nombre}</label>)}

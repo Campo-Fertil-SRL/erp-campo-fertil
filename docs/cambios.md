@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.50.0 — Tipografía unificada y tamaño de letra a elección (2026-11-07)
+- **Inter en todo el sistema** (FB-166), en lugar de Barlow / Barlow Condensed, servida desde la propia app. Escala única definida en un solo lugar (globals.css) y usada por todas las pantallas: títulos 22 px (600), subtítulos 17 px (600), texto 15 px, menú 14 px (500), tablas 14 px, encabezados de tabla 13 px (600), indicadores 22–26 px (600), textos secundarios 13 px. Interlineado más cómodo.
+- Títulos, encabezados de tabla y rótulos chicos **sin mayúsculas forzadas ni letras espaciadas**; filas de tabla con más aire; importes, fechas y cantidades con cifras del mismo ancho (se alinean en columna); textos grises un poco más oscuros (mejor contraste); textos de 10–11 px pasan a 13 px; gráficos con letra más grande.
+- **Tamaño de letra a elección**: botones **A− / A / A+** arriba a la derecha (chica, normal, grande, muy grande). Agranda todo en proporción sin romper el diseño y se recuerda en cada computadora.
+- Solo cambia la apariencia: ninguna lógica ni dato. Los PDF siguen con su letra (Helvetica).
+
 ## v0.49.0 — Planta: inhibidor de olor; precio del cliente al facturar (2026-11-07)
 - **Nuevo servicio «Inhibidor de olor»** (FB-163) en los ingresos a planta: kg sin merma × precio U$D / 1000 (igual que la paritaria y la fumigación), con su precio general en Precios de servicios. Vacío en el ingreso = no se aplicó.
 - **Precios de servicios: se quitó el precio por cliente.** Queda solo el precio general, que se propone en cada ingreso. El precio de cada cliente se ajusta **al facturar**: en **Servicios a productores** se tildan sus ingresos y, junto con «Pasar a Facturado» y el N° de factura, se indica el precio de cada servicio (y, si hace falta, el dólar del día); se recalculan esos ingresos. Lo que se deja vacío queda como estaba. Queda en la auditoría. Los precios por cliente ya cargados no se borran, pero dejan de usarse.

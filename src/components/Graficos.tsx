@@ -58,8 +58,8 @@ export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses
       <Leyenda series={series} />
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={titulo} onMouseLeave={() => setHover(null)}>
-          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - M.der} y1={y(t)} y2={y(t)} stroke={GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
-          {meses.map((m, i) => (meses.length <= 12 || i % 2 === ult % 2) && <text key={m} x={x(i)} y={H - 6} textAnchor="middle" fontSize={11} fill={TEXTO_SUAVE}>{m}</text>)}
+          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - M.der} y1={y(t)} y2={y(t)} stroke={GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
+          {meses.map((m, i) => (meses.length <= 12 || i % 2 === ult % 2) && <text key={m} x={x(i)} y={H - 6} textAnchor="middle" fontSize={12} fill={TEXTO_SUAVE}>{m}</text>)}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={M.arr} y2={M.arr + alto} stroke="#9ca3af" strokeWidth={1} />}
           {series.map((s) => (
             <g key={s.nombre}>
@@ -72,7 +72,7 @@ export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses
           {series.map((s, k) => {
             const ys = series.map((z) => y(z.valores[ult]));
             const choca = series.length > 1 && Math.abs(ys[0] - ys[1]) < 14;
-            return <text key={s.nombre} x={x(ult) + 8} y={y(s.valores[ult]) + 4 + (choca ? (k === 0 ? -7 : 7) : 0)} fontSize={11} fill={TEXTO}>{pesosCorto(s.valores[ult])}</text>;
+            return <text key={s.nombre} x={x(ult) + 8} y={y(s.valores[ult]) + 4 + (choca ? (k === 0 ? -7 : 7) : 0)} fontSize={12} fill={TEXTO}>{pesosCorto(s.valores[ult])}</text>;
           })}
           {meses.map((m, i) => <rect key={m} x={x(i) - ancho / meses.length / 2} y={M.arr} width={ancho / meses.length} height={alto} fill="transparent" onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={-1} />)}
         </svg>
@@ -112,11 +112,11 @@ export function GraficoResultado({ titulo, meses, valores }: { titulo: string; m
       <Leyenda series={[{ nombre: "Ganancia", color: COLOR_INGRESOS }, { nombre: "Pérdida", color: COLOR_COSTOS }]} />
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={titulo} onMouseLeave={() => setHover(null)}>
-          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - der} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#9ca3af" : GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
+          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - der} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#9ca3af" : GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
           {valores.map((v, i) => <path key={i} d={columna(i, v)} fill={v >= 0 ? COLOR_INGRESOS : COLOR_COSTOS} opacity={hover === null || hover === i ? 1 : 0.55} />)}
-          {meses.map((m, i) => <text key={m} x={M.izq + i * banda + banda / 2} y={H - 6} textAnchor="middle" fontSize={11} fill={TEXTO_SUAVE}>{m}</text>)}
+          {meses.map((m, i) => <text key={m} x={M.izq + i * banda + banda / 2} y={H - 6} textAnchor="middle" fontSize={12} fill={TEXTO_SUAVE}>{m}</text>)}
           {/* Solo se escribe el valor del último mes; el resto va en el tooltip y en la tabla */}
-          <text x={M.izq + ult * banda + banda / 2} y={valores[ult] >= 0 ? y(valores[ult]) - 6 : y(valores[ult]) + 14} textAnchor="middle" fontSize={11} fill={TEXTO}>{pesosCorto(valores[ult])}</text>
+          <text x={M.izq + ult * banda + banda / 2} y={valores[ult] >= 0 ? y(valores[ult]) - 6 : y(valores[ult]) + 14} textAnchor="middle" fontSize={12} fill={TEXTO}>{pesosCorto(valores[ult])}</text>
           {meses.map((m, i) => <rect key={m} x={M.izq + i * banda} y={M.arr} width={banda} height={alto} fill="transparent" onMouseEnter={() => setHover(i)} />)}
         </svg>
         {hover !== null && (

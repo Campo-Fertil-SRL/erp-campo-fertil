@@ -118,7 +118,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
               const orden = c.campo?.relacion ? cel.texto : bruto instanceof Date ? bruto.getTime() : typeof bruto === "number" ? bruto : bruto != null && ["decimal", "entero", "dinero", "porcentaje"].includes(c.campo?.tipo ?? "") ? Number(String(bruto)) : cel.texto === "—" ? null : cel.texto;
               return [c.nombre, { v: i === 0 ? <Link href={hrefFila ? hrefFila(f) : `/${def.slug}/${f.id}`} className="font-medium text-marca-700 hover:underline">{cont}</Link> : cont, o: orden }];
             }),
-            ...(avisos ? [["_ficha", { o: avisos.get(f.id as number) ? 0 : 1, v: avisos.get(f.id as number) ? <span title={`Falta: ${avisos.get(f.id as number)!.join(", ")}`}><Insignia color="amber">Incompleta</Insignia><span className="block text-[11px] text-gray-500">Falta: {avisos.get(f.id as number)!.join(", ")}</span></span> : <Insignia color="green">Completa</Insignia> }] as [string, CeldaTV]] : []),
+            ...(avisos ? [["_ficha", { o: avisos.get(f.id as number) ? 0 : 1, v: avisos.get(f.id as number) ? <span title={`Falta: ${avisos.get(f.id as number)!.join(", ")}`}><Insignia color="amber">Incompleta</Insignia><span className="block text-xs text-gray-500">Falta: {avisos.get(f.id as number)!.join(", ")}</span></span> : <Insignia color="green">Completa</Insignia> }] as [string, CeldaTV]] : []),
             ["_estado", { o: f.activo === false ? 0 : 1, v: f.activo === false ? <Insignia>Inactivo</Insignia> : "" }] as [string, CeldaTV],
           ]),
         }))}

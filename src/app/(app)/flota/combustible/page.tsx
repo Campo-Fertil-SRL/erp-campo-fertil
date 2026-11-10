@@ -61,7 +61,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
                   <td className="text-right">{c.cargas}</td>
                   <td className="text-right">{num(c.litros.toString())}</td>
                   <td className="text-right">{pesos(c.importe.toString())}</td>
-                  <td className="text-right">{c.resumen ? <>{num(c.resumen.km)}{c.origen === "km_mes" && <span className="block text-[11px] text-gray-500">km por mes (GPS)</span>}</> : "—"}</td>
+                  <td className="text-right">{c.resumen ? <>{num(c.resumen.km)}{c.origen === "km_mes" && <span className="block text-xs text-gray-500">km por mes (GPS)</span>}</> : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.kmPorLitro.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? num(c.resumen.litrosCada100.toString()) : "—"}</td>
                   <td className="text-right">{c.resumen ? pesos(c.resumen.costoKm.toString()) : "—"}</td>

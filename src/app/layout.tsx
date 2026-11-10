@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/barlow/400.css";
-import "@fontsource/barlow/500.css";
-import "@fontsource/barlow/600.css";
-import "@fontsource/barlow-condensed/500.css";
-import "@fontsource/barlow-condensed/600.css";
-import "@fontsource/barlow-condensed/700.css";
+// FB-166: Inter en toda la aplicación (servida desde la propia app, sin depender de Internet)
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -15,7 +14,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, them
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
+      {/* FB-166: tamaño de letra elegido por cada usuario (A− / A / A+), aplicado antes de dibujar para que no salte */}
+      <head><script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('tamano-letra');if(t)document.documentElement.dataset.letra=t}catch(e){}" }} /></head>
       <body className="min-h-screen antialiased">{children}</body>
     </html>
   );

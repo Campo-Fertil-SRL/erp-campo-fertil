@@ -67,7 +67,7 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
                 key={i.href}
                 href={i.href}
                 onClick={() => setAbierto(false)}
-                className={`block rounded-md border-l-[3px] px-3 py-1.5 text-sm ${activo(i.href) ? "border-acento-500 bg-white/10 font-medium text-white" : "border-transparent text-marca-50/80 hover:bg-white/10 hover:text-white"}`}
+                className={`block rounded-md border-l-[3px] px-3 py-2 text-sm font-medium leading-snug ${activo(i.href) ? "border-acento-500 bg-white/10 text-white" : "border-transparent text-marca-50/90 hover:bg-white/10 hover:text-white"}`}
               >
                 {i.etiqueta}
               </Link>
