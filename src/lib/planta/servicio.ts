@@ -65,7 +65,12 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
   const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
-  const tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
+  let tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
+  // FB-168: sin dólar cargado se toma el oficial venta BNA del día (o el último anterior) de las cotizaciones
+  if (tipoCambio === null && !e.tipoCambio && fecha) {
+    const d = await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR", fecha: { lte: fecha } }, orderBy: { fecha: "desc" } });
+    if (d) tipoCambio = Number(d.valor.toString());
+  }
   if (x.estadoServicios && !ESTADOS_SERVICIO.some(([k]) => k === x.estadoServicios)) e.estadoServicios = "Estado inválido";
   const siloId = directo ? null : id(x.siloId);
   const viajeId = id(x.viajeId);

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
 import { calcularIngreso, OPERACIONES } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
@@ -17,6 +17,21 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const [v, setV] = useState<Record<string, string>>(inicial);
   const err = estado?.errores ?? {};
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
+  // FB-168: dólar oficial venta BNA del día del ingreso (o el último anterior), tomado de las cotizaciones del sistema.
+  // Se propone solo mientras no se lo cambie a mano; cambiándolo, queda el que se escribió.
+  const dolarDe = (fecha?: string) => (fecha ? [...o.dolares].reverse().find((d) => d.fecha <= fecha) : undefined);
+  const auto = useRef(!inicial.tipoCambio);
+  const ultimoAuto = useRef("");
+  useEffect(() => {
+    if (!auto.current) return;
+    const d = dolarDe(v.fecha);
+    const valor = d ? d.valor.replace(".", ",") : "";
+    ultimoAuto.current = valor;
+    setV((p) => (p.tipoCambio === valor ? p : { ...p, tipoCambio: valor }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.fecha]);
+  useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
+  const dolarSugerido = dolarDe(v.fecha);
   // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
   const precioDe = (servicio: string) => o.precios.find((p) => p.servicio === servicio && !p.clienteId)?.precio ?? "";
   // FB-164: Campo Fértil (cliente interno) → siempre propio y con su campo; un tercero → acopio, compra o canje, sin campo
@@ -31,7 +46,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, viajeId: p.viajeId && o.viajes.find((x) => x.valor === p.viajeId)?.productoId !== id ? "" : p.viajeId, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
   const elegirViaje = (id: string) => {
     const x = o.viajes.find((y) => y.valor === id);
-    setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, cartaPorte: p.cartaPorte || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
+    setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, ctg: p.ctg || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
   };
   const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
   const viaje = o.viajes.find((x) => x.valor === v.viajeId);
@@ -112,7 +127,10 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         {Campo({ k: "precioSecado", label: "Secado (por punto)", modo: "decimal" })}
         {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: `Vacío = no se fumigó${precioDe("FUMIGACION") ? ` · general ${precioDe("FUMIGACION")}` : ""}` })}
         {Campo({ k: "precioInhibidor", label: "Inhibidor de olor", modo: "decimal", ph: `Vacío = no se aplicó${precioDe("INHIBIDOR") ? ` · general ${precioDe("INHIBIDOR")}` : ""}` })}
-        {Campo({ k: "tipoCambio", label: "Dólar oficial venta BNA", modo: "decimal" })}
+        <div>
+          {Campo({ k: "tipoCambio", label: "Dólar oficial venta BNA", modo: "decimal" })}
+          {dolarSugerido && <p className="mt-1 text-xs text-gray-600">BNA venta del {dolarSugerido.fecha.split("-").reverse().join("/")}: {dolarSugerido.valor.replace(".", ",")}{n(v.tipoCambio) !== Number(dolarSugerido.valor) && <> · <button type="button" className="text-marca-700 underline" onClick={() => { auto.current = true; ultimoAuto.current = dolarSugerido.valor.replace(".", ","); set("tipoCambio", ultimoAuto.current); }}>usar este</button></>}</p>}
+        </div>
         <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
         <Dato t="Secado">{usd(c.usdSecado)}</Dato>
         <Dato t="Fumigación">{usd(c.usdFumigacion)}</Dato>

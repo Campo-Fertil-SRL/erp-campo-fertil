@@ -5,7 +5,7 @@ import { parametroNumero } from "../viajes/consultas";
 
 export async function opcionesIngreso(viajeActual?: number | null) {
   const hace = new Date(Date.now() - 120 * 86400000);
-  const [cereales, clientes, campos, lotes, campanias, silos, viajes, precios, iva] = await Promise.all([
+  const [cereales, clientes, campos, lotes, campanias, silos, viajes, precios, dolares, iva] = await Promise.all([
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true, interno: true } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
@@ -20,6 +20,8 @@ export async function opcionesIngreso(viajeActual?: number | null) {
       include: { origen: true, destino: true, chofer: true, camion: true, acoplado: true, transportista: true, cliente: true },
     }),
     prisma.precioServicioPlanta.findMany(),
+    // FB-168: dólar oficial venta BNA (cotizaciones del sistema) para proponerlo según la fecha del ingreso
+    prisma.cotizacion.findMany({ where: { tipo: "DOLAR", fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
     parametroNumero("IVA_SERVICIOS_PLANTA", 21),
   ]);
   return {
@@ -40,6 +42,7 @@ export async function opcionesIngreso(viajeActual?: number | null) {
       localidad: v.origen.nombre,
     })),
     precios: precios.map((p) => ({ servicio: p.servicio, clienteId: p.clienteId ? String(p.clienteId) : "", precio: p.precioUsd.toString() })),
+    dolares: dolares.map((d) => ({ fecha: d.fecha.toISOString().slice(0, 10), valor: d.valor.toString() })),
     iva,
   };
 }

@@ -1,6 +1,7 @@
 // Cálculos de un ingreso a planta (FB-160), sin base de datos (los usa también el formulario).
 // · Kg con merma (= a liquidar) = kg sin merma − merma.
-// · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos).
+// · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos), redondeados al entero
+//   (FB-168: 3,6 → 4; 3,4 → 3; 3,5 → 4): el secado se cobra por punto entero.
 // · Servicios en U$D (precio por tonelada): paritaria y fumigación = kg sin merma × precio / 1000;
 //   secado = kg sin merma × precio × puntos / 1000. Inhibidor de olor (FB-163): como la fumigación. En pesos con el dólar oficial venta BNA, más IVA.
 import { Decimal } from "decimal.js";
@@ -22,7 +23,7 @@ const r2 = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
 export function calcularIngreso(e: EntradaCalculo) {
   const kgConMerma = e.kgSinMerma - e.mermaKg;
-  const puntos = e.humedad !== null && e.humedadFinal !== null ? Decimal.max(0, new Decimal(e.humedad).sub(e.humedadFinal)) : null;
+  const puntos = e.humedad !== null && e.humedadFinal !== null ? Decimal.max(0, new Decimal(e.humedad).sub(e.humedadFinal)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP) : null;
   const t = new Decimal(e.kgSinMerma).div(1000);
   const usdParitaria = r2(t.mul(e.precioParitaria ?? 0));
   const usdFumigacion = r2(t.mul(e.precioFumigacion ?? 0));
