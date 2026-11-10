@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularIngreso, guardarIngreso, type EntradaIngreso } from "@/lib/planta/servicio";
+import { anularIngreso, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
@@ -39,7 +39,11 @@ export async function estadoServiciosAccion(f: FormData) {
   const factura = String(f.get("numeroFactura") ?? "").trim().slice(0, 40) || null;
   const volver = String(f.get("volver") ?? "/planta/servicios");
   if (!ids.length || !ESTADOS_SERVICIO.some(([k]) => k === estado)) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent("Tildá los ingresos y elegí el estado")}`);
-  const antes = await prisma.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false } });
+  // FB-163: el precio de cada cliente se ajusta acá, al facturar (vacío = queda el que tenía cada ingreso)
+  const precios = Object.fromEntries(["precioParitaria", "precioSecado", "precioFumigacion", "precioInhibidor", "tipoCambio"].map((k) => [k, String(f.get(k) ?? "")]));
+  const rp = await cambiarPreciosServicios(ids, precios, u.id);
+  if (!rp.ok) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent(rp.mensaje)}`);
+  const antes = await prisma.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false, estadoServicios: { not: "INTERNO" } } });
   await prisma.$transaction(async (tx) => {
     for (const i of antes) {
       await tx.ingresoPlanta.update({ where: { id: i.id }, data: { estadoServicios: estado, ...(factura ? { numeroFactura: factura } : {}) } });
@@ -47,7 +51,7 @@ export async function estadoServiciosAccion(f: FormData) {
     }
   });
   revalidatePath("/planta/servicios");
-  redirect(`${volver}${volver.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`${antes.length} ingreso(s) pasaron a ${ESTADOS_SERVICIO.find(([k]) => k === estado)?.[1]}`)}`);
+  redirect(`${volver}${volver.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`${antes.length} ingreso(s) pasaron a ${ESTADOS_SERVICIO.find(([k]) => k === estado)?.[1]}${rp.cambiados ? " con los precios indicados" : ""}`)}`);
 }
 
 /** Precio de un servicio (general o de un cliente), en U$D por tonelada (FB-160). Vacío = se borra el precio del cliente. */

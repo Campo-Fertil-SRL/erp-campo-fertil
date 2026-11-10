@@ -10,7 +10,7 @@ export default async function NuevoIngreso({ searchParams }: { searchParams: Pro
   await requerirPermisoPagina("planta.crear");
   const sp = await searchParams;
   const o = await opcionesIngreso(/^\d+$/.test(sp.viaje ?? "") ? Number(sp.viaje) : null);
-  const valores: Record<string, string> = { fecha: new Date().toISOString().slice(0, 10), estadoServicios: "PENDIENTE" };
+  const valores: Record<string, string> = { fecha: new Date().toISOString().slice(0, 10) };
   // Desde un viaje («Registrar ingreso en planta»): se completa con sus datos
   const v = sp.viaje ? o.viajes.find((x) => x.valor === sp.viaje) : null;
   if (v) Object.assign(valores, { viajeId: v.valor, fecha: v.fecha, productoId: v.productoId, cartaPorte: v.cartaPorte, kgSinMerma: v.kg, localidad: v.localidad });

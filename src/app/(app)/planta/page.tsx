@@ -4,7 +4,7 @@ import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, num, pesos } from "@/lib/formato";
-import { ESTADOS_SERVICIO, OPERACIONES } from "@/lib/planta/calculos";
+import { nombreEstadoServicio, OPERACIONES } from "@/lib/planta/calculos";
 import { numeroIngreso } from "@/lib/planta/servicio";
 
 export const metadata = { title: "Planta · Ingresos" };
@@ -73,7 +73,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
                   <td className="text-right">{i.humedad ? num(i.humedad.toString()) : "—"}</td>
                   <td className="text-right">{i.puntos ? num(i.puntos.toString()) : "—"}</td>
                   <td className="text-right">{Number(i.totalServicios) ? pesos(i.totalServicios) : "—"}</td>
-                  <td className="text-xs">{Number(i.totalUsd) ? ESTADOS_SERVICIO.find(([k]) => k === i.estadoServicios)?.[1] : "—"}</td>
+                  <td className="text-xs">{Number(i.totalUsd) ? nombreEstadoServicio(i.estadoServicios) : "—"}</td>
                 </tr>
               ))}
             </tbody>

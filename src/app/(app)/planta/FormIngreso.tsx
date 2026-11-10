@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { Combo } from "@/components/Combo";
-import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES } from "@/lib/planta/calculos";
+import { calcularIngreso, OPERACIONES } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
 import type { EstadoIngreso } from "./acciones";
 
@@ -17,15 +17,23 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const [v, setV] = useState<Record<string, string>>(inicial);
   const err = estado?.errores ?? {};
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
-  const precioDe = (servicio: string, productorId: string) => (o.precios.find((p) => p.servicio === servicio && p.clienteId === productorId) ?? o.precios.find((p) => p.servicio === servicio && !p.clienteId))?.precio ?? "";
-  const elegirProductor = (id: string) => setV((p) => ({ ...p, productorId: id, precioParitaria: precioDe("PARITARIA", id), precioSecado: precioDe("SECADO", id), precioFumigacion: p.precioFumigacion ? precioDe("FUMIGACION", id) : "",
-    operacion: p.operacion || (o.productores.find((x) => x.valor === id)?.interno ? "PROPIO" : "ACOPIO") }));
-  const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
+  // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
+  const precioDe = (servicio: string) => o.precios.find((p) => p.servicio === servicio && !p.clienteId)?.precio ?? "";
+  // FB-164: Campo Fértil (cliente interno) → siempre propio y con su campo; un tercero → acopio, compra o canje, sin campo
+  const esInterno = (id?: string) => !!o.productores.find((x) => x.valor === id)?.interno;
+  const elegirProductor = (id: string) => setV((p) => {
+    const interno = esInterno(id);
+    return { ...p, productorId: id, precioParitaria: p.precioParitaria || precioDe("PARITARIA"), precioSecado: p.precioSecado || precioDe("SECADO"),
+      operacion: !id ? "" : interno ? "PROPIO" : p.operacion && p.operacion !== "PROPIO" ? p.operacion : "ACOPIO",
+      ...(interno ? {} : { campoId: "", loteId: "", campaniaId: "" }), campoTexto: "" };
+  });
+  // FB-164: el viaje tiene que ser del mismo cereal; si se cambia el cereal, se suelta el viaje de otro
+  const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, viajeId: p.viajeId && o.viajes.find((x) => x.valor === p.viajeId)?.productoId !== id ? "" : p.viajeId, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
   const elegirViaje = (id: string) => {
     const x = o.viajes.find((y) => y.valor === id);
     setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, cartaPorte: p.cartaPorte || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
   };
-  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
+  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
   const viaje = o.viajes.find((x) => x.valor === v.viajeId);
   const difDeclarado = n(v.kgDeclarado) !== null && n(v.kgSinMerma) !== null ? n(v.kgSinMerma)! - n(v.kgDeclarado)! : null;
 
@@ -52,16 +60,21 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         {Campo({ k: "fecha", label: "Fecha *", tipo: "date" })}
         {Sel({ k: "productoId", label: "Cereal *", lista: o.cereales, vacio: "Seleccionar…", onCambio: elegirCereal })}
         <div className="lg:col-span-2"><Combo id="productorId" name="productorId" label="Productor" opciones={o.productores} valor={v.productorId ?? ""} onChange={elegirProductor} requerido error={err.productorId} /></div>
-        {Sel({ k: "operacion", label: "De quién es el cereal *", lista: OPERACIONES.map(([valor, etiqueta]) => ({ valor, etiqueta })), vacio: "Seleccionar…" })}
-        {v.operacion === "PROPIO" ? (<>{Sel({ k: "campoId", label: "Campo", lista: o.campos })}{Sel({ k: "loteId", label: "Lote", lista: o.lotes.filter((l) => !v.campoId || l.campoId === v.campoId) })}{Sel({ k: "campaniaId", label: "Campaña", lista: o.campanias })}</>)
-          : Campo({ k: "campoTexto", label: "Campo (del productor)", ph: "Opcional" })}
+        {!v.productorId ? <Dato t="De quién es el cereal *">Elegí primero el productor</Dato>
+          : esInterno(v.productorId) ? (<>
+            <input type="hidden" name="operacion" value="PROPIO" />
+            {Sel({ k: "campoId", label: "Campo *", lista: o.campos, vacio: "Seleccionar…", onCambio: (x) => setV((p) => ({ ...p, campoId: x, loteId: "" })) })}
+            {Sel({ k: "loteId", label: "Lote", lista: o.lotes.filter((l) => !v.campoId || l.campoId === v.campoId) })}
+            {Sel({ k: "campaniaId", label: "Campaña", lista: o.campanias })}
+          </>)
+          : Sel({ k: "operacion", label: "De quién es el cereal *", lista: OPERACIONES.filter(([k]) => k !== "PROPIO").map(([valor, etiqueta]) => ({ valor, etiqueta })), vacio: "Seleccionar…" })}
         <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={v.directo === "1"} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no entra a planta, va directo al cliente (no suma stock)</label>
       </fieldset>
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Flete y documentación</legend>
         <div className="sm:col-span-2 lg:col-span-4">
-          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder="Escribí el N° de viaje, chofer o CTG… (vacío si el flete lo pone el productor)" />
+          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={v.productoId ? o.viajes.filter((x) => x.productoId === v.productoId) : o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder={v.productoId ? "Escribí el N° de viaje, chofer o CTG… (solo viajes de este cereal; vacío si el flete lo pone el productor)" : "Elegí primero el cereal para ver sus viajes"} />
           {viaje && <p className="mt-1 text-xs text-marca-700">Transporte: {viaje.transporte}{viaje.chofer ? ` · Chofer: ${viaje.chofer}` : ""}{viaje.patente ? ` · ${viaje.patente}` : ""}. La tarifa, los km y la facturación del flete están en el viaje.</p>}
         </div>
         {!v.viajeId && <>{Campo({ k: "transporte", label: "Transporte (a cargo del productor)" })}{Campo({ k: "chofer", label: "Chofer" })}{Campo({ k: "patente", label: "Patente" })}</>}
@@ -97,17 +110,18 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         <legend className="px-1 text-sm font-semibold">Servicios al productor (U$D por tonelada; secado por tonelada y punto)</legend>
         {Campo({ k: "precioParitaria", label: "Paritaria (carga y descarga)", modo: "decimal" })}
         {Campo({ k: "precioSecado", label: "Secado (por punto)", modo: "decimal" })}
-        {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: "Vacío = no se fumigó" })}
+        {Campo({ k: "precioFumigacion", label: "Fumigación", modo: "decimal", ph: `Vacío = no se fumigó${precioDe("FUMIGACION") ? ` · general ${precioDe("FUMIGACION")}` : ""}` })}
+        {Campo({ k: "precioInhibidor", label: "Inhibidor de olor", modo: "decimal", ph: `Vacío = no se aplicó${precioDe("INHIBIDOR") ? ` · general ${precioDe("INHIBIDOR")}` : ""}` })}
         {Campo({ k: "tipoCambio", label: "Dólar oficial venta BNA", modo: "decimal" })}
         <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
         <Dato t="Secado">{usd(c.usdSecado)}</Dato>
         <Dato t="Fumigación">{usd(c.usdFumigacion)}</Dato>
+        <Dato t="Inhibidor de olor">{usd(c.usdInhibidor)}</Dato>
         <Dato t="Total servicios">{usd(c.totalUsd)}</Dato>
         <Dato t="Neto en pesos">{$(c.neto)}</Dato>
         <Dato t={`IVA ${o.iva} %`}>{$(c.iva)}</Dato>
         <Dato t="Final">{$(c.total)}</Dato>
-        {Sel({ k: "estadoServicios", label: "Estado", lista: ESTADOS_SERVICIO.map(([valor, etiqueta]) => ({ valor, etiqueta })), vacio: "Pendiente" })}
-        {Campo({ k: "numeroFactura", label: "N° de factura" })}
+        <Dato t="Facturación">{esInterno(v.productorId) ? "Cereal propio: no se factura, va como gasto del campo" : "Se factura en Servicios a productores"}</Dato>
         <div className="sm:col-span-2 lg:col-span-3">{Campo({ k: "obsServicios", label: "Observaciones de los servicios" })}</div>
       </fieldset>
 

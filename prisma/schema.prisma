@@ -2074,9 +2074,11 @@ model IngresoPlanta {
   precioParitaria     Decimal?            @map("precio_paritaria") @db.Decimal(12, 4)
   precioSecado        Decimal?            @map("precio_secado") @db.Decimal(12, 4)
   precioFumigacion    Decimal?            @map("precio_fumigacion") @db.Decimal(12, 4)
+  precioInhibidor     Decimal?            @map("precio_inhibidor") @db.Decimal(12, 4) // FB-163: inhibidor de olor
   usdParitaria        Decimal             @default(0) @map("usd_paritaria") @db.Decimal(14, 2)
   usdSecado           Decimal             @default(0) @map("usd_secado") @db.Decimal(14, 2)
   usdFumigacion       Decimal             @default(0) @map("usd_fumigacion") @db.Decimal(14, 2)
+  usdInhibidor        Decimal             @default(0) @map("usd_inhibidor") @db.Decimal(14, 2)
   totalUsd            Decimal             @default(0) @map("total_usd") @db.Decimal(14, 2)
   tipoCambio          Decimal?            @map("tipo_cambio") @db.Decimal(12, 4) // dólar oficial venta BNA
   netoServicios       Decimal             @default(0) @map("neto_servicios") @db.Decimal(14, 2)

@@ -27,8 +27,8 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
     viajeId: s(i.viajeId), transporte: i.transporte ?? "", chofer: i.chofer ?? "", patente: i.patente ?? "", directo: i.directo ? "1" : "",
     kgDeclarado: s(i.kgDeclarado), kgConMermaDeclarado: s(i.kgConMermaDeclarado), mermaDeclarada: s(i.mermaDeclarada),
     kgSinMerma: String(i.kgSinMerma), mermaKg: String(i.mermaKg), humedad: s(i.humedad), humedadFinal: s(i.humedadFinal), ph: s(i.ph), factor: s(i.factor), siloId: s(i.siloId), observaciones: i.observaciones ?? "",
-    precioParitaria: s(i.precioParitaria), precioSecado: s(i.precioSecado), precioFumigacion: s(i.precioFumigacion), tipoCambio: s(i.tipoCambio),
-    estadoServicios: i.estadoServicios, numeroFactura: i.numeroFactura ?? "", obsServicios: i.obsServicios ?? "",
+    precioParitaria: s(i.precioParitaria), precioSecado: s(i.precioSecado), precioFumigacion: s(i.precioFumigacion), precioInhibidor: s(i.precioInhibidor), tipoCambio: s(i.tipoCambio),
+    obsServicios: i.obsServicios ?? "",
   };
   const puedeEditar = !i.anulado && tienePermiso(u, "planta.editar");
   return (

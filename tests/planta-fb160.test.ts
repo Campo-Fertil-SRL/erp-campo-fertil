@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { calcularIngreso } from "@/lib/planta/calculos";
-import { anularIngreso, guardarIngreso, preciosPara, stockPlanta } from "@/lib/planta/servicio";
+import { anularIngreso, cambiarPreciosServicios, guardarIngreso, preciosPara, stockPlanta } from "@/lib/planta/servicio";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -24,8 +24,8 @@ describe("FB-160: planta — ingresos", () => {
       .toEqual([29580, "1.4", "90", "189", "279", "279000", "58590", "337590"]);
   });
 
-  it("precios: el del cliente si tiene, si no el general", async () => {
-    expect((await preciosPara(ctx.cf)).PARITARIA).toBe("3");
+  it("precios: se propone siempre el general (FB-163: el del cliente se ajusta al facturar)", async () => {
+    expect((await preciosPara(ctx.cf)).PARITARIA).toBe("3.5");
     expect((await preciosPara(ctx.wag)).PARITARIA).toBe("3.5");
     expect((await preciosPara(ctx.wag)).SECADO).toBe("4.5");
   });
@@ -35,7 +35,15 @@ describe("FB-160: planta — ingresos", () => {
     expect(r.ok).toBe(true);
     const i = await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: (r as { id: number }).id } });
     expect([i.kgConMerma, i.puntos?.toString(), i.totalServicios.toString(), i.estadoServicios]).toEqual([29580, "1.4", "337590", "PENDIENTE"]);
-    await guardarIngreso(base({ productorId: String(ctx.cf), operacion: "PROPIO", kgSinMerma: "10000", mermaKg: "0", precioSecado: "", humedad: "", humedadFinal: "" }), null, actor);
+    const campo = await prisma.campo.create({ data: { nombre: "La Esperanza" } });
+    // FB-164: Campo Fértil sin campo, o un tercero como propio, no se aceptan
+    expect(await guardarIngreso(base({ productorId: String(ctx.cf), operacion: "PROPIO" }), null, actor)).toMatchObject({ ok: false, errores: { campoId: "Elegí el campo" } });
+    expect(await guardarIngreso(base({ productorId: String(ctx.cf), operacion: "ACOPIO", campoId: String(campo.id) }), null, actor)).toMatchObject({ ok: false, errores: { operacion: expect.any(String) } });
+    expect(await guardarIngreso(base({ operacion: "PROPIO" }), null, actor)).toMatchObject({ ok: false, errores: { operacion: expect.any(String) } });
+    const rcf = await guardarIngreso(base({ productorId: String(ctx.cf), operacion: "PROPIO", campoId: String(campo.id), kgSinMerma: "10000", mermaKg: "0", precioSecado: "", humedad: "", humedadFinal: "" }), null, actor);
+    // FB-165: lo de Campo Fértil no se factura (gasto del campo); un tercero queda pendiente de facturar
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: (rcf as { id: number }).id } })).estadoServicios).toBe("INTERNO");
+    expect(i.estadoServicios).toBe("PENDIENTE");
     await guardarIngreso(base({ directo: "1", kgSinMerma: "5000", mermaKg: "0" }), null, actor);
     const r4 = await guardarIngreso(base({ kgSinMerma: "7000", mermaKg: "0" }), null, actor);
     await anularIngreso((r4 as { id: number }).id, "error de carga", actor);
@@ -49,8 +57,29 @@ describe("FB-160: planta — ingresos", () => {
     expect(await guardarIngreso(base({ humedadFinal: "15" }), null, actor)).toMatchObject({ ok: false, errores: { humedadFinal: expect.any(String) } });
     expect(await guardarIngreso(base({ tipoCambio: "" }), null, actor)).toMatchObject({ ok: false, errores: { tipoCambio: expect.any(String) } });
     const l = (await prisma.lugar.create({ data: { nombre: "Campo" } })).id, p = (await prisma.lugar.create({ data: { nombre: "Planta" } })).id;
-    const v = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p } });
+    const v = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: ctx.soja } });
+    // FB-164: el viaje tiene que ser del mismo cereal
+    const maiz = (await prisma.productoCarga.upsert({ where: { nombre: "Maíz" }, update: {}, create: { nombre: "Maíz" } })).id;
+    const vm = await prisma.viaje.create({ data: { fecha: new Date("2026-11-02T00:00:00Z"), clienteId: ctx.wag, origenId: l, destinoId: p, productoId: maiz } });
+    expect(await guardarIngreso(base({ viajeId: String(vm.id) }), null, actor)).toMatchObject({ ok: false, errores: { viajeId: "El viaje es de otro cereal" } });
     expect((await guardarIngreso(base({ viajeId: String(v.id) }), null, actor)).ok).toBe(true);
     expect(await guardarIngreso(base({ viajeId: String(v.id) }), null, actor)).toMatchObject({ ok: false, errores: { viajeId: expect.stringMatching(/ya tiene el ingreso/) } });
+  });
+
+  it("FB-163: inhibidor de olor (kg sin merma × precio / 1000) y precio del cliente al facturar", async () => {
+    const c = calcularIngreso({ kgSinMerma: 30000, mermaKg: 0, humedad: null, humedadFinal: null, precioParitaria: 3, precioSecado: null, precioFumigacion: null, precioInhibidor: 1.2, tipoCambio: 1000, alicuotaIva: 21 });
+    expect([c.usdInhibidor.toString(), c.totalUsd.toString(), c.total.toString()]).toEqual(["36", "126", "152460"]);
+    const a = await guardarIngreso(base({ precioInhibidor: "1,2" }), null, actor);
+    const b = await guardarIngreso(base({ kgSinMerma: "10000", mermaKg: "0" }), null, actor);
+    if (!a.ok || !b.ok) throw new Error("no guardó");
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: a.id } })).usdInhibidor.toString()).toBe("36");
+    // Al facturar a este cliente: paritaria a U$D 2,5 y dólar 1100; lo demás queda como estaba en cada ingreso
+    expect(await cambiarPreciosServicios([a.id, b.id], { precioParitaria: "2,5", tipoCambio: "1100" }, actor)).toEqual({ ok: true, cambiados: 2 });
+    const [ia, ib] = await Promise.all([a.id, b.id].map((id) => prisma.ingresoPlanta.findUniqueOrThrow({ where: { id } })));
+    // a: 30 t × 2,5 = 75 + secado 30 × 4,5 × 1,4 = 189 + inhibidor 36 = 300 U$D × 1100 = 330.000 + IVA
+    expect([ia.usdParitaria.toString(), ia.usdSecado.toString(), ia.usdInhibidor.toString(), ia.totalUsd.toString(), ia.netoServicios.toString(), ia.totalServicios.toString()]).toEqual(["75", "189", "36", "300", "330000", "399300"]);
+    expect([ib.usdParitaria.toString(), ib.usdInhibidor.toString(), ib.tipoCambio?.toString()]).toEqual(["25", "0", "1100"]);
+    expect((await cambiarPreciosServicios([a.id], { precioSecado: "x" }, actor)).ok).toBe(false);
+    expect(await prisma.auditoria.count({ where: { modulo: "planta", operacion: "EDITAR" } })).toBe(2);
   });
 });

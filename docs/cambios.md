@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.49.0 — Planta: inhibidor de olor; precio del cliente al facturar (2026-11-07)
+- **Nuevo servicio «Inhibidor de olor»** (FB-163) en los ingresos a planta: kg sin merma × precio U$D / 1000 (igual que la paritaria y la fumigación), con su precio general en Precios de servicios. Vacío en el ingreso = no se aplicó.
+- **Precios de servicios: se quitó el precio por cliente.** Queda solo el precio general, que se propone en cada ingreso. El precio de cada cliente se ajusta **al facturar**: en **Servicios a productores** se tildan sus ingresos y, junto con «Pasar a Facturado» y el N° de factura, se indica el precio de cada servicio (y, si hace falta, el dólar del día); se recalculan esos ingresos. Lo que se deja vacío queda como estaba. Queda en la auditoría. Los precios por cliente ya cargados no se borran, pero dejan de usarse.
+- **Ingreso a planta según el productor** (FB-164): si es **Campo Fértil**, el cereal es propio y se pide el **campo (obligatorio)**, lote y campaña; si es un **tercero**, se elige acopio, compra o canje, sin campo. El **viaje** solo ofrece los viajes **del mismo cereal** del ingreso (y el servidor lo controla).
+- **Facturación de servicios solo en «Servicios a productores»** (FB-165): el ingreso ya no tiene estado ni N° de factura (todo ingreso de un tercero queda pendiente de facturar). **Lo de Campo Fértil no se factura**: no aparece en Servicios a productores y va como **gasto del campo** en el estado de resultados agrícola (línea nueva «Servicios de planta», neto en pesos, en la campaña del ingreso). Los ingresos propios ya cargados pendientes pasan a «Propio: gasto del campo».
+
 ## v0.48.1 — Revisión de seguridad de la v0.48.0 (2026-11-07)
 - Revisión de seguridad de lo nuevo (Rentabilidad de flota, importar lotes, pasar lotes de campo): todas las pantallas, acciones y exportaciones exigen sesión y el permiso que corresponde (probado sin sesión, con Logística y con Chofer); sin consultas armadas a mano ni claves en el código; Excel y CSV no ejecutan fórmulas.
 - **Librerías actualizadas** para cerrar fallas de seguridad conocidas (solo versiones menores, sin cambios de funcionamiento): Next.js 16.4.5, Prisma 7.10.1, Zod 4.6.7, Vitest 5.1.0 y sus dependencias (sharp, deepmerge-ts, fast-uri, source-map-js, mysql2, vite). `npm audit`: 0 vulnerabilidades.
