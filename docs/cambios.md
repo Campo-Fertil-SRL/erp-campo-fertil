@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.51.0 — Viajes con «Ingreso en planta» (2026-11-07)
+- **Nuevo tilde «Ingreso en planta» en el viaje** (FB-167), junto a «Se afora»: marca los viajes que descargan en nuestra planta. En los viajes finalizados (o importados) se marca o se quita desde la ficha del viaje con el botón **«Marcar / Quitar “Ingreso en planta”»** (no cambia importes y queda en la auditoría). La planilla de importación de viajes acepta la columna opcional **«Ingreso en planta»** (Sí / X).
+- **Al cargar un ingreso a planta**, el campo Viaje ofrece **solo los viajes marcados «Ingreso en planta» del mismo cereal** que todavía no tienen su ingreso, y el sistema lo controla al guardar. El botón «Registrar ingreso en planta» de la ficha del viaje aparece en los viajes marcados.
+- Los viajes que ya tenían su ingreso a planta quedan marcados solos.
+
 ## v0.50.0 — Tipografía unificada y tamaño de letra a elección (2026-11-07)
 - **Inter en todo el sistema** (FB-166), en lugar de Barlow / Barlow Condensed, servida desde la propia app. Escala única definida en un solo lugar (globals.css) y usada por todas las pantallas: títulos 22 px (600), subtítulos 17 px (600), texto 15 px, menú 14 px (500), tablas 14 px, encabezados de tabla 13 px (600), indicadores 22–26 px (600), textos secundarios 13 px. Interlineado más cómodo.
 - Títulos, encabezados de tabla y rótulos chicos **sin mayúsculas forzadas ni letras espaciadas**; filas de tabla con más aire; importes, fechas y cantidades con cifras del mismo ancho (se alinean en columna); textos grises un poco más oscuros (mejor contraste); textos de 10–11 px pasan a 13 px; gráficos con letra más grande.

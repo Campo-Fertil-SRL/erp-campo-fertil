@@ -39,6 +39,7 @@ export interface EntradaViaje {
   aforo?: string; // FB-131: "1" si se afora
   toneladasAforo?: string; // FB-144: toneladas a las que se afora (las tarifas por tonelada se calculan sobre ellas)
   movimientoInterno?: string; // FB-132: "1" si es movimiento interno (RTO del talonario interno)
+  vaAPlanta?: string; // FB-167: "1" si el viaje descarga en nuestra planta (ingreso en planta)
   tieneRetorno?: string; // "SI" | "NO" (FB-036: se pregunta al guardar; sin el campo, se decide por la zona del destino)
   retornoOrigenId?: string;
   retornoDestinoId?: string;
@@ -72,6 +73,7 @@ type Datos = {
   aforo: boolean;
   toneladasAforo: string | null;
   movimientoInterno: boolean;
+  vaAPlanta: boolean;
   tieneRetorno: "SI" | "NO" | null;
   retornoOrigenId: number | null;
   retornoDestinoId: number | null;
@@ -138,6 +140,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     aforo: x.aforo === "1" || x.aforo === "on" || x.aforo === "true",
     toneladasAforo: decimal(x.toneladasAforo, "toneladasAforo", e),
     movimientoInterno: x.movimientoInterno === "1" || x.movimientoInterno === "on" || x.movimientoInterno === "true",
+    vaAPlanta: x.vaAPlanta === "1" || x.vaAPlanta === "on" || x.vaAPlanta === "true",
     tieneRetorno: x.tieneRetorno === "SI" || x.tieneRetorno === "NO" ? x.tieneRetorno : null,
     retornoOrigenId: entero(x.retornoOrigenId, "retornoOrigenId", e),
     retornoDestinoId: entero(x.retornoDestinoId, "retornoDestinoId", e),
@@ -367,6 +370,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       ...(entrada.tarifaLlena !== undefined ? { tarifaLlena: datos.tarifaLlena, porcentajeTarifa: datos.porcentajeTarifa } : {}),
       ...(entrada.aforo !== undefined ? { aforo: datos.aforo, toneladasAforo: datos.toneladasAforo } : {}),
       ...(entrada.movimientoInterno !== undefined ? { movimientoInterno: datos.movimientoInterno } : {}),
+      ...(entrada.vaAPlanta !== undefined ? { vaAPlanta: datos.vaAPlanta } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
     };
@@ -663,4 +667,19 @@ export async function anularViajes(ids: number[], motivo: string, usuarioId: num
     for (const eq of liberar) if (!(await enOtroViajeActivo(tx, eq, 0))) await sincronizarEstadoEquipo(tx, eq, "Disponible", "Viaje anulado", usuarioId);
     return viajes.length;
   }, { timeout: 120000, maxWait: 20000 });
+}
+
+/** FB-167: marca o quita «Ingreso en planta» (también en viajes finalizados: no cambia importes). No se puede quitar si
+ *  el viaje ya tiene su ingreso a planta. Auditado. */
+export async function marcarIngresoPlanta(viajeId: number, marcar: boolean, usuarioId: number): Promise<string | null> {
+  const v = await prisma.viaje.findUnique({ where: { id: viajeId }, include: { ingresoPlanta: true } });
+  if (!v) return "Viaje inexistente";
+  if (v.estado === "CANCELADO") return "El viaje está anulado";
+  if (!marcar && v.ingresoPlanta && !v.ingresoPlanta.anulado) return "El viaje ya tiene su ingreso a planta";
+  if (v.vaAPlanta === marcar) return null;
+  await prisma.$transaction(async (tx) => {
+    await tx.viaje.update({ where: { id: viajeId }, data: { vaAPlanta: marcar } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "viajes", registroId: viajeId, antes: { vaAPlanta: v.vaAPlanta }, despues: { vaAPlanta: marcar } }, tx);
+  });
+  return null;
 }

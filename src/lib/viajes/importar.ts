@@ -22,7 +22,7 @@ export const MAX_FILAS_VIAJES = 2000;
 export const ORIGEN_SIN_ESPECIFICAR = "Origen sin especificar";
 export const DESTINO_SIN_ESPECIFICAR = "Destino sin especificar";
 
-type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones" | "kmReales";
+type Columna = "fecha" | "producto" | "origen" | "destino" | "cliente" | "km" | "cartaPorte" | "kilos" | "toneladas" | "tarifa" | "chofer" | "observaciones" | "kmReales" | "planta";
 // El orden importa: «Kilómetros» se reconoce antes que «Kilos».
 const SINONIMOS: [Columna, RegExp][] = [
   ["fecha", /^(fecha|dia)/],
@@ -37,9 +37,10 @@ const SINONIMOS: [Columna, RegExp][] = [
   ["cliente", /^(cliente|dador|razon social|empresa)/],
   ["tarifa", /^(tarifa|precio|valor|\$)/],
   ["chofer", /^(chofer|conductor|camionero)/],
+  ["planta", /^(ingreso (en|a) planta|va a planta|planta)/], // FB-167
   ["observaciones", /^(observ|nota|coment)/],
 ];
-const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Km CTG/RTO", kmReales: "Km reales", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones" };
+const NOMBRE_USO: Record<Columna, string> = { fecha: "Fecha", producto: "Cereal", origen: "Origen", destino: "Destino", cliente: "Cliente", km: "Km CTG/RTO", kmReales: "Km reales", cartaPorte: "Carta de porte", kilos: "Kilos", toneladas: "Toneladas", tarifa: "Tarifa ($ por tonelada)", chofer: "Chofer", observaciones: "Observaciones", planta: "Ingreso en planta" };
 
 export interface FilaViaje {
   n: number;
@@ -57,6 +58,7 @@ export interface FilaViaje {
   tarifa: string | null;
   chofer: string;
   observaciones: string | null;
+  planta?: boolean; // FB-167: «Ingreso en planta» (Sí / X)
   // Resultado del análisis
   choferNombre?: string;
   unidad?: string | null;
@@ -138,6 +140,7 @@ export async function prepararImportacionViajes(matriz: string[][]): Promise<Pre
       n, fecha: null, fechaTexto: val(f, "fecha") ?? "", cliente: val(f, "cliente") ?? "", producto: val(f, "producto"), origen: val(f, "origen"), destino: val(f, "destino"),
       km: val(f, "km"), kmReales: val(f, "kmReales"), cartaPorte: val(f, "cartaPorte"), kilos: val(f, "kilos") ?? (val(f, "toneladas") ? `${val(f, "toneladas")}` : null), toneladas: null,
       tarifa: val(f, "tarifa"), chofer: val(f, "chofer") ?? "", observaciones: val(f, "observaciones"),
+      planta: /^(si|sí|s|x|1|true|yes)$/i.test(val(f, "planta") ?? ""),
       errores: [], avisos: [],
     }));
   await analizar(filas, prisma);
@@ -300,7 +303,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
   const filas: FilaViaje[] = entrada.map((f) => ({
     n: Number(f.n), fecha: null, fechaTexto: String(f.fechaTexto ?? ""), cliente: String(f.cliente ?? ""), producto: f.producto ? String(f.producto) : null,
     origen: f.origen ? String(f.origen) : null, destino: f.destino ? String(f.destino) : null, km: f.km ? String(f.km) : null, kmReales: f.kmReales ? String(f.kmReales) : null, cartaPorte: f.cartaPorte ? String(f.cartaPorte).slice(0, 40) : null,
-    kilos: f.kilos ? String(f.kilos) : null, toneladas: null, tarifa: f.tarifa ? String(f.tarifa) : null, chofer: String(f.chofer ?? ""), observaciones: f.observaciones ? String(f.observaciones).slice(0, 2000) : null,
+    kilos: f.kilos ? String(f.kilos) : null, toneladas: null, tarifa: f.tarifa ? String(f.tarifa) : null, chofer: String(f.chofer ?? ""), observaciones: f.observaciones ? String(f.observaciones).slice(0, 2000) : null, planta: f.planta === true,
     errores: [], avisos: [],
   }));
   return prisma.$transaction(async (tx) => {
@@ -390,7 +393,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         tarifaChoferModalidad: conTarifaChofer ? "POR_TONELADA" : null, tarifaChoferValor: conTarifaChofer ? tarifa : null, importeChofer: importeChofer.toString(),
         comisionBase: conTarifaChofer ? PORCENTAJE_TARIFA : null, comisionValor: pct?.toString() ?? null, comisionImporte: comisionSobreTarifa(importeChofer, pct).toString(),
         tarifaLlena: conTarifaChofer ? true : null, // FB-129: la planilla paga tarifa llena
-        cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO",
+        cartaPorte: f.cartaPorte, observaciones: f.observaciones, retornoEstado: "NO_APLICA", tipoTransporte: "PROPIO", vaAPlanta: !!f.planta,
       } });
       await aprenderDistancia(tx, viaje.origenId, viaje.destinoId, km, usuarioId); // FB-100: km del recorrido
       await tx.historialEstadoViaje.create({ data: { viajeId: viaje.id, estado, usuarioId, observacion: unidad ? "Importado desde planilla (viaje ya realizado)" : "Importado desde planilla: falta asignar la unidad" } });

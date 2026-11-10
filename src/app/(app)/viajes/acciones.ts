@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso, obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { distanciaEntre } from "@/lib/viajes/distancias";
-import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, agregarGasto, anularGasto, sugerirTarifas, anularViajes, type EntradaViaje } from "@/lib/viajes/servicio";
+import { guardarViaje, cambiarEstadoViaje, cambiarTarifasViaje, marcarRetorno, marcarIngresoPlanta, agregarGasto, anularGasto, sugerirTarifas, anularViajes, type EntradaViaje } from "@/lib/viajes/servicio";
 import { parsearNumero } from "@/lib/validaciones";
 import { auditar } from "@/lib/auditoria";
 
@@ -15,7 +15,7 @@ export type EstadoAccion = { errores?: Record<string, string>; mensaje?: string;
 const CAMPOS: (keyof EntradaViaje)[] = [
   "fecha", "clienteId", "origenId", "destinoId", "productoId", "toneladas", "toneladasDestino", "tipoTransporte", "unidadId", "choferId", "transportistaId",
   "tarifaClienteModalidad", "tarifaClienteValor", "tarifaFleteroModalidad", "tarifaFleteroValor", "tarifaChoferModalidad", "tarifaChoferValor",
-  "cartaPorte", "kmCargados", "kmReales", "tarifaLlena", "porcentajeTarifa", "aforo", "toneladasAforo", "movimientoInterno", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
+  "cartaPorte", "kmCargados", "kmReales", "tarifaLlena", "porcentajeTarifa", "aforo", "toneladasAforo", "movimientoInterno", "vaAPlanta", "tieneRetorno", "retornoOrigenId", "retornoDestinoId", "observaciones", "viajeIdaId",
 ];
 
 export async function guardarViajeAccion(id: number | null, _p: EstadoAccion, f: FormData): Promise<EstadoAccion> {
@@ -78,6 +78,14 @@ export async function cambiarEstadoAccion(id: number, _p: EstadoAccion, f: FormD
   revalidatePath(`/viajes/${id}`);
   revalidatePath("/chofer");
   return { mensaje: undefined, errores: undefined, valores: { ok: "1" } };
+}
+
+/** FB-167: marcar / quitar «Ingreso en planta» desde la ficha del viaje (aunque esté finalizado). */
+export async function ingresoPlantaAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("viajes.editar");
+  const error = await marcarIngresoPlanta(id, f.get("marcar") === "1", u.id);
+  revalidatePath(`/viajes/${id}`);
+  redirect(error ? `/viajes/${id}?ok=${encodeURIComponent(`Error: ${error}`)}` : `/viajes/${id}`);
 }
 
 export async function marcarRetornoAccion(id: number, f: FormData) {

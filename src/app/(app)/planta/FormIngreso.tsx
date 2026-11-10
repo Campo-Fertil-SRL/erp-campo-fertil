@@ -74,7 +74,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Flete y documentación</legend>
         <div className="sm:col-span-2 lg:col-span-4">
-          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={v.productoId ? o.viajes.filter((x) => x.productoId === v.productoId) : o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder={v.productoId ? "Escribí el N° de viaje, chofer o CTG… (solo viajes de este cereal; vacío si el flete lo pone el productor)" : "Elegí primero el cereal para ver sus viajes"} />
+          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={v.productoId ? o.viajes.filter((x) => x.productoId === v.productoId) : o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder={v.productoId ? "Escribí el N° de viaje, chofer o CTG… (viajes marcados «Ingreso en planta» de este cereal; vacío si el flete lo pone el productor)" : "Elegí primero el cereal para ver sus viajes"} />
           {viaje && <p className="mt-1 text-xs text-marca-700">Transporte: {viaje.transporte}{viaje.chofer ? ` · Chofer: ${viaje.chofer}` : ""}{viaje.patente ? ` · ${viaje.patente}` : ""}. La tarifa, los km y la facturación del flete están en el viaje.</p>}
         </div>
         {!v.viajeId && <>{Campo({ k: "transporte", label: "Transporte (a cargo del productor)" })}{Campo({ k: "chofer", label: "Chofer" })}{Campo({ k: "patente", label: "Patente" })}</>}

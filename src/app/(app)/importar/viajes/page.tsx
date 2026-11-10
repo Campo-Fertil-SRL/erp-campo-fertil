@@ -16,6 +16,7 @@ export default async function ImportarViajes() {
           <li><b>Fecha</b>, <b>Cliente</b>, <b>Chofer</b>, <b>Kilos</b> (de descarga) y <b>Tarifa</b> ($ por tonelada): obligatorias.</li>
           <li><b>Cereal</b>, <b>Origen</b>, <b>Destino</b>, <b>Kilómetros</b> y <b>Carta de porte</b>: opcionales. Sin origen o destino, el viaje queda «sin especificar».</li>
           <li><b>Kilómetros</b> (o <b>Km CTG/RTO</b>) son los km de la carta de porte. Si querés cargar también los recorridos de verdad, agregá una columna <b>Km reales</b> (opcional).</li>
+          <li><b>Ingreso en planta</b> (opcional, FB-167): poné <b>Sí</b> o <b>X</b> en los viajes que descargan en nuestra planta; así aparecen al cargar el ingreso a planta (del mismo cereal).</li>
           <li>El <b>chofer</b> tiene que estar cargado en Choferes (apellido y nombre, o solo el apellido si no se repite). La <b>unidad</b> (tractor + acoplado) se toma de la que tiene asignada ese chofer.</li>
           <li>Con unidad, el viaje entra <b>Finalizado</b> y queda listo para liquidar. Si el chofer no tiene unidad, queda <b>Pendiente</b> hasta asignarla en el viaje.</li>
           <li>Importe = toneladas × tarifa. Al chofer se le toma la misma tarifa y su comisión es el % de su ficha (con sueldo fijo, sin comisión).</li>
