@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { actualizarCotizaciones } from "@/lib/cotizaciones";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
 import { NAVEGACION, PROXIMAMENTE } from "@/lib/nav";
 import { etiquetaVersion, esProduccion } from "@/lib/version";
@@ -8,6 +10,9 @@ import { logout } from "../login/acciones";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requerirUsuario();
+  // FB-176: las cotizaciones (dólar, divisa BNA, pizarra) se traen solas al usar el sistema, como mucho cada 6 horas.
+  // El divisa del Banco Nación no tiene historial: si un día nadie lo trae, ese día falta.
+  after(() => actualizarCotizaciones().catch(() => null));
   // "Mis viajes" es la vista del chofer: no se muestra a quien ya gestiona todos los viajes.
   const visible = (permiso: string | string[]) => tienePermiso(u, permiso) && !(permiso === "chofer_app.ver" && tienePermiso(u, "viajes.ver"));
   const grupos = NAVEGACION.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.permiso)) })).filter((g) => g.items.length);

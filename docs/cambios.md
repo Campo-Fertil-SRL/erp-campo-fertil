@@ -2,6 +2,7 @@
 
 ## v0.54.0 — Columnas en una ventana, más fácil de ordenar (2026-11-11)
 - **Elegir y ordenar columnas en una ventana** (FB-175), en todas las listas con vistas (Viajes y las demás): a la izquierda las columnas que se muestran, en una sola lista en el orden de la tabla, que se **arrastran** para ordenarlas o se mueven con los botones (al principio, subir, bajar, al final) y se sacan con ✕; a la derecha las demás columnas, con **buscador**, que se agregan con un clic. Los cambios se ven en la tabla al momento; «Listo», Esc o un clic afuera cierran la ventana. El tilde de selección queda siempre primero.
+- **Dólar divisa BNA se trae solo al usar el sistema** (FB-176): antes solo se traía al abrir Cotizaciones o Costos por campaña; ahora se intenta al entrar a cualquier pantalla (como mucho cada 6 horas), así se guarda el valor de cada día. El Banco Nación no publica días anteriores: el divisa empezó a guardarse con la v0.53.0, por eso los días previos se cargan a mano en Cotizaciones.
 
 ## v0.53.0 — Transporte: estado y prioridad de carga; viajes; % sobre facturación; planta; km sin viaje (2026-11-10)
 - **Pantallas a todo el ancho** (FB-169): se aprovechan los costados en todas las pantallas para ver más columnas.
