@@ -5,6 +5,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { ESTADOS_ACTIVOS, numeroViaje } from "@/lib/viajes/calculos";
 import { repararEquiposSinViaje } from "@/lib/viajes/servicio";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { COLOR_ESTADO_UNIDAD } from "@/lib/flota/estadosUnidad";
 
 export const metadata = { title: "Tablero de transporte" };
 
@@ -27,6 +28,9 @@ export default async function TableroTransporte({ searchParams }: { searchParams
     prisma.viaje.findMany({ where: periodo, include: { cliente: true, origen: true, destino: true, viajeRetorno: { include: { destino: true, cliente: true } }, viajeIda: true } }),
     prisma.unidad.findMany({ where: { activo: true }, include: { acoplado: true } }),
   ]);
+  // FB-172: los camiones en el orden de la prioridad de carga de su unidad (sin prioridad, al final)
+  const prioridad = (camionId: number) => unidades.find((x) => x.camionId === camionId)?.prioridadCarga ?? null;
+  camiones.sort((a, b) => (prioridad(a.id) ?? 1e9) - (prioridad(b.id) ?? 1e9) || a.interno.localeCompare(b.interno));
 
   // Clientes a los que más se viaja en el período
   const porCliente = new Map<number, { nombre: string; viajes: number; tn: number; neto: number }>();
@@ -48,6 +52,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
   return (
     <>
       <Encabezado titulo="Tablero de transporte" subtitulo={`Del ${fecha(desde)} al ${fecha(hasta)} · montos netos sin IVA`}>
+        <Link href="/transporte/prioridad" className="btn-secundario">Estado y prioridad de carga</Link>
         <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>
       </Encabezado>
       <form className="mb-5 flex flex-wrap items-end gap-2">
@@ -62,10 +67,10 @@ export default async function TableroTransporte({ searchParams }: { searchParams
       </section>
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">
-        <h2 className="mb-3 text-sm font-semibold">Estado de los camiones (hoy)</h2>
+        <h2 className="mb-3 text-sm font-semibold">Estado de los camiones (hoy), por prioridad de carga</h2>
         {camiones.length === 0 ? <Vacio>No hay tractores cargados.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>Unidad (tractor + acoplado)</th><th>Estado</th><th>Viaje</th><th>Recorrido</th><th>Cliente</th><th>Chofer</th><th>Retorno</th></tr></thead>
+            <thead><tr><th className="text-center">Prioridad</th><th>Unidad (tractor + acoplado)</th><th>Estado</th><th>Viaje</th><th>Recorrido</th><th>Cliente</th><th>Chofer</th><th>Retorno</th></tr></thead>
             <tbody>
               {camiones.map((c) => {
                 // Si la ida ya descargó y el retorno espera cargar, se muestra el retorno; si no, el viaje en curso
@@ -74,8 +79,9 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                 const acoplado = v ? v.acoplado : unidades.find((u) => u.camionId === c.id)?.acoplado ?? null;
                 return (
                   <tr key={c.id}>
+                    <td className="text-center text-base font-semibold">{prioridad(c.id) ?? <span className="text-sm font-normal text-gray-400">—</span>}</td>
                     <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/camiones/${c.id}`}>{c.patente ?? c.interno}</Link>{acoplado && <> + {acoplado.patente ?? acoplado.interno}</>} <span className="block text-xs font-normal text-gray-500">{c.interno}</span></td>
-                    <td>{v ? (v.estado === "PENDIENTE" ? <Insignia color="amber">Retorno: esperando carga</Insignia> : <Insignia color="blue">En viaje</Insignia>) : <Insignia color={c.estado.nombre === "Disponible" ? "green" : "amber"}>{c.estado.nombre}</Insignia>}</td>
+                    <td>{v && v.estado === "PENDIENTE" && c.estado.nombre === "Disponible" ? <Insignia color="amber">Retorno: esperando carga</Insignia> : <Insignia color={COLOR_ESTADO_UNIDAD[c.estado.nombre] ?? "gray"}>{c.estado.nombre}</Insignia>}</td>
                     <td>{v ? <Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> : "—"}{v && <span className="block text-xs text-gray-500">desde {fecha(v.fecha)}</span>}</td>
                     <td>{v ? `${v.origen.nombre} → ${v.destino.nombre}` : "—"}</td>
                     <td>{v?.cliente.razonSocial ?? "—"}</td>

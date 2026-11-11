@@ -30,7 +30,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <button className="btn-secundario !px-2.5 !py-1.5 text-xs">Salir</button>
           </form>
         </header>
-        <main className="mx-auto max-w-7xl p-4 md:p-6">{children}</main>
+        {/* FB-169: todo el ancho de la pantalla (más columnas a la vista) */}
+        <main className="w-full p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

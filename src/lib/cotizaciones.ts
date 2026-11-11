@@ -7,6 +7,7 @@ import { prisma } from "./db";
 
 export const TIPOS_COTIZACION = {
   DOLAR: { etiqueta: "Dólar venta (Banco Nación)", unidad: "$ por USD" },
+  DOLAR_DIVISA: { etiqueta: "Dólar divisa venta (Banco Nación)", unidad: "$ por USD" }, // FB-173: servicios de planta
   SOJA: { etiqueta: "Soja (pizarra Rosario)", unidad: "$ por tonelada" },
   MAIZ: { etiqueta: "Maíz (pizarra Rosario)", unidad: "$ por tonelada" },
   TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
@@ -121,6 +122,24 @@ export function valuar(
 
 export const FUENTE_DOLAR = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
 export const FUENTE_PIZARRA = "https://www.cac.bcr.com.ar/es/precios-de-pizarra";
+export const FUENTE_DIVISA = "https://www.bna.com.ar/Personas";
+
+/**
+ * FB-173: dólar DIVISA venta del día de la página del Banco Nación (solapa «Divisas»): fecha de la cotización y valor
+ * de venta del «Dolar U.S.A». Si la página cambia y no se encuentra, da error y no se guarda nada (se carga a mano).
+ */
+export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decimal } {
+  const i = html.search(/id=["']divisas["']/i);
+  if (i < 0) throw new Error("no se encontró la tabla de divisas en la página");
+  const tramo = html.slice(i, i + 6000).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  const mf = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(tramo);
+  const md = /D[oó]lar\s+U\.?\s*S\.?\s*A\.?\s+([\d.]+,\d+|\d+(?:\.\d+)?)\s+([\d.]+,\d+|\d+(?:\.\d+)?)/i.exec(tramo);
+  if (!mf || !md) throw new Error("no se encontró el dólar en la tabla de divisas");
+  const num = (t: string) => new Decimal(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  const valor = num(md[2]);
+  if (valor.lte(0) || valor.gt(100000)) throw new Error("valor del dólar divisa fuera de rango");
+  return { fecha: new Date(Date.UTC(Number(mf[3]), Number(mf[2]) - 1, Number(mf[1]))), valor };
+}
 const DESDE_DOLAR = Date.UTC(2023, 0, 1);
 
 /** Histórico del dólar oficial: [{ casa, compra, venta, fecha: "aaaa-mm-dd" }] → filas con el valor de venta. */
@@ -187,7 +206,7 @@ async function bajar(url: string, tipo: "json" | "texto") {
   return tipo === "json" ? r.json() : r.text();
 }
 
-export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string }
+export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string }
 const CLAVE_ULTIMA = "cotizaciones.ultima_actualizacion";
 
 /** Trae dólar y pizarra. Sin «forzar», no vuelve a intentar si ya se intentó en las últimas 6 horas. */
@@ -197,11 +216,16 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     const ant = leerResultado(prev.valor);
     if (ant && Date.now() - new Date(ant.fecha).getTime() < 6 * 3600000) return null;
   }
-  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "" };
+  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "" };
   try {
     const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
     res.dolar = `OK (${n} día(s) nuevos)`;
   } catch (e) { res.dolar = `No se pudo traer: ${(e as Error).message}`; }
+  try {
+    const d = interpretarDivisaBna(String(await bajar(FUENTE_DIVISA, "texto")));
+    const n = await guardar("DOLAR_DIVISA", [d], "BNA");
+    res.divisa = `OK ${fmt(d.fecha)}: ${d.valor.toString()}${n ? "" : " (ya estaba)"}`;
+  } catch (e) { res.divisa = `No se pudo traer: ${(e as Error).message}`; }
   try {
     const p = interpretarPizarra(String(await bajar(FUENTE_PIZARRA, "texto")));
     const granos = Object.keys(p.precios) as Grano[];
@@ -225,8 +249,8 @@ export async function ultimaActualizacion(): Promise<ResultadoActualizacion | nu
 }
 
 // Texto legible en Configuración → Parámetros: "aaaa-mm-ddThh:mm:ssZ | Dólar: … | Pizarra: …"
-const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra}`;
+const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra} | Divisa: ${r.divisa ?? ""}`;
 function leerResultado(v: string): ResultadoActualizacion | null {
-  const [fecha, dolar, pizarra] = v.split(" | ");
-  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, "") } : null;
+  const [fecha, dolar, pizarra, divisa] = v.split(" | ");
+  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, ""), divisa: (divisa ?? "").replace(/^Divisa: /, "") } : null;
 }

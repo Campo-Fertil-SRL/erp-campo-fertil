@@ -18,7 +18,7 @@ const NOMBRE_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep
 const etiquetaMes = (m: string) => { const [y, mm] = m.split("-"); return `${NOMBRE_MES[Number(mm) - 1]} ${y.slice(2)}`; };
 const mesDe = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 
-export default async function ResultadoCamiones({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; camion?: string; desglose?: string }> }) {
+export default async function ResultadoCamiones({ searchParams }: { searchParams: Promise<{ desde?: string; hasta?: string; camion?: string; desglose?: string; pct?: string }> }) {
   const u = await requerirPermisoPagina("rentabilidad.ver");
   const sp = await searchParams;
   const hoy = new Date();
@@ -39,15 +39,19 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
   const nomCamion = (c: { id: number; interno: string; patente: string | null }) => `${c.interno} · ${unidad.get(c.id) ?? c.patente ?? ""}`;
   const inicioMes = new Date(`${actual}-01T00:00:00Z`);
   const desglose = sp.desglose === "1";
-  const linkDesglose = `/resultado-camiones?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? {} : { desglose: "1" }) })}`;
+  const pct = sp.pct === "1"; // FB-170: % de cada gasto sobre la facturación del mes
+  const linkDesglose = `/resultado-camiones?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? {} : { desglose: "1" }), ...(pct ? { pct: "1" } : {}) })}`;
+  const linkPct = `/resultado-camiones?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? { desglose: "1" } : {}), ...(pct ? {} : { pct: "1" }) })}`;
+  const porc = (v: Decimal, fact: Decimal) => (fact.gt(0) ? `${num(v.div(fact).mul(100).toDecimalPlaces(1).toString())} %` : "—");
   const sub = (v: Decimal) => <td className="text-right tabular-nums text-gray-600">{v.isZero() ? "—" : pesosEnteros(v.toString())}</td>;
   const cero = new Decimal(0);
-  const col = (v: { toString(): string }, neg = false, mes?: string) => <td key={mes} data-mes={mes} className={`text-right tabular-nums ${neg ? "text-red-700" : ""}`}>{pesosEnteros(v.toString())}</td>;
+  const col = (v: { toString(): string }, neg = false, mes?: string, fact?: Decimal) => <td key={mes} data-mes={mes} className={`text-right tabular-nums ${neg ? "text-red-700" : ""}`}>{pesosEnteros(v.toString())}{pct && fact && <div className="text-xs font-normal text-gray-600">{porc(new Decimal(v.toString()), fact)}</div>}</td>;
 
   return (
     <>
       <Encabezado titulo="Estado de resultados de camiones" subtitulo={camion ? `Camión ${nomCamion(camion)}${choferCamion.get(camion.id) ? ` · Chofer: ${choferCamion.get(camion.id)}` : ""}, mes a mes` : "Flota completa, mes a mes"} volver="/rentabilidad">
-        <a href={`/api/resultado-camiones/pdf?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? { desglose: "1" } : {}) })}`} target="_blank" className="btn-secundario">Descargar PDF</a>
+        <Link href={linkPct} className="btn-secundario">{pct ? "Ocultar % sobre facturación" : "Ver % sobre facturación"}</Link>
+        <a href={`/api/resultado-camiones/pdf?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(desglose ? { desglose: "1" } : {}), ...(pct ? { pct: "1" } : {}) })}`} target="_blank" className="btn-secundario">Descargar PDF</a>
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/importar/gastos-flota" className="btn-secundario">Importar gastos</Link>}
         {tienePermiso(u, "gastos_flota.crear") && <Link href="/gastos-flota/nuevo" className="btn-secundario">+ Gasto a mano</Link>}
         {tienePermiso(u, "km_equipos.ver") && <Link href="/km-equipos" className="btn-secundario">Km por mes</Link>}
@@ -80,8 +84,8 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
                     {i === 0 ? nombre : <span className="text-gray-700">− {nombre}</span>}
                     {k === "liquidacionChoferes" && <Link href={linkDesglose} className="ml-2 text-xs text-marca-700 hover:underline">{desglose ? "Ocultar desglose" : "Ver desglose"}</Link>}
                   </td>
-                  {r.meses.map((m) => col(m.lineas[k], false, m.mes))}
-                  {col(r.total.lineas[k], false, "total")}
+                  {r.meses.map((m) => col(m.lineas[k], false, m.mes, i === 0 ? undefined : m.lineas.facturacion))}
+                  {col(r.total.lineas[k], false, "total", i === 0 ? undefined : r.total.lineas.facturacion)}
                 </FilaDetalle>
                 {/* Desglose de la liquidación de choferes (FB-098): cuánto corresponde a cada chofer en cada mes */}
                 {k === "liquidacionChoferes" && desglose && (
@@ -102,8 +106,8 @@ export default async function ResultadoCamiones({ searchParams }: { searchParams
             ))}
             <tr className="border-t-2 border-marca-700 font-semibold">
               <td className="sticky left-0 z-10 bg-white">Resultado</td>
-              {r.meses.map((m) => col(m.resultado, m.resultado.isNegative()))}
-              {col(r.total.resultado, r.total.resultado.isNegative())}
+              {r.meses.map((m) => col(m.resultado, m.resultado.isNegative(), m.mes, m.lineas.facturacion))}
+              {col(r.total.resultado, r.total.resultado.isNegative(), "total", r.total.lineas.facturacion)}
             </tr>
             <tr className="text-xs text-gray-600">
               <td className="sticky left-0 z-10 bg-white">Margen sobre facturación</td>

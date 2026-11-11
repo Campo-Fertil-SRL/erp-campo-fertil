@@ -107,7 +107,17 @@ function detectar(enc: string[]) {
   });
 }
 
-export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[]; dias?: number; hasta?: number; notasSuma?: string[]; firma?: string }
+export interface FilaKm { n: number; mesTexto: string; mes: string | null; camionTexto: string; equipoId: number | null; camion?: string; kmTexto: string; km: string | null; observaciones: string; anterior?: number | null; errores: string[]; avisos: string[]; dias?: number; hasta?: number; notasSuma?: string[]; firma?: string; diario?: { fecha: string; km: string }[] }
+
+/** "26-08-2026", "26/08/26" o "2026-08-26" → "2026-08-26". */
+export function diaIso(t: string): string | null {
+  const s = t.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return `${m[1]}-${dosDigitos(Number(m[2]))}-${dosDigitos(Number(m[3]))}`;
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
+  if (m) return `${m[3].length === 2 ? `20${m[3]}` : m[3]}-${dosDigitos(Number(m[2]))}-${dosDigitos(Number(m[1]))}`;
+  return null;
+}
 export interface PreviaKm { columnas: { titulo: string; uso: string }[]; filas: FilaKm[] }
 export interface ResultadoKm { nuevos: number; reemplazados: number; km: number }
 
@@ -155,6 +165,13 @@ export function sumarPorDia(filas: FilaKm[]): FilaKm[] {
     if (g.firmas.has(firma)) { g.notas.push(`fila ${f.n} (${dia}) idéntica a otra: no se sumó`); continue; }
     if (g.dias.has(dia)) g.notas.push(`fila ${f.n}: el ${dia} aparece otra vez con datos distintos: se sumaron las dos`);
     g.firmas.add(firma); g.dias.add(dia); g.total = g.total.add(f.km!);
+    // FB-174: también el km de cada día (si un día aparece dos veces con datos distintos, se suman)
+    const iso = diaIso(f.mesTexto);
+    if (iso) {
+      g.fila.diario ??= [];
+      const d = g.fila.diario.find((x) => x.fecha === iso);
+      if (d) d.km = new Decimal(d.km).add(f.km!).toString(); else g.fila.diario.push({ fecha: iso, km: new Decimal(f.km!).toString() });
+    }
   }
   for (const g of grupos.values()) {
     g.fila.km = g.total.toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toString();
@@ -204,6 +221,11 @@ export async function confirmarImportacionKm(entrada: FilaKm[], usuarioId: numbe
       const clave = { equipoId_mes: { equipoId: f.equipoId!, mes: fechaMes(f.mes!) } };
       const antes = await tx.kmMensualEquipo.findUnique({ where: clave });
       const x = await tx.kmMensualEquipo.upsert({ where: clave, create: { equipoId: f.equipoId!, mes: fechaMes(f.mes!), km: Number(f.km), observaciones: f.observaciones || null, usuarioId }, update: { km: Number(f.km), observaciones: f.observaciones || null, usuarioId } });
+      // FB-174: el detalle por día del mes se reemplaza por el del archivo (un total mensual sin días lo borra)
+      const ini = fechaMes(f.mes!), fin = new Date(Date.UTC(ini.getUTCFullYear(), ini.getUTCMonth() + 1, 0));
+      await tx.kmDiarioEquipo.deleteMany({ where: { equipoId: f.equipoId!, fecha: { gte: ini, lte: fin } } });
+      const dias = (Array.isArray(f.diario) ? f.diario : []).filter((d) => typeof d?.fecha === "string" && d.fecha.startsWith(f.mes!) && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) && Number.isFinite(Number(d.km)) && Number(d.km) >= 0 && Number(d.km) <= 5000);
+      if (dias.length) await tx.kmDiarioEquipo.createMany({ data: dias.map((d) => ({ equipoId: f.equipoId!, fecha: new Date(`${d.fecha}T00:00:00Z`), km: new Decimal(d.km).toDecimalPlaces(2).toString(), usuarioId })), skipDuplicates: true });
       if (antes) reemplazados++; else nuevos++;
       km += Number(f.km);
       await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "km_equipos", registroId: x.id, antes, despues: x }, tx);

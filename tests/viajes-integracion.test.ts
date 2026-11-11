@@ -55,8 +55,8 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
     expect(v.importe.toString()).toBe("540000"); // 30 t × 18000
     expect([v.importeChofer.toString(), v.comisionImporte.toString()]).toEqual(["45000", "3600"]); // 30 t × 1500; comisión estimada 8 % de la ficha
     expect(v.retornoEstado).toBe("PENDIENTE"); // destino que requiere retorno
-    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
-    expect(await estadoEquipo(ctx.tolva)).toBe("En viaje");
+    expect(await estadoEquipo(ctx.camion)).toBe("Cargado");
+    expect(await estadoEquipo(ctx.tolva)).toBe("Cargado");
   });
 
   it("cambiar el acoplado del equipo no altera los viajes ya cargados", async () => {
@@ -228,7 +228,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("PENDIENTE");
     expect((await guardarViaje(ida(), r.id, actor)).ok).toBe(true);
     expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("EN_VIAJE");
-    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
+    expect(await estadoEquipo(ctx.camion)).toBe("Cargado");
     // descarga sin toneladas de origen: pide las de origen
     const sinOrigen = await guardarViaje(ida({ toneladas: "", toneladasDestino: "29.5" }), r.id, actor);
     expect(sinOrigen.ok).toBe(false);
@@ -285,7 +285,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     // Descarga de la ida: se finaliza la ida, el retorno sigue y el equipo queda En viaje
     expect((await guardarViaje(ida({ toneladasDestino: "29.5" }), r.id, actor)).ok).toBe(true);
     expect(await estados()).toEqual(["FINALIZADO", "EN_VIAJE"]);
-    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
+    expect(await estadoEquipo(ctx.camion)).toBe("Cargado");
     // Descarga del retorno: recién ahí el equipo queda Disponible
     expect((await guardarViaje(ida({ origenId: String(ctx.puerto), destinoId: String(ctx.base), viajeIdaId: String(r.id), toneladas: "28", toneladasDestino: "27.8" }), vuelta.id, actor)).ok).toBe(true);
     expect(await estados()).toEqual(["FINALIZADO", "FINALIZADO"]);
@@ -304,7 +304,7 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     // La ida descarga: el camión no queda Disponible porque lo espera el retorno
     expect((await guardarViaje(ida({ toneladasDestino: "29.5" }), r.id, actor)).ok).toBe(true);
     expect(await estado(r.id)).toBe("FINALIZADO");
-    expect(await estadoEquipo(ctx.camion)).toBe("En viaje");
+    expect(await estadoEquipo(ctx.camion)).toBe("Cargado");
     // Y otro viaje no puede tomar ese equipo
     expect((await guardarViaje(ida({ destinoId: String(ctx.sinZona) }), null, actor)).ok).toBe(false);
     // Con las toneladas de origen pasa a En viaje; con la descarga, Finalizado y el equipo libre
@@ -338,7 +338,7 @@ describe("FB-140: ningún equipo «En viaje» sin viaje en curso", () => {
     const enViaje = await prisma.estadoEquipo.findFirstOrThrow({ where: { nombre: "En viaje" } });
     await prisma.equipo.update({ where: { id: ctx.camion2 }, data: { estadoId: enViaje.id } });
     expect(await repararEquiposSinViaje(actor)).toBe(1);
-    expect([await estadoEquipo(ctx.camion2), await estadoEquipo(ctx.camion)]).toEqual(["Disponible", "En viaje"]);
+    expect([await estadoEquipo(ctx.camion2), await estadoEquipo(ctx.camion)]).toEqual(["Disponible", "Cargado"]);
     expect(await repararEquiposSinViaje(actor)).toBe(0);
   });
 });

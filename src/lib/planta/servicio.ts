@@ -35,10 +35,14 @@ function numero(v: string | undefined, campo: string, e: Errores, o: { entero?: 
 }
 const id = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
 
-/** Precio que se propone para cada servicio: el general (FB-163: el precio de cada cliente se ajusta al facturar). */
-export async function preciosPara(_productorId: number | null = null, db: Tx | typeof prisma = prisma) {
-  const filas = await db.precioServicioPlanta.findMany({ where: { clienteId: null } });
-  const de = (s: string) => filas.find((f) => f.servicio === s)?.precioUsd.toString() ?? null;
+/**
+ * Precio que se propone para cada servicio en una fecha (FB-173: historial «desde»): para Campo Fértil (cliente
+ * interno) el suyo si lo tiene; para un tercero, el general (el de cada tercero se ajusta al facturar, FB-163).
+ */
+export async function preciosPara(productorId: number | null = null, db: Tx | typeof prisma = prisma, fecha: Date = new Date()) {
+  const interno = productorId ? !!(await db.cliente.findUnique({ where: { id: productorId }, select: { interno: true } }))?.interno : false;
+  const filas = await db.precioServicioPlanta.findMany({ where: { desde: { lte: fecha }, OR: [{ clienteId: null }, ...(interno ? [{ clienteId: productorId }] : [])] }, orderBy: { desde: "desc" } });
+  const de = (s: string) => (filas.find((f) => f.servicio === s && f.clienteId !== null) ?? filas.find((f) => f.servicio === s && f.clienteId === null))?.precioUsd.toString() ?? null;
   return { PARITARIA: de("PARITARIA"), SECADO: de("SECADO"), FUMIGACION: de("FUMIGACION"), INHIBIDOR: de("INHIBIDOR") };
 }
 
@@ -66,9 +70,9 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
   const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
   let tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
-  // FB-168: sin dólar cargado se toma el oficial venta BNA del día (o el último anterior) de las cotizaciones
+  // FB-173: sin dólar cargado se toma el BNA DIVISA venta del día anterior a la fecha del ingreso (o el último anterior)
   if (tipoCambio === null && !e.tipoCambio && fecha) {
-    const d = await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR", fecha: { lte: fecha } }, orderBy: { fecha: "desc" } });
+    const d = await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } });
     if (d) tipoCambio = Number(d.valor.toString());
   }
   if (x.estadoServicios && !ESTADOS_SERVICIO.some(([k]) => k === x.estadoServicios)) e.estadoServicios = "Estado inválido";
@@ -76,7 +80,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const viajeId = id(x.viajeId);
   const alicuota = await parametroNumero("IVA_SERVICIOS_PLANTA", 21);
   const c = calcularIngreso({ kgSinMerma: kgSinMerma ?? 0, mermaKg, humedad, humedadFinal, ...precios, tipoCambio, alicuotaIva: alicuota });
-  if (c.totalUsd.gt(0) && !tipoCambio) e.tipoCambio = "Cargá el dólar oficial venta BNA para pasar los servicios a pesos";
+  if (c.totalUsd.gt(0) && !tipoCambio) e.tipoCambio = "Cargá el dólar BNA divisa venta del día anterior (no está en Cotizaciones) para pasar los servicios a pesos";
   if (precios.precioSecado && c.puntos === null) e.humedadFinal = "Para cobrar el secado cargá la humedad de entrada y a cuánto se dejó";
   if (Object.keys(e).length) return { ok: false as const, errores: e };
 
