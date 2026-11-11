@@ -32,6 +32,7 @@ export default async function KmEquipos({ searchParams }: { searchParams: Promis
     <>
       <Encabezado titulo="Km por camión y mes" subtitulo="Kilómetros totales recorridos por cada camión en el mes · los usa el estado de resultados de camiones">
         {puede && <Link href="/importar/flota?solapa=km" className="btn-primario">Importar km</Link>}
+        <Link href="/km-equipos/sin-viaje" className="btn-secundario">Km sin viaje</Link>
         <Link href="/resultado-camiones" className="btn-secundario">Resultado de camiones</Link>
       </Encabezado>
       {puede && (

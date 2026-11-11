@@ -81,7 +81,7 @@ describe("FB-161: estado de resultados de la flota con datos controlados", () =>
     await limpiar();
     actor = await adminId();
     const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
-    const mant = await prisma.estadoEquipo.update({ where: { nombre: "Mantenimiento" }, data: { motivoParada: "MANTENIMIENTO" } });
+    const mant = await prisma.estadoEquipo.update({ where: { nombre: "Taller" }, data: { motivoParada: "MANTENIMIENTO" } });
     const tipoC = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
     const tipoA = await prisma.tipoEquipo.findFirstOrThrow({ where: { categoria: "ACOPLADO" } });
     const eq = (categoria: string, interno: string, patente: string, extra: Record<string, unknown> = {}) => prisma.equipo.create({ data: { categoria, tipoId: categoria === "CAMION" ? tipoC.id : tipoA.id, interno, patente, estadoId: disp.id, ...extra } as never }).then((e) => e.id);

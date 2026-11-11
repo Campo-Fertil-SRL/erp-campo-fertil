@@ -3,12 +3,12 @@ import { Decimal } from "decimal.js";
 
 export const ESTADOS_VIAJE = [
   { codigo: "PENDIENTE", nombre: "Pendiente", color: "gray", estadoEquipo: null },
-  { codigo: "ASIGNADO", nombre: "Asignado", color: "blue", estadoEquipo: "Asignado" },
-  { codigo: "CARGANDO", nombre: "Cargando", color: "purple", estadoEquipo: "Cargando" },
+  { codigo: "ASIGNADO", nombre: "Asignado", color: "blue", estadoEquipo: "En viaje" },
+  { codigo: "CARGANDO", nombre: "Cargando", color: "purple", estadoEquipo: "En viaje" },
   { codigo: "EN_VIAJE", nombre: "En viaje", color: "blue", estadoEquipo: "En viaje" },
   { codigo: "EN_DESTINO", nombre: "En destino", color: "purple", estadoEquipo: "En viaje" },
   { codigo: "DESCARGANDO", nombre: "Descargando", color: "purple", estadoEquipo: "Descargando" },
-  { codigo: "RETORNANDO", nombre: "Retornando", color: "amber", estadoEquipo: "Regresando" },
+  { codigo: "RETORNANDO", nombre: "Retornando", color: "amber", estadoEquipo: "Disponible" },
   { codigo: "FINALIZADO", nombre: "Finalizado", color: "green", estadoEquipo: "Disponible" },
   { codigo: "CANCELADO", nombre: "Anulado", color: "red", estadoEquipo: "Disponible" },
 ] as const;
@@ -18,6 +18,18 @@ export const ESTADOS_ACTIVOS: EstadoViaje[] = ["ASIGNADO", "CARGANDO", "EN_VIAJE
 export const ESTADOS_CERRADOS: EstadoViaje[] = ["FINALIZADO", "CANCELADO"];
 
 export const infoEstado = (c: string) => ESTADOS_VIAJE.find((e) => e.codigo === c) ?? ESTADOS_VIAJE[0];
+
+/**
+ * FB-172: estado de la unidad (tractor y acoplado) según su viaje: «En viaje» cuando se le carga un viaje; «Cargado»
+ * cuando el viaje ya tiene las toneladas de origen; «Descargando»; y «Disponible» cuando completó la descarga
+ * (retornando o finalizado) o el viaje se anuló. Un viaje pendiente no cambia el estado.
+ */
+export function estadoEquipoDeViaje(estado: string, toneladas: { toString(): string } | number | null | undefined): string | null {
+  if (["ASIGNADO", "CARGANDO", "EN_VIAJE", "EN_DESTINO"].includes(estado)) return toneladas != null && Number(toneladas.toString()) > 0 ? "Cargado" : "En viaje";
+  if (estado === "DESCARGANDO") return "Descargando";
+  if (["RETORNANDO", "FINALIZADO", "CANCELADO"].includes(estado)) return "Disponible";
+  return null;
+}
 
 export const RETORNO = {
   PENDIENTE: { nombre: "Retorno pendiente", color: "amber" },

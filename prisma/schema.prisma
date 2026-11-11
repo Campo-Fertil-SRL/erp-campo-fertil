@@ -433,6 +433,7 @@ model Equipo {
   gastosFlota            GastoFlota[]
   amortizaciones         AmortizacionCamion[]
   kmMensuales            KmMensualEquipo[]
+  kmDiarios              KmDiarioEquipo[]
   documentos             Documento[]
   ordenesCompra          OrdenCompra[]
   viajesCamion           Viaje[]                 @relation("ViajeCamion")
@@ -456,6 +457,7 @@ model Unidad {
   acoplado      Equipo?  @relation("UnidadAcoplado", fields: [acopladoId], references: [id])
   choferId      Int?     @map("chofer_id")
   chofer        Chofer?  @relation(fields: [choferId], references: [id])
+  prioridadCarga Int?    @map("prioridad_carga") // FB-172: orden para cargar (1 = la primera); null = sin prioridad (al final)
   observaciones String?
   activo        Boolean  @default(true)
   esDemo        Boolean  @default(false) @map("es_demo")
@@ -2019,10 +2021,11 @@ model PrecioServicioPlanta {
   clienteId     Int?     @map("cliente_id")
   cliente       Cliente? @relation(fields: [clienteId], references: [id])
   precioUsd     Decimal  @map("precio_usd") @db.Decimal(12, 4)
+  desde         DateTime @default(dbgenerated("'2000-01-01'::date")) @db.Date // FB-173: rige desde esta fecha (historial)
   usuarioId     Int?     @map("usuario_id")
   actualizadoEn DateTime @updatedAt @map("actualizado_en")
 
-  @@unique([servicio, clienteId])
+  @@unique([servicio, clienteId, desde])
   @@map("precios_servicio_planta")
 }
 
@@ -2214,4 +2217,19 @@ model AjusteRentabilidad {
 
   @@index([mes])
   @@map("ajustes_rentabilidad")
+}
+
+/// FB-174: km de cada día según el informe del GPS (se guarda al importarlo; el total del mes sigue en km_mensuales_equipo).
+/// Sirve para ver qué días un camión anduvo sin un viaje cargado.
+model KmDiarioEquipo {
+  id        Int      @id @default(autoincrement())
+  equipoId  Int      @map("equipo_id")
+  equipo    Equipo   @relation(fields: [equipoId], references: [id])
+  fecha     DateTime @db.Date
+  km        Decimal  @db.Decimal(10, 2)
+  usuarioId Int?     @map("usuario_id")
+  creadoEn  DateTime @default(now()) @map("creado_en")
+
+  @@unique([equipoId, fecha])
+  @@map("km_diarios_equipo")
 }

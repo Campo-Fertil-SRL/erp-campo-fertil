@@ -1,0 +1,126 @@
+// FB-172 a FB-174: prioridad de carga y estados de las unidades, dólar divisa BNA, historial de precios de planta y
+// km del GPS sin viaje.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { guardarViaje, type EntradaViaje } from "@/lib/viajes/servicio";
+import { estadoEquipoDeViaje } from "@/lib/viajes/calculos";
+import { guardarPrioridades } from "@/lib/flota/prioridad";
+import { interpretarDivisaBna } from "@/lib/cotizaciones";
+import { preciosPara } from "@/lib/planta/servicio";
+import { confirmarImportacionKm, prepararImportacionKm } from "@/lib/flota/kmMensual";
+import { kmSinViaje } from "@/lib/flota/kmSinViaje";
+import { limpiar, adminId } from "./helpers";
+
+let actor = 0;
+const ctx = {} as Record<string, number>;
+
+beforeEach(async () => {
+  await limpiar();
+  actor = await adminId();
+  const tc = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
+  const tt = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Semirremolque tolva" } });
+  const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+  ctx.cli = (await prisma.cliente.create({ data: { razonSocial: "Acopio SA" } })).id;
+  ctx.o = (await prisma.lugar.create({ data: { nombre: "Base" } })).id;
+  ctx.d = (await prisma.lugar.create({ data: { nombre: "Puerto" } })).id;
+  ctx.soja = (await prisma.productoCarga.findUniqueOrThrow({ where: { nombre: "Soja" } })).id;
+  ctx.chofer = (await prisma.chofer.create({ data: { apellido: "Gómez", nombre: "Raúl", dni: "28123456" } })).id;
+  for (const n of [1, 2, 3]) {
+    const c = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tc.id, interno: `C-0${n}`, patente: `AB12${n}CD`, estadoId: disp.id } });
+    const a = await prisma.equipo.create({ data: { categoria: "ACOPLADO", tipoId: tt.id, interno: `A-0${n}`, patente: `AA${n}${n}${n}AA`, estadoId: disp.id } });
+    ctx[`c${n}`] = c.id; ctx[`a${n}`] = a.id;
+    ctx[`u${n}`] = (await prisma.unidad.create({ data: { nombre: `Equipo ${n}`, camionId: c.id, acopladoId: a.id, prioridadCarga: n } })).id;
+  }
+});
+
+const viaje = (o: Partial<EntradaViaje> = {}): EntradaViaje => ({
+  fecha: "2026-09-20", clienteId: String(ctx.cli), origenId: String(ctx.o), destinoId: String(ctx.d), productoId: String(ctx.soja),
+  unidadId: String(ctx.u1), choferId: String(ctx.chofer), tarifaClienteModalidad: "POR_TONELADA", tarifaClienteValor: "18000", ...o,
+});
+const prioridades = async () => (await prisma.unidad.findMany({ orderBy: { id: "asc" } })).map((u) => u.prioridadCarga);
+const estado = async (id: number) => (await prisma.equipo.findUniqueOrThrow({ where: { id }, include: { estado: true } })).estado.nombre;
+
+describe("FB-172: estado y prioridad de carga de las unidades", () => {
+  it("estado del equipo según el viaje: En viaje, Cargado con toneladas de origen, Descargando y Disponible", () => {
+    expect(estadoEquipoDeViaje("ASIGNADO", null)).toBe("En viaje");
+    expect(estadoEquipoDeViaje("EN_VIAJE", "30")).toBe("Cargado");
+    expect(estadoEquipoDeViaje("DESCARGANDO", "30")).toBe("Descargando");
+    expect(estadoEquipoDeViaje("FINALIZADO", "30")).toBe("Disponible");
+    expect(estadoEquipoDeViaje("RETORNANDO", "30")).toBe("Disponible");
+    expect(estadoEquipoDeViaje("PENDIENTE", null)).toBeNull();
+  });
+
+  it("al cargarle un viaje pierde la prioridad y las demás suben; al terminar la descarga va al final", async () => {
+    const r = await guardarViaje(viaje(), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(await estado(ctx.c1)).toBe("En viaje");
+    expect(await prioridades()).toEqual([null, 1, 2]);
+    // Con las toneladas de origen pasa a «Cargado»
+    const r2 = await guardarViaje(viaje({ toneladas: "30" }), r.id, actor);
+    if (!r2.ok) throw new Error(JSON.stringify(r2));
+    expect(await estado(ctx.c1)).toBe("Cargado");
+    // Con la descarga completa el viaje se finaliza y la unidad queda Disponible, última en la fila
+    const r3 = await guardarViaje(viaje({ toneladas: "30", toneladasDestino: "29.8" }), r.id, actor);
+    if (!r3.ok) throw new Error(JSON.stringify(r3));
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("FINALIZADO");
+    expect(await estado(ctx.c1)).toBe("Disponible");
+    expect(await prioridades()).toEqual([3, 1, 2]);
+  });
+
+  it("guardar prioridades: quedan correlativas, vacío = sin prioridad, empate primero la que se movió", async () => {
+    await guardarPrioridades([{ unidadId: ctx.u3, prioridad: 1 }, { unidadId: ctx.u2, prioridad: null }], actor);
+    expect(await prioridades()).toEqual([2, null, 1]);
+    await guardarPrioridades([{ unidadId: ctx.u2, prioridad: 9 }], actor);
+    expect(await prioridades()).toEqual([2, 3, 1]);
+    expect(await prisma.auditoria.count({ where: { operacion: "PRIORIDAD_CARGA" } })).toBe(2);
+  });
+});
+
+describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
+  it("lee el dólar divisa venta de la página del Banco Nación", () => {
+    const html = `<div id="billetes"><table><tr><td>Dolar U.S.A</td><td>1.000,00</td><td>1.050,00</td></tr></table></div>
+      <div class="tab-pane" id="divisas"><table class="table cotizacion"><thead><tr><th class="fechaCot">7/11/2026</th><th>Compra</th><th>Venta</th></tr></thead>
+      <tbody><tr><td class="tit">Dolar U.S.A</td><td>1.410,0000</td><td>1.420,5000</td></tr><tr><td class="tit">Euro</td><td>1.600,00</td><td>1.650,00</td></tr></tbody></table></div>`;
+    const r = interpretarDivisaBna(html);
+    expect([r.fecha.toISOString().slice(0, 10), r.valor.toString()]).toEqual(["2026-11-07", "1420.5"]);
+    expect(() => interpretarDivisaBna("<html>sin tabla</html>")).toThrow(/divisas/);
+  });
+
+  it("precio vigente según la fecha («desde») y el de Campo Fértil aparte", async () => {
+    const cf = (await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } })).id;
+    const otro = (await prisma.cliente.create({ data: { razonSocial: "Wagner" } })).id;
+    const f = (t: string) => new Date(`${t}T00:00:00Z`);
+    await prisma.precioServicioPlanta.createMany({ data: [
+      { servicio: "PARITARIA", precioUsd: "3", desde: f("2026-01-01") },
+      { servicio: "PARITARIA", precioUsd: "3.5", desde: f("2026-10-01") },
+      { servicio: "PARITARIA", clienteId: cf, precioUsd: "2.8", desde: f("2026-10-15") },
+    ] });
+    expect((await preciosPara(otro, prisma, f("2026-09-30"))).PARITARIA).toBe("3");
+    expect((await preciosPara(otro, prisma, f("2026-10-20"))).PARITARIA).toBe("3.5");
+    expect((await preciosPara(cf, prisma, f("2026-10-10"))).PARITARIA).toBe("3.5");
+    expect((await preciosPara(cf, prisma, f("2026-10-20"))).PARITARIA).toBe("2.8");
+  });
+});
+
+describe("FB-174: km del GPS sin viaje", () => {
+  it("guarda el detalle diario del informe y marca los días con km y sin viaje", async () => {
+    const csv = [["Fecha", "Camión", "Km"], ["01/09/2026", "AB121CD", "120,5"], ["02/09/2026", "AB121CD", "300"], ["03/09/2026", "AB121CD", "250"], ["05/09/2026", "AB121CD", "10"], ["06/09/2026", "AB121CD", "80"]];
+    const p = await prepararImportacionKm(csv);
+    expect(p.filas).toHaveLength(1);
+    expect(p.filas[0].diario?.map((d) => d.fecha)).toEqual(["2026-09-01", "2026-09-02", "2026-09-03", "2026-09-05", "2026-09-06"]);
+    const r = await confirmarImportacionKm(p.filas, actor);
+    expect(r.ok).toBe(true);
+    expect(await prisma.kmDiarioEquipo.count()).toBe(5);
+    // Viaje el 2/9 de 280 km (ida) que vuelve vacío: explica el 2 y el 3 (día siguiente)
+    const v = await guardarViaje(viaje({ fecha: "2026-09-02", kmReales: "280" }), null, actor);
+    if (!v.ok) throw new Error(JSON.stringify(v));
+    const k = await kmSinViaje("2026-09", "2026-09", ctx.c1);
+    expect(k.meses).toHaveLength(1);
+    expect(k.meses[0]).toMatchObject({ kmGps: 761, viajes: 1, conDetalle: true });
+    expect(k.dias.map((d) => [d.fecha, d.revisar])).toEqual([["2026-09-01", "sin_viaje"], ["2026-09-02", null], ["2026-09-03", "dia_anterior"], ["2026-09-05", null], ["2026-09-06", "sin_viaje"]]);
+    // Reimportar el mes como total sin días borra el detalle
+    const p2 = await prepararImportacionKm([["Mes", "Camión", "Km"], ["09/2026", "AB121CD", "760"]]);
+    expect((await confirmarImportacionKm(p2.filas, actor)).ok).toBe(true);
+    expect(await prisma.kmDiarioEquipo.count()).toBe(0);
+  });
+});

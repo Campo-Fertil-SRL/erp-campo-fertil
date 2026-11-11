@@ -56,16 +56,21 @@ export async function estadoServiciosAccion(f: FormData) {
 
 /** Precio de un servicio (general o de un cliente), en U$D por tonelada (FB-160). Vacío = se borra el precio del cliente. */
 export async function guardarPrecioAccion(f: FormData) {
+  // FB-173: cada precio rige «desde» una fecha (historial); para todos los clientes o para Campo Fértil.
+  // Con el mismo servicio, destinatario y fecha se corrige; con el precio vacío se borra ese renglón del historial.
   const u = await requerirPermiso("planta.configurar");
   const servicio = String(f.get("servicio") ?? "");
   const clienteId = Number(f.get("clienteId")) || null;
+  const desdeTxt = String(f.get("desde") ?? "");
+  const desde = /^\d{4}-\d{2}-\d{2}$/.test(desdeTxt) ? new Date(`${desdeTxt}T00:00:00Z`) : null;
   const p = parsearNumero(String(f.get("precio") ?? ""));
-  if (!SERVICIOS.some(([k]) => k === servicio) || p === "NaN" || (p !== null && Number(p) < 0)) redirect(`/planta/precios?error=${encodeURIComponent("Precio inválido")}`);
-  const actual = await prisma.precioServicioPlanta.findFirst({ where: { servicio, clienteId } });
-  if (p === null) { if (actual && clienteId) await prisma.precioServicioPlanta.delete({ where: { id: actual.id } }); }
+  if (!SERVICIOS.some(([k]) => k === servicio) || !desde || p === "NaN" || (p !== null && Number(p) < 0)) redirect(`/planta/precios?error=${encodeURIComponent("Revisá el servicio, la fecha y el precio")}`);
+  if (clienteId && !(await prisma.cliente.findFirst({ where: { id: clienteId, interno: true } }))) redirect(`/planta/precios?error=${encodeURIComponent("Solo se carga aparte el precio de Campo Fértil")}`);
+  const actual = await prisma.precioServicioPlanta.findFirst({ where: { servicio, clienteId, desde: desde! } });
+  if (p === null) { if (actual) await prisma.precioServicioPlanta.delete({ where: { id: actual.id } }); }
   else if (actual) await prisma.precioServicioPlanta.update({ where: { id: actual.id }, data: { precioUsd: p, usuarioId: u.id } });
-  else await prisma.precioServicioPlanta.create({ data: { servicio, clienteId, precioUsd: p, usuarioId: u.id } });
-  await auditar({ usuarioId: u.id, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: actual?.id, antes: actual, despues: { servicio, clienteId, precioUsd: p } });
+  else await prisma.precioServicioPlanta.create({ data: { servicio, clienteId, desde: desde!, precioUsd: p, usuarioId: u.id } });
+  await auditar({ usuarioId: u.id, operacion: p === null ? "ANULAR" : actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: actual?.id, antes: actual, despues: { servicio, clienteId, desde: desdeTxt, precioUsd: p } });
   revalidatePath("/planta/precios");
   redirect("/planta/precios?ok=1");
 }

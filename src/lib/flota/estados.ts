@@ -1,5 +1,6 @@
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
+import { prioridadPorEstado } from "./prioridad";
 
 export interface TramoEstado {
   desde: Date;
@@ -46,6 +47,7 @@ export async function cambiarEstadoEquipoTx(tx: Tx, p: CambioEstado, opciones: {
   if (vigente) await tx.historialEstadoEquipo.update({ where: { id: vigente.id }, data: { hasta: fecha } });
   await tx.historialEstadoEquipo.create({ data: { equipoId: p.equipoId, estadoId: p.estadoId, desde: fecha, motivo: p.motivo, usuarioId: p.usuarioId } });
   await tx.equipo.update({ where: { id: p.equipoId }, data: { estadoId: p.estadoId } });
+  if (equipo.categoria === "CAMION") await prioridadPorEstado(tx, p.equipoId, estado.nombre); // FB-172
   await auditar(
     { usuarioId: p.usuarioId, operacion: "CAMBIO_ESTADO", modulo: "flota", registroId: p.equipoId, antes: { estado: equipo.estado.nombre }, despues: { estado: estado.nombre, motivo: p.motivo } },
     tx,
@@ -68,7 +70,7 @@ export const CATEGORIA_A_SLUG: Record<string, string> = { CAMION: "camiones", AC
 
 /** FB-145: en tractores y acoplados el estado lo cambian los viajes; a mano solo se marca taller (mantenimiento) o
  *  fuera de servicio, y se vuelve a Disponible desde uno de esos. */
-export const esEstadoManual = (nombre: string) => /taller|mantenimiento|fuera de servicio|esperando carga|documentaci/i.test(nombre); // FB-161: paradas por espera de carga o documentación
+export const esEstadoManual = (nombre: string) => /taller|mantenimiento|fuera de servicio|esperando carga|documentaci|descargando/i.test(nombre); // FB-172: también «Descargando» // FB-161: paradas por espera de carga o documentación
 export function estadosManualesPermitidos<T extends { nombre: string }>(estados: T[], actual: string): T[] {
   return estados.filter((e) => esEstadoManual(e.nombre) || (e.nombre === "Disponible" && esEstadoManual(actual)));
 }

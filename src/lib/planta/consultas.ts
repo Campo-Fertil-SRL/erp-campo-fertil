@@ -21,7 +21,7 @@ export async function opcionesIngreso(viajeActual?: number | null) {
     }),
     prisma.precioServicioPlanta.findMany(),
     // FB-168: dólar oficial venta BNA (cotizaciones del sistema) para proponerlo según la fecha del ingreso
-    prisma.cotizacion.findMany({ where: { tipo: "DOLAR", fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
+    prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
     parametroNumero("IVA_SERVICIOS_PLANTA", 21),
   ]);
   return {
@@ -41,7 +41,7 @@ export async function opcionesIngreso(viajeActual?: number | null) {
       patente: [v.camion?.patente, v.acoplado?.patente].filter(Boolean).join(" + "),
       localidad: v.origen.nombre,
     })),
-    precios: precios.map((p) => ({ servicio: p.servicio, clienteId: p.clienteId ? String(p.clienteId) : "", precio: p.precioUsd.toString() })),
+    precios: precios.map((p) => ({ servicio: p.servicio, clienteId: p.clienteId ? String(p.clienteId) : "", precio: p.precioUsd.toString(), desde: p.desde.toISOString().slice(0, 10) })),
     dolares: dolares.map((d) => ({ fecha: d.fecha.toISOString().slice(0, 10), valor: d.valor.toString() })),
     iva,
   };

@@ -30,14 +30,13 @@ const TIPOS_EQUIPO: [string, string][] = [
 
 // [nombre, color, cuentaParado, motivo de parada (FB-161)]
 const ESTADOS_EQUIPO: [string, string, boolean, string?][] = [
+  // FB-172: Disponible, En viaje y Cargado los pone el viaje; Descargando y Taller (y los de parada) se ponen a mano
   ["Disponible", "green", false],
-  ["Asignado", "blue", false],
   ["En viaje", "blue", false],
-  ["Cargando", "purple", false],
+  ["Cargado", "purple", false],
   ["Descargando", "purple", false],
-  ["Regresando", "blue", false],
   ["Parado", "amber", true, "OTRO"],
-  ["Mantenimiento", "orange", true, "MANTENIMIENTO"],
+  ["Taller", "orange", true, "MANTENIMIENTO"],
   ["Fuera de servicio", "red", true, "OTRO"],
   ["Esperando carga", "amber", true, "ESPERA_CARGA"],
   ["Documentación", "amber", true, "DOCUMENTACION"],

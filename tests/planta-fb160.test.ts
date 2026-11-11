@@ -29,8 +29,8 @@ describe("FB-160: planta — ingresos", () => {
     expect([p(15.6), p(15.5), p(15.4), p(11)]).toEqual(["4", "4", "3", "0"]);
   });
 
-  it("precios: se propone siempre el general (FB-163: el del cliente se ajusta al facturar)", async () => {
-    expect((await preciosPara(ctx.cf)).PARITARIA).toBe("3.5");
+  it("precios: el general; Campo Fértil tiene el suyo (FB-173)", async () => {
+    expect((await preciosPara(ctx.cf)).PARITARIA).toBe("3");
     expect((await preciosPara(ctx.wag)).PARITARIA).toBe("3.5");
     expect((await preciosPara(ctx.wag)).SECADO).toBe("4.5");
   });
@@ -80,13 +80,13 @@ describe("FB-160: planta — ingresos", () => {
     expect(await marcarIngresoPlanta(v.id, false, actor)).toMatch(/ya tiene su ingreso/);
   });
 
-  it("FB-168: sin dólar cargado toma el oficial venta BNA del día (o el último anterior)", async () => {
-    await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR", fecha: new Date("2026-10-30T00:00:00Z"), valor: "1040", fuente: "BNA" }, { tipo: "DOLAR", fecha: new Date("2026-11-05T00:00:00Z"), valor: "1100", fuente: "BNA" }] });
+  it("FB-168: sin dólar cargado toma el divisa venta BNA del día anterior (FB-173)", async () => {
+    await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR_DIVISA", fecha: new Date("2026-10-30T00:00:00Z"), valor: "1040", fuente: "BNA" }, { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-02T00:00:00Z"), valor: "1070", fuente: "BNA" }, { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-05T00:00:00Z"), valor: "1100", fuente: "BNA" }] });
     const r = await guardarIngreso(base({ tipoCambio: "" }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } })).tipoCambio?.toString()).toBe("1040");
     const op = await opcionesIngreso();
-    expect(op.dolares.map((d) => d.valor)).toEqual(["1040", "1100"]);
+    expect(op.dolares.map((d) => d.valor)).toEqual(["1040", "1070", "1100"]);
   });
 
   it("FB-163: inhibidor de olor (kg sin merma × precio / 1000) y precio del cliente al facturar", async () => {

@@ -72,10 +72,10 @@ describe("FB-149: repetir el mismo importe cada mes", () => {
 
 describe("FB-145: estados que se cambian a mano en tractores y acoplados", async () => {
   const { estadosManualesPermitidos } = await import("@/lib/flota/estados");
-  const est = ["Disponible", "En viaje", "Parado", "Mantenimiento", "Fuera de servicio"].map((nombre) => ({ nombre }));
+  const est = ["Disponible", "En viaje", "Parado", "Taller", "Fuera de servicio"].map((nombre) => ({ nombre }));
   it("solo taller y fuera de servicio; Disponible solo para volver de ahí", () => {
-    expect(estadosManualesPermitidos(est, "Disponible").map((e) => e.nombre)).toEqual(["Mantenimiento", "Fuera de servicio"]);
-    expect(estadosManualesPermitidos(est, "Mantenimiento").map((e) => e.nombre)).toEqual(["Disponible", "Mantenimiento", "Fuera de servicio"]);
+    expect(estadosManualesPermitidos(est, "Disponible").map((e) => e.nombre)).toEqual(["Taller", "Fuera de servicio"]);
+    expect(estadosManualesPermitidos(est, "Taller").map((e) => e.nombre)).toEqual(["Disponible", "Taller", "Fuera de servicio"]);
   });
 });
 

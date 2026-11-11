@@ -1,6 +1,7 @@
 // PDF del estado de resultados de camiones (FB-156): la misma tabla de la pantalla (renglones, resultado, margen e
 // indicadores), con el camión y el período elegidos; con «desglose», también la liquidación por chofer.
 import { NextResponse } from "next/server";
+import { Decimal } from "decimal.js";
 import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { prisma } from "@/lib/db";
@@ -28,7 +29,9 @@ export async function GET(req: Request) {
   const columnas: Columna[] = [{ titulo: "Concepto" }, ...r.meses.map((m) => ({ titulo: etiquetaMes(m.mes), tipo: "pesos" as const })), { titulo: "Total", tipo: "pesos" }];
   const filas: Celda[][] = [];
   for (const [k, nombre] of LINEAS) {
-    filas.push([k === "facturacion" ? nombre : `- ${nombre}`, ...meses.map((m) => $(m.lineas[k]))]);
+    // FB-170: con «pct», debajo de cada gasto su % sobre la facturación del mes
+    const conPct = (m: (typeof meses)[number], v: { toString(): string }) => (sp.get("pct") === "1" && k !== "facturacion" ? `${$(v)}\n${m.lineas.facturacion.gt(0) ? `${num(m.lineas.facturacion.isZero() ? "0" : new Decimal(v.toString()).div(m.lineas.facturacion).mul(100).toDecimalPlaces(1).toString())} %` : "-"}` : $(v));
+    filas.push([k === "facturacion" ? nombre : `- ${nombre}`, ...meses.map((m) => conPct(m, m.lineas[k]))]);
     if (k === "liquidacionChoferes" && sp.get("desglose") === "1")
       for (const ch of r.choferes) filas.push([`     ${ch.nombre}`, ...meses.map((m) => { const x = m.choferes.get(ch.id); return x ? $(x.comision.add(x.sueldo).add(x.ajustes)) : "-"; })]);
   }

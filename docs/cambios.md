@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.53.0 — Transporte: estado y prioridad de carga; viajes; % sobre facturación; planta; km sin viaje (2026-11-10)
+- **Pantallas a todo el ancho** (FB-169): se aprovechan los costados en todas las pantallas para ver más columnas.
+- **Estado y prioridad de carga** (FB-172): botón junto a «+ Nuevo viaje» (en Viajes y en el Tablero de transporte). Por unidad, mostrando los dominios: prioridad 1 = la primera en cargar; sin prioridad, al final. Al cargarle un viaje pierde la prioridad y las demás suben; al volver a quedar Disponible va sola al final (y se puede mover). Estados automáticos: **Disponible** (sin viaje o con la descarga completa), **En viaje** (con viaje), **Cargado** (el viaje tiene toneladas de origen). Manuales: **Descargando** (vuelve sola a Disponible al finalizar el viaje), **Taller** (se vuelve a Disponible a mano), Fuera de servicio, Esperando carga y Documentación. El Tablero de transporte se ordena por prioridad. «Mantenimiento» pasa a llamarse **Taller**.
+- **Viajes** (FB-171): tilde **«Ocultar anulados»** (se recuerda en cada computadora); el filtro de unidades muestra los dominios; se pueden agregar todas las columnas del viaje (km reales, CTG/RTO, km vacíos, estimados, toneladas netas, aforo, campo, lote, observaciones, etc.).
+- **Resultado de camiones** (FB-170): botón **«Ver % sobre facturación»**: debajo de cada gasto, su % sobre la facturación del mes (y del total). También en el PDF.
+- **Planta** (FB-173): el dólar propuesto pasa a ser el **Banco Nación divisa venta del día anterior** al ingreso (se puede modificar). Se descarga solo con las cotizaciones; si no se pudo, se carga a mano en Cotizaciones. **Precios de servicios con historial**: cada precio rige «desde» una fecha (cada ingreso toma el vigente a su fecha) y se puede cargar un **precio aparte para Campo Fértil**.
+- **Km del GPS sin viaje** (FB-174): en Km por mes → «Km sin viaje»: por mes, km del GPS menos los km de los viajes de cada camión; por día (si el informe del GPS se importó con el detalle diario), los días con km y sin viaje cargado para revisar. Los meses importados antes tienen solo el total: para el detalle por día hay que volver a importar el informe diario de ese mes.
+
 ## v0.52.0 — Ingreso a planta: CTG del viaje, puntos redondeados y dólar BNA propuesto (2026-11-07)
 - **CTG del viaje** (FB-168): al elegir el viaje en un ingreso a planta (o al registrarlo desde el viaje), el campo **CTG** se completa con el CTG / RTO del viaje.
 - **Puntos de humedad redondeados al entero** para el secado: 3,6 → 4; 3,5 → 4; 3,4 → 3. Rige para los ingresos nuevos y los que se editen o se recalculen al facturar; los ya guardados conservan su cálculo.

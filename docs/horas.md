@@ -310,6 +310,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-07 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.51.0: FB-167 «Ingreso en planta» en el viaje (tilde, botón en la ficha, columna de importación, filtro y control en el ingreso a planta; migración aditiva; pruebas y navegador) |
 | 2026-11-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.52.0: FB-168 CTG del viaje en el ingreso, puntos redondeados, dólar BNA propuesto editable; pruebas y navegador |
 | 2026-11-10 | — | — | 0 h 10 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.49.0 a v0.52.0 (merge PR #40, #41, #42 y #43) |
+| 2026-11-10 | — | — | 4 h 30 m | Interactivo | Desarrollo | 10 | v0.53.0: FB-169 a FB-174 (ancho, % sobre facturación, viajes, estado y prioridad de carga, planta dólar divisa e historial de precios, km sin viaje); pruebas y navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

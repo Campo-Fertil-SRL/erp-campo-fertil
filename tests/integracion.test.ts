@@ -135,7 +135,7 @@ describe("estados de equipos", () => {
   it("el alta abre el historial y cada cambio cierra el tramo anterior", async () => {
     const actor = await adminId();
     const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
-    const [disp, mant] = await Promise.all(["Disponible", "Mantenimiento"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
+    const [disp, mant] = await Promise.all(["Disponible", "Taller"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
     const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));
     const equipo = await prisma.equipo.findUniqueOrThrow({ where: { id: r.id } });
@@ -153,7 +153,7 @@ describe("estados de equipos", () => {
   it("la edición del camión no puede cambiar su estado (solo por historial)", async () => {
     const actor = await adminId();
     const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
-    const [disp, mant] = await Promise.all(["Disponible", "Mantenimiento"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
+    const [disp, mant] = await Promise.all(["Disponible", "Taller"].map((n) => prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: n } })));
     const r = await crear(def("camiones"), { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(disp.id) }, actor);
     if (!r.ok) throw new Error();
     await actualizar(def("camiones"), r.id, { interno: "C1", patente: "AB123CD", marca: "Scania", modelo: "R450", anio: "2019", tipoId: String(tipo.id), estadoId: String(mant.id)}, actor);
