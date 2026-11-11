@@ -7,7 +7,8 @@ import { prisma } from "./db";
 
 export const TIPOS_COTIZACION = {
   DOLAR: { etiqueta: "Dólar venta (Banco Nación)", unidad: "$ por USD" },
-  DOLAR_DIVISA: { etiqueta: "Dólar divisa venta (Banco Nación)", unidad: "$ por USD" }, // FB-173: servicios de planta
+  DOLAR_DIVISA: { etiqueta: "Dólar divisa venta (Banco Nación)", unidad: "$ por USD" }, // FB-173/177: servicios de planta
+  DOLAR_BCRA: { etiqueta: "Dólar mayorista BCRA (Com. A 3500)", unidad: "$ por USD" }, // FB-177: respaldo para planta
   SOJA: { etiqueta: "Soja (pizarra Rosario)", unidad: "$ por tonelada" },
   MAIZ: { etiqueta: "Maíz (pizarra Rosario)", unidad: "$ por tonelada" },
   TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
@@ -140,7 +141,55 @@ export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decima
   if (valor.lte(0) || valor.gt(100000)) throw new Error("valor del dólar divisa fuera de rango");
   return { fecha: new Date(Date.UTC(Number(mf[3]), Number(mf[2]) - 1, Number(mf[1]))), valor };
 }
+/**
+ * FB-177: histórico de cotizaciones del Banco Nación (Cotizador → Histórico, divisas) para completar los días que
+ * falten (la página principal solo muestra el día). Toma cada fila «Dolar U.S.A  compra  venta  [fecha]»; si la fila
+ * no trae fecha se usa la pedida.
+ */
+export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${f.getUTCDate()}%2F${f.getUTCMonth() + 1}%2F${f.getUTCFullYear()}&filtroEuro=0&filtroDolar=1`;
+export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Date; valor: Decimal }[] {
+  const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  const num = (t: string) => new Decimal(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  const re = /D[oó]lar\s+U\.?\s*S\.?\s*A\.?\s+([\d.]+,\d+|\d+(?:\.\d+)?)\s+([\d.]+,\d+|\d+(?:\.\d+)?)(?:\s+(\d{1,2})\/(\d{1,2})\/(\d{4}))?/gi;
+  const filas = new Map<number, { fecha: Date; valor: Decimal }>();
+  for (const m of texto.matchAll(re)) {
+    const fecha = m[5] ? new Date(Date.UTC(+m[5], +m[4] - 1, +m[3])) : pedida;
+    const valor = num(m[2]);
+    if (valor.gt(0) && valor.lte(100000) && fecha.getTime() <= pedida.getTime()) filas.set(fecha.getTime(), { fecha, valor });
+  }
+  if (!filas.size) throw new Error("no se encontró el dólar en el histórico del Banco Nación");
+  return [...filas.values()];
+}
+
 const DESDE_DOLAR = Date.UTC(2023, 0, 1);
+
+/**
+ * FB-177: dólar mayorista de referencia del Banco Central (Comunicación A 3500), con historial. API pública del BCRA
+ * (variable 5). Se aceptan las dos formas de respuesta conocidas: { results: [{ fecha, valor }] } (v3) y
+ * { results: [{ idVariable, detalle: [{ fecha, valor }] }] } (v4).
+ */
+export const ID_A3500 = 5;
+export const fuenteBcra = (version: "v4.0" | "v3.0", desde: string, hasta: string) => `https://api.bcra.gob.ar/estadisticas/${version}/monetarias/${ID_A3500}?desde=${desde}&hasta=${hasta}&limit=3000`;
+/** Respaldo si la API del BCRA no responde: dólar mayorista (misma forma que el oficial). */
+export const FUENTE_MAYORISTA = "https://api.argentinadatos.com/v1/cotizaciones/dolares/mayorista";
+
+export function interpretarBcra(json: unknown): { fecha: Date; valor: Decimal }[] {
+  const res = (json as { results?: unknown })?.results;
+  if (!Array.isArray(res)) throw new Error("la respuesta del BCRA no tiene el formato esperado");
+  const items: unknown[] = res.flatMap((r) => (Array.isArray((r as { detalle?: unknown })?.detalle) ? (r as { detalle: unknown[] }).detalle : [r]));
+  const filas: { fecha: Date; valor: Decimal }[] = [];
+  for (const x of items as { fecha?: unknown; valor?: unknown }[]) {
+    const t = typeof x?.fecha === "string" ? x.fecha : "";
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t) ?? /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
+    if (!m) continue;
+    const f = m[1].length === 4 ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+    const v = Number(x.valor);
+    if (!Number.isFinite(v) || v <= 0 || v > 100000) continue;
+    filas.push({ fecha: f, valor: new Decimal(String(x.valor)) });
+  }
+  if (!filas.length) throw new Error("la respuesta del BCRA no trae cotizaciones");
+  return filas;
+}
 
 /** Histórico del dólar oficial: [{ casa, compra, venta, fecha: "aaaa-mm-dd" }] → filas con el valor de venta. */
 export function interpretarDolar(json: unknown): { fecha: Date; valor: Decimal }[] {
@@ -206,7 +255,7 @@ async function bajar(url: string, tipo: "json" | "texto") {
   return tipo === "json" ? r.json() : r.text();
 }
 
-export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string }
+export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string; bcra?: string }
 const CLAVE_ULTIMA = "cotizaciones.ultima_actualizacion";
 
 /** Trae dólar y pizarra. Sin «forzar», no vuelve a intentar si ya se intentó en las últimas 6 horas. */
@@ -216,7 +265,23 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     const ant = leerResultado(prev.valor);
     if (ant && Date.now() - new Date(ant.fecha).getTime() < 6 * 3600000) return null;
   }
-  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "" };
+  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "", bcra: "" };
+  // FB-177: dólar BCRA A 3500, los últimos 120 días (completa solo los días que falten)
+  {
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    const hasta = iso(new Date()), desde = iso(new Date(Date.now() - 120 * 86400000));
+    const errores: string[] = [];
+    for (const [url, fuente, leer] of [[fuenteBcra("v4.0", desde, hasta), "BCRA", interpretarBcra], [fuenteBcra("v3.0", desde, hasta), "BCRA", interpretarBcra], [FUENTE_MAYORISTA, "MAYORISTA", interpretarDolar]] as const) {
+      try {
+        const filas = leer(await bajar(url, "json")).filter((f) => iso(f.fecha) >= desde);
+        const n = await guardar("DOLAR_BCRA", filas, fuente);
+        const ult = filas.reduce((a, b) => (b.fecha > a.fecha ? b : a));
+        res.bcra = `OK ${fmt(ult.fecha)}: ${ult.valor.toString()}${fuente === "BCRA" ? "" : " (respaldo: mayorista de argentinadatos)"}${n ? ` · ${n} día(s) nuevos` : ""}`;
+        break;
+      } catch (e) { errores.push((e as Error).message); }
+    }
+    if (!res.bcra) res.bcra = `No se pudo traer: ${errores.join("; ")}`;
+  }
   try {
     const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
     res.dolar = `OK (${n} día(s) nuevos)`;
@@ -226,6 +291,23 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     const n = await guardar("DOLAR_DIVISA", [d], "BNA");
     res.divisa = `OK ${fmt(d.fecha)}: ${d.valor.toString()}${n ? "" : " (ya estaba)"}`;
   } catch (e) { res.divisa = `No se pudo traer: ${(e as Error).message}`; }
+  // FB-177: completar del histórico del Banco Nación los días hábiles de las últimas 2 semanas que falten
+  try {
+    const hoy = dia(new Date());
+    const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 15 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+    let completados = 0, fallas = 0;
+    for (let i = 1; i <= 14 && fallas < 3; i++) {
+      const f = new Date(hoy.getTime() - i * 86400000);
+      if ([0, 6].includes(f.getUTCDay()) || tiene.has(f.getTime())) continue;
+      try {
+        const filas = interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f);
+        completados += await guardar("DOLAR_DIVISA", filas, "BNA");
+        for (const x of filas) tiene.add(x.fecha.getTime());
+      } catch { fallas++; }
+    }
+    if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;
+    if (fallas) res.divisa = `${res.divisa} · el histórico no respondió (${fallas})`;
+  } catch { /* sin base o sin red: queda para el próximo intento */ }
   try {
     const p = interpretarPizarra(String(await bajar(FUENTE_PIZARRA, "texto")));
     const granos = Object.keys(p.precios) as Grano[];
@@ -249,8 +331,8 @@ export async function ultimaActualizacion(): Promise<ResultadoActualizacion | nu
 }
 
 // Texto legible en Configuración → Parámetros: "aaaa-mm-ddThh:mm:ssZ | Dólar: … | Pizarra: …"
-const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra} | Divisa: ${r.divisa ?? ""}`;
+const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra} | Divisa: ${r.divisa ?? ""} | BCRA: ${r.bcra ?? ""}`;
 function leerResultado(v: string): ResultadoActualizacion | null {
-  const [fecha, dolar, pizarra, divisa] = v.split(" | ");
-  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, ""), divisa: (divisa ?? "").replace(/^Divisa: /, "") } : null;
+  const [fecha, dolar, pizarra, divisa, bcra] = v.split(" | ");
+  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, ""), divisa: (divisa ?? "").replace(/^Divisa: /, ""), bcra: (bcra ?? "").replace(/^BCRA: /, "") } : null;
 }
