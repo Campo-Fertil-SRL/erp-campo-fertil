@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.54.0 — Columnas en una ventana, más fácil de ordenar (2026-11-11)
+- **Elegir y ordenar columnas en una ventana** (FB-175), en todas las listas con vistas (Viajes y las demás): a la izquierda las columnas que se muestran, en una sola lista en el orden de la tabla, que se **arrastran** para ordenarlas o se mueven con los botones (al principio, subir, bajar, al final) y se sacan con ✕; a la derecha las demás columnas, con **buscador**, que se agregan con un clic. Los cambios se ven en la tabla al momento; «Listo», Esc o un clic afuera cierran la ventana. El tilde de selección queda siempre primero.
+
 ## v0.53.0 — Transporte: estado y prioridad de carga; viajes; % sobre facturación; planta; km sin viaje (2026-11-10)
 - **Pantallas a todo el ancho** (FB-169): se aprovechan los costados en todas las pantallas para ver más columnas.
 - **Estado y prioridad de carga** (FB-172): botón junto a «+ Nuevo viaje» (en Viajes y en el Tablero de transporte). Por unidad, mostrando los dominios: prioridad 1 = la primera en cargar; sin prioridad, al final. Al cargarle un viaje pierde la prioridad y las demás suben; al volver a quedar Disponible va sola al final (y se puede mover). Estados automáticos: **Disponible** (sin viaje o con la descarga completa), **En viaje** (con viaje), **Cargado** (el viaje tiene toneladas de origen). Manuales: **Descargando** (vuelve sola a Disponible al finalizar el viaje), **Taller** (se vuelve a Disponible a mano), Fuera de servicio, Esperando carga y Documentación. El Tablero de transporte se ordena por prioridad. «Mantenimiento» pasa a llamarse **Taller**.

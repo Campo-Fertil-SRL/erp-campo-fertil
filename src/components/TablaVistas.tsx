@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnaTV, FilaTV, Orden } from "@/lib/tabla";
 import { comparar } from "@/lib/tabla";
 import type { ConfigVista, VistaDTO } from "@/lib/vistas";
+import { ElegirColumnas } from "./ElegirColumnas";
 import { eliminarVistaAccion, guardarVistaAccion, preferidaAccion } from "@/app/(app)/vistas-acciones";
 
 export interface DatosVistasCliente {
@@ -69,12 +70,7 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
   const puedeEditar = (v: VistaDTO) => v.propia || (v.compartida && datos.puedeCompartir);
 
   const tocarOrden = (col: string) => setConfig((c) => ({ ...c, orden: !c.orden || c.orden.col !== col ? { col, dir: "desc" } : c.orden.dir === "desc" ? { col, dir: "asc" } : null }));
-  const alternar = (k: string) => setConfig((c) => ({ ...c, columnas: c.columnas.includes(k) ? c.columnas.filter((x) => x !== k) : [...c.columnas, k] }));
-  const mover = (k: string, d: -1 | 1) => setConfig((c) => {
-    const l = [...c.columnas]; const i = l.indexOf(k); const j = i + d;
-    if (i < 0 || j < 0 || j >= l.length) return c;
-    [l[i], l[j]] = [l[j], l[i]]; return { ...c, columnas: l };
-  });
+  const cerrarPanel = useCallback(() => setPanel(null), []);
   const ir = (filtros: Record<string, string>, vista: number | "0") => router.push(`${ruta}?${new URLSearchParams({ ...filtros, vista: String(vista) })}`);
   const elegir = (valor: string) => {
     const v = datos.vistas.find((x) => String(x.id) === valor);
@@ -115,28 +111,14 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
       </div>
 
       {panel === "columnas" && (
-        <div className="border-b border-gray-100 bg-gray-50 px-3 py-3 text-sm">
-          <p className="mb-2 text-xs text-gray-500">Tildá las columnas a mostrar y ordenalas con las flechas. Las filas se ordenan tocando el título de la columna.</p>
-          <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-            {[...visibles, ...columnas.filter((c) => !config.columnas.includes(c.clave))].map((c) => {
-              const on = config.columnas.includes(c.clave);
-              return (
-                <li key={c.clave} className="flex items-center gap-2 rounded bg-white px-2 py-1 shadow-sm">
-                  <input type="checkbox" checked={on} disabled={c.fija} onChange={() => alternar(c.clave)} className="h-4 w-4 accent-marca-600" id={`col-${c.clave}`} />
-                  <label htmlFor={`col-${c.clave}`} className={`flex-1 ${on ? "" : "text-gray-500"}`}>{c.titulo}</label>
-                  {on && <>
-                    <button type="button" onClick={() => mover(c.clave, -1)} className="px-1 text-gray-500 hover:text-marca-700" aria-label={`Subir ${c.titulo}`}>↑</button>
-                    <button type="button" onClick={() => mover(c.clave, 1)} className="px-1 text-gray-500 hover:text-marca-700" aria-label={`Bajar ${c.titulo}`}>↓</button>
-                  </>}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="mt-2 flex gap-3 text-xs">
-            <button type="button" className="text-marca-700 hover:underline" onClick={() => setConfig((c) => ({ ...c, columnas: [...c.columnas, ...columnas.filter((x) => !c.columnas.includes(x.clave)).map((x) => x.clave)] }))}>Mostrar todas</button>
-            <button type="button" className="text-marca-700 hover:underline" onClick={() => setConfig(activa ? limpiar(activa.config) : porDefecto)}>Restablecer</button>
-          </div>
-        </div>
+        <ElegirColumnas
+          columnas={columnas}
+          elegidas={config.columnas}
+          onCambiar={(claves) => setConfig((c) => ({ ...c, columnas: claves }))}
+          onMostrarTodas={() => setConfig((c) => ({ ...c, columnas: [...c.columnas, ...columnas.filter((x) => !c.columnas.includes(x.clave)).map((x) => x.clave)] }))}
+          onRestablecer={() => setConfig(activa ? limpiar(activa.config) : porDefecto)}
+          onCerrar={cerrarPanel}
+        />
       )}
 
       {panel === "guardar" && (
