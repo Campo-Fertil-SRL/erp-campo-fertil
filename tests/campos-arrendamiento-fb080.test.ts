@@ -163,4 +163,30 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
     expect(c.campos.find((x) => x.campo === "El Propio")!.costo).toMatchObject({ estimado: true });
     expect(c.campos.find((x) => x.campo === "El Propio")!.costo.total.ars.toString()).toBe("20000000");
   });
+
+  it("FB-178: campo mixto: parte agrícola (qq de soja) y ganadera (USD) con sus ha y sus pagos", async () => {
+    await confirmarImportacionCamposNuevos((await prepararImportacionCamposNuevos(leerCsv(campos))).filas.filter((x) => !x.errores.length), actor);
+    await confirmarImportacionLotes((await prepararImportacionLotes(leerCsv(lotes))).filas.filter((x) => !x.errores.length), actor);
+    // San Jorge (300 ha): 200 ha agrícolas a 10 qq de soja y 100 ha ganaderas a USD 50
+    const sj = await prisma.campo.findFirstOrThrow({ where: { nombre: "San Jorge" } });
+    await prisma.campo.update({ where: { id: sj.id }, data: { arrendamientoForma: "GRANO_HA", arrendamientoGrano: "SOJA", arrendamientoMoneda: null, arrendamientoValorHa: "10", arrendamientoHa: "200", arrendamientoGanaderoForma: "MONTO_HA", arrendamientoGanaderoMoneda: "USD", arrendamientoGanaderoValorHa: "50", arrendamientoGanaderoHa: "100" } });
+    // Pago ganadero: USD 2.000 el 12/07 (dólar 1300)
+    expect(await registrarPagoArrendamiento({ campoId: sj.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "2000", parte: "GANADERO" }, actor)).toMatchObject({ ok: true });
+    expect((await prisma.pagoArrendamiento.findFirstOrThrow()).parte).toBe("GANADERO");
+    const c = await costosCampania("2026/2027", { hoy: f("2026-10-11") });
+    const x = c.campos.find((k) => k.campo === "San Jorge")!;
+    // Agrícola: 2000 qq × 32.000 = $64.000.000; ganadero: USD 5.000 → pagado 2.000 ($2.600.000) + 3.000 × 1400 ($4.200.000)
+    expect(x.costo.agricola!.total.ars.toString()).toBe("64000000");
+    expect([x.costo.ganadero!.pagado.usd.toString(), x.costo.ganadero!.total.ars.toString()]).toEqual(["2000", "6800000"]);
+    expect(x.costo.total.ars.toString()).toBe("70800000");
+    // La parte agrícola va entera al lote A (cultivos); la ganadera, al lote B (ganado)
+    const sep = separarGanaderia(x.reparto);
+    expect([sep.agricola.costo.ars.toString(), sep.ganaderia.costo.ars.toString()]).toEqual(["64000000", "6800000"]);
+    expect(x.reparto.lotes.map((l) => [l.lote, l.costo.ars.toString()])).toEqual([["A", "64000000"], ["B", "6800000"]]);
+    // Las 50 ha agrícolas sin usar (200 − 150) son de la parte agrícola
+    expect(x.reparto.haSinUsar.toString()).toBe("50");
+    // Un campo sin parte ganadera no acepta pagos ganaderos
+    const esp = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } });
+    expect(await registrarPagoArrendamiento({ campoId: esp.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "1", parte: "GANADERO" }, actor)).toMatchObject({ ok: false });
+  });
 });

@@ -209,6 +209,13 @@ model Campo {
   arrendamientoMoneda  String?   @map("arrendamiento_moneda") // ARS | USD (solo MONTO_HA)
   arrendamientoValorHa Decimal?  @map("arrendamiento_valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
   arrendamientoGrano   String?   @map("arrendamiento_grano") // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (solo GRANO_HA)
+  // Campo mixto (FB-178): el contrato de arriba es la parte AGRÍCOLA y este, la GANADERA, cada una con sus ha fijas
+  arrendamientoHa              Decimal? @map("arrendamiento_ha") @db.Decimal(12, 2) // ha agrícolas (vacío: el campo menos las ganaderas)
+  arrendamientoGanaderoForma   String?  @map("arrendamiento_ganadero_forma")
+  arrendamientoGanaderoMoneda  String?  @map("arrendamiento_ganadero_moneda")
+  arrendamientoGanaderoValorHa Decimal? @map("arrendamiento_ganadero_valor_ha") @db.Decimal(16, 4)
+  arrendamientoGanaderoGrano   String?  @map("arrendamiento_ganadero_grano")
+  arrendamientoGanaderoHa      Decimal? @map("arrendamiento_ganadero_ha") @db.Decimal(12, 2)
   agronomoId           Int?      @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
   agronomo             Agronomo? @relation(fields: [agronomoId], references: [id])
   revisar              Boolean   @default(false) // cargado con datos incompletos (importación): completar la ficha
@@ -238,6 +245,7 @@ model PagoArrendamiento {
   campo           Campo    @relation(fields: [campoId], references: [id])
   ciclo           String // campaña, ej. 2026/2027
   fecha           DateTime @db.Date
+  parte           String   @default("AGRICOLA") // FB-178: AGRICOLA | GANADERO (campo mixto)
   forma           String // copia de la forma del contrato al pagar: MONTO_HA | GRANO_HA | CARNE_HA
   cantidad        Decimal  @db.Decimal(16, 4) // monto (en la moneda del contrato), quintales o kg de carne
   moneda          String? // ARS | USD (MONTO_HA)

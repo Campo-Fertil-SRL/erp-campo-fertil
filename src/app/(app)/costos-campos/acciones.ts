@@ -18,7 +18,7 @@ export async function registrarPagoArrendamientoAccion(campoId: number, ciclo: s
     if (!cant || cant === "NaN") return { mensaje: "Cantidad inválida", errores: { cantidad: "Inválida" } };
     // Si es un pago de hoy o de días recientes y todavía no está la cotización, se intenta traerla primero
     await actualizarCotizaciones().catch(() => null);
-    const r = await registrarPagoArrendamiento({ campoId, ciclo, fecha: t(f, "fecha"), cantidad: cant, observaciones: t(f, "observaciones") }, u.id);
+    const r = await registrarPagoArrendamiento({ campoId, ciclo, fecha: t(f, "fecha"), cantidad: cant, observaciones: t(f, "observaciones"), parte: t(f, "parte") || null }, u.id);
     if (!r.ok) return { mensaje: r.error };
     revalidatePath(`/campos/${campoId}`);
     revalidatePath("/costos-campos");

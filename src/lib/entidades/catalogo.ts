@@ -131,6 +131,13 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "arrendamientoValorHa", etiqueta: "Valor por ha (por campaña)", tipo: "decimal", min: 0, seccion: "Arrendamiento", ayuda: "Monto, quintales o kg de carne por ha, según la forma" },
       { nombre: "arrendamientoMoneda", etiqueta: "Moneda (monto por ha)", tipo: "opcion", seccion: "Arrendamiento", opciones: op(["ARS", "Pesos"], ["USD", "Dólares (USD)"]) },
       { nombre: "arrendamientoGrano", etiqueta: "Grano (grano por ha)", tipo: "opcion", seccion: "Arrendamiento", opciones: op(["SOJA", "Soja"], ["MAIZ", "Maíz"], ["TRIGO", "Trigo"], ["GIRASOL", "Girasol"], ["SORGO", "Sorgo"]), ayuda: "Se valúa con la pizarra de Rosario del día de cada pago" },
+      { nombre: "arrendamientoHa", etiqueta: "Hectáreas agrícolas (solo si el campo es mixto)", tipo: "decimal", min: 0, seccion: "Arrendamiento", ayuda: "Si también se usa para ganado: las ha que paga esta parte (vacío: el campo menos las ganaderas)" },
+      // FB-178: campo usado para agricultura y ganadería: la parte ganadera del contrato, con su forma y sus ha
+      { nombre: "arrendamientoGanaderoForma", etiqueta: "Forma (parte ganadera)", tipo: "opcion", seccion: "Arrendamiento ganadero (campo mixto)", opciones: op(["MONTO_HA", "Monto por ha"], ["GRANO_HA", "Grano por ha (quintales)"], ["CARNE_HA", "Kilos de carne por ha"]), ayuda: "Solo si el campo se usa también para ganado; si no, dejalo vacío" },
+      { nombre: "arrendamientoGanaderoValorHa", etiqueta: "Valor por ha (parte ganadera)", tipo: "decimal", min: 0, seccion: "Arrendamiento ganadero (campo mixto)", ayuda: "Monto, quintales o kg de carne por ha, según la forma" },
+      { nombre: "arrendamientoGanaderoHa", etiqueta: "Hectáreas ganaderas", tipo: "decimal", min: 0, seccion: "Arrendamiento ganadero (campo mixto)" },
+      { nombre: "arrendamientoGanaderoMoneda", etiqueta: "Moneda (monto por ha)", tipo: "opcion", seccion: "Arrendamiento ganadero (campo mixto)", opciones: op(["ARS", "Pesos"], ["USD", "Dólares (USD)"]) },
+      { nombre: "arrendamientoGanaderoGrano", etiqueta: "Grano (grano por ha)", tipo: "opcion", seccion: "Arrendamiento ganadero (campo mixto)", opciones: op(["SOJA", "Soja"], ["MAIZ", "Maíz"], ["TRIGO", "Trigo"], ["GIRASOL", "Girasol"], ["SORGO", "Sorgo"]) },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
     ],
   },

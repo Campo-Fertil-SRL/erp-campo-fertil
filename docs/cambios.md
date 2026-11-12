@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.55.0 — Arrendamiento de campos mixtos (agricultura y ganadería) (2026-11-12)
+- **Campo usado para agricultura y ganadería** (FB-178): en la ficha del campo, además del arrendamiento de siempre (la parte **agrícola**, con sus **hectáreas agrícolas**), hay una sección nueva **«Arrendamiento ganadero (campo mixto)»** con su forma (monto por ha en pesos o USD, quintales de grano o kg de carne), su valor por ha y sus **hectáreas ganaderas**. Cada parte puede tener cualquier forma.
+- El costo de la campaña se calcula por separado para cada parte: la **agrícola se reparte entre los cultivos** (sus ha sin usar, entre ellos) y la **ganadera va entera a la ganadería**, que se lleva aparte. En la ficha se ven las dos partes (contrato, costo, pagado y lo que falta) y el total del campo.
+- **Pagos**: en un campo mixto, al registrar un pago se elige a qué parte corresponde (agrícola o ganadera); cada uno se valúa con la cotización de su día, como siempre.
+- Los campos que no usan la parte ganadera siguen exactamente igual.
+
 ## v0.54.0 — Columnas en una ventana, más fácil de ordenar (2026-11-11)
 - **Elegir y ordenar columnas en una ventana** (FB-175), en todas las listas con vistas (Viajes y las demás): a la izquierda las columnas que se muestran, en una sola lista en el orden de la tabla, que se **arrastran** para ordenarlas o se mueven con los botones (al principio, subir, bajar, al final) y se sacan con ✕; a la derecha las demás columnas, con **buscador**, que se agregan con un clic. Los cambios se ven en la tabla al momento; «Listo», Esc o un clic afuera cierran la ventana. El tilde de selección queda siempre primero.
 - **Dólar divisa BNA se trae solo al usar el sistema** (FB-176): antes solo se traía al abrir Cotizaciones o Costos por campaña; ahora se intenta al entrar a cualquier pantalla (como mucho cada 6 horas), así se guarda el valor de cada día. El Banco Nación no publica días anteriores: el divisa empezó a guardarse con la v0.53.0, por eso los días previos se cargan a mano en Cotizaciones.

@@ -35,7 +35,8 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
     const costoAgricola = restar(c.costo.total, sep.ganaderia.costo);
     const haUsoTotal = sep.agricola.ha.add(sep.ganaderia.ha);
     // Parte de las ha sin usar que cargan los cultivos (si no hay ningún uso, todo el campo queda sin beneficio)
-    const parteAgricola = haUsoTotal.gt(0) ? sep.agricola.ha.div(haUsoTotal) : new Decimal(1);
+    // (en un campo mixto, las ha sin usar ya son solo las de la parte agrícola: FB-178)
+    const parteAgricola = c.reparto.mixto ? new Decimal(1) : haUsoTotal.gt(0) ? sep.agricola.ha.div(haUsoTotal) : new Decimal(1);
     const sinUsoAgricola: Importe = { ars: c.reparto.costoSinUso.ars.mul(parteAgricola).toDecimalPlaces(2), usd: c.reparto.costoSinUso.usd === null ? null : c.reparto.costoSinUso.usd.mul(parteAgricola).toDecimalPlaces(2) };
     return { ...c, sep, costoAgricola, sinUsoAgricola, haSinUsoAgricola: c.reparto.haSinUsar.mul(parteAgricola).toDecimalPlaces(2), usos: c.usos.filter((u) => u.tipo === "CULTIVO") };
   }).filter((c) => c.usos.length || c.sep.ganaderia.ha.isZero());
@@ -100,11 +101,15 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
                 <div>
                   <Link href={`/campos/${c.campoId}?ciclo=${encodeURIComponent(ciclo)}`} className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900 hover:underline">{c.campo}</Link>
                   <span className="ml-2"><Insignia color={c.tenencia === "ALQUILADO" ? "amber" : "green"}>{c.tenencia === "ALQUILADO" ? "Alquilado" : "Propio (valor estimado)"}</Insignia></span>
-                  <p className="text-sm text-gray-600">{k.contrato ? describirContrato(k.contrato) : "Sin arrendamiento cargado"} · {num(k.haBase.toString())} ha{k.contrato ? ` · ${num(k.cantidad.toString())} ${unidadContrato(k.contrato)} en la campaña` : ""}</p>
+                  {k.ganadero ? (
+                    <p className="text-sm text-gray-600">Agrícola: {k.contrato ? `${describirContrato(k.contrato)} · ${num(k.haBase.sub(k.ganadero.haBase).toString())} ha` : "sin cargar"} · Ganadero: {k.ganadero.contrato ? `${describirContrato(k.ganadero.contrato)} · ${num(k.ganadero.haBase.toString())} ha` : "sin cargar"}</p>
+                  ) : (
+                    <p className="text-sm text-gray-600">{k.contrato ? describirContrato(k.contrato) : "Sin arrendamiento cargado"} · {num(k.haBase.toString())} ha{k.contrato ? ` · ${num(k.cantidad.toString())} ${unidadContrato(k.contrato)} en la campaña` : ""}</p>
+                  )}
                 </div>
                 <div className="text-right text-sm">
                   <p className="text-lg font-semibold text-marca-900">{txt(c.costoAgricola, moneda)}</p>
-                  {c.sep.ganaderia.ha.gt(0) && <p className="text-xs text-amber-800">Campo completo {txt(k.total, moneda)} · ganadería {num(c.sep.ganaderia.ha.toString())} ha ({txt(c.sep.ganaderia.costo, moneda)}) se lleva aparte</p>}
+                  {c.sep.ganaderia.ha.gt(0) && <p className="text-xs text-amber-800">Campo completo {txt(k.total, moneda)} · ganadería {num(c.sep.ganaderia.ha.toString())} ha ({txt(c.sep.ganaderia.costo, moneda)}{k.ganadero ? ", su parte del contrato" : ""}) se lleva aparte</p>}
                   {k.contrato && !k.estimado && <p className="text-xs text-gray-600">Pagado {txt({ ars: k.pagado.ars, usd: k.pagado.usd }, moneda)} ({k.pagado.pagos} pago/s){k.pendiente.cantidad.gt(0) ? <> · falta {num(k.pendiente.cantidad.toString())} {unidadContrato(k.contrato)} ≈ {txt({ ars: k.pendiente.ars, usd: k.pendiente.usd }, moneda)}{k.pendiente.fecha ? ` (cotización del ${fecha(k.pendiente.fecha)})` : ""}</> : ""}</p>}
                   {k.estimado && k.contrato && <p className="text-xs text-gray-600">Valor estimado{k.pendiente.fecha ? ` con la cotización del ${fecha(k.pendiente.fecha)}` : ""}</p>}
                 </div>
