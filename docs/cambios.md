@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.55.1 — Costos por campaña: aviso junto a cada campo (2026-11-12)
+- **Sin la lista roja de avisos** arriba de Costos por campaña (FB-180): el campo que no tiene cargado el arrendamiento (o el valor estimado) muestra un **⚠ junto a su nombre** (pasando el mouse se ve el detalle) y debajo «Sin arrendamiento cargado: cargalo en la ficha del campo».
+
 ## v0.55.0 — Contratos de arrendamiento por campo y razones sociales (2026-11-12)
 - **Varios contratos por campo** (FB-178): en la ficha del campo, la sección **«Contratos de arrendamiento»** reemplaza los datos de arrendamiento del formulario. Cada contrato tiene **arrendador**, **uso** (campo entero, agricultura o ganadería), **hectáreas**, forma (monto por ha en pesos o USD, quintales de grano o kg de carne), valor por ha, referencia y vigencia. Ejemplos: un campo con 3 arrendadores (cada uno con sus ha); un campo con la parte agrícola de un contrato y la ganadera de otro.
 - **Cómo se calcula**: cada contrato con sus ha (vacío: todo el campo). «Campo entero» se reparte entre todos los usos, como hasta ahora; «Agricultura», solo entre los cultivos; «Ganadería» va a la ganadería, que se lleva aparte. El sistema controla que entre todos los contratos no se pasen de las ha del campo. Se pueden editar y quitar.

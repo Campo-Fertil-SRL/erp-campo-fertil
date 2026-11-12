@@ -51,7 +51,6 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
   const sinUso = campos.reduce((a, c) => sumar(a, c.sinUsoAgricola), cero);
   const ganaderia = datos.campos.reduce((a, c) => { const g = separarGanaderia(c.reparto).ganaderia; return { ha: a.ha.add(g.ha), costo: sumar(a.costo, g.costo) }; }, { ha: new Decimal(0), costo: cero });
   const perdidas = campos.flatMap((c) => c.usos).filter((u) => u.cosechado && (val(u.margen, moneda)?.isNegative() ?? false));
-  const conError = campos.filter((c) => c.costo.error);
 
   return (
     <>
@@ -71,7 +70,6 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
       </div>
 
       {moneda === "USD" && datos.faltaDolar && <div className="mb-3"><Aviso tipo="info">Faltan cotizaciones del dólar para algunos movimientos: esos importes se muestran como «—». Cargalas en <Link className="underline" href="/cotizaciones">Cotizaciones</Link>.</Aviso></div>}
-      {conError.length > 0 && <div className="mb-3"><Aviso tipo="error">{conError.map((c) => <span key={c.campoId} className="block"><Link className="underline" href={`/campos/${c.campoId}`}>{c.campo}</Link>: {c.costo.error}</span>)}</Aviso></div>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi titulo={`Costo agrícola de los campos ${ciclo}`} valor={txt(total, moneda)} detalle={`${campos.length} campo(s)${ganaderia.ha.gt(0) ? ` · sin ganadería (${num(ganaderia.ha.toString())} ha, ${txt(ganaderia.costo, moneda)}, se lleva aparte)` : ""}`} />
@@ -105,11 +103,13 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
               <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <Link href={`/campos/${c.campoId}?ciclo=${encodeURIComponent(ciclo)}`} className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900 hover:underline">{c.campo}</Link>
+                  {/* FB-180: el aviso va junto al nombre del campo (antes era una lista roja arriba de todo) */}
+                  {c.costo.error && <span className="ml-2 cursor-help text-amber-600" title={c.costo.error} aria-label={`Advertencia: ${c.costo.error}`}>⚠</span>}
                   <span className="ml-2"><Insignia color={c.tenencia === "ALQUILADO" ? "amber" : "green"}>{c.tenencia === "ALQUILADO" ? "Alquilado" : "Propio (valor estimado)"}</Insignia></span>
                   {k.contratos.length ? k.contratos.map((x) => {
                     const ct = x.costo.contrato;
                     return <p key={x.id} className="text-sm text-gray-600">{k.contratos.length > 1 || x.arrendador ? `${x.arrendador || "Sin arrendador"} · ` : ""}{x.uso !== "TODOS" ? `${USOS_CONTRATO[x.uso]} · ` : ""}{ct ? describirContrato(ct) : "contrato incompleto"} · {num(x.costo.haBase.toString())} ha{rss.lista.length > 1 ? ` · ${nombreRs(x.razonSocialId)}` : ""}</p>;
-                  }) : <p className="text-sm text-gray-600">Sin arrendamiento cargado</p>}
+                  }) : <p className="text-sm text-amber-700">Sin arrendamiento cargado: cargalo en la ficha del campo</p>}
                 </div>
                 <div className="text-right text-sm">
                   <p className="text-lg font-semibold text-marca-900">{txt(c.costoAgricola, moneda)}</p>
