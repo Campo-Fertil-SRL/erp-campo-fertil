@@ -9,6 +9,8 @@ import { cicloActual } from "@/lib/agro/importarCampos";
 import { estadoAgricola, LINEAS_AGRO, RUBROS_CICLO } from "@/lib/agro/estadoResultados";
 import { enMonedaTxt, fecha, num, pesos } from "@/lib/formato";
 import { anularGastoCicloAccion, guardarGastoCicloAccion, guardarTarifaAccion } from "./acciones";
+import { leerFiltroRs, razonesSociales, rsEfectiva } from "@/lib/razonesSociales";
+import { FiltroRazonSocial } from "@/components/FiltroRazonSocial";
 
 export const metadata = { title: "Estado de resultados agrícola" };
 type Moneda = "ARS" | "USD";
@@ -16,22 +18,29 @@ const val = (i: Importe, m: Moneda) => (m === "USD" ? i.usd : i.ars);
 const txt = (i: Importe, m: Moneda) => { const v = val(i, m); return v === null ? "—" : v.isZero() ? "—" : enMonedaTxt(v.toString(), m); };
 
 /** Estado de resultados agrícola por campo (FB-084): una columna por campo, con el detalle al hacer clic en el campo. */
-export default async function ResultadoAgricola({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string }> }) {
+export default async function ResultadoAgricola({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string; rs?: string }> }) {
   const u = await requerirPermisoPagina("campos.ver");
   const sp = await searchParams;
   const ciclos = await ciclosDisponibles();
   const actual = cicloActual();
   const ciclo = sp.ciclo && /^\d{4}\/\d{4}$/.test(sp.ciclo) ? sp.ciclo : ciclos.includes(actual) ? actual : ciclos[0] ?? actual;
   const moneda: Moneda = sp.moneda === "USD" ? "USD" : "ARS";
+  // FB-179: filtro por razón social
+  const rss = await razonesSociales();
+  const rs = leerFiltroRs(sp.rs, rss.lista);
+  const varias = rss.lista.length > 1;
   const [r, campos, tipos, tarifas] = await Promise.all([
-    estadoAgricola(ciclo),
+    estadoAgricola(ciclo, { rs }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.tipoLabor.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.tarifaLaborHa.findMany({ include: { tipoLabor: true }, orderBy: [{ tipoLabor: { nombre: "asc" } }, { desde: "desc" }] }),
   ]);
   const puede = tienePermiso(u, "gastos_agricolas.crear");
-  const link = (p: Record<string, string>) => `/resultado-agricola?${new URLSearchParams({ ciclo, moneda, ...p })}`;
-  const detalle = (id: number) => `/resultado-agricola/${id}?${new URLSearchParams({ ciclo, moneda })}`;
+  const conRs: Record<string, string> = rs ? { rs: String(rs) } : {};
+  const link = (p: Record<string, string>) => `/resultado-agricola?${new URLSearchParams({ ciclo, moneda, ...conRs, ...p })}`;
+  const linkRs = (v: string | null) => `/resultado-agricola?${new URLSearchParams({ ciclo, moneda, ...(v ? { rs: v } : {}) })}`;
+  const detalle = (id: number) => `/resultado-agricola/${id}?${new URLSearchParams({ ciclo, moneda, ...conRs })}`;
+  const nombreRs = (id: number | null) => rss.lista.find((x) => x.id === rsEfectiva(id, rss.predeterminada))?.nombre ?? "";
   const faltaDolar = moneda === "USD" && (r.total.resultado.usd === null);
   const neg = (i: Importe) => (val(i, moneda)?.isNegative() ? "text-red-700" : "");
 
@@ -44,6 +53,7 @@ export default async function ResultadoAgricola({ searchParams }: { searchParams
         <div className="flex flex-wrap items-center gap-1"><span className="text-gray-600">Campaña:</span>
           {(ciclos.includes(ciclo) ? ciclos : [ciclo, ...ciclos]).map((c) => <Link key={c} href={link({ ciclo: c })} className={`rounded-full px-2.5 py-0.5 ${c === ciclo ? "bg-marca-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-marca-50"}`}>{c}</Link>)}
         </div>
+        <FiltroRazonSocial lista={rss.lista} actual={rs} link={linkRs} />
         <div className="flex items-center gap-1"><span className="text-gray-600">Ver en:</span>
           {(["ARS", "USD"] as const).map((m) => <Link key={m} href={link({ moneda: m })} className={`rounded-full px-2.5 py-0.5 ${m === moneda ? "bg-acento-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-acento-50"}`}>{m === "ARS" ? "$ Pesos" : "US$ Dólares"}</Link>)}
         </div>
@@ -98,6 +108,7 @@ export default async function ResultadoAgricola({ searchParams }: { searchParams
               { nombre: "fecha", etiqueta: "Fecha", tipo: "fecha", requerido: true, valor: new Date().toISOString().slice(0, 10), ancho: "w-40" },
               { nombre: "rubro", etiqueta: "Rubro", tipo: "opcion", requerido: true, opciones: Object.entries(RUBROS_CICLO).map(([v, e]) => ({ valor: v, etiqueta: e })), ancho: "w-44" },
               { nombre: "campoId", etiqueta: "Campo (vacío = todos)", tipo: "opcion", opciones: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), ancho: "w-48" },
+              ...(varias ? [{ nombre: "razonSocialId", etiqueta: "Imputa a (razón social)", tipo: "opcion" as const, valor: String(rs ?? rss.predeterminada ?? ""), opciones: rss.lista.map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), ancho: "w-52" }] : []),
               { nombre: "importe", etiqueta: "Importe ($)", tipo: "numero", requerido: true, ancho: "w-36" },
               { nombre: "descripcion", etiqueta: "Descripción", ancho: "w-56" },
             ]} />
@@ -105,9 +116,9 @@ export default async function ResultadoAgricola({ searchParams }: { searchParams
         )}
         {!r.gastosCiclo.length ? <p className="text-sm text-gray-500">Sin gastos de la campaña cargados.</p> : (
           <div className="overflow-x-auto"><table className="tabla">
-            <thead><tr><th>Fecha</th><th>Rubro</th><th>Campo</th><th>Descripción</th><th className="text-right">Importe</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Rubro</th><th>Campo</th>{varias && <th>Imputa a</th>}<th>Descripción</th><th className="text-right">Importe</th><th></th></tr></thead>
             <tbody>{r.gastosCiclo.map((g) => (
-              <tr key={g.id}><td>{fecha(g.fecha)}</td><td>{RUBROS_CICLO[g.rubro] ?? g.rubro}</td><td>{g.campo?.nombre ?? <span className="text-gray-500">Todos (por ha)</span>}</td><td>{g.descripcion}</td><td className="text-right">{pesos(g.importe)}</td>
+              <tr key={g.id}><td>{fecha(g.fecha)}</td><td>{RUBROS_CICLO[g.rubro] ?? g.rubro}</td><td>{g.campo?.nombre ?? <span className="text-gray-500">Todos (por ha)</span>}</td>{varias && <td>{nombreRs(g.razonSocialId)}</td>}<td>{g.descripcion}</td><td className="text-right">{pesos(g.importe)}</td>
                 <td className="text-right">{tienePermiso(u, "gastos_agricolas.anular") && <form action={anularGastoCicloAccion.bind(null, g.id)}><button className="text-xs text-red-700 hover:underline">Anular</button></form>}</td></tr>
             ))}</tbody>
           </table></div>

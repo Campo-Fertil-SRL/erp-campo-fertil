@@ -1,6 +1,6 @@
 -- BORRAR CAMPOS (FB-075): borra todo lo de agricultura para volver a importar el archivo de campos desde cero.
 -- SE BORRA: campos, lotes, siembras, labores, cosechas, gastos agrícolas (y su distribución), usos ganaderos,
---           comisiones agrícolas calculadas y pagos del arrendamiento (FB-080).
+--           comisiones agrícolas calculadas, pagos del arrendamiento (FB-080) y contratos de arrendamiento (FB-178).
 -- QUEDA: todo lo demás (viajes, choferes, liquidaciones, adelantos, cuentas…), y además ingenieros agrónomos,
 --        campañas, cultivos y reglas de comisión agrícola (la importación los vuelve a encontrar por nombre).
 --        Los viajes, órdenes de compra, movimientos de stock y cargas de combustible que apuntaban a un campo, lote,
@@ -12,7 +12,7 @@ DO $$
 DECLARE
   borrar text[] := ARRAY[
     'campos', 'lotes', 'siembras', 'labores', 'cosechas', 'gastos_agricolas', 'gastos_distribucion',
-    'usos_ganaderos', 'comisiones_agricolas', 'pagos_arrendamiento'
+    'usos_ganaderos', 'comisiones_agricolas', 'pagos_arrendamiento', 'contratos_arrendamiento'
   ];
   pendientes text[];
   quedan text[];

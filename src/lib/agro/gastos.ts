@@ -17,6 +17,7 @@ export interface EntradaGasto {
   campoId?: string;
   siembraId?: string; // DIRECTO
   valores?: Record<string, string>; // siembraId → % (PORCENTAJE) o importe (MANUAL)
+  razonSocialId?: string; // FB-179: a qué razón social se imputa (vacío = la predeterminada)
   esDemo?: boolean;
 }
 
@@ -68,12 +69,14 @@ export async function crearGasto(x: EntradaGasto, usuarioId: number): Promise<{ 
     if (!["DIRECTO", "INDIRECTO", "GENERAL"].includes(x.clase)) throw new Error("Clase de gasto inválida");
     const categoriaId = ent(x.categoriaId);
     if (!categoriaId || !(await prisma.categoriaGasto.findFirst({ where: { id: categoriaId, activo: true } }))) throw new Error("Categoría inválida");
+    const razonSocialId = ent(x.razonSocialId);
+    if (razonSocialId && !(await prisma.razonSocial.findFirst({ where: { id: razonSocialId, activo: true } }))) throw new Error("Razón social inválida");
     const { importe, reparto } = await calcularDistribucion(x);
     const id = await prisma.$transaction(async (tx) => {
       const g = await tx.gastoAgricola.create({
         data: {
           fecha: new Date(`${x.fecha}T00:00:00Z`), campaniaId: Number(x.campaniaId), categoriaId, descripcion: x.descripcion.trim().slice(0, 300),
-          proveedorId: ent(x.proveedorId), importe, clase: x.clase, metodo: x.metodo, campoId: ent(x.campoId), usuarioId, esDemo: x.esDemo ?? false,
+          proveedorId: ent(x.proveedorId), importe, clase: x.clase, metodo: x.metodo, campoId: ent(x.campoId), razonSocialId, usuarioId, esDemo: x.esDemo ?? false,
           distribucion: { create: reparto.map((r) => ({ siembraId: r.siembraId, porcentaje: r.porcentaje.toString(), importe: r.importe.toString() })) },
         },
       });

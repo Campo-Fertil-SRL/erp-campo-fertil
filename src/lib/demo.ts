@@ -118,6 +118,7 @@ export async function borrarDemo(): Promise<string> {
       await tx.usoGanadero.deleteMany({ where: { OR: [{ esDemo: true }, { lote: { esDemo: true } }] } });
       await tx.lote.deleteMany({ where: { esDemo: true } });
       await tx.pagoArrendamiento.deleteMany({ where: { campo: { esDemo: true } } });
+      await tx.contratoArrendamiento.deleteMany({ where: { campo: { esDemo: true } } });
       await tx.campo.deleteMany({ where: { esDemo: true } });
       await tx.cotizacion.deleteMany({ where: { fuente: "DEMO" } });
       await tx.campania.deleteMany({ where: { esDemo: true } });
@@ -155,8 +156,10 @@ export async function cargarDemo(): Promise<string> {
     { nombre: "[DEMO] El Ombú", ubicacion: "Venado Tuerto, Santa Fe", propietario: "Familia Rossi", superficieTotal: "420", superficieProductiva: "400", tenencia: "ALQUILADO", contrato: "Contrato 2024-017", inicioContrato: fecha("2024-06-01"), vencimientoContrato: dias(25), arrendamientoForma: "GRANO_HA", arrendamientoGrano: "SOJA", arrendamientoValorHa: "12", lotes: [["Norte", 210], ["Sur", 190]] as [string, number][] },
     { nombre: "[DEMO] San Jorge", ubicacion: "Marcos Juárez, Córdoba", propietario: "Agro Litoral SRL", superficieTotal: "600", superficieProductiva: "560", tenencia: "ALQUILADO", contrato: "Contrato 2025-003", inicioContrato: fecha("2025-06-01"), vencimientoContrato: fecha("2028-05-31"), arrendamientoForma: "MONTO_HA", arrendamientoMoneda: "USD", arrendamientoValorHa: "350", lotes: [["A", 200], ["B", 180], ["C", 180]] as [string, number][] },
   ];
-  for (const { lotes, ...c } of campos) {
+  for (const { lotes, arrendamientoForma, arrendamientoGrano, arrendamientoMoneda, arrendamientoValorHa, ...c } of campos as (typeof campos[number] & { arrendamientoMoneda?: string; arrendamientoGrano?: string })[]) {
     const campo = await prisma.campo.create({ data: { ...c, esDemo } });
+    // FB-178: el arrendamiento va en un contrato del campo
+    await prisma.contratoArrendamiento.create({ data: { campoId: campo.id, arrendador: c.tenencia === "ALQUILADO" ? c.propietario : null, forma: arrendamientoForma, grano: arrendamientoGrano ?? null, moneda: arrendamientoMoneda ?? null, valorHa: arrendamientoValorHa, referencia: "contrato" in c ? (c as { contrato?: string }).contrato ?? null : null } });
     await prisma.lote.createMany({ data: lotes.map(([nombre, sup]) => ({ campoId: campo.id, nombre, superficie: sup, superficieProductiva: sup - 5, esDemo })) });
   }
   // Cotizaciones demo (FB-080): días hábiles de los últimos 15 meses (no pisa las reales), y un pago del arrendamiento

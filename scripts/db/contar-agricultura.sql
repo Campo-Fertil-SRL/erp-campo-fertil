@@ -8,6 +8,7 @@ UNION ALL SELECT 'BORRA', 'Gastos agrícolas', count(*) FROM gastos_agricolas
 UNION ALL SELECT 'BORRA', 'Usos ganaderos', count(*) FROM usos_ganaderos
 UNION ALL SELECT 'BORRA', 'Comisiones agrícolas calculadas', count(*) FROM comisiones_agricolas
 UNION ALL SELECT 'BORRA', 'Pagos del arrendamiento', count(*) FROM pagos_arrendamiento
+UNION ALL SELECT 'BORRA', 'Contratos de arrendamiento', count(*) FROM contratos_arrendamiento
 UNION ALL SELECT 'QUEDA', 'Ingenieros agrónomos', count(*) FROM agronomos
 UNION ALL SELECT 'QUEDA', 'Campañas', count(*) FROM campanias
 UNION ALL SELECT 'QUEDA', 'Viajes (todos se conservan)', count(*) FROM viajes

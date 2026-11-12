@@ -6,6 +6,7 @@ import { requerirPermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
+import { guardarContrato, quitarContrato } from "@/lib/agro/contratos";
 import { actualizarCotizaciones, dia, esTipoCotizacion } from "@/lib/cotizaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
 
@@ -18,12 +19,32 @@ export async function registrarPagoArrendamientoAccion(campoId: number, ciclo: s
     if (!cant || cant === "NaN") return { mensaje: "Cantidad inválida", errores: { cantidad: "Inválida" } };
     // Si es un pago de hoy o de días recientes y todavía no está la cotización, se intenta traerla primero
     await actualizarCotizaciones().catch(() => null);
-    const r = await registrarPagoArrendamiento({ campoId, ciclo, fecha: t(f, "fecha"), cantidad: cant, observaciones: t(f, "observaciones") }, u.id);
+    const r = await registrarPagoArrendamiento({ campoId, ciclo, fecha: t(f, "fecha"), cantidad: cant, observaciones: t(f, "observaciones"), contratoId: /^\d+$/.test(t(f, "contratoId")) ? Number(t(f, "contratoId")) : null }, u.id);
     if (!r.ok) return { mensaje: r.error };
     revalidatePath(`/campos/${campoId}`);
     revalidatePath("/costos-campos");
     return { ok: true, mensaje: "Pago registrado." };
   } catch (e) { return { mensaje: (e as Error).message }; }
+}
+
+/** FB-178: alta o edición de un contrato de arrendamiento del campo. */
+export async function guardarContratoAccion(campoId: number, contratoId: number | null, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("campos.editar");
+    const k = (n: string) => t(f, n);
+    const r = await guardarContrato(campoId, { razonSocialId: k("razonSocialId"), arrendador: k("arrendador"), uso: k("uso"), hectareas: k("hectareas"), forma: k("forma"), moneda: k("moneda"), grano: k("grano"), valorHa: k("valorHa"), referencia: k("referencia"), inicio: k("inicio"), vencimiento: k("vencimiento"), observaciones: k("observaciones") }, contratoId, u.id);
+    if (!r.ok) return { mensaje: r.errores.general ?? "Revisá los datos marcados", errores: r.errores };
+    revalidatePath(`/campos/${campoId}`);
+    revalidatePath("/costos-campos");
+    return { ok: true, mensaje: contratoId ? "Contrato actualizado." : "Contrato agregado." };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}
+
+export async function quitarContratoAccion(contratoId: number, campoId: number) {
+  const u = await requerirPermiso("campos.editar");
+  await quitarContrato(contratoId, u.id);
+  revalidatePath(`/campos/${campoId}`);
+  revalidatePath("/costos-campos");
 }
 
 export async function anularPagoArrendamientoAccion(id: number, campoId: number) {

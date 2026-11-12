@@ -6,6 +6,9 @@
 //   hectáreas sin usar se muestran aparte (cuánto costaron), pero su costo ya queda repartido entre los usos.
 // - Si en una campaña un lote tiene varias cosechas (ej. trigo y después soja), ocupan la misma tierra: el lote cuenta
 //   una sola vez y su parte del costo se reparte entre esas cosechas según sus hectáreas.
+// - Contratos (FB-178): un campo puede tener varios contratos, cada uno con su arrendador, sus hectáreas, su forma y
+//   su razón social (FB-179), y un uso: «campo entero» (se reparte entre todos los usos, como siempre), «agricultura»
+//   (solo entre los cultivos) o «ganadería» (va a la ganadería, que se lleva aparte). Cada pago es de un contrato.
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
@@ -13,22 +16,26 @@ import { cargarTabla, dia, valuar, enMoneda, GRANOS, NOMBRE_GRANO, type TablaCot
 import { limitesCiclo } from "./ocupacion";
 import { cicloDe } from "./tableroSiembra";
 import { resultadoDeSiembra } from "./resultados";
+import { razonesSociales, rsEfectiva } from "../razonesSociales";
 
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 const r2 = (v: Decimal) => v.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
 export interface Contrato { forma: "MONTO_HA" | "GRANO_HA" | "CARNE_HA"; moneda: "ARS" | "USD" | null; grano: Grano | null; valorHa: Decimal }
-type CampoContrato = { arrendamientoForma: string | null; arrendamientoMoneda: string | null; arrendamientoGrano: string | null; arrendamientoValorHa: { toString(): string } | null };
+type ContratoDatos = { forma: string | null; moneda: string | null; grano: string | null; valorHa: { toString(): string } | null };
 
-/** Contrato del campo (o null si falta algún dato para poder calcular). */
-export function contratoDe(c: CampoContrato): Contrato | null {
-  if (!c.arrendamientoForma || c.arrendamientoValorHa === null) return null;
-  const forma = c.arrendamientoForma as Contrato["forma"];
-  if (forma === "MONTO_HA" && !["ARS", "USD"].includes(c.arrendamientoMoneda ?? "")) return null;
-  if (forma === "GRANO_HA" && !GRANOS.includes(c.arrendamientoGrano as Grano)) return null;
+/** Datos de valuación de un contrato (o null si falta algún dato para poder calcular). */
+export function contratoDe(c: ContratoDatos): Contrato | null {
+  if (!c.forma || c.valorHa === null) return null;
+  const forma = c.forma as Contrato["forma"];
+  if (forma === "MONTO_HA" && !["ARS", "USD"].includes(c.moneda ?? "")) return null;
+  if (forma === "GRANO_HA" && !GRANOS.includes(c.grano as Grano)) return null;
   if (!["MONTO_HA", "GRANO_HA", "CARNE_HA"].includes(forma)) return null;
-  return { forma, moneda: forma === "MONTO_HA" ? (c.arrendamientoMoneda as "ARS" | "USD") : null, grano: forma === "GRANO_HA" ? (c.arrendamientoGrano as Grano) : null, valorHa: d(c.arrendamientoValorHa) };
+  return { forma, moneda: forma === "MONTO_HA" ? (c.moneda as "ARS" | "USD") : null, grano: forma === "GRANO_HA" ? (c.grano as Grano) : null, valorHa: d(c.valorHa) };
 }
+
+export type UsoContrato = "TODOS" | "AGRICOLA" | "GANADERO";
+export const USOS_CONTRATO: Record<UsoContrato, string> = { TODOS: "Campo entero (cualquier uso)", AGRICOLA: "Agricultura", GANADERO: "Ganadería" };
 
 /** Unidad de la cantidad del contrato: "USD", "$", "qq de soja", "kg de carne". */
 export function unidadContrato(c: Pick<Contrato, "forma" | "moneda" | "grano">): string {
@@ -43,16 +50,19 @@ export function describirContrato(c: Contrato): string {
 }
 
 export interface Importe { ars: Decimal; usd: Decimal | null }
-export interface CostoCampania {
+export interface CostoContrato {
   contrato: Contrato | null;
   estimado: boolean; // campo propio: valor estimado
-  haBase: Decimal; // hectáreas del campo
+  haBase: Decimal; // hectáreas del contrato
   cantidad: Decimal; // unidades del contrato en la campaña (valor por ha × ha)
   pagado: { cantidad: Decimal; ars: Decimal; usd: Decimal; pagos: number };
   pendiente: { cantidad: Decimal; ars: Decimal; usd: Decimal; fecha: Date | null };
   total: Importe;
   error?: string;
 }
+export interface ContratoCampo { id: number; uso: UsoContrato; razonSocialId: number | null; arrendador: string | null; referencia: string | null; costo: CostoContrato }
+/** Costo del campo en la campaña: la suma de sus contratos. */
+export interface CostoCampania { contratos: ContratoCampo[]; estimado: boolean; haBase: Decimal; total: Importe; error?: string }
 
 /** Fecha a la que se valúa lo pendiente: hoy, o el último día de la campaña si ya terminó. */
 export function fechaValuacion(ciclo: string, hoy = new Date()): Date {
@@ -61,21 +71,40 @@ export function fechaValuacion(ciclo: string, hoy = new Date()): Date {
   return l && l.fin.getTime() - 86400000 < h.getTime() ? new Date(l.fin.getTime() - 86400000) : h;
 }
 
+type PagoValuado = { cantidad: { toString(): string }; importeArs: { toString(): string }; importeUsd: { toString(): string }; contratoId?: number | null };
+export type FilaContrato = ContratoDatos & { id: number; uso: string; razonSocialId: number | null; arrendador: string | null; referencia: string | null; hectareas: { toString(): string } | null };
+
+/** Costo del campo en la campaña: cada contrato con sus ha (vacío: todo el campo) y sus pagos. */
 export function costoCampania(
-  campo: CampoContrato & { tenencia: string; superficieTotal: { toString(): string } | null },
-  haLotes: Decimal, pagos: { cantidad: { toString(): string }; importeArs: { toString(): string }; importeUsd: { toString(): string } }[],
+  campo: { tenencia: string; superficieTotal: { toString(): string } | null },
+  contratos: FilaContrato[], haLotes: Decimal, pagos: PagoValuado[],
   ciclo: string, tabla: TablaCotizaciones, hoy = new Date(),
 ): CostoCampania {
-  const contrato = contratoDe(campo);
-  const haBase = campo.superficieTotal !== null ? d(campo.superficieTotal) : haLotes;
+  const haCampo = campo.superficieTotal !== null ? d(campo.superficieTotal) : haLotes;
+  const lista: ContratoCampo[] = contratos.map((k) => {
+    const c = contratoDe(k);
+    const costo = costoContrato(c, k.hectareas !== null ? d(k.hectareas) : haCampo, campo.tenencia, pagos.filter((p) => p.contratoId === k.id), ciclo, tabla, hoy);
+    if (!c) costo.error = "Contrato incompleto: falta la forma, el valor por ha o, según la forma, la moneda o el grano";
+    return { id: k.id, uso: (["AGRICOLA", "GANADERO"].includes(k.uso) ? k.uso : "TODOS") as UsoContrato, razonSocialId: k.razonSocialId, arrendador: k.arrendador, referencia: k.referencia, costo };
+  });
+  const total = lista.reduce<Importe>((a, k) => ({ ars: r2(a.ars.add(k.costo.total.ars)), usd: a.usd === null || k.costo.total.usd === null ? null : r2(a.usd.add(k.costo.total.usd)) }), { ars: new Decimal(0), usd: new Decimal(0) });
+  const errores = lista.filter((k) => k.costo.error).map((k) => `${lista.length > 1 ? `${k.arrendador || USOS_CONTRATO[k.uso]}: ` : ""}${k.costo.error}`);
+  return {
+    contratos: lista, estimado: campo.tenencia !== "ALQUILADO", haBase: lista.length ? lista.reduce((a, k) => a.add(k.costo.haBase), new Decimal(0)) : haCampo, total,
+    ...(lista.length ? (errores.length ? { error: errores.join(" · ") } : {}) : { error: "Falta cargar el arrendamiento (o el valor estimado) en la ficha del campo" }),
+  };
+}
+
+/** Costo de un contrato en la campaña. Lo pagado se valúa al día de cada pago; lo que falta, a la última cotización. */
+export function costoContrato(contrato: Contrato | null, haBase: Decimal, tenencia: string, pagos: PagoValuado[], ciclo: string, tabla: TablaCotizaciones, hoy = new Date()): CostoContrato {
   const pagado = {
     cantidad: pagos.reduce((a, p) => a.add(d(p.cantidad)), new Decimal(0)),
     ars: pagos.reduce((a, p) => a.add(d(p.importeArs)), new Decimal(0)),
     usd: pagos.reduce((a, p) => a.add(d(p.importeUsd)), new Decimal(0)),
     pagos: pagos.length,
   };
-  const vacio = { contrato, estimado: campo.tenencia !== "ALQUILADO", haBase, pagado, pendiente: { cantidad: new Decimal(0), ars: new Decimal(0), usd: new Decimal(0), fecha: null }, cantidad: new Decimal(0) };
-  if (!contrato) return { ...vacio, total: { ars: pagado.ars, usd: pagado.usd }, error: "Falta cargar el arrendamiento (o el valor estimado) en la ficha del campo" };
+  const vacio = { contrato, estimado: tenencia !== "ALQUILADO", haBase, pagado, pendiente: { cantidad: new Decimal(0), ars: new Decimal(0), usd: new Decimal(0), fecha: null }, cantidad: new Decimal(0) };
+  if (!contrato) return { ...vacio, total: { ars: pagado.ars, usd: pagado.usd } };
   const cantidad = contrato.valorHa.mul(haBase);
   const falta = Decimal.max(cantidad.sub(pagado.cantidad), 0);
   const fecha = fechaValuacion(ciclo, hoy);
@@ -90,9 +119,13 @@ export function costoCampania(
 }
 
 export interface UsoLote { clave: string; tipo: "CULTIVO" | "GANADO"; siembraId: number | null; usoId: number | null; etiqueta: string; ha: Decimal }
-export interface RepartoUso extends UsoLote { pct: Decimal; costo: Importe }
+export interface RepartoUso extends UsoLote { pct: Decimal; costo: Importe; grupo?: UsoContrato }
 export interface RepartoLote { loteId: number; lote: string; superficie: Decimal | null; haFisicas: Decimal; pct: Decimal; costo: Importe; usos: RepartoUso[] }
-export interface Reparto { haUsadas: Decimal; haSinUsar: Decimal; costoSinUso: Importe; costoHaUsada: Importe | null; lotes: RepartoLote[] }
+export interface Reparto {
+  haUsadas: Decimal; haSinUsar: Decimal; costoSinUso: Importe; costoHaUsada: Importe | null; lotes: RepartoLote[];
+  /** FB-178: con contratos por uso. Lo sin usar que carga la agricultura y el costo de los contratos de ganadería. */
+  porUso?: { sinUsoAgricola: { ha: Decimal; costo: Importe }; ganadero: { ha: Decimal; costo: Importe } };
+}
 
 /** Hectáreas que ocupa un lote en la campaña: si tiene superficie, lo usado sin pasarse de ella; si no, el uso mayor. */
 export function haFisicas(superficie: Decimal | null, usos: Decimal[]): Decimal {
@@ -138,6 +171,72 @@ export function repartirCosto(total: Importe, haBase: Decimal, lotes: { loteId: 
   };
 }
 
+const sumaI = (a: Importe, b: Importe): Importe => ({ ars: a.ars.add(b.ars), usd: a.usd === null || b.usd === null ? null : a.usd.add(b.usd) });
+const ceroI = (): Importe => ({ ars: new Decimal(0), usd: new Decimal(0) });
+
+/**
+ * FB-178: reparto con varios contratos. Los de «campo entero» se reparten entre todos los usos (como siempre); los de
+ * agricultura, solo entre los cultivos; los de ganadería, entre el ganado (su costo entero va a la ganadería).
+ */
+export function repartoContratos(costo: CostoCampania, haCampo: Decimal, lotes: { loteId: number; lote: string; superficie: Decimal | null; usos: UsoLote[] }[]): Reparto {
+  const grupos: [UsoContrato, UsoLote["tipo"] | null][] = [["TODOS", null], ["AGRICOLA", "CULTIVO"], ["GANADERO", "GANADO"]];
+  const partes = grupos.flatMap(([g, tipo]) => {
+    const ks = costo.contratos.filter((k) => k.uso === g);
+    if (!ks.length) return [];
+    const total = ks.reduce((a, k) => sumaI(a, k.costo.total), ceroI());
+    const ha = ks.reduce((a, k) => a.add(k.costo.haBase), new Decimal(0));
+    const r = repartirCosto(total, ha, tipo ? lotes.map((l) => ({ ...l, usos: l.usos.filter((u) => u.tipo === tipo) })) : lotes);
+    for (const l of r.lotes) for (const u of l.usos) u.grupo = g;
+    return [{ g, r, total, ha }];
+  });
+  if (!partes.length) return repartirCosto(costo.total, haCampo, lotes);
+  if (partes.length === 1 && partes[0].g === "TODOS") return partes[0].r;
+  const porLote = new Map<number, RepartoLote>();
+  for (const { r } of partes) for (const l of r.lotes) {
+    const x = porLote.get(l.loteId);
+    if (!x) { porLote.set(l.loteId, { ...l, usos: [...l.usos] }); continue; }
+    x.usos.push(...l.usos);
+    x.haFisicas = x.superficie !== null && x.superficie.gt(0) ? Decimal.min(x.superficie, x.haFisicas.add(l.haFisicas)) : x.haFisicas.add(l.haFisicas);
+    x.costo = sumaI(x.costo, l.costo);
+  }
+  const orden = lotes.map((l) => l.loteId);
+  const haUsadas = partes.reduce((a, p) => a.add(p.r.haUsadas), new Decimal(0));
+  const total = partes.reduce((a, p) => sumaI(a, p.total), ceroI());
+  // Lo sin usar que carga la agricultura: el de sus contratos y, de los de campo entero, la parte de los cultivos
+  const sinUso = { ha: new Decimal(0), costo: ceroI() };
+  for (const p of partes) {
+    if (p.g === "GANADERO") continue;
+    let parte = new Decimal(1);
+    if (p.g === "TODOS") {
+      const ha = (tipo: UsoLote["tipo"]) => p.r.lotes.reduce((a, l) => { const s = l.usos.reduce((x, u) => x.add(u.ha), new Decimal(0)); return a.add(s.gt(0) ? l.haFisicas.mul(l.usos.filter((u) => u.tipo === tipo).reduce((x, u) => x.add(u.ha), new Decimal(0))).div(s) : 0); }, new Decimal(0));
+      const agri = ha("CULTIVO"), gan = ha("GANADO");
+      parte = agri.add(gan).gt(0) ? agri.div(agri.add(gan)) : new Decimal(1);
+    }
+    sinUso.ha = sinUso.ha.add(p.r.haSinUsar.mul(parte));
+    sinUso.costo = sumaI(sinUso.costo, { ars: p.r.costoSinUso.ars.mul(parte), usd: p.r.costoSinUso.usd === null ? null : p.r.costoSinUso.usd.mul(parte) });
+  }
+  const gan = partes.find((p) => p.g === "GANADERO");
+  return {
+    haUsadas, haSinUsar: partes.reduce((a, p) => a.add(p.r.haSinUsar), new Decimal(0)),
+    costoSinUso: partes.reduce((a, p) => sumaI(a, p.r.costoSinUso), ceroI()),
+    costoHaUsada: haUsadas.gt(0) ? { ars: r2(total.ars.div(haUsadas)), usd: total.usd === null ? null : r2(total.usd.div(haUsadas)) } : null,
+    lotes: [...porLote.values()].sort((x, y) => orden.indexOf(x.loteId) - orden.indexOf(y.loteId)),
+    porUso: {
+      sinUsoAgricola: { ha: sinUso.ha.toDecimalPlaces(2), costo: { ars: r2(sinUso.costo.ars), usd: sinUso.costo.usd === null ? null : r2(sinUso.costo.usd) } },
+      ganadero: { ha: gan?.ha ?? new Decimal(0), costo: gan?.total ?? ceroI() },
+    },
+  };
+}
+
+/** Ha sin usar que carga la agricultura y su costo (sin la parte de la ganadería). */
+export function sinUsoAgricola(reparto: Reparto): { ha: Decimal; costo: Importe } {
+  if (reparto.porUso) return reparto.porUso.sinUsoAgricola;
+  const sep = separarGanaderia(reparto);
+  const tot = sep.agricola.ha.add(sep.ganaderia.ha);
+  const parte = tot.gt(0) ? sep.agricola.ha.div(tot) : new Decimal(1);
+  return { ha: reparto.haSinUsar.mul(parte).toDecimalPlaces(2), costo: { ars: reparto.costoSinUso.ars.mul(parte).toDecimalPlaces(2), usd: reparto.costoSinUso.usd === null ? null : reparto.costoSinUso.usd.mul(parte).toDecimalPlaces(2) } };
+}
+
 // ───────────────────────── Con base de datos ─────────────────────────
 
 /** Ciclos (campañas) con cultivos, ganado o pagos: para elegir en pantalla. */
@@ -154,52 +253,66 @@ const usoEnCiclo = (u: { desde: Date; hasta: Date | null }, ciclo: string) => {
   return !!l && u.desde < l.fin && (u.hasta === null || u.hasta > l.ini);
 };
 
+/** Contrato vigente en la campaña (sin fechas: siempre). */
+const contratoEnCiclo = (k: { inicio: Date | null; vencimiento: Date | null }, ciclo: string) => {
+  const l = limitesCiclo(ciclo);
+  return !l || ((k.inicio === null || k.inicio < l.fin) && (k.vencimiento === null || k.vencimiento >= l.ini));
+};
+
+export interface OpcionesRs { rs?: number | null; predeterminada?: number | null }
+
 /** Costo y reparto de un campo en una campaña. */
-export async function costoCampoEnCiclo(campoId: number, ciclo: string, tabla?: TablaCotizaciones, hoy = new Date()) {
+export async function costoCampoEnCiclo(campoId: number, ciclo: string, tabla?: TablaCotizaciones, hoy = new Date(), rs: OpcionesRs = {}) {
   const t = tabla ?? (await cargarTabla());
-  const campo = await prisma.campo.findUniqueOrThrow({
-    where: { id: campoId },
-    include: {
-      lotes: {
-        where: { activo: true }, orderBy: { nombre: "asc" },
-        include: {
-          siembras: { where: { activo: true }, include: { cultivo: true, campania: true } },
-          usosGanaderos: { where: { activo: true } },
-        },
-      },
-      pagosArrendamiento: { where: { ciclo, anulado: false }, orderBy: { fecha: "asc" } },
-    },
-  });
-  return calcularCampo(campo, ciclo, t, hoy);
+  const [campo] = await cargarCampos(ciclo, campoId, true);
+  if (!campo) throw new Error("Campo inexistente");
+  return calcularCampo(campo, ciclo, t, hoy, rs);
 }
 
 type CampoCompleto = Awaited<ReturnType<typeof cargarCampos>>[number];
-async function cargarCampos(ciclo: string, campoId?: number) {
+async function cargarCampos(ciclo: string, campoId?: number, inclusoInactivo = false) {
   return prisma.campo.findMany({
-    where: { activo: true, ...(campoId ? { id: campoId } : {}) },
+    where: { ...(inclusoInactivo ? {} : { activo: true }), ...(campoId ? { id: campoId } : {}) },
     orderBy: { nombre: "asc" },
     include: {
       lotes: {
         where: { activo: true }, orderBy: { nombre: "asc" },
         include: { siembras: { where: { activo: true }, include: { cultivo: true, campania: true } }, usosGanaderos: { where: { activo: true } } },
       },
+      contratos: { where: { activo: true }, orderBy: { id: "asc" }, include: { razonSocial: { select: { nombre: true } } } },
       pagosArrendamiento: { where: { ciclo, anulado: false }, orderBy: { fecha: "asc" } },
     },
   });
 }
 
-function calcularCampo(campo: CampoCompleto, ciclo: string, tabla: TablaCotizaciones, hoy: Date) {
+/**
+ * Con filtro de razón social (FB-179): solo sus contratos, y los usos del campo que le corresponden (los cultivos son
+ * de la razón social de los contratos de agricultura o de campo entero; el ganado, de los de ganadería o campo entero;
+ * si el campo no tiene contratos para ese uso, de la predeterminada).
+ */
+function calcularCampo(campo: CampoCompleto, ciclo: string, tabla: TablaCotizaciones, hoy: Date, o: OpcionesRs = {}) {
   const haLotes = campo.lotes.reduce((a, l) => a.add(d(l.superficie)), new Decimal(0));
-  const costo = costoCampania(campo, haLotes, campo.pagosArrendamiento, ciclo, tabla, hoy);
+  const vigentes = campo.contratos.filter((k) => contratoEnCiclo(k, ciclo));
+  const rsDe = (k: { razonSocialId: number | null }) => rsEfectiva(k.razonSocialId, o.predeterminada ?? null);
+  const contratos = o.rs ? vigentes.filter((k) => rsDe(k) === o.rs) : vigentes;
+  const usoEsDeRs = (tipo: UsoLote["tipo"]) => {
+    if (!o.rs) return true;
+    const cubren = vigentes.filter((k) => k.uso === "TODOS" || k.uso === (tipo === "CULTIVO" ? "AGRICOLA" : "GANADERO"));
+    return cubren.length ? cubren.some((k) => rsDe(k) === o.rs) : o.rs === (o.predeterminada ?? null);
+  };
+  const costo = costoCampania(campo, contratos, haLotes, campo.pagosArrendamiento, ciclo, tabla, hoy);
   const lotes = campo.lotes.map((l) => ({
     loteId: l.id, lote: l.nombre, superficie: l.superficie === null ? null : d(l.superficie),
     usos: [
       ...l.siembras.filter((s) => cicloDe(s.campania) === ciclo).map((s): UsoLote => ({ clave: `s${s.id}`, tipo: "CULTIVO", siembraId: s.id, usoId: null, etiqueta: s.cultivo.nombre, ha: d(s.superficieSembrada) })),
       ...l.usosGanaderos.filter((u) => usoEnCiclo(u, ciclo)).map((u): UsoLote => ({ clave: `g${u.id}`, tipo: "GANADO", siembraId: null, usoId: u.id, etiqueta: "Ganadería", ha: d(u.hectareas) })),
-    ].filter((u) => u.ha.gt(0)),
+    ].filter((u) => u.ha.gt(0) && usoEsDeRs(u.tipo)),
   }));
-  const reparto = repartirCosto(costo.total, costo.haBase, lotes);
-  return { campo, costo, reparto };
+  const haCampo = campo.superficieTotal !== null ? d(campo.superficieTotal) : haLotes;
+  const reparto = repartoContratos(costo, haCampo, lotes);
+  // Con filtro y sin nada de esa razón social en el campo: no se muestra
+  const vacio = !!o.rs && !contratos.length && !lotes.some((l) => l.usos.length);
+  return { campo, costo, reparto, vacio };
 }
 
 export interface ResultadoUso extends RepartoUso {
@@ -243,14 +356,14 @@ const resta = (a: Importe, b: Importe): Importe => ({ ars: r2(a.ars.sub(b.ars)),
 const cero: Importe = { ars: new Decimal(0), usd: new Decimal(0) };
 
 /** Costos de todos los campos en una campaña, con el resultado de cada uso de lote (cultivo o ganado). */
-export async function costosCampania(ciclo: string, opciones: { campoId?: number; hoy?: Date } = {}) {
+export async function costosCampania(ciclo: string, opciones: { campoId?: number; hoy?: Date; rs?: number | null } = {}) {
   const hoy = opciones.hoy ?? new Date();
-  const [tabla, campos] = await Promise.all([cargarTabla(), cargarCampos(ciclo, opciones.campoId)]);
+  const [tabla, campos, rss] = await Promise.all([cargarTabla(), cargarCampos(ciclo, opciones.campoId), razonesSociales()]);
   const cache = new Map<string, Decimal>();
   const res = [];
   for (const campo of campos) {
-    const { costo, reparto } = calcularCampo(campo, ciclo, tabla, hoy);
-    if (!reparto.lotes.length && costo.total.ars.isZero() && !costo.contrato) continue; // campo sin nada en esta campaña
+    const { costo, reparto, vacio } = calcularCampo(campo, ciclo, tabla, hoy, { rs: opciones.rs, predeterminada: rss.predeterminada });
+    if (vacio || (!reparto.lotes.length && costo.total.ars.isZero() && !costo.contratos.length)) continue; // campo sin nada en esta campaña
     const usos: ResultadoUso[] = [];
     for (const l of reparto.lotes) {
       for (const u of l.usos) {
@@ -267,7 +380,7 @@ export async function costosCampania(ciclo: string, opciones: { campoId?: number
 // ───────────────────────── Pagos del arrendamiento ─────────────────────────
 
 export async function registrarPagoArrendamiento(
-  datos: { campoId: number; ciclo: string; fecha: string; cantidad: string; observaciones?: string | null }, usuarioId: number,
+  datos: { campoId: number; contratoId?: number | null; ciclo: string; fecha: string; cantidad: string; observaciones?: string | null }, usuarioId: number,
 ): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   if (!/^\d{4}\/\d{4}$/.test(datos.ciclo)) return { ok: false, error: "Elegí la campaña (ej. 2026/2027)" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha)) return { ok: false, error: "Fecha inválida" };
@@ -280,13 +393,17 @@ export async function registrarPagoArrendamiento(
     const campo = await tx.campo.findUnique({ where: { id: datos.campoId } });
     if (!campo) return { ok: false as const, error: "Campo inexistente" };
     if (campo.tenencia !== "ALQUILADO") return { ok: false as const, error: "El campo es propio: no tiene pagos de arrendamiento (su valor es estimado)" };
-    const c = contratoDe(campo);
-    if (!c) return { ok: false as const, error: "Primero cargá la forma y el valor del arrendamiento en la ficha del campo" };
+    // FB-178: cada pago es de un contrato del campo (si tiene uno solo, ese)
+    const activos = await tx.contratoArrendamiento.findMany({ where: { campoId: campo.id, activo: true } });
+    const k = datos.contratoId ? activos.find((x) => x.id === datos.contratoId) : activos.length === 1 ? activos[0] : undefined;
+    if (!k) return { ok: false as const, error: activos.length ? "Elegí a qué contrato corresponde el pago" : "Primero cargá el contrato de arrendamiento en la ficha del campo" };
+    const c = contratoDe(k);
+    if (!c) return { ok: false as const, error: "El contrato está incompleto: revisá la forma y el valor por ha" };
     const v = valuar({ forma: c.forma, cantidad, moneda: c.moneda, grano: c.grano }, fecha, tabla, true);
     if ("error" in v) return { ok: false as const, error: v.error };
     const p = await tx.pagoArrendamiento.create({
       data: {
-        campoId: campo.id, ciclo: datos.ciclo, fecha, forma: c.forma, cantidad: cantidad.toString(), moneda: c.moneda, grano: c.grano,
+        campoId: campo.id, contratoId: k.id, ciclo: datos.ciclo, fecha, forma: c.forma, cantidad: cantidad.toString(), moneda: c.moneda, grano: c.grano,
         precioUnitario: v.precioUnitario?.toString() ?? null, cotizacionDolar: v.cotizacionDolar.toString(), importeArs: v.importeArs.toString(), importeUsd: v.importeUsd.toString(),
         observaciones: datos.observaciones?.trim() || null, usuarioId,
       },
@@ -324,6 +441,12 @@ export function separarGanaderia(reparto: Reparto) {
       if (sumaUsos.gt(0)) g.ha = g.ha.add(l.haFisicas.mul(u.ha).div(sumaUsos));
     }
   }
+  // FB-178: los contratos de ganadería van enteros a la ganadería (aunque en la campaña no haya ganado cargado)
+  if (reparto.porUso && reparto.porUso.ganadero.ha.gt(0)) {
+    const deContratos = reparto.lotes.flatMap((l) => l.usos).filter((u) => u.grupo === "GANADERO").reduce((a, u) => sumar(a, u.costo), z());
+    res.ganaderia.costo = sumar({ ars: res.ganaderia.costo.ars.sub(deContratos.ars), usd: res.ganaderia.costo.usd === null || deContratos.usd === null ? null : res.ganaderia.costo.usd.sub(deContratos.usd) }, reparto.porUso.ganadero.costo);
+    res.ganaderia.ha = Decimal.max(res.ganaderia.ha, reparto.porUso.ganadero.ha);
+  }
   res.agricola.ha = res.agricola.ha.toDecimalPlaces(2);
   res.ganaderia.ha = res.ganaderia.ha.toDecimalPlaces(2);
   return res;
@@ -333,11 +456,11 @@ export function separarGanaderia(reparto: Reparto) {
  * Ganadería (FB-078): lotes con ganado en la campaña y la parte del costo del campo que les corresponde (la que se
  * saca del costo agrícola). Sin calcular resultados de cultivos: solo campos, usos y reparto.
  */
-export async function ganaderiaCampania(ciclo: string, hoy = new Date()) {
-  const [tabla, campos] = await Promise.all([cargarTabla(), cargarCampos(ciclo)]);
+export async function ganaderiaCampania(ciclo: string, hoy = new Date(), rs: number | null = null) {
+  const [tabla, campos, rss] = await Promise.all([cargarTabla(), cargarCampos(ciclo), razonesSociales()]);
   const filas: { campoId: number; campo: string; loteId: number; lote: string; usoId: number; ha: Decimal; desde: Date; hasta: Date | null; observaciones: string | null; pct: Decimal; costo: Importe }[] = [];
   for (const campo of campos) {
-    const { reparto } = calcularCampo(campo, ciclo, tabla, hoy);
+    const { reparto } = calcularCampo(campo, ciclo, tabla, hoy, { rs, predeterminada: rss.predeterminada });
     for (const l of reparto.lotes) for (const u of l.usos.filter((x) => x.tipo === "GANADO")) {
       const uso = campo.lotes.find((x) => x.id === l.loteId)?.usosGanaderos.find((x) => x.id === u.usoId);
       filas.push({ campoId: campo.id, campo: campo.nombre, loteId: l.loteId, lote: l.lote, usoId: u.usoId!, ha: u.ha, desde: uso?.desde ?? new Date(0), hasta: uso?.hasta ?? null, observaciones: uso?.observaciones ?? null, pct: u.pct, costo: u.costo });

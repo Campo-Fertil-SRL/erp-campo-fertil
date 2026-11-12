@@ -4,19 +4,25 @@ import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { ciclosDisponibles, ganaderiaCampania } from "@/lib/agro/arrendamiento";
 import { cicloActual } from "@/lib/agro/importarCampos";
 import { enMonedaTxt, fecha, num } from "@/lib/formato";
+import { leerFiltroRs, razonesSociales } from "@/lib/razonesSociales";
+import { FiltroRazonSocial } from "@/components/FiltroRazonSocial";
 
 export const metadata = { title: "Ganadería" };
 
 /** Ganadería (FB-078): la llevan personas distintas que la agricultura. Lotes con ganado por campaña y su costo del campo. */
-export default async function Ganaderia({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string }> }) {
+export default async function Ganaderia({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string; rs?: string }> }) {
   await requerirPermisoPagina("ganaderia.ver");
   const sp = await searchParams;
   const ciclos = await ciclosDisponibles();
   const actual = cicloActual();
   const ciclo = sp.ciclo && /^\d{4}\/\d{4}$/.test(sp.ciclo) ? sp.ciclo : ciclos.includes(actual) ? actual : ciclos[0] ?? actual;
   const moneda = sp.moneda === "USD" ? "USD" : "ARS";
-  const g = await ganaderiaCampania(ciclo);
-  const link = (p: Record<string, string>) => `/ganaderia?${new URLSearchParams({ ciclo, moneda, ...p })}`;
+  // FB-179: filtro por razón social (contratos de ganadería o de campo entero a su nombre)
+  const rss = await razonesSociales();
+  const rs = leerFiltroRs(sp.rs, rss.lista);
+  const g = await ganaderiaCampania(ciclo, new Date(), rs);
+  const link = (p: Record<string, string>) => `/ganaderia?${new URLSearchParams({ ciclo, moneda, ...(rs ? { rs: String(rs) } : {}), ...p })}`;
+  const linkRs = (v: string | null) => `/ganaderia?${new URLSearchParams({ ciclo, moneda, ...(v ? { rs: v } : {}) })}`;
   const txt = (i: { ars: { toString(): string }; usd: { toString(): string } | null }) => (moneda === "USD" ? (i.usd === null ? "—" : enMonedaTxt(i.usd.toString(), "USD")) : enMonedaTxt(i.ars.toString(), "ARS"));
   return (
     <>
@@ -27,6 +33,7 @@ export default async function Ganaderia({ searchParams }: { searchParams: Promis
         <div className="flex flex-wrap items-center gap-1"><span className="text-gray-500">Campaña:</span>
           {(ciclos.includes(ciclo) ? ciclos : [ciclo, ...ciclos]).map((c) => <Link key={c} href={link({ ciclo: c })} className={`rounded-full px-2.5 py-0.5 ${c === ciclo ? "bg-marca-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-marca-50"}`}>{c}</Link>)}
         </div>
+        <FiltroRazonSocial lista={rss.lista} actual={rs} link={linkRs} />
         <div className="flex items-center gap-1"><span className="text-gray-500">Ver en:</span>
           {(["ARS", "USD"] as const).map((m) => <Link key={m} href={link({ moneda: m })} className={`rounded-full px-2.5 py-0.5 ${m === moneda ? "bg-acento-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-acento-50"}`}>{m === "ARS" ? "$ Pesos" : "US$ Dólares"}</Link>)}
         </div>

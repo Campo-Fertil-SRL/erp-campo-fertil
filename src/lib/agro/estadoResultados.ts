@@ -15,6 +15,7 @@
 // No incluye el flete con camiones propios (está en el resultado de camiones) ni la maquinaria propia.
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
+import { razonesSociales, rsEfectiva } from "../razonesSociales";
 import { cargarTabla, enMoneda, type TablaCotizaciones } from "../cotizaciones";
 import { costosCampania, separarGanaderia, type Importe } from "./arrendamiento";
 import { limitesCiclo } from "./ocupacion";
@@ -95,13 +96,18 @@ const item = (linea: LineaAgro, ars: Decimal, fecha: Date | null, detalle: strin
 const fmt = (x: Date) => x.toISOString().slice(0, 10).split("-").reverse().join("/");
 
 /** Estado de resultados de cada campo con siembras en la campaña (ciclo) y el total. */
-export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date } = {}) {
-  const [base, tabla, tarifas, gastosCiclo] = await Promise.all([
-    costosCampania(ciclo, { hoy: opciones.hoy }),
+export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?: number | null } = {}) {
+  const rs = opciones.rs ?? null;
+  const [base, tabla, tarifas, gastosTodos, rss] = await Promise.all([
+    costosCampania(ciclo, { hoy: opciones.hoy, rs }),
     cargarTabla(),
     prisma.tarifaLaborHa.findMany(),
-    prisma.gastoAgroCiclo.findMany({ where: { ciclo, anulado: false }, include: { campo: true }, orderBy: { fecha: "asc" } }),
+    prisma.gastoAgroCiclo.findMany({ where: { ciclo, anulado: false }, include: { campo: true, razonSocial: { select: { nombre: true } } }, orderBy: { fecha: "asc" } }),
+    razonesSociales(),
   ]);
+  // FB-179: con filtro de razón social, solo los gastos imputados a ella (vacío = la predeterminada)
+  const deRs = (id: number | null) => !rs || rsEfectiva(id, rss.predeterminada) === rs;
+  const gastosCiclo = gastosTodos.filter((g) => deRs(g.razonSocialId));
   // FB-165: servicios de planta del cereal propio (no se facturan): gasto del campo en la campaña
   const lim = limitesCiclo(ciclo);
   const planta = (await prisma.ingresoPlanta.findMany({
@@ -145,7 +151,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date } = {
         }
         if (!servicio.isZero()) items.push(item(linea, servicio, l.fecha, detalle, tabla, href));
       }
-      for (const g of s.distribuciones) items.push(item(lineaDeCategoria(g.gasto.categoria.nombre), d(g.importe), g.gasto.fecha, `${g.gasto.categoria.nombre}: ${g.gasto.descripcion} (${nombre})`, tabla));
+      for (const g of s.distribuciones.filter((x) => deRs(x.gasto.razonSocialId))) items.push(item(lineaDeCategoria(g.gasto.categoria.nombre), d(g.importe), g.gasto.fecha, `${g.gasto.categoria.nombre}: ${g.gasto.descripcion} (${nombre})`, tabla));
       for (const k of s.comisiones) items.push(item("comIngenieros", d(k.importe), k.fecha, `${k.beneficiario}: ${d(k.porcentaje).toString()} % sobre ${d(k.baseImporte).toDecimalPlaces(0).toString()} (${nombre})`, tabla));
     }
     // Arrendamiento: lo que no se asignó a un cultivo (ha sin usar, sin la parte de la ganadería) también es costo agrícola

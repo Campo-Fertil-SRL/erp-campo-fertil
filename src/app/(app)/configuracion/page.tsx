@@ -17,6 +17,7 @@ export default async function Configuracion() {
     { href: "/zonas", titulo: "Zonas", desc: "Local, regional, larga distancia; km máximos y zonas que requieren retorno." },
     { href: "/productos-carga", titulo: "Productos transportados", desc: "Soja, maíz, fertilizante…" },
     { href: "/parametros", titulo: "Parámetros", desc: "Umbrales de alertas (tolerancia de km, días parado…)." },
+    { href: "/razones-sociales", titulo: "Razones sociales", desc: "A quién se imputan los contratos de los campos y los gastos agrícolas (Campo Fértil SRL y otras)." },
     { href: "/cultivos", titulo: "Cultivos", desc: "Soja, maíz, trigo… y su producto de transporte equivalente." },
     { href: "/tipos-labor", titulo: "Tipos de labor", desc: "Siembra, pulverización, fertilización…" },
     { href: "/categorias-gasto", titulo: "Categorías de gasto agrícola", desc: "Alquiler, seguros, asesoramiento…" },

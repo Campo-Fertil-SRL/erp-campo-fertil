@@ -313,6 +313,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-10 | — | — | 4 h 30 m | Interactivo | Desarrollo | 10 | v0.53.0: FB-169 a FB-174 (ancho, % sobre facturación, viajes, estado y prioridad de carga, planta dólar divisa e historial de precios, km sin viaje); pruebas y navegador |
 | 2026-11-11 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.53.0 (merge PR #44) |
 | 2026-11-11 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.54.0: FB-175 ventana de columnas; FB-176/177 dólar de planta (divisa BNA con histórico, BCRA de respaldo); navegador |
+| 2026-11-12 | — | — | 4 h 00 m | Interactivo | Desarrollo | 10 | v0.55.0: FB-178 contratos de arrendamiento por campo (rehecho tras el ejemplo de la usuaria) y FB-179 razones sociales; migración, pruebas y navegador |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

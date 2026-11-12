@@ -13,13 +13,14 @@ const val = (i: Importe, m: Moneda) => (m === "USD" ? i.usd : i.ars);
 const txt = (i: Importe, m: Moneda) => { const v = val(i, m); return v === null ? "—" : enMonedaTxt(v.toString(), m); };
 
 /** Detalle del estado de resultados de un campo (FB-084): cada línea con los movimientos que la forman. */
-export default async function ResultadoCampo({ params, searchParams }: { params: Promise<{ campoId: string }>; searchParams: Promise<{ ciclo?: string; moneda?: string }> }) {
+export default async function ResultadoCampo({ params, searchParams }: { params: Promise<{ campoId: string }>; searchParams: Promise<{ ciclo?: string; moneda?: string; rs?: string }> }) {
   await requerirPermisoPagina("campos.ver");
   const campoId = Number((await params).campoId);
   const sp = await searchParams;
   const ciclo = sp.ciclo && /^\d{4}\/\d{4}$/.test(sp.ciclo) ? sp.ciclo : cicloActual();
   const moneda: Moneda = sp.moneda === "USD" ? "USD" : "ARS";
-  const r = await estadoAgricola(ciclo);
+  const rs = sp.rs && /^\d+$/.test(sp.rs) ? Number(sp.rs) : null; // FB-179: el filtro de razón social del listado
+  const r = await estadoAgricola(ciclo, { rs });
   const c = r.campos.find((x) => x.campoId === campoId);
   if (!c) notFound();
   const volver = `/resultado-agricola?${new URLSearchParams({ ciclo, moneda })}`;
