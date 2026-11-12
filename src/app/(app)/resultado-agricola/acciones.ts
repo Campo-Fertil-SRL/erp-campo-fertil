@@ -22,7 +22,9 @@ export async function guardarGastoCicloAccion(_p: EstadoRapido, f: FormData): Pr
     if (!importe || importe === "NaN" || !new Decimal(importe).gt(0)) return { mensaje: "Importe inválido", errores: { importe: "Mayor a 0" } };
     const campoId = Number(t(f, "campoId")) || null;
     if (campoId && !(await prisma.campo.findUnique({ where: { id: campoId } }))) return { mensaje: "Campo inexistente" };
-    const g = await prisma.gastoAgroCiclo.create({ data: { ciclo, fecha: new Date(`${fecha}T00:00:00Z`), rubro, campoId, descripcion: (descripcion || RUBROS_CICLO[rubro]).slice(0, 300), importe, usuarioId: u.id } });
+    const razonSocialId = Number(t(f, "razonSocialId")) || null;
+    if (razonSocialId && !(await prisma.razonSocial.findFirst({ where: { id: razonSocialId, activo: true } }))) return { mensaje: "Razón social inválida" };
+    const g = await prisma.gastoAgroCiclo.create({ data: { ciclo, fecha: new Date(`${fecha}T00:00:00Z`), rubro, campoId, razonSocialId, descripcion: (descripcion || RUBROS_CICLO[rubro]).slice(0, 300), importe, usuarioId: u.id } });
     await auditar({ usuarioId: u.id, operacion: "CREAR", modulo: "gastos_agricolas", registroId: g.id, despues: { gastoDelCiclo: g } });
     revalidatePath("/resultado-agricola");
     return { ok: true, mensaje: `${RUBROS_CICLO[rubro]} cargado${campoId ? "" : ": se reparte entre todos los campos por ha sembradas"}.` };

@@ -204,18 +204,12 @@ model Campo {
   vencimientoContrato  DateTime? @map("vencimiento_contrato") @db.Date
   alquilerMonto        Decimal?  @map("alquiler_monto") @db.Decimal(14, 2)
   alquilerModalidad    String?   @map("alquiler_modalidad") // LEGADO (antes de FB-080): reemplazado por arrendamiento*
-  // Arrendamiento (FB-080). En un campo propio, es el VALOR ESTIMADO (como si se alquilara).
+  // Arrendamiento (FB-080). LEGADO desde FB-178: el arrendamiento está en contratos (ContratoArrendamiento); estos
+  // datos se pasaron a un contrato «campo entero» al migrar y ya no se usan para calcular.
   arrendamientoForma   String?   @map("arrendamiento_forma") // MONTO_HA | GRANO_HA | CARNE_HA
   arrendamientoMoneda  String?   @map("arrendamiento_moneda") // ARS | USD (solo MONTO_HA)
   arrendamientoValorHa Decimal?  @map("arrendamiento_valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
   arrendamientoGrano   String?   @map("arrendamiento_grano") // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (solo GRANO_HA)
-  // Campo mixto (FB-178): el contrato de arriba es la parte AGRÍCOLA y este, la GANADERA, cada una con sus ha fijas
-  arrendamientoHa              Decimal? @map("arrendamiento_ha") @db.Decimal(12, 2) // ha agrícolas (vacío: el campo menos las ganaderas)
-  arrendamientoGanaderoForma   String?  @map("arrendamiento_ganadero_forma")
-  arrendamientoGanaderoMoneda  String?  @map("arrendamiento_ganadero_moneda")
-  arrendamientoGanaderoValorHa Decimal? @map("arrendamiento_ganadero_valor_ha") @db.Decimal(16, 4)
-  arrendamientoGanaderoGrano   String?  @map("arrendamiento_ganadero_grano")
-  arrendamientoGanaderoHa      Decimal? @map("arrendamiento_ganadero_ha") @db.Decimal(12, 2)
   agronomoId           Int?      @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
   agronomo             Agronomo? @relation(fields: [agronomoId], references: [id])
   revisar              Boolean   @default(false) // cargado con datos incompletos (importación): completar la ficha
@@ -231,6 +225,7 @@ model Campo {
   ordenesCompra      OrdenCompra[]
   pagosArrendamiento PagoArrendamiento[]
   gastosCiclo        GastoAgroCiclo[]
+  contratos          ContratoArrendamiento[]
 
   ingresosPlanta IngresoPlanta[]
 
@@ -240,24 +235,25 @@ model Campo {
 /// Pago del arrendamiento de un campo (FB-080). La cantidad va en la unidad del contrato (monto en su moneda, quintales
 /// o kg de carne) y se valúa con las cotizaciones del día del pago (o del último día hábil anterior).
 model PagoArrendamiento {
-  id              Int      @id @default(autoincrement())
-  campoId         Int      @map("campo_id")
-  campo           Campo    @relation(fields: [campoId], references: [id])
+  id              Int                    @id @default(autoincrement())
+  campoId         Int                    @map("campo_id")
+  campo           Campo                  @relation(fields: [campoId], references: [id])
   ciclo           String // campaña, ej. 2026/2027
-  fecha           DateTime @db.Date
-  parte           String   @default("AGRICOLA") // FB-178: AGRICOLA | GANADERO (campo mixto)
+  fecha           DateTime               @db.Date
+  contratoId      Int?                   @map("contrato_id") // FB-178: contrato al que corresponde el pago
+  contrato        ContratoArrendamiento? @relation(fields: [contratoId], references: [id])
   forma           String // copia de la forma del contrato al pagar: MONTO_HA | GRANO_HA | CARNE_HA
-  cantidad        Decimal  @db.Decimal(16, 4) // monto (en la moneda del contrato), quintales o kg de carne
+  cantidad        Decimal                @db.Decimal(16, 4) // monto (en la moneda del contrato), quintales o kg de carne
   moneda          String? // ARS | USD (MONTO_HA)
   grano           String? // GRANO_HA
-  precioUnitario  Decimal? @map("precio_unitario") @db.Decimal(16, 4) // $ por tonelada (grano) o por kg (carne) usado
-  cotizacionDolar Decimal  @map("cotizacion_dolar") @db.Decimal(16, 4)
-  importeArs      Decimal  @map("importe_ars") @db.Decimal(16, 2)
-  importeUsd      Decimal  @map("importe_usd") @db.Decimal(16, 2)
+  precioUnitario  Decimal?               @map("precio_unitario") @db.Decimal(16, 4) // $ por tonelada (grano) o por kg (carne) usado
+  cotizacionDolar Decimal                @map("cotizacion_dolar") @db.Decimal(16, 4)
+  importeArs      Decimal                @map("importe_ars") @db.Decimal(16, 2)
+  importeUsd      Decimal                @map("importe_usd") @db.Decimal(16, 2)
   observaciones   String?
-  anulado         Boolean  @default(false)
-  usuarioId       Int?     @map("usuario_id")
-  creadoEn        DateTime @default(now()) @map("creado_en")
+  anulado         Boolean                @default(false)
+  usuarioId       Int?                   @map("usuario_id")
+  creadoEn        DateTime               @default(now()) @map("creado_en")
 
   @@index([campoId, ciclo])
   @@map("pagos_arrendamiento")
@@ -397,35 +393,35 @@ model EstadoEquipo {
 }
 
 model Equipo {
-  id               Int          @id @default(autoincrement())
-  categoria        String // CAMION | ACOPLADO | OTRO (copiada del tipo para filtrar rápido)
-  tipoId           Int          @map("tipo_id")
-  tipo             TipoEquipo   @relation(fields: [tipoId], references: [id])
-  interno          String       @unique
-  patente          String?      @unique
-  marca            String?
-  modelo           String?
-  anio             Int?
-  kilometros       Int?
-  horas            Int?
-  estadoId         Int          @map("estado_id")
-  estado           EstadoEquipo @relation(fields: [estadoId], references: [id])
-  choferHabitualId Int?         @map("chofer_habitual_id")
-  choferHabitual   Chofer?      @relation(fields: [choferHabitualId], references: [id])
-  observaciones    String?
+  id                 Int          @id @default(autoincrement())
+  categoria          String // CAMION | ACOPLADO | OTRO (copiada del tipo para filtrar rápido)
+  tipoId             Int          @map("tipo_id")
+  tipo               TipoEquipo   @relation(fields: [tipoId], references: [id])
+  interno            String       @unique
+  patente            String?      @unique
+  marca              String?
+  modelo             String?
+  anio               Int?
+  kilometros         Int?
+  horas              Int?
+  estadoId           Int          @map("estado_id")
+  estado             EstadoEquipo @relation(fields: [estadoId], references: [id])
+  choferHabitualId   Int?         @map("chofer_habitual_id")
+  choferHabitual     Chofer?      @relation(fields: [choferHabitualId], references: [id])
+  observaciones      String?
   // FB-161: datos para la depreciación (rentabilidad de flota) y la baja del equipo
-  fechaIncorporacion DateTime? @map("fecha_incorporacion") @db.Date
-  valorAdquisicion   Decimal?  @map("valor_adquisicion") @db.Decimal(14, 2)
-  valorResidual      Decimal?  @map("valor_residual") @db.Decimal(14, 2)
-  vidaUtilMeses      Int?      @map("vida_util_meses")
-  metodoDepreciacion String    @default("LINEAL") @map("metodo_depreciacion")
-  valorAsegurado     Decimal?  @map("valor_asegurado") @db.Decimal(14, 2)
-  fechaBaja          DateTime? @map("fecha_baja") @db.Date
-  motivoBaja         String?   @map("motivo_baja") // VENTA | SINIESTRO | DESGUACE | OTRO
-  activo           Boolean      @default(true)
-  esDemo           Boolean      @default(false) @map("es_demo")
-  creadoEn         DateTime     @default(now()) @map("creado_en")
-  actualizadoEn    DateTime     @updatedAt @map("actualizado_en")
+  fechaIncorporacion DateTime?    @map("fecha_incorporacion") @db.Date
+  valorAdquisicion   Decimal?     @map("valor_adquisicion") @db.Decimal(14, 2)
+  valorResidual      Decimal?     @map("valor_residual") @db.Decimal(14, 2)
+  vidaUtilMeses      Int?         @map("vida_util_meses")
+  metodoDepreciacion String       @default("LINEAL") @map("metodo_depreciacion")
+  valorAsegurado     Decimal?     @map("valor_asegurado") @db.Decimal(14, 2)
+  fechaBaja          DateTime?    @map("fecha_baja") @db.Date
+  motivoBaja         String?      @map("motivo_baja") // VENTA | SINIESTRO | DESGUACE | OTRO
+  activo             Boolean      @default(true)
+  esDemo             Boolean      @default(false) @map("es_demo")
+  creadoEn           DateTime     @default(now()) @map("creado_en")
+  actualizadoEn      DateTime     @updatedAt @map("actualizado_en")
 
   asignacionesCamion     AsignacionEquipo[]      @relation("AsignacionCamion")
   asignacionesAcoplado   AsignacionEquipo[]      @relation("AsignacionAcoplado")
@@ -457,20 +453,20 @@ model Equipo {
 /// Se asigna entero al viaje; si cambia el acoplado o el tractor se edita acá (queda auditado) y los
 /// viajes ya cargados conservan el camión y acoplado con que se hicieron.
 model Unidad {
-  id            Int      @id @default(autoincrement())
-  nombre        String   @unique
-  camionId      Int      @map("camion_id")
-  camion        Equipo   @relation("UnidadCamion", fields: [camionId], references: [id])
-  acopladoId    Int?     @map("acoplado_id")
-  acoplado      Equipo?  @relation("UnidadAcoplado", fields: [acopladoId], references: [id])
-  choferId      Int?     @map("chofer_id")
-  chofer        Chofer?  @relation(fields: [choferId], references: [id])
-  prioridadCarga Int?    @map("prioridad_carga") // FB-172: orden para cargar (1 = la primera); null = sin prioridad (al final)
-  observaciones String?
-  activo        Boolean  @default(true)
-  esDemo        Boolean  @default(false) @map("es_demo")
-  creadoEn      DateTime @default(now()) @map("creado_en")
-  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+  id             Int      @id @default(autoincrement())
+  nombre         String   @unique
+  camionId       Int      @map("camion_id")
+  camion         Equipo   @relation("UnidadCamion", fields: [camionId], references: [id])
+  acopladoId     Int?     @map("acoplado_id")
+  acoplado       Equipo?  @relation("UnidadAcoplado", fields: [acopladoId], references: [id])
+  choferId       Int?     @map("chofer_id")
+  chofer         Chofer?  @relation(fields: [choferId], references: [id])
+  prioridadCarga Int?     @map("prioridad_carga") // FB-172: orden para cargar (1 = la primera); null = sin prioridad (al final)
+  observaciones  String?
+  activo         Boolean  @default(true)
+  esDemo         Boolean  @default(false) @map("es_demo")
+  creadoEn       DateTime @default(now()) @map("creado_en")
+  actualizadoEn  DateTime @updatedAt @map("actualizado_en")
 
   viajes Viaje[]
 
@@ -994,24 +990,26 @@ model CategoriaGasto {
 }
 
 model GastoAgricola {
-  id          Int            @id @default(autoincrement())
-  fecha       DateTime       @db.Date
-  campaniaId  Int            @map("campania_id")
-  campania    Campania       @relation(fields: [campaniaId], references: [id])
-  categoriaId Int            @map("categoria_id")
-  categoria   CategoriaGasto @relation(fields: [categoriaId], references: [id])
-  descripcion String
-  proveedorId Int?           @map("proveedor_id")
-  proveedor   Proveedor?     @relation(fields: [proveedorId], references: [id])
-  importe     Decimal        @db.Decimal(14, 2)
-  clase       String // DIRECTO | INDIRECTO | GENERAL
-  metodo      String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
-  campoId     Int?           @map("campo_id") // limita el prorrateo a un campo
-  campo       Campo?         @relation(fields: [campoId], references: [id])
-  anulado     Boolean        @default(false)
-  usuarioId   Int?           @map("usuario_id")
-  esDemo      Boolean        @default(false) @map("es_demo")
-  creadoEn    DateTime       @default(now()) @map("creado_en")
+  id            Int            @id @default(autoincrement())
+  fecha         DateTime       @db.Date
+  campaniaId    Int            @map("campania_id")
+  campania      Campania       @relation(fields: [campaniaId], references: [id])
+  categoriaId   Int            @map("categoria_id")
+  categoria     CategoriaGasto @relation(fields: [categoriaId], references: [id])
+  descripcion   String
+  proveedorId   Int?           @map("proveedor_id")
+  proveedor     Proveedor?     @relation(fields: [proveedorId], references: [id])
+  importe       Decimal        @db.Decimal(14, 2)
+  clase         String // DIRECTO | INDIRECTO | GENERAL
+  metodo        String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
+  campoId       Int?           @map("campo_id") // limita el prorrateo a un campo
+  campo         Campo?         @relation(fields: [campoId], references: [id])
+  razonSocialId Int?           @map("razon_social_id") // FB-179: a qué razón social se imputa (vacío = la predeterminada)
+  razonSocial   RazonSocial?   @relation(fields: [razonSocialId], references: [id])
+  anulado       Boolean        @default(false)
+  usuarioId     Int?           @map("usuario_id")
+  esDemo        Boolean        @default(false) @map("es_demo")
+  creadoEn      DateTime       @default(now()) @map("creado_en")
 
   distribucion GastoDistribucion[]
 
@@ -1330,13 +1328,13 @@ model EventoCubierta {
 /// Categorías de gastos de flota (FB-150): las crea el usuario; cada una dice a qué línea del estado de resultados de
 /// camiones va (leyesSociales | peajes | gastosFijos | revisionTecnica | otros).
 model CategoriaGastoFlota {
-  id     Int          @id @default(autoincrement())
-  codigo String       @unique // lo que se guarda en gastos_flota.categoria
-  nombre String       @unique
-  linea  String       @default("otros")
-  orden  Int          @default(100)
-  activo Boolean      @default(true)
-  gastos GastoFlota[]
+  id                Int                    @id @default(autoincrement())
+  codigo            String                 @unique // lo que se guarda en gastos_flota.categoria
+  nombre            String                 @unique
+  linea             String                 @default("otros")
+  orden             Int                    @default(100)
+  activo            Boolean                @default(true)
+  gastos            GastoFlota[]
   gastosCompartidos GastoCompartidoFlota[]
 
   @@map("categorias_gasto_flota")
@@ -1953,19 +1951,21 @@ model KmMensualEquipo {
  * internet, etc. Sin campo, se reparte entre todos los campos según las ha sembradas del ciclo; con campo, es de ese campo.
  */
 model GastoAgroCiclo {
-  id          Int        @id @default(autoincrement())
-  ciclo       String // 2026/2027
-  fecha       DateTime   @db.Date
-  rubro       String // MANO_DE_OBRA | LUZ | INTERNET | COMBUSTIBLES_VARIOS | SERVICIOS_TERCEROS | OTRO
-  campoId     Int?       @map("campo_id")
-  campo       Campo?     @relation(fields: [campoId], references: [id])
-  descripcion String
-  proveedorId Int?       @map("proveedor_id")
-  proveedor   Proveedor? @relation(fields: [proveedorId], references: [id])
-  importe     Decimal    @db.Decimal(14, 2)
-  anulado     Boolean    @default(false)
-  usuarioId   Int?       @map("usuario_id")
-  creadoEn    DateTime   @default(now()) @map("creado_en")
+  id            Int          @id @default(autoincrement())
+  ciclo         String // 2026/2027
+  fecha         DateTime     @db.Date
+  rubro         String // MANO_DE_OBRA | LUZ | INTERNET | COMBUSTIBLES_VARIOS | SERVICIOS_TERCEROS | OTRO
+  campoId       Int?         @map("campo_id")
+  campo         Campo?       @relation(fields: [campoId], references: [id])
+  descripcion   String
+  proveedorId   Int?         @map("proveedor_id")
+  proveedor     Proveedor?   @relation(fields: [proveedorId], references: [id])
+  importe       Decimal      @db.Decimal(14, 2)
+  razonSocialId Int?         @map("razon_social_id") // FB-179
+  razonSocial   RazonSocial? @relation(fields: [razonSocialId], references: [id])
+  anulado       Boolean      @default(false)
+  usuarioId     Int?         @map("usuario_id")
+  creadoEn      DateTime     @default(now()) @map("creado_en")
 
   @@index([ciclo])
   @@map("gastos_agro_ciclo")
@@ -2240,4 +2240,52 @@ model KmDiarioEquipo {
 
   @@unique([equipoId, fecha])
   @@map("km_diarios_equipo")
+}
+
+/// FB-178: contrato de arrendamiento de un campo. Un campo puede tener varios: con distintos arrendadores (ej. La
+/// Margarita, 3 arrendadores), para distintos usos (agricultura / ganadería) y a nombre de distintas razones sociales
+/// (ej. La Quinta: ganadería a nombre de una, agricultura de otra). En un campo propio es el VALOR ESTIMADO.
+model ContratoArrendamiento {
+  id            Int          @id @default(autoincrement())
+  campoId       Int          @map("campo_id")
+  campo         Campo        @relation(fields: [campoId], references: [id])
+  razonSocialId Int?         @map("razon_social_id") // a nombre de quién (vacío = la predeterminada)
+  razonSocial   RazonSocial? @relation(fields: [razonSocialId], references: [id])
+  arrendador    String? // dueño / arrendador de esa parte
+  uso           String       @default("TODOS") // TODOS (campo entero, cualquier uso) | AGRICOLA | GANADERO
+  hectareas     Decimal?     @db.Decimal(12, 2) // vacío: todo el campo
+  forma         String // MONTO_HA | GRANO_HA | CARNE_HA
+  moneda        String? // ARS | USD (MONTO_HA)
+  grano         String? // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (GRANO_HA)
+  valorHa       Decimal      @map("valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
+  referencia    String? // número o referencia del contrato
+  inicio        DateTime?    @db.Date
+  vencimiento   DateTime?    @db.Date
+  observaciones String?
+  activo        Boolean      @default(true)
+  usuarioId     Int?         @map("usuario_id")
+  creadoEn      DateTime     @default(now()) @map("creado_en")
+
+  pagos PagoArrendamiento[]
+
+  @@index([campoId])
+  @@map("contratos_arrendamiento")
+}
+
+/// FB-179: razones sociales del grupo (Campo Fértil SRL y otras). Un solo sistema: los contratos de los campos, sus
+/// pagos y los gastos agrícolas se imputan a una u otra (vacío = la predeterminada). Transporte, planta, etc.: siempre
+/// la predeterminada.
+model RazonSocial {
+  id             Int      @id @default(autoincrement())
+  nombre         String   @unique
+  cuit           String?
+  predeterminada Boolean  @default(false)
+  activo         Boolean  @default(true)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+
+  contratos       ContratoArrendamiento[]
+  gastosAgricolas GastoAgricola[]
+  gastosAgroCiclo GastoAgroCiclo[]
+
+  @@map("razones_sociales")
 }

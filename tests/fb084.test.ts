@@ -19,7 +19,8 @@ describe("FB-084: estado de resultados agrícola por campo", () => {
   it("arma las líneas de cada campo con insumos, labores, combustible, gastos del ciclo y arrendamiento", async () => {
     const soja = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Soja" } });
     const camp = await prisma.campania.create({ data: { nombre: "Soja 2026/2027", ciclo: "2026/2027", cultivoId: soja.id } });
-    const a = await prisma.campo.create({ data: { nombre: "A", superficieTotal: "100", tenencia: "ARRENDADO", arrendamientoForma: "MONTO_HA", arrendamientoMoneda: "ARS", arrendamientoValorHa: "1000" } });
+    const a = await prisma.campo.create({ data: { nombre: "A", superficieTotal: "100", tenencia: "ARRENDADO" } });
+    await prisma.contratoArrendamiento.create({ data: { campoId: a.id, forma: "MONTO_HA", moneda: "ARS", valorHa: "1000" } }); // FB-178: el arrendamiento es un contrato
     const b = await prisma.campo.create({ data: { nombre: "B", superficieTotal: "50", tenencia: "PROPIO" } });
     const la = await prisma.lote.create({ data: { campoId: a.id, nombre: "1", superficie: "100" } });
     const lb = await prisma.lote.create({ data: { campoId: b.id, nombre: "1", superficie: "50" } });

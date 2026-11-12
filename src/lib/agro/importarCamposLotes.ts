@@ -8,6 +8,7 @@
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
+import { contratoDesdePlanilla } from "./contratos";
 import { campaniaValida } from "../validaciones";
 import { fechaIsoImport, numeroPlanilla } from "../viajes/importar";
 import { GRANOS, NOMBRE_GRANO, type Grano } from "../cotizaciones";
@@ -146,7 +147,7 @@ function resumenCampos(filas: FilaCampoNuevo[]) {
   return [`${ok.length} campo(s) para importar`, `${ok.filter((f) => f.tenencia === "ALQUILADO").length} alquilado(s)`, `${ok.filter((f) => f.tenencia === "PROPIO").length} propio(s)`, `${filas.length - ok.length} con errores`];
 }
 
-export interface ResultadoCamposNuevos { creados: number; actualizados: number; agronomos: number }
+export interface ResultadoCamposNuevos { creados: number; actualizados: number; agronomos: number; avisos?: string[] }
 
 export async function confirmarImportacionCamposNuevos(entrada: FilaCampoNuevo[], usuarioId: number): Promise<{ ok: true; r: ResultadoCamposNuevos } | { ok: false; errores: string[] }> {
   const filas: FilaCampoNuevo[] = entrada.map((f) => ({ ...f, errores: [], avisos: [] }));
@@ -156,7 +157,8 @@ export async function confirmarImportacionCamposNuevos(entrada: FilaCampoNuevo[]
     if (malas.length) return { ok: false as const, errores: malas.map((f) => `Fila ${f.n}: ${f.errores.join("; ")}`) };
     const r: ResultadoCamposNuevos = { creados: 0, actualizados: 0, agronomos: 0 };
     const agronomos = await tx.agronomo.findMany();
-    const campos = await tx.campo.findMany();
+    const campos = await tx.campo.findMany({ include: { contratos: { where: { activo: true } } } });
+    const avisos: string[] = [];
     for (const f of filas) {
       let agronomoId: number | null = null;
       if (f.agronomo) {
@@ -167,23 +169,29 @@ export async function confirmarImportacionCamposNuevos(entrada: FilaCampoNuevo[]
       // Las celdas vacías no borran lo que ya está cargado
       const data = {
         ...(f.hectareas ? { superficieTotal: f.hectareas } : {}), ...(f.tenencia ? { tenencia: f.tenencia } : {}),
-        ...(f.forma ? { arrendamientoForma: f.forma, arrendamientoMoneda: f.forma === "MONTO_HA" ? f.moneda : null, arrendamientoGrano: f.forma === "GRANO_HA" ? f.grano : null } : {}),
-        ...(f.valorHa ? { arrendamientoValorHa: f.valorHa } : {}),
         ...(f.ubicacion ? { ubicacion: f.ubicacion } : {}), ...(f.propietario ? { propietario: f.propietario } : {}),
         ...(f.inicio ? { inicioContrato: new Date(`${f.inicio}T00:00:00Z`) } : {}), ...(f.vencimiento ? { vencimientoContrato: new Date(`${f.vencimiento}T00:00:00Z`) } : {}),
         ...(agronomoId ? { agronomoId } : {}), ...(f.observaciones ? { observaciones: f.observaciones } : {}),
       };
       const existente = campos.find((c) => norm(c.nombre) === norm(f.campo));
+      // FB-178: el arrendamiento de la planilla va al contrato del campo
+      const contrato = { forma: f.forma, moneda: f.moneda, grano: f.grano, valorHa: f.valorHa, arrendador: (f.tenencia ?? "") === "ALQUILADO" ? f.propietario : null, inicio: f.inicio, vencimiento: f.vencimiento };
       if (existente) {
-        const c = await tx.campo.update({ where: { id: existente.id }, data: { ...data, revisar: !(existente.superficieTotal ?? f.hectareas) || !(existente.arrendamientoForma ?? f.forma) || !(existente.arrendamientoValorHa ?? f.valorHa) } });
+        const tieneContrato = existente.contratos.length > 0 || (!!f.forma && !!f.valorHa);
+        const c = await tx.campo.update({ where: { id: existente.id }, data: { ...data, revisar: !(existente.superficieTotal ?? f.hectareas) || !tieneContrato } });
         r.actualizados++;
         await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: c.id, antes: existente, despues: c }, tx);
+        const aviso = await contratoDesdePlanilla(tx, c.id, { ...contrato, arrendador: (f.tenencia ?? existente.tenencia) === "ALQUILADO" ? f.propietario ?? existente.propietario : null }, usuarioId);
+        if (aviso) avisos.push(`${f.campo}: ${aviso}`);
       } else {
         const c = await tx.campo.create({ data: { nombre: f.campo, ...data, revisar: !agronomoId || !f.hectareas || !f.forma || !f.valorHa } });
-        campos.push(c); r.creados++;
+        campos.push({ ...c, contratos: [] }); r.creados++;
         await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "campos", registroId: c.id, despues: c }, tx);
+        const aviso = await contratoDesdePlanilla(tx, c.id, contrato, usuarioId);
+        if (aviso) avisos.push(`${f.campo}: ${aviso}`);
       }
     }
+    if (avisos.length) r.avisos = avisos;
     return { ok: true as const, r };
   }, { timeout: 120000 });
 }
@@ -352,14 +360,18 @@ export const FORMA_TXT: Record<string, string> = { MONTO_HA: "Monto por ha", GRA
 
 /** Campos activos en el formato de la planilla de campos (para completarla y volver a importarla). */
 export async function exportarCampos(): Promise<string[][]> {
-  const campos = await prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { agronomo: true } });
-  return campos.map((c) => [
-    c.nombre, c.ubicacion ?? "", c.propietario ?? "", nTxt(c.superficieTotal), c.tenencia === "ALQUILADO" ? "Alquilado" : "Propio",
-    fTxt(c.inicioContrato), fTxt(c.vencimientoContrato), c.arrendamientoForma ? FORMA_TXT[c.arrendamientoForma] ?? "" : "",
-    c.arrendamientoForma === "MONTO_HA" ? (c.arrendamientoMoneda === "USD" ? "USD" : c.arrendamientoMoneda === "ARS" ? "Pesos" : "") : "",
-    nTxt(c.arrendamientoValorHa), c.arrendamientoForma === "GRANO_HA" && c.arrendamientoGrano ? NOMBRE_GRANO[c.arrendamientoGrano as Grano] ?? "" : "",
-    c.agronomo?.nombre ?? "", c.observaciones ?? "",
-  ]);
+  const campos = await prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { agronomo: true, contratos: { where: { activo: true }, orderBy: { id: "asc" } } } });
+  // FB-178: con un solo contrato van sus datos; con varios, se exportan vacíos (se cargan en la ficha del campo)
+  return campos.map((c) => {
+    const k = c.contratos.length === 1 ? c.contratos[0] : null;
+    return [
+      c.nombre, c.ubicacion ?? "", c.propietario ?? "", nTxt(c.superficieTotal), c.tenencia === "ALQUILADO" ? "Alquilado" : "Propio",
+      fTxt(k?.inicio ?? c.inicioContrato), fTxt(k?.vencimiento ?? c.vencimientoContrato), k ? FORMA_TXT[k.forma] ?? "" : "",
+      k?.forma === "MONTO_HA" ? (k.moneda === "USD" ? "USD" : k.moneda === "ARS" ? "Pesos" : "") : "",
+      nTxt(k?.valorHa), k?.forma === "GRANO_HA" && k.grano ? NOMBRE_GRANO[k.grano as Grano] ?? "" : "",
+      c.agronomo?.nombre ?? "", c.observaciones ?? "",
+    ];
+  });
 }
 
 /** Lotes por campaña (cultivos y ganadería) en el formato de la planilla de lotes. */

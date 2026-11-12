@@ -119,8 +119,10 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
     const rc = await confirmarImportacionCamposNuevos(pc.filas.filter((x) => !x.errores.length), actor);
     expect(rc.ok && rc.r).toMatchObject({ creados: 3, actualizados: 0, agronomos: 1 });
     const esp = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } });
-    expect([esp.arrendamientoForma, esp.arrendamientoGrano, esp.arrendamientoValorHa?.toString(), esp.superficieTotal?.toString()]).toEqual(["GRANO_HA", "SOJA", "10", "500"]);
-    expect((await prisma.campo.findFirstOrThrow({ where: { nombre: "El Propio" } })).arrendamientoValorHa?.toString()).toBe("100000");
+    // FB-178: el arrendamiento de la planilla queda en un contrato «campo entero»
+    const kEsp = await prisma.contratoArrendamiento.findFirstOrThrow({ where: { campoId: esp.id } });
+    expect([kEsp.uso, kEsp.forma, kEsp.grano, kEsp.valorHa.toString(), kEsp.arrendador, esp.superficieTotal?.toString()]).toEqual(["TODOS", "GRANO_HA", "SOJA", "10", "Familia Rossi", "500"]);
+    expect((await prisma.contratoArrendamiento.findFirstOrThrow({ where: { campo: { nombre: "El Propio" } } })).valorHa.toString()).toBe("100000");
 
     const pl = await prepararImportacionLotes(leerCsv(lotes));
     expect(pl.filas.at(-1)!.errores.join()).toMatch(/no existe/);
@@ -129,6 +131,7 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
     // Reimportar: nada nuevo
     const rc2 = await confirmarImportacionCamposNuevos((await prepararImportacionCamposNuevos(leerCsv(campos))).filas.filter((x) => !x.errores.length), actor);
     expect(rc2.ok && rc2.r).toMatchObject({ creados: 0, actualizados: 3 });
+    expect(await prisma.contratoArrendamiento.count()).toBe(3); // reimportar no duplica contratos
     const rl2 = await confirmarImportacionLotes((await prepararImportacionLotes(leerCsv(lotes))).filas.filter((x) => !x.errores.length), actor);
     expect(rl2.ok && rl2.r).toMatchObject({ lotes: 0, siembras: 0, ganado: 0, siembrasActualizadas: 0 });
     expect(await prisma.siembra.count()).toBe(4);
@@ -150,8 +153,8 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
     const c = await costosCampania("2026/2027", { hoy: f("2026-10-11") });
     const e = c.campos.find((x) => x.campo === "La Esperanza")!;
     // Falta 3000 qq × $320.000/10 = $96.000.000 → total $156.000.000
-    expect(e.costo.pagado.ars.toString()).toBe("60000000");
-    expect(e.costo.pendiente.ars.toString()).toBe("96000000");
+    expect(e.costo.contratos[0].costo.pagado.ars.toString()).toBe("60000000");
+    expect(e.costo.contratos[0].costo.pendiente.ars.toString()).toBe("96000000");
     expect(e.costo.total.ars.toString()).toBe("156000000");
     expect(e.reparto.lotes.map((l) => [l.lote, l.pct.toString(), l.costo.ars.toString()])).toEqual([["1", "25", "39000000"], ["2", "75", "117000000"]]);
     expect(e.reparto.haSinUsar.toString()).toBe("100");
@@ -164,29 +167,49 @@ describe("FB-080: importación de campos y lotes por campaña, pagos y costos", 
     expect(c.campos.find((x) => x.campo === "El Propio")!.costo.total.ars.toString()).toBe("20000000");
   });
 
-  it("FB-178: campo mixto: parte agrícola (qq de soja) y ganadera (USD) con sus ha y sus pagos", async () => {
+  it("FB-178/179: varios contratos por campo (arrendadores, usos, razones sociales), pagos por contrato y filtro", async () => {
+    const { guardarContrato } = await import("@/lib/agro/contratos");
     await confirmarImportacionCamposNuevos((await prepararImportacionCamposNuevos(leerCsv(campos))).filas.filter((x) => !x.errores.length), actor);
     await confirmarImportacionLotes((await prepararImportacionLotes(leerCsv(lotes))).filas.filter((x) => !x.errores.length), actor);
-    // San Jorge (300 ha): 200 ha agrícolas a 10 qq de soja y 100 ha ganaderas a USD 50
-    const sj = await prisma.campo.findFirstOrThrow({ where: { nombre: "San Jorge" } });
-    await prisma.campo.update({ where: { id: sj.id }, data: { arrendamientoForma: "GRANO_HA", arrendamientoGrano: "SOJA", arrendamientoMoneda: null, arrendamientoValorHa: "10", arrendamientoHa: "200", arrendamientoGanaderoForma: "MONTO_HA", arrendamientoGanaderoMoneda: "USD", arrendamientoGanaderoValorHa: "50", arrendamientoGanaderoHa: "100" } });
-    // Pago ganadero: USD 2.000 el 12/07 (dólar 1300)
-    expect(await registrarPagoArrendamiento({ campoId: sj.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "2000", parte: "GANADERO" }, actor)).toMatchObject({ ok: true });
-    expect((await prisma.pagoArrendamiento.findFirstOrThrow()).parte).toBe("GANADERO");
+    const cf = (await prisma.razonSocial.findFirstOrThrow({ where: { predeterminada: true } })).id;
+    const jn = (await prisma.razonSocial.upsert({ where: { nombre: "Otra razón social" }, update: { activo: true }, create: { nombre: "Otra razón social" } })).id;
+    // San Jorge (300 ha; lote A con trigo + soja, lote B con ganado): se reemplaza su contrato por dos
+    const sj = await prisma.campo.findFirstOrThrow({ where: { nombre: "San Jorge" }, include: { contratos: true } });
+    await prisma.contratoArrendamiento.update({ where: { id: sj.contratos[0].id }, data: { activo: false } });
+    // Agrícola a nombre de la predeterminada: 200 ha × 10 qq de soja; ganadero a nombre de la otra: 100 ha × USD 50
+    const a = await guardarContrato(sj.id, { arrendador: "Pérez", uso: "AGRICOLA", hectareas: "200", forma: "GRANO_HA", grano: "SOJA", valorHa: "10" }, null, actor);
+    expect(a.ok).toBe(true);
+    // Sin ha con otro contrato: error; pasarse de las ha del campo: error
+    expect(await guardarContrato(sj.id, { uso: "GANADERO", forma: "MONTO_HA", moneda: "USD", valorHa: "50" }, null, actor)).toMatchObject({ ok: false, errores: { hectareas: expect.stringMatching(/cargá las hectáreas/) } });
+    expect(await guardarContrato(sj.id, { uso: "GANADERO", hectareas: "150", forma: "MONTO_HA", moneda: "USD", valorHa: "50" }, null, actor)).toMatchObject({ ok: false, errores: { hectareas: expect.stringMatching(/suman 350/) } });
+    expect(await guardarContrato(sj.id, { uso: "GANADERO", hectareas: "100", forma: "MONTO_HA", valorHa: "50" }, null, actor)).toMatchObject({ ok: false, errores: { moneda: expect.any(String) } });
+    const g = await guardarContrato(sj.id, { razonSocialId: String(jn), arrendador: "Gómez", uso: "GANADERO", hectareas: "100", forma: "MONTO_HA", moneda: "USD", valorHa: "50" }, null, actor);
+    if (!g.ok) throw new Error(JSON.stringify(g.errores));
+    // Con dos contratos hay que elegir el contrato del pago
+    expect(await registrarPagoArrendamiento({ campoId: sj.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "2000" }, actor)).toMatchObject({ ok: false });
+    expect(await registrarPagoArrendamiento({ campoId: sj.id, contratoId: g.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "2000" }, actor)).toMatchObject({ ok: true });
+    expect((await prisma.pagoArrendamiento.findFirstOrThrow()).contratoId).toBe(g.id);
+
     const c = await costosCampania("2026/2027", { hoy: f("2026-10-11") });
     const x = c.campos.find((k) => k.campo === "San Jorge")!;
     // Agrícola: 2000 qq × 32.000 = $64.000.000; ganadero: USD 5.000 → pagado 2.000 ($2.600.000) + 3.000 × 1400 ($4.200.000)
-    expect(x.costo.agricola!.total.ars.toString()).toBe("64000000");
-    expect([x.costo.ganadero!.pagado.usd.toString(), x.costo.ganadero!.total.ars.toString()]).toEqual(["2000", "6800000"]);
+    expect(x.costo.contratos.map((k) => [k.uso, k.costo.total.ars.toString()])).toEqual([["AGRICOLA", "64000000"], ["GANADERO", "6800000"]]);
     expect(x.costo.total.ars.toString()).toBe("70800000");
-    // La parte agrícola va entera al lote A (cultivos); la ganadera, al lote B (ganado)
     const sep = separarGanaderia(x.reparto);
     expect([sep.agricola.costo.ars.toString(), sep.ganaderia.costo.ars.toString()]).toEqual(["64000000", "6800000"]);
     expect(x.reparto.lotes.map((l) => [l.lote, l.costo.ars.toString()])).toEqual([["A", "64000000"], ["B", "6800000"]]);
-    // Las 50 ha agrícolas sin usar (200 − 150) son de la parte agrícola
-    expect(x.reparto.haSinUsar.toString()).toBe("50");
-    // Un campo sin parte ganadera no acepta pagos ganaderos
-    const esp = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } });
-    expect(await registrarPagoArrendamiento({ campoId: esp.id, ciclo: "2026/2027", fecha: "2026-07-12", cantidad: "1", parte: "GANADERO" }, actor)).toMatchObject({ ok: false });
+    // Filtro por razón social: la otra solo ve el contrato ganadero y el ganado; la predeterminada, lo agrícola
+    const otra = (await costosCampania("2026/2027", { hoy: f("2026-10-11"), rs: jn })).campos;
+    expect(otra.map((k) => [k.campo, k.costo.total.ars.toString(), k.usos.map((u) => u.tipo).join()])).toEqual([["San Jorge", "6800000", "GANADO"]]);
+    const pred = (await costosCampania("2026/2027", { hoy: f("2026-10-11"), rs: cf })).campos;
+    expect(pred.find((k) => k.campo === "San Jorge")!.usos.map((u) => u.tipo)).toEqual(["CULTIVO", "CULTIVO"]);
+    expect(pred.map((k) => k.campo)).toEqual(expect.arrayContaining(["La Esperanza", "El Propio", "San Jorge"]));
+    // Varios arrendadores para todo el campo (La Esperanza 500 ha: 3 contratos «campo entero»)
+    const esp = await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" }, include: { contratos: true } });
+    await prisma.contratoArrendamiento.update({ where: { id: esp.contratos[0].id }, data: { hectareas: "200" } });
+    for (const [ar, ha] of [["Arrendador 2", "200"], ["Arrendador 3", "100"]]) expect((await guardarContrato(esp.id, { razonSocialId: String(jn), arrendador: ar, hectareas: ha, forma: "GRANO_HA", grano: "SOJA", valorHa: "10" }, null, actor)).ok).toBe(true);
+    const e2 = (await costosCampania("2026/2027", { hoy: f("2026-10-11") })).campos.find((k) => k.campo === "La Esperanza")!;
+    expect(e2.costo.contratos.length).toBe(3);
+    expect(e2.costo.total.ars.toString()).toBe("160000000"); // 5000 qq × 32.000
   });
 });

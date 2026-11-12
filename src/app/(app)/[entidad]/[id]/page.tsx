@@ -25,7 +25,7 @@ const MENSAJES: Record<string, string> = {
   estado: "Estado actualizado.",
 };
 
-export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string; ciclo?: string }> }) {
+export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string; ciclo?: string; contrato?: string }> }) {
   const p = await params;
   const def = obtenerEntidad(p.entidad);
   const id = Number(p.id);
@@ -69,7 +69,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
 
-      {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
+      {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} contrato={sp.contrato} permisos={u.permisos} /></div>}
       {def.slug === "campos" && <div className="mt-6"><SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}

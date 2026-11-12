@@ -8,7 +8,7 @@ function leer(f: FormData): EntradaGasto {
   const g = (k: string) => String(f.get(k) ?? "");
   const valores: Record<string, string> = {};
   for (const [k, v] of f.entries()) if (k.startsWith("valor_")) valores[k.slice(6)] = String(v);
-  return { fecha: g("fecha"), campaniaId: g("campaniaId"), categoriaId: g("categoriaId"), descripcion: g("descripcion"), proveedorId: g("proveedorId"), importe: g("importe"), clase: g("clase"), metodo: g("metodo"), campoId: g("campoId"), siembraId: g("siembraId"), valores };
+  return { fecha: g("fecha"), campaniaId: g("campaniaId"), categoriaId: g("categoriaId"), descripcion: g("descripcion"), proveedorId: g("proveedorId"), importe: g("importe"), clase: g("clase"), metodo: g("metodo"), campoId: g("campoId"), siembraId: g("siembraId"), razonSocialId: g("razonSocialId"), valores };
 }
 
 export async function siembrasDeCampania(campaniaId: string, campoId: string) {

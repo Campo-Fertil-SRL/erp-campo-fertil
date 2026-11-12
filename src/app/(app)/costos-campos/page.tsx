@@ -3,7 +3,9 @@ import { after } from "next/server";
 import { Decimal } from "decimal.js";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
-import { costosCampania, ciclosDisponibles, describirContrato, separarGanaderia, unidadContrato, type Importe } from "@/lib/agro/arrendamiento";
+import { costosCampania, ciclosDisponibles, describirContrato, separarGanaderia, sinUsoAgricola, USOS_CONTRATO, type Importe } from "@/lib/agro/arrendamiento";
+import { leerFiltroRs, razonesSociales, rsEfectiva } from "@/lib/razonesSociales";
+import { FiltroRazonSocial } from "@/components/FiltroRazonSocial";
 import { cicloActual } from "@/lib/agro/importarCampos";
 import { actualizarCotizaciones } from "@/lib/cotizaciones";
 import { enMonedaTxt, fecha, num } from "@/lib/formato";
@@ -15,7 +17,7 @@ const val = (i: Importe, m: Moneda) => (m === "USD" ? i.usd : i.ars);
 const txt = (i: Importe, m: Moneda) => { const v = val(i, m); return v === null ? "—" : enMonedaTxt(v.toString(), m); };
 const neg = (i: Importe, m: Moneda) => (val(i, m)?.isNegative() ? "text-red-700" : "");
 
-export default async function CostosCampos({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string }> }) {
+export default async function CostosCampos({ searchParams }: { searchParams: Promise<{ ciclo?: string; moneda?: string; rs?: string }> }) {
   await requerirPermisoPagina("campos.ver");
   const sp = await searchParams;
   // Cotizaciones del día: se intentan traer después de responder (no demora la pantalla)
@@ -24,8 +26,13 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
   const actual = cicloActual();
   const ciclo = sp.ciclo && /^\d{4}\/\d{4}$/.test(sp.ciclo) ? sp.ciclo : ciclos.includes(actual) ? actual : ciclos[0] ?? actual;
   const moneda: Moneda = sp.moneda === "USD" ? "USD" : "ARS";
-  const datos = await costosCampania(ciclo);
-  const link = (p: Record<string, string>) => `/costos-campos?${new URLSearchParams({ ciclo, moneda, ...p })}`;
+  // FB-179: filtro por razón social (contratos y usos que le corresponden)
+  const rss = await razonesSociales();
+  const rs = leerFiltroRs(sp.rs, rss.lista);
+  const datos = await costosCampania(ciclo, { rs });
+  const link = (p: Record<string, string>) => `/costos-campos?${new URLSearchParams({ ciclo, moneda, ...(rs ? { rs: String(rs) } : {}), ...p })}`;
+  const linkRs = (v: string | null) => `/costos-campos?${new URLSearchParams({ ciclo, moneda, ...(v ? { rs: v } : {}) })}`;
+  const nombreRs = (id: number | null) => rss.lista.find((r) => r.id === rsEfectiva(id, rss.predeterminada))?.nombre ?? "";
 
   // La ganadería se lleva aparte: su parte del costo del campo no se suma al costo agrícola
   const sumar = (a: Importe, b: Importe): Importe => ({ ars: a.ars.add(b.ars), usd: a.usd === null || b.usd === null ? null : a.usd.add(b.usd) });
@@ -33,12 +40,9 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
   const campos = datos.campos.map((c) => {
     const sep = separarGanaderia(c.reparto);
     const costoAgricola = restar(c.costo.total, sep.ganaderia.costo);
-    const haUsoTotal = sep.agricola.ha.add(sep.ganaderia.ha);
-    // Parte de las ha sin usar que cargan los cultivos (si no hay ningún uso, todo el campo queda sin beneficio)
-    // (en un campo mixto, las ha sin usar ya son solo las de la parte agrícola: FB-178)
-    const parteAgricola = c.reparto.mixto ? new Decimal(1) : haUsoTotal.gt(0) ? sep.agricola.ha.div(haUsoTotal) : new Decimal(1);
-    const sinUsoAgricola: Importe = { ars: c.reparto.costoSinUso.ars.mul(parteAgricola).toDecimalPlaces(2), usd: c.reparto.costoSinUso.usd === null ? null : c.reparto.costoSinUso.usd.mul(parteAgricola).toDecimalPlaces(2) };
-    return { ...c, sep, costoAgricola, sinUsoAgricola, haSinUsoAgricola: c.reparto.haSinUsar.mul(parteAgricola).toDecimalPlaces(2), usos: c.usos.filter((u) => u.tipo === "CULTIVO") };
+    const su = sinUsoAgricola(c.reparto);
+    const sinUsoAgricolaC: Importe = su.costo;
+    return { ...c, sep, costoAgricola, sinUsoAgricola: sinUsoAgricolaC, haSinUsoAgricola: su.ha, usos: c.usos.filter((u) => u.tipo === "CULTIVO") };
   }).filter((c) => c.usos.length || c.sep.ganaderia.ha.isZero());
   const cero: Importe = { ars: new Decimal(0), usd: new Decimal(0) };
   const total = campos.reduce((a, c) => sumar(a, c.costoAgricola), cero);
@@ -60,6 +64,7 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap items-center gap-1"><span className="text-gray-500">Campaña:</span>
           {(ciclos.includes(ciclo) ? ciclos : [ciclo, ...ciclos]).map((c) => <Link key={c} href={link({ ciclo: c })} className={`rounded-full px-2.5 py-0.5 ${c === ciclo ? "bg-marca-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-marca-50"}`}>{c}</Link>)}
         </div>
+        <FiltroRazonSocial lista={rss.lista} actual={rs} link={linkRs} />
         <div className="flex items-center gap-1"><span className="text-gray-500">Ver en:</span>
           {(["ARS", "USD"] as const).map((m) => <Link key={m} href={link({ moneda: m })} className={`rounded-full px-2.5 py-0.5 ${m === moneda ? "bg-acento-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-acento-50"}`}>{m === "ARS" ? "$ Pesos" : "US$ Dólares"}</Link>)}
         </div>
@@ -101,17 +106,16 @@ export default async function CostosCampos({ searchParams }: { searchParams: Pro
                 <div>
                   <Link href={`/campos/${c.campoId}?ciclo=${encodeURIComponent(ciclo)}`} className="font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900 hover:underline">{c.campo}</Link>
                   <span className="ml-2"><Insignia color={c.tenencia === "ALQUILADO" ? "amber" : "green"}>{c.tenencia === "ALQUILADO" ? "Alquilado" : "Propio (valor estimado)"}</Insignia></span>
-                  {k.ganadero ? (
-                    <p className="text-sm text-gray-600">Agrícola: {k.contrato ? `${describirContrato(k.contrato)} · ${num(k.haBase.sub(k.ganadero.haBase).toString())} ha` : "sin cargar"} · Ganadero: {k.ganadero.contrato ? `${describirContrato(k.ganadero.contrato)} · ${num(k.ganadero.haBase.toString())} ha` : "sin cargar"}</p>
-                  ) : (
-                    <p className="text-sm text-gray-600">{k.contrato ? describirContrato(k.contrato) : "Sin arrendamiento cargado"} · {num(k.haBase.toString())} ha{k.contrato ? ` · ${num(k.cantidad.toString())} ${unidadContrato(k.contrato)} en la campaña` : ""}</p>
-                  )}
+                  {k.contratos.length ? k.contratos.map((x) => {
+                    const ct = x.costo.contrato;
+                    return <p key={x.id} className="text-sm text-gray-600">{k.contratos.length > 1 || x.arrendador ? `${x.arrendador || "Sin arrendador"} · ` : ""}{x.uso !== "TODOS" ? `${USOS_CONTRATO[x.uso]} · ` : ""}{ct ? describirContrato(ct) : "contrato incompleto"} · {num(x.costo.haBase.toString())} ha{rss.lista.length > 1 ? ` · ${nombreRs(x.razonSocialId)}` : ""}</p>;
+                  }) : <p className="text-sm text-gray-600">Sin arrendamiento cargado</p>}
                 </div>
                 <div className="text-right text-sm">
                   <p className="text-lg font-semibold text-marca-900">{txt(c.costoAgricola, moneda)}</p>
-                  {c.sep.ganaderia.ha.gt(0) && <p className="text-xs text-amber-800">Campo completo {txt(k.total, moneda)} · ganadería {num(c.sep.ganaderia.ha.toString())} ha ({txt(c.sep.ganaderia.costo, moneda)}{k.ganadero ? ", su parte del contrato" : ""}) se lleva aparte</p>}
-                  {k.contrato && !k.estimado && <p className="text-xs text-gray-600">Pagado {txt({ ars: k.pagado.ars, usd: k.pagado.usd }, moneda)} ({k.pagado.pagos} pago/s){k.pendiente.cantidad.gt(0) ? <> · falta {num(k.pendiente.cantidad.toString())} {unidadContrato(k.contrato)} ≈ {txt({ ars: k.pendiente.ars, usd: k.pendiente.usd }, moneda)}{k.pendiente.fecha ? ` (cotización del ${fecha(k.pendiente.fecha)})` : ""}</> : ""}</p>}
-                  {k.estimado && k.contrato && <p className="text-xs text-gray-600">Valor estimado{k.pendiente.fecha ? ` con la cotización del ${fecha(k.pendiente.fecha)}` : ""}</p>}
+                  {c.sep.ganaderia.ha.gt(0) && <p className="text-xs text-amber-800">Campo completo {txt(k.total, moneda)} · ganadería {num(c.sep.ganaderia.ha.toString())} ha ({txt(c.sep.ganaderia.costo, moneda)}) se lleva aparte</p>}
+                  {k.contratos.length > 0 && !k.estimado && (() => { const pg = k.contratos.reduce((a, x) => ({ ars: a.ars.add(x.costo.pagado.ars), usd: a.usd.add(x.costo.pagado.usd), n: a.n + x.costo.pagado.pagos }), { ars: new Decimal(0), usd: new Decimal(0), n: 0 }); const falta = k.contratos.reduce((a, x) => ({ ars: a.ars.add(x.costo.pendiente.ars), usd: a.usd.add(x.costo.pendiente.usd) }), { ars: new Decimal(0), usd: new Decimal(0) }); return <p className="text-xs text-gray-600">Pagado {txt(pg, moneda)} ({pg.n} pago/s){falta.ars.gt(0) ? <> · falta ≈ {txt(falta, moneda)}</> : ""}</p>; })()}
+                  {k.estimado && k.contratos.length > 0 && <p className="text-xs text-gray-600">Valor estimado</p>}
                 </div>
               </div>
               <p className="mb-2 text-xs text-gray-600">

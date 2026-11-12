@@ -9,7 +9,7 @@ import { CampoMonto } from "@/components/CampoMonto";
 type Op = { valor: string; etiqueta: string };
 type Siembra = Awaited<ReturnType<typeof siembrasDeCampania>>[number];
 
-export function FormGastoAgricola({ campanias, campos, categorias, proveedores, campaniaInicial }: { campanias: Op[]; campos: Op[]; categorias: Op[]; proveedores: Op[]; campaniaInicial: string }) {
+export function FormGastoAgricola({ campanias, campos, categorias, proveedores, campaniaInicial, razones = [] }: { campanias: Op[]; campos: Op[]; categorias: Op[]; proveedores: Op[]; campaniaInicial: string; razones?: Op[] }) {
   const [estado, enviar, pendiente] = useActionState(guardarGasto, undefined);
   const [campania, setCampania] = useState(campaniaInicial);
   const [campo, setCampo] = useState("");
@@ -32,6 +32,7 @@ export function FormGastoAgricola({ campanias, campos, categorias, proveedores, 
         <div className="sm:col-span-2"><label className="etiqueta">Descripción *</label><input name="descripcion" className="input" placeholder="Ej. Alquiler campo El Ombú 2026/2027" /></div>
         <div><label className="etiqueta">Importe $ *</label><CampoMonto name="importe" className="input" /></div>
         <div><label className="etiqueta">Proveedor</label><select name="proveedorId" className="input"><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
+        {razones.length > 0 && <div><label className="etiqueta">Imputa a (razón social)</label><select name="razonSocialId" className="input" defaultValue={razones[0].valor}>{razones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>}
         <div><label className="etiqueta">Clase</label><select name="clase" className="input" defaultValue="INDIRECTO"><option value="DIRECTO">Directo</option><option value="INDIRECTO">Indirecto</option><option value="GENERAL">General</option></select></div>
       </fieldset>
       <fieldset className="tarjeta p-4">

@@ -143,20 +143,6 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
     if (c) datos.categoria = c.codigo;
   }
   if (def.slug === "categorias-gasto-flota" && !actual && typeof datos.nombre === "string") datos.codigo = await codigoDesdeNombre(datos.nombre);
-  // FB-178: campo mixto (agricultura y ganadería): la parte ganadera necesita su valor y sus hectáreas; las ha de las
-  // dos partes no pueden pasar la superficie del campo
-  if (def.slug === "campos") {
-    const v = (k: string) => (k in datos ? datos[k] : actual?.[k]) as unknown;
-    const n = (k: string) => { const x = v(k); return x === null || x === undefined || x === "" ? null : Number(String(x)); };
-    if (v("arrendamientoGanaderoForma")) {
-      if (n("arrendamientoGanaderoValorHa") === null) errores.arrendamientoGanaderoValorHa = "Cargá el valor por ha de la parte ganadera";
-      if (!n("arrendamientoGanaderoHa")) errores.arrendamientoGanaderoHa = "Cargá cuántas ha son ganaderas";
-      if (v("arrendamientoGanaderoForma") === "MONTO_HA" && !v("arrendamientoGanaderoMoneda")) errores.arrendamientoGanaderoMoneda = "Elegí la moneda";
-      if (v("arrendamientoGanaderoForma") === "GRANO_HA" && !v("arrendamientoGanaderoGrano")) errores.arrendamientoGanaderoGrano = "Elegí el grano";
-    } else if (n("arrendamientoGanaderoValorHa") !== null || n("arrendamientoGanaderoHa") !== null) errores.arrendamientoGanaderoForma = "Elegí la forma de la parte ganadera (o dejá vacíos su valor y sus ha)";
-    const tot = n("superficieTotal"), ha = (n("arrendamientoHa") ?? 0) + (n("arrendamientoGanaderoHa") ?? 0);
-    if (tot !== null && ha > tot + 0.001) errores.arrendamientoGanaderoHa = `Las ha agrícolas y ganaderas (${ha}) superan las ${tot} ha del campo`;
-  }
   if (def.slug === "siembras" && !errores.loteId && !errores.campaniaId && !errores.cultivoId) {
     const loteId = (datos.loteId ?? actual?.loteId) as number;
     const [lote, campania, cultivo] = await Promise.all([
