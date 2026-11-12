@@ -20,8 +20,8 @@ export async function opcionesIngreso(viajeActual?: number | null) {
       include: { origen: true, destino: true, chofer: true, camion: true, acoplado: true, transportista: true, cliente: true },
     }),
     prisma.precioServicioPlanta.findMany(),
-    // FB-168: dólar oficial venta BNA (cotizaciones del sistema) para proponerlo según la fecha del ingreso
-    prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
+    // FB-177: dólar BNA divisa venta (y el BCRA A 3500 de respaldo) para proponerlo según la fecha del ingreso
+    prisma.cotizacion.findMany({ where: { tipo: { in: ["DOLAR_DIVISA", "DOLAR_BCRA"] }, fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true, tipo: true } }),
     parametroNumero("IVA_SERVICIOS_PLANTA", 21),
   ]);
   return {
@@ -42,7 +42,7 @@ export async function opcionesIngreso(viajeActual?: number | null) {
       localidad: v.origen.nombre,
     })),
     precios: precios.map((p) => ({ servicio: p.servicio, clienteId: p.clienteId ? String(p.clienteId) : "", precio: p.precioUsd.toString(), desde: p.desde.toISOString().slice(0, 10) })),
-    dolares: dolares.map((d) => ({ fecha: d.fecha.toISOString().slice(0, 10), valor: d.valor.toString() })),
+    dolares: dolares.map((d) => ({ fecha: d.fecha.toISOString().slice(0, 10), valor: d.valor.toString(), bcra: d.tipo === "DOLAR_BCRA" })),
     iva,
   };
 }

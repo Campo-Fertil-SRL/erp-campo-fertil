@@ -80,7 +80,7 @@ describe("FB-160: planta — ingresos", () => {
     expect(await marcarIngresoPlanta(v.id, false, actor)).toMatch(/ya tiene su ingreso/);
   });
 
-  it("FB-168: sin dólar cargado toma el divisa venta BNA del día anterior (FB-173)", async () => {
+  it("FB-168: sin dólar cargado toma el divisa venta BNA del último día anterior al ingreso (FB-177)", async () => {
     await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR_DIVISA", fecha: new Date("2026-10-30T00:00:00Z"), valor: "1040", fuente: "BNA" }, { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-02T00:00:00Z"), valor: "1070", fuente: "BNA" }, { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-05T00:00:00Z"), valor: "1100", fuente: "BNA" }] });
     const r = await guardarIngreso(base({ tipoCambio: "" }), null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r.errores));

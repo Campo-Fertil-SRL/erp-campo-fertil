@@ -72,7 +72,7 @@ export default async function ServiciosPlanta({ searchParams }: { searchParams: 
             <label><span className="etiqueta">Pasar los tildados a</span><select name="estado" className="input w-auto" defaultValue="FACTURADO">{ESTADOS_SERVICIO.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
             <label><span className="etiqueta">N° de factura (si se facturó)</span><input name="numeroFactura" className="input w-48" /></label>
             <span className="w-full text-xs font-medium text-gray-700">Precio para este cliente (opcional, U$D por tonelada; secado por punto). Lo que dejes vacío queda como estaba en cada ingreso:</span>
-            {([["precioParitaria", "Paritaria"], ["precioSecado", "Secado"], ["precioFumigacion", "Fumigación"], ["precioInhibidor", "Inhibidor de olor"], ["tipoCambio", "Dólar oficial BNA"]] as const).map(([k, t]) => (
+            {([["precioParitaria", "Paritaria"], ["precioSecado", "Secado"], ["precioFumigacion", "Fumigación"], ["precioInhibidor", "Inhibidor de olor"], ["tipoCambio", "Dólar"]] as const).map(([k, t]) => (
               <label key={k}><span className="etiqueta">{t}</span><input name={k} className="input w-28 text-right" inputMode="decimal" /></label>
             ))}
             <button className="btn-primario">Aplicar</button>
