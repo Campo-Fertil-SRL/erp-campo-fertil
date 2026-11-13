@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarViaje, type EntradaViaje } from "@/lib/viajes/servicio";
 import { estadoEquipoDeViaje } from "@/lib/viajes/calculos";
 import { guardarPrioridades } from "@/lib/flota/prioridad";
-import { interpretarBcra, interpretarDivisaBna, interpretarHistoricoBna, interpretarIndiceNovillo, TablaCotizaciones } from "@/lib/cotizaciones";
+import { interpretarDivisaBna, interpretarHistoricoBna, interpretarIndiceNovillo, TablaCotizaciones } from "@/lib/cotizaciones";
 import { preciosPara } from "@/lib/planta/servicio";
 import { confirmarImportacionKm, prepararImportacionKm } from "@/lib/flota/kmMensual";
 import { kmSinViaje } from "@/lib/flota/kmSinViaje";
@@ -86,13 +86,6 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     expect(() => interpretarDivisaBna("<html>sin tabla</html>")).toThrow(/divisas/);
   });
 
-  it("FB-177: lee el dólar A 3500 de la API del BCRA (formato v3 y v4)", () => {
-    const v3 = { status: 200, results: [{ idVariable: 5, fecha: "2026-11-09", valor: 1420.5 }, { idVariable: 5, fecha: "2026-11-10", valor: 1425 }] };
-    const v4 = { status: 200, results: [{ idVariable: 5, detalle: [{ fecha: "2026-11-10", valor: 1425 }, { fecha: "2026-11-09", valor: 1420.5 }] }] };
-    for (const j of [v3, v4]) expect(interpretarBcra(j).map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()]).sort()).toEqual([["2026-11-09", "1420.5"], ["2026-11-10", "1425"]]);
-    expect(() => interpretarBcra({ status: 400, errorMessages: ["x"] })).toThrow(/formato/);
-  });
-
   it("FB-177: histórico del Banco Nación: una fila por día (con o sin fecha en la fila)", () => {
     const pedida = new Date("2026-11-10T00:00:00Z");
     const html = `<table><tr><th>Monedas</th><th>Compra</th><th>Venta</th><th>Fecha</th></tr>
@@ -104,17 +97,19 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     expect(() => interpretarHistoricoBna("<p>nada</p>", pedida)).toThrow();
   });
 
-  it("FB-177: planta toma el divisa BNA del día anterior y, si no hay, el BCRA de respaldo", async () => {
+  it("FB-177/192: planta toma el divisa BNA del último día anterior al ingreso (solo divisa)", async () => {
     const { guardarIngreso } = await import("@/lib/planta/servicio");
     const soja = (await prisma.productoCarga.findUniqueOrThrow({ where: { nombre: "Soja" } })).id;
     const prod = (await prisma.cliente.create({ data: { razonSocial: "Wagner" } })).id;
     const silo = (await prisma.siloPlanta.create({ data: { nombre: "Silo 1" } })).id;
     const ent = (fecha: string) => ({ fecha, productoId: String(soja), productorId: String(prod), operacion: "ACOPIO", kgSinMerma: "30000", mermaKg: "0", precioParitaria: "3", tipoCambio: "", siloId: String(silo) });
     const f = (t: string) => new Date(`${t}T00:00:00Z`);
-    await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR_BCRA", fecha: f("2026-11-05"), valor: "1400", fuente: "BCRA" }, { tipo: "DOLAR_DIVISA", fecha: f("2026-11-09"), valor: "1420", fuente: "BNA" }, { tipo: "DOLAR_BCRA", fecha: f("2026-11-09"), valor: "1418", fuente: "BCRA" }] });
+    await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR_DIVISA", fecha: f("2026-11-05"), valor: "1400", fuente: "BNA" }, { tipo: "DOLAR_DIVISA", fecha: f("2026-11-09"), valor: "1420", fuente: "BNA" }] });
     const tc = async (fecha: string) => { const r = await guardarIngreso(ent(fecha) as never, null, actor); if (!r.ok) throw new Error(JSON.stringify(r.errores)); return (await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } })).tipoCambio?.toString(); };
     expect(await tc("2026-11-10")).toBe("1420");
     expect(await tc("2026-11-06")).toBe("1400");
+    // Sin ningún divisa anterior no propone nada: pide cargarlo
+    expect(await guardarIngreso(ent("2026-11-01") as never, null, actor)).toMatchObject({ ok: false, errores: { tipoCambio: expect.any(String) } });
   });
 
   it("FB-191: índice novillo del mes (fila «Totales» del MAG), con fecha del último día del mes", () => {

@@ -73,10 +73,9 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
   let tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
   // FB-177: sin dólar cargado se toma el BNA divisa venta del último día anterior a la fecha del ingreso (en general, el
-  // del día anterior); si no hay ninguno, el BCRA A 3500 como respaldo
+  // del día anterior). Solo el divisa BNA (FB-192: se sacó el BCRA A 3500)
   if (tipoCambio === null && !e.tipoCambio && fecha) {
-    const d = (await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } }))
-      ?? (await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_BCRA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } }));
+    const d = await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } });
     if (d) tipoCambio = Number(d.valor.toString());
   }
   if (x.estadoServicios && !ESTADOS_SERVICIO.some(([k]) => k === x.estadoServicios)) e.estadoServicios = "Estado inválido";

@@ -19,9 +19,8 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
   // FB-168/177: dólar propuesto según la fecha del ingreso, tomado de las cotizaciones del sistema (editable).
   // Se propone solo mientras no se lo cambie a mano; cambiándolo, queda el que se escribió.
-  // FB-177: BNA divisa venta del último día ANTES de la fecha del ingreso (en general, el del día anterior); si no hay
-  // ninguno, el BCRA A 3500 de respaldo
-  const dolarDe = (fecha?: string) => (fecha ? ([...o.dolares].reverse().find((d) => !d.bcra && d.fecha < fecha) ?? [...o.dolares].reverse().find((d) => d.bcra && d.fecha < fecha)) : undefined);
+  // FB-177: BNA divisa venta del último día ANTES de la fecha del ingreso (en general, el del día anterior)
+  const dolarDe = (fecha?: string) => (fecha ? [...o.dolares].reverse().find((d) => d.fecha < fecha) : undefined);
   const auto = useRef(!inicial.tipoCambio);
   const ultimoAuto = useRef("");
   useEffect(() => {
@@ -149,7 +148,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         <div>
           {Campo({ k: "tipoCambio", label: "Dólar BNA divisa venta (día anterior)", modo: "decimal" })}
           {!dolarSugerido && v.fecha && <p className="mt-1 text-xs text-amber-700">Todavía no está el dólar divisa BNA anterior a esta fecha (se trae solo de internet; revisá Cotizaciones). Mientras tanto se puede escribir acá.</p>}
-          {dolarSugerido && <p className="mt-1 text-xs text-gray-600">{dolarSugerido.bcra ? "BCRA A 3500 (no hay divisa BNA)" : "BNA divisa venta"} del {dolarSugerido.fecha.split("-").reverse().join("/")}: {dolarSugerido.valor.replace(".", ",")}{n(v.tipoCambio) !== Number(dolarSugerido.valor) && <> · <button type="button" className="text-marca-700 underline" onClick={() => { auto.current = true; ultimoAuto.current = dolarSugerido.valor.replace(".", ","); set("tipoCambio", ultimoAuto.current); }}>usar este</button></>}</p>}
+          {dolarSugerido && <p className="mt-1 text-xs text-gray-600">BNA divisa venta del {dolarSugerido.fecha.split("-").reverse().join("/")}: {dolarSugerido.valor.replace(".", ",")}{n(v.tipoCambio) !== Number(dolarSugerido.valor) && <> · <button type="button" className="text-marca-700 underline" onClick={() => { auto.current = true; ultimoAuto.current = dolarSugerido.valor.replace(".", ","); set("tipoCambio", ultimoAuto.current); }}>usar este</button></>}</p>}
         </div>
         <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
         <Dato t="Secado">{usd(c.usdSecado)}</Dato>

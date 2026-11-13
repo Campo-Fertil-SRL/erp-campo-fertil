@@ -4,7 +4,7 @@
 // · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos), redondeados al entero
 //   (FB-168: 3,6 → 4; 3,4 → 3; 3,5 → 4): el secado se cobra por punto entero.
 // · Servicios en U$D (precio por tonelada): paritaria y fumigación = kg sin merma × precio / 1000;
-//   secado = kg sin merma × precio × puntos / 1000. Inhibidor de olor (FB-163): como la fumigación. En pesos con el dólar del ingreso (BCRA A 3500 propuesto, editable), más IVA.
+//   secado = kg sin merma × precio × puntos / 1000. Inhibidor de olor (FB-163): como la fumigación. En pesos con el dólar del ingreso (BNA divisa venta propuesto, editable), más IVA.
 import { Decimal } from "decimal.js";
 
 export const OPERACIONES: [string, string][] = [["PROPIO", "Propio (campo nuestro)"], ["ACOPIO", "Acopio de un tercero (sigue siendo de él)"], ["COMPRA", "Compra a un tercero"], ["CANJE", "Canje con un tercero"]];
