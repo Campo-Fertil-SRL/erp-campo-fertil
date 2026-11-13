@@ -140,7 +140,7 @@ export async function anularIngreso(ingresoId: number, motivo: string, usuarioId
 }
 
 /** Stock de la planta (FB-160): kilos con merma de los ingresos no anulados que entraron a planta (no los «directo»),
- *  por cereal, silo y dueño (propio, o cada tercero que lo tiene en acopio). Los egresos se restan cuando existan. */
+ *  por cereal, silo y dueño (propio, o cada tercero que lo tiene en acopio). Con los egresos: `stockConEgresos` (FB-184). */
 export async function stockPlanta() {
   const ingresos = await prisma.ingresoPlanta.groupBy({ by: ["productoId", "siloId", "operacion", "productorId"], where: { anulado: false, directo: false }, _sum: { kgConMerma: true }, _count: true });
   const [productos, silos, clientes] = await Promise.all([

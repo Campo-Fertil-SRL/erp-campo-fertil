@@ -1,0 +1,32 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requerirPermiso } from "@/lib/auth";
+import { anularEgreso, guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
+
+export type EstadoEgreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
+
+/** FB-184: alta o edición de un egreso de planta (todo se vuelve a validar en el servidor). */
+export async function guardarEgresoAccion(id: number | null, _p: EstadoEgreso, f: FormData): Promise<EstadoEgreso> {
+  const valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
+  const silos = Object.fromEntries(Object.entries(valores).filter(([k]) => /^silo_\d+$/.test(k)).map(([k, v]) => [k.slice(5), v]));
+  let nuevoId: number;
+  try {
+    const u = await requerirPermiso(id ? "planta.editar" : "planta.crear");
+    const r = await guardarEgreso({ ...(valores as unknown as EntradaEgreso), silos }, id, u.id);
+    if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
+    nuevoId = r.id;
+  } catch (e) { return { mensaje: (e as Error).message, valores }; }
+  revalidatePath("/planta/egresos");
+  revalidatePath("/planta/stock");
+  redirect(`/planta/egresos/${nuevoId}?ok=${id ? "editado" : "creado"}`);
+}
+
+export async function anularEgresoAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("planta.anular");
+  const r = await anularEgreso(id, String(f.get("motivo") ?? ""), u.id);
+  if (!r.ok) redirect(`/planta/egresos/${id}?error=${encodeURIComponent(r.error)}`);
+  revalidatePath("/planta/egresos");
+  revalidatePath("/planta/stock");
+  redirect(`/planta/egresos/${id}?ok=anulado`);
+}

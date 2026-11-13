@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.57.0 — Planta: egresos (2026-11-13)
+- **Egresos de planta** (FB-184): nuevo ítem **Planta → Egresos** para registrar cada camión que sale con cereal. Datos del egreso (fecha, cereal, **de quién es el cereal** —Campo Fértil o un tercero en acopio—, romaneo, carta de porte, CTG, contrato, directo), **kilos netos que salen** y de **qué silo(s)** (pueden ser varios; los kg de los silos tienen que sumar los netos; en cada silo se ve cuánto hay de ese cereal y dueño), transporte y destino (transporte, chofer, patente, destino, localidad, remitente comercial, cupo, entregador).
+- **En destino** (se completa después): kg **descargados en destino** (desc. puerto), kg **aplicados** (con merma por manipuleo o por factor) y la diferencia, humedad, PH, proteína y **factor** (según el análisis de cada camión).
+- **Flete** (cuando lo paga Campo Fértil): km, tarifa por tonelada, neto (tarifa × toneladas descargadas, o netas si todavía no están), IVA, total, otros, N° y vencimiento de la factura. Más adelante se vincula con Transporte.
+- **Stock de cereal**: ahora es lo que entró menos lo que salió, por cereal, silo y dueño (con columnas Entró / Salió / Stock). Los egresos directo o anulados no descuentan.
+- El **contrato** por ahora es un dato del egreso; el apartado de contratos (control de lo entregado de cada uno) viene después.
+
 ## v0.56.1 — Ficha del campo: orden (2026-11-13)
 - **Ficha del campo** (FB-185): el botón **«Lotes y cultivos →»** pasa arriba, junto a Desactivar; la sección **«Otros»** (observaciones) va al final, después de los contratos de arrendamiento. Se guarda igual que antes, con el botón Guardar (que queda al final).
 
