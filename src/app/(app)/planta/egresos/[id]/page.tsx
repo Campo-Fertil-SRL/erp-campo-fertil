@@ -1,0 +1,53 @@
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { tienePermiso } from "@/lib/auth-core";
+import { prisma } from "@/lib/db";
+import { Aviso, Encabezado, Insignia } from "@/components/ui";
+import { fecha, fechaInput } from "@/lib/formato";
+import { numeroEgreso, opcionesEgreso } from "@/lib/planta/egresos";
+import { parametroNumero } from "@/lib/viajes/consultas";
+import { FormEgreso } from "../FormEgreso";
+import { anularEgresoAccion, guardarEgresoAccion } from "../acciones";
+
+const MSJ: Record<string, string> = { creado: "Egreso guardado.", editado: "Cambios guardados.", anulado: "Egreso anulado." };
+
+export default async function FichaEgreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const u = await requerirPermisoPagina("planta.ver");
+  const id = Number((await params).id);
+  const sp = await searchParams;
+  const x = Number.isInteger(id) ? await prisma.egresoPlanta.findUnique({ where: { id }, include: { producto: true, titular: true, silos: true } }) : null;
+  if (!x) notFound();
+  const [o, iva] = await Promise.all([opcionesEgreso(), parametroNumero("IVA_FLETES", 21)]);
+  const s = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
+  const valores: Record<string, string> = {
+    fecha: fechaInput(x.fecha), romaneo: x.romaneo ?? "", ctg: x.ctg ?? "", cartaPorte: x.cartaPorte ?? "", contrato: x.contrato ?? "",
+    productoId: String(x.productoId), titularId: String(x.titularId), directo: x.directo ? "1" : "",
+    chofer: x.chofer ?? "", transporte: x.transporte ?? "", patente: x.patente ?? "", destino: x.destino ?? "", localidad: x.localidad ?? "",
+    remitenteComercial: x.remitenteComercial ?? "", cupo: x.cupo ?? "", entregador: x.entregador ?? "",
+    kgNetos: String(x.kgNetos), kgDeclarados: s(x.kgDeclarados), humedad: s(x.humedad), ph: s(x.ph), observaciones: x.observaciones ?? "",
+    kgDescargados: s(x.kgDescargados), kgAplicados: s(x.kgAplicados), humedadDescarga: s(x.humedadDescarga), phDescarga: s(x.phDescarga),
+    proteina: s(x.proteina), factor: s(x.factor), obsDescarga: x.obsDescarga ?? "",
+    km: s(x.km), tarifaFlete: s(x.tarifaFlete), otrosFlete: s(x.otrosFlete), facturaFlete: x.facturaFlete ?? "", vtoFacturaFlete: x.vtoFacturaFlete ? fechaInput(x.vtoFacturaFlete) : "",
+    ...Object.fromEntries(x.silos.map((z) => [`silo_${z.siloId}`, String(z.kg)])),
+  };
+  // Al editar, lo que ya salió con este egreso vuelve a contar como disponible en su silo
+  const propios = x.anulado || x.directo ? {} : Object.fromEntries(x.silos.map((z) => [String(z.siloId), z.kg]));
+  const puedeEditar = !x.anulado && tienePermiso(u, "planta.editar");
+  return (
+    <>
+      <Encabezado titulo={`Egreso ${numeroEgreso(x.numero)}`} subtitulo={`${fecha(x.fecha)} · ${x.producto.nombre} · ${x.titular.razonSocial}${x.anulado ? " · ANULADO" : ""}`} volver="/planta/egresos">
+        {x.anulado && <Insignia color="red">Anulado</Insignia>}
+      </Encabezado>
+      {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
+      {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {x.anulado && <Aviso tipo="info">Anulado: {x.motivoAnulacion}. No descuenta stock.</Aviso>}
+      {puedeEditar ? <FormEgreso opciones={o} valores={valores} propios={propios} accion={guardarEgresoAccion.bind(null, x.id)} cancelar="/planta/egresos" iva={iva} /> : <Aviso tipo="info">{x.anulado ? "Un egreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {!x.anulado && tienePermiso(u, "planta.anular") && (
+        <form action={anularEgresoAccion.bind(null, x.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
+          <label className="block flex-1"><span className="etiqueta">Anular el egreso (deja de descontar stock)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
+          <button className="btn-peligro">Anular</button>
+        </form>
+      )}
+    </>
+  );
+}

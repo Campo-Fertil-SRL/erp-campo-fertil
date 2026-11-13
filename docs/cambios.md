@@ -1,5 +1,19 @@
 # Registro de cambios
 
+## v0.57.0 — Planta: egresos (2026-11-13)
+- **Egresos de planta** (FB-184): nuevo ítem **Planta → Egresos** para registrar cada camión que sale con cereal. Datos del egreso (fecha, cereal, **de quién es el cereal** —Campo Fértil o un tercero en acopio—, romaneo, carta de porte, CTG, contrato, directo), **kilos netos que salen** y de **qué silo(s)** (pueden ser varios; los kg de los silos tienen que sumar los netos; en cada silo se ve cuánto hay de ese cereal y dueño), transporte y destino (transporte, chofer, patente, destino, localidad, remitente comercial, cupo, entregador).
+- **En destino** (se completa después): kg **descargados en destino** (desc. puerto), kg **aplicados** (con merma por manipuleo o por factor) y la diferencia, humedad, PH, proteína y **factor** (según el análisis de cada camión).
+- **Flete** (cuando lo paga Campo Fértil): km, tarifa por tonelada, neto (tarifa × toneladas descargadas, o netas si todavía no están), IVA, total, otros, N° y vencimiento de la factura. Más adelante se vincula con Transporte.
+- **Stock de cereal**: ahora es lo que entró menos lo que salió, por cereal, silo y dueño (con columnas Entró / Salió / Stock). Los egresos directo o anulados no descuentan.
+- **Se sacó el dólar BCRA (Com. A 3500)** (FB-192): ya no se descarga ni se usa como respaldo en planta; queda solo el **dólar divisa venta del Banco Nación** (del último día anterior al ingreso, editable). Los valores BCRA que se hayan bajado quedan guardados pero no se usan ni se muestran.
+- **Índice novillo automático** (FB-191): las cotizaciones traen solas el **Índice Novillo del mes** del Mercado Agroganadero (el de la fila «Totales», ej. octubre 2026: 4.186,564), guardado con fecha del último día del mes. Se usa para valuar los arrendamientos en kg de carne por ha: un pago se valúa con el último índice mensual (ej. un pago de noviembre, con el de octubre). En Cotizaciones se ve si se pudo traer; si no, se carga a mano (tipo «Índice novillo (MAG, del mes)», con fecha del último día del mes).
+- **Ingreso a planta: viajes del día** (FB-190): el campo Viaje ofrece solo los viajes del cereal **de la misma fecha que el ingreso** (marcados «Ingreso en planta»); si no hay ninguno ese día, lo avisa.
+- **Ingreso a planta: merma por humedad** (FB-189): la merma se propone sola con los puntos de humedad: kg de descarga − kg × (100 − puntos) / 100, o sea kg × puntos / 100 (ej. 31.800 kg con 4 puntos → 1.272 kg de merma y 30.528 kg con merma). Se puede escribir otra a mano (queda la escrita). Si se guarda vacía, se usa la calculada. Los ingresos ya guardados no cambian.
+- **Lotes y cultivos** (FB-188): las fechas de cada cultivo se muestran tal como están cargadas; si no tiene, dice «Sin fecha» (antes mostraba las de la campaña como estimadas). En «Cambiar fechas» se pueden dejar vacías la de inicio y la de fin.
+- **Cuenta corriente de choferes** (FB-187): cuando en una orden de pago se paga menos y queda un pendiente, la descripción nombra solo la última liquidación (ej. «Pendiente de la liquidación L-00037 (orden de pago OPC-00011)»), sin el detalle de cada ajuste. Rige para las órdenes nuevas.
+- **Contratos de arrendamiento**: en «Imputa a (razón social)» Campo Fértil SRL aparecía dos veces; ahora cada razón social aparece una sola vez (FB-186).
+- El **contrato** por ahora es un dato del egreso; el apartado de contratos (control de lo entregado de cada uno) viene después.
+
 ## v0.56.1 — Ficha del campo: orden (2026-11-13)
 - **Ficha del campo** (FB-185): el botón **«Lotes y cultivos →»** pasa arriba, junto a Desactivar; la sección **«Otros»** (observaciones) va al final, después de los contratos de arrendamiento. Se guarda igual que antes, con el botón Guardar (que queda al final).
 

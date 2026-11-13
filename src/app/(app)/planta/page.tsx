@@ -33,6 +33,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
   return (
     <>
       <Encabezado titulo="Planta · Ingresos" subtitulo="Cereal que entra a la planta (o va directo al cliente), con lo declarado, lo medido y los servicios">
+        <Link href="/planta/egresos" className="btn-secundario">Egresos</Link>
         <Link href="/planta/stock" className="btn-secundario">Stock</Link>
         <Link href="/planta/servicios" className="btn-secundario">Servicios</Link>
         {tienePermiso(u, "planta.crear") && <Link href="/planta/nuevo" className="btn-primario">+ Nuevo ingreso</Link>}

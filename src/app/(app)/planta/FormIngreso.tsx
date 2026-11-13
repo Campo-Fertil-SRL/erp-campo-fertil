@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
-import { calcularIngreso, OPERACIONES } from "@/lib/planta/calculos";
+import { calcularIngreso, mermaPorHumedad, OPERACIONES, puntosHumedad } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
 import type { EstadoIngreso } from "./acciones";
 
@@ -19,9 +19,8 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
   // FB-168/177: dólar propuesto según la fecha del ingreso, tomado de las cotizaciones del sistema (editable).
   // Se propone solo mientras no se lo cambie a mano; cambiándolo, queda el que se escribió.
-  // FB-177: BNA divisa venta del último día ANTES de la fecha del ingreso (en general, el del día anterior); si no hay
-  // ninguno, el BCRA A 3500 de respaldo
-  const dolarDe = (fecha?: string) => (fecha ? ([...o.dolares].reverse().find((d) => !d.bcra && d.fecha < fecha) ?? [...o.dolares].reverse().find((d) => d.bcra && d.fecha < fecha)) : undefined);
+  // FB-177: BNA divisa venta del último día ANTES de la fecha del ingreso (en general, el del día anterior)
+  const dolarDe = (fecha?: string) => (fecha ? [...o.dolares].reverse().find((d) => d.fecha < fecha) : undefined);
   const auto = useRef(!inicial.tipoCambio);
   const ultimoAuto = useRef("");
   useEffect(() => {
@@ -34,6 +33,17 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   }, [v.fecha]);
   useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
   const dolarSugerido = dolarDe(v.fecha);
+  // FB-189: la merma se propone con los puntos de humedad (kg × puntos / 100) mientras no se la escriba a mano
+  const mermaAuto = useRef(!inicial.mermaKg);
+  const ultimaMerma = useRef("");
+  useEffect(() => {
+    if (!mermaAuto.current) return;
+    const m = mermaPorHumedad(n(v.kgSinMerma) ?? 0, puntosHumedad(n(v.humedad), n(v.humedadFinal)));
+    const valor = m ? String(m) : "";
+    ultimaMerma.current = valor;
+    setV((p) => (p.mermaKg === valor ? p : { ...p, mermaKg: valor }));
+  }, [v.kgSinMerma, v.humedad, v.humedadFinal]);
+  useEffect(() => { if ((v.mermaKg ?? "") !== ultimaMerma.current) mermaAuto.current = false; }, [v.mermaKg]);
   // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
   // FB-173: precio vigente a la fecha del ingreso; para Campo Fértil el suyo (si lo tiene), para un tercero el general
   const esInterno = (id?: string) => !!o.productores.find((x) => x.valor === id)?.interno;
@@ -95,7 +105,9 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Flete y documentación</legend>
         <div className="sm:col-span-2 lg:col-span-4">
-          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={v.productoId ? o.viajes.filter((x) => x.productoId === v.productoId) : o.viajes} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder={v.productoId ? "Escribí el N° de viaje, chofer o CTG… (viajes marcados «Ingreso en planta» de este cereal; vacío si el flete lo pone el productor)" : "Elegí primero el cereal para ver sus viajes"} />
+          <Combo id="viajeId" name="viajeId" label="Viaje (si el flete es nuestro o de un fletero cargado en Transporte)" opciones={o.viajes.filter((x) => x.valor === v.viajeId || ((!v.productoId || x.productoId === v.productoId) && (!v.fecha || x.fecha === v.fecha)))} valor={v.viajeId ?? ""} onChange={elegirViaje} error={err.viajeId} placeholder={v.productoId ? "Escribí el N° de viaje, chofer o CTG… (viajes marcados «Ingreso en planta» de este cereal y de la fecha del ingreso; vacío si el flete lo pone el productor)" : "Elegí primero el cereal para ver sus viajes"} />
+          {/* FB-190: solo los viajes del día del ingreso */}
+          {v.productoId && v.fecha && !v.viajeId && !o.viajes.some((x) => x.productoId === v.productoId && x.fecha === v.fecha) && <p className="mt-1 text-xs text-gray-600">No hay viajes de este cereal marcados «Ingreso en planta» del {v.fecha.split("-").reverse().join("/")}.</p>}
           {viaje && <p className="mt-1 text-xs text-marca-700">Transporte: {viaje.transporte}{viaje.chofer ? ` · Chofer: ${viaje.chofer}` : ""}{viaje.patente ? ` · ${viaje.patente}` : ""}. La tarifa, los km y la facturación del flete están en el viaje.</p>}
         </div>
         {!v.viajeId && <>{Campo({ k: "transporte", label: "Transporte (a cargo del productor)" })}{Campo({ k: "chofer", label: "Chofer" })}{Campo({ k: "patente", label: "Patente" })}</>}
@@ -116,7 +128,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
-        {Campo({ k: "mermaKg", label: "Merma (kg)", modo: "numeric" })}
+        {Campo({ k: "mermaKg", label: "Merma (kg) · se propone por humedad: kg × puntos / 100", modo: "numeric" })}
         <Dato t="Kg con merma (a liquidar)">{kg(c.kgConMerma)}{difDeclarado !== null && difDeclarado !== 0 && <span className={`ml-2 text-xs ${difDeclarado < 0 ? "text-red-700" : "text-gray-600"}`}>({difDeclarado > 0 ? "+" : ""}{kg(difDeclarado)} kg vs. declarado)</span>}</Dato>
         {Sel({ k: "siloId", label: "Silo", lista: o.silos, vacio: v.directo === "1" ? "No entra (directo)" : "—" })}
         {Campo({ k: "humedad", label: "Humedad %", modo: "decimal" })}
@@ -136,7 +148,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         <div>
           {Campo({ k: "tipoCambio", label: "Dólar BNA divisa venta (día anterior)", modo: "decimal" })}
           {!dolarSugerido && v.fecha && <p className="mt-1 text-xs text-amber-700">Todavía no está el dólar divisa BNA anterior a esta fecha (se trae solo de internet; revisá Cotizaciones). Mientras tanto se puede escribir acá.</p>}
-          {dolarSugerido && <p className="mt-1 text-xs text-gray-600">{dolarSugerido.bcra ? "BCRA A 3500 (no hay divisa BNA)" : "BNA divisa venta"} del {dolarSugerido.fecha.split("-").reverse().join("/")}: {dolarSugerido.valor.replace(".", ",")}{n(v.tipoCambio) !== Number(dolarSugerido.valor) && <> · <button type="button" className="text-marca-700 underline" onClick={() => { auto.current = true; ultimoAuto.current = dolarSugerido.valor.replace(".", ","); set("tipoCambio", ultimoAuto.current); }}>usar este</button></>}</p>}
+          {dolarSugerido && <p className="mt-1 text-xs text-gray-600">BNA divisa venta del {dolarSugerido.fecha.split("-").reverse().join("/")}: {dolarSugerido.valor.replace(".", ",")}{n(v.tipoCambio) !== Number(dolarSugerido.valor) && <> · <button type="button" className="text-marca-700 underline" onClick={() => { auto.current = true; ultimoAuto.current = dolarSugerido.valor.replace(".", ","); set("tipoCambio", ultimoAuto.current); }}>usar este</button></>}</p>}
         </div>
         <Dato t="Paritaria">{usd(c.usdParitaria)}</Dato>
         <Dato t="Secado">{usd(c.usdSecado)}</Dato>

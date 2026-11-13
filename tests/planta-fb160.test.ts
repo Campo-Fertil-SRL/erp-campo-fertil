@@ -89,6 +89,18 @@ describe("FB-160: planta — ingresos", () => {
     expect(op.dolares.map((d) => d.valor)).toEqual(["1040", "1070", "1100"]);
   });
 
+  it("FB-189: sin merma cargada se propone la de humedad (kg × puntos / 100); la escrita a mano manda", async () => {
+    const { mermaPorHumedad, puntosHumedad } = await import("@/lib/planta/calculos");
+    expect(mermaPorHumedad(31800, puntosHumedad(15.9, 12))).toBe(1272); // 4 puntos → 30.528 kg con merma
+    const r = await guardarIngreso(base({ kgSinMerma: "31800", mermaKg: "", humedad: "15,9", humedadFinal: "12" }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const i = await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } });
+    expect([i.mermaKg, i.kgConMerma, i.puntos?.toString()]).toEqual([1272, 30528, "4"]);
+    const m = await guardarIngreso(base({ kgSinMerma: "31800", mermaKg: "0", humedad: "15,9", humedadFinal: "12" }), null, actor);
+    if (!m.ok) throw new Error(JSON.stringify(m.errores));
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: m.id } })).mermaKg).toBe(0);
+  });
+
   it("FB-163: inhibidor de olor (kg sin merma × precio / 1000) y precio del cliente al facturar", async () => {
     const c = calcularIngreso({ kgSinMerma: 30000, mermaKg: 0, humedad: null, humedadFinal: null, precioParitaria: 3, precioSecado: null, precioFumigacion: null, precioInhibidor: 1.2, tipoCambio: 1000, alicuotaIva: 21 });
     expect([c.usdInhibidor.toString(), c.totalUsd.toString(), c.total.toString()]).toEqual(["36", "126", "152460"]);

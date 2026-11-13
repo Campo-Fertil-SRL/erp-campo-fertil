@@ -18,6 +18,7 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Planta",
     items: [
       { href: "/planta", etiqueta: "Ingresos", permiso: "planta.ver" },
+      { href: "/planta/egresos", etiqueta: "Egresos", permiso: "planta.ver" },
       { href: "/planta/stock", etiqueta: "Stock de cereal", permiso: "planta.ver" },
       { href: "/planta/servicios", etiqueta: "Servicios a productores", permiso: "planta.ver" },
       { href: "/silos-planta", etiqueta: "Silos", permiso: "planta.ver" },

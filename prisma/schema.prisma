@@ -148,6 +148,7 @@ model Cliente {
   reglasComisionChofer ReglaComisionChofer[]
 
   ingresosPlanta IngresoPlanta[] // FB-160: productor de los ingresos a planta
+  egresosPlanta  EgresoPlanta[] // FB-184: titular de los egresos de planta
   preciosPlanta  PrecioServicioPlanta[]
   ingresosFlota  IngresoFlota[] // FB-161
 
@@ -596,6 +597,7 @@ model ProductoCarga {
   reglasComisionChofer ReglaComisionChofer[]
 
   ingresosPlanta IngresoPlanta[]
+  egresosPlanta  EgresoPlanta[]
   silos          SiloPlanta[]
 
   @@map("productos_carga")
@@ -2009,14 +2011,15 @@ model Distancia {
 
 /// Silo o celda de la planta.
 model SiloPlanta {
-  id            Int             @id @default(autoincrement())
-  nombre        String          @unique
-  capacidadKg   Int?            @map("capacidad_kg")
-  productoId    Int?            @map("producto_id") // cereal habitual (informativo)
-  producto      ProductoCarga?  @relation(fields: [productoId], references: [id])
+  id            Int                @id @default(autoincrement())
+  nombre        String             @unique
+  capacidadKg   Int?               @map("capacidad_kg")
+  productoId    Int?               @map("producto_id") // cereal habitual (informativo)
+  producto      ProductoCarga?     @relation(fields: [productoId], references: [id])
   observaciones String?
-  activo        Boolean         @default(true)
+  activo        Boolean            @default(true)
   ingresos      IngresoPlanta[]
+  egresos       EgresoPlantaSilo[]
 
   @@map("silos_planta")
 }
@@ -2288,4 +2291,76 @@ model RazonSocial {
   gastosAgroCiclo GastoAgroCiclo[]
 
   @@map("razones_sociales")
+}
+
+/// FB-184: egreso de cereal de la planta (camión que sale hacia el puerto o el comprador). Sale del stock de un dueño
+/// (propio = Campo Fértil, o un tercero en acopio), de uno o varios silos. «Directo»: no pasó por la planta (no
+/// descuenta stock). El flete se carga cuando lo paga Campo Fértil (después se va a vincular con Transporte).
+model EgresoPlanta {
+  id                 Int           @id @default(autoincrement())
+  numero             Int           @unique @default(autoincrement())
+  fecha              DateTime      @db.Date
+  romaneo            String?
+  ctg                String?
+  cartaPorte         String?       @map("carta_porte")
+  contrato           String? // por ahora texto (después: apartado de contratos)
+  productoId         Int           @map("producto_id")
+  producto           ProductoCarga @relation(fields: [productoId], references: [id])
+  titularId          Int           @map("titular_id") // dueño del cereal (titular de la carta de porte): Campo Fértil o un tercero
+  titular            Cliente       @relation(fields: [titularId], references: [id])
+  chofer             String?
+  transporte         String?
+  patente            String?
+  destino            String?
+  localidad          String?
+  remitenteComercial String?       @map("remitente_comercial")
+  cupo               String?
+  entregador         String?
+  directo            Boolean       @default(false)
+  kgNetos            Int           @map("kg_netos") // los que salen de la planta
+  kgDeclarados       Int?          @map("kg_declarados")
+  humedad            Decimal?      @db.Decimal(5, 2) // humedad al egreso
+  ph                 Decimal?      @db.Decimal(6, 2)
+  observaciones      String?
+  // En destino: lo que descargan los camiones (siempre hay diferencia con lo pesado acá) y lo aplicado (con merma
+  // por manipuleo o por factor, según el destino)
+  kgDescargados      Int?          @map("kg_descargados") // «Desc. Puerto»
+  kgAplicados        Int?          @map("kg_aplicados")
+  humedadDescarga    Decimal?      @map("humedad_descarga") @db.Decimal(5, 2)
+  phDescarga         Decimal?      @map("ph_descarga") @db.Decimal(6, 2)
+  proteina           Decimal?      @db.Decimal(6, 2)
+  factor             Decimal?      @db.Decimal(6, 2) // %
+  obsDescarga        String?       @map("obs_descarga")
+  // Flete (cuando lo paga Campo Fértil): neto = tarifa por tonelada × t (descargadas, o netas si no hay)
+  km                 Int?
+  tarifaFlete        Decimal?      @map("tarifa_flete") @db.Decimal(14, 2)
+  netoFlete          Decimal?      @map("neto_flete") @db.Decimal(14, 2)
+  ivaFlete           Decimal?      @map("iva_flete") @db.Decimal(14, 2)
+  totalFlete         Decimal?      @map("total_flete") @db.Decimal(14, 2)
+  otrosFlete         Decimal?      @map("otros_flete") @db.Decimal(14, 2)
+  facturaFlete       String?       @map("factura_flete")
+  vtoFacturaFlete    DateTime?     @map("vto_factura_flete") @db.Date
+  anulado            Boolean       @default(false)
+  motivoAnulacion    String?       @map("motivo_anulacion")
+  usuarioId          Int?          @map("usuario_id")
+  creadoEn           DateTime      @default(now()) @map("creado_en")
+  actualizadoEn      DateTime      @updatedAt @map("actualizado_en")
+
+  silos EgresoPlantaSilo[]
+
+  @@index([fecha])
+  @@map("egresos_planta")
+}
+
+/// FB-184: de qué silo(s) sale cada egreso y cuántos kg de cada uno.
+model EgresoPlantaSilo {
+  id       Int          @id @default(autoincrement())
+  egresoId Int          @map("egreso_id")
+  egreso   EgresoPlanta @relation(fields: [egresoId], references: [id], onDelete: Cascade)
+  siloId   Int          @map("silo_id")
+  silo     SiloPlanta   @relation(fields: [siloId], references: [id])
+  kg       Int
+
+  @@unique([egresoId, siloId])
+  @@map("egresos_planta_silos")
 }

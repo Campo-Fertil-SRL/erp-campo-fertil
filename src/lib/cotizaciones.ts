@@ -8,13 +8,12 @@ import { prisma } from "./db";
 export const TIPOS_COTIZACION = {
   DOLAR: { etiqueta: "Dólar venta (Banco Nación)", unidad: "$ por USD" },
   DOLAR_DIVISA: { etiqueta: "Dólar divisa venta (Banco Nación)", unidad: "$ por USD" }, // FB-173/177: servicios de planta
-  DOLAR_BCRA: { etiqueta: "Dólar mayorista BCRA (Com. A 3500)", unidad: "$ por USD" }, // FB-177: respaldo para planta
   SOJA: { etiqueta: "Soja (pizarra Rosario)", unidad: "$ por tonelada" },
   MAIZ: { etiqueta: "Maíz (pizarra Rosario)", unidad: "$ por tonelada" },
   TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
   GIRASOL: { etiqueta: "Girasol (pizarra Rosario)", unidad: "$ por tonelada" },
   SORGO: { etiqueta: "Sorgo (pizarra Rosario)", unidad: "$ por tonelada" },
-  CARNE: { etiqueta: "Carne (novillo)", unidad: "$ por kg" },
+  CARNE: { etiqueta: "Índice novillo (MAG, del mes)", unidad: "$ por kg" }, // FB-191: se guarda con fecha del último día del mes
 } as const;
 export type TipoCotizacion = keyof typeof TIPOS_COTIZACION;
 export const GRANOS = ["SOJA", "MAIZ", "TRIGO", "GIRASOL", "SORGO"] as const;
@@ -61,7 +60,8 @@ export class TablaCotizaciones {
     const f = dia(fecha);
     const nombre = esTipoCotizacion(tipo) ? TIPOS_COTIZACION[tipo].etiqueta : tipo;
     if (!c) return { error: `No hay cotización de ${nombre} para el ${fmt(f)}: cargala en Agricultura → Cotizaciones` };
-    if (f.getTime() - c.fecha.getTime() > MAX_DIAS_ATRAS * DIA) return { error: `La última cotización de ${nombre} antes del ${fmt(f)} es del ${fmt(c.fecha)}: cargá la de ese día en Agricultura → Cotizaciones` };
+    // FB-191: el índice novillo es mensual (fecha del último día del mes): vale hasta dos meses
+    if (f.getTime() - c.fecha.getTime() > (tipo === "CARNE" ? 62 : MAX_DIAS_ATRAS) * DIA) return { error: `La última cotización de ${nombre} antes del ${fmt(f)} es del ${fmt(c.fecha)}: cargá la de ese día en Agricultura → Cotizaciones` };
     return c;
   }
   ultima(tipo: string): ValorCotizacion | null {
@@ -124,6 +124,28 @@ export function valuar(
 export const FUENTE_DOLAR = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
 export const FUENTE_PIZARRA = "https://www.cac.bcr.com.ar/es/precios-de-pizarra";
 export const FUENTE_DIVISA = "https://www.bna.com.ar/Personas";
+/** FB-191: Índice Novillo del Mercado Agroganadero (Cañuelas). Se toma el del mes (fila «Totales»). */
+export const FUENTE_NOVILLO = "https://www.mercadoagroganadero.com.ar/dll/hacienda2.dll/haciinfo000013";
+
+/**
+ * FB-191: lee la tabla del Índice Novillo del MAG: una fila por día (fecha, cabezas, importe, índice) y «Totales» al
+ * final, cuyo índice (3 decimales, ej. 4.186,564) es el del mes. Devuelve ese valor con fecha del último día del mes
+ * de la tabla (el mes de la última fecha que aparece). Si la página cambia y no se encuentra, error (se carga a mano).
+ */
+export function interpretarIndiceNovillo(html: string): { fecha: Date; valor: Decimal } {
+  const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  const fechas = [...texto.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g)].map((m) => Date.UTC(+m[3], +m[2] - 1, +m[1])).filter((t) => !Number.isNaN(t));
+  if (!fechas.length) throw new Error("no se encontraron las fechas en la tabla del índice novillo");
+  const ultima = new Date(Math.max(...fechas));
+  const i = texto.search(/\bTotales\b/i);
+  if (i < 0) throw new Error("no se encontró la fila «Totales» del índice novillo");
+  const tramo = texto.slice(i, i + 300);
+  const m = /\b\d{1,3}(?:\.\d{3})*,\d{3}\b/.exec(tramo); // el índice tiene 3 decimales (el importe, 2)
+  if (!m) throw new Error("no se encontró el índice del mes en «Totales»");
+  const valor = new Decimal(m[0].replace(/\./g, "").replace(",", "."));
+  if (valor.lte(0) || valor.gt(1e6)) throw new Error("índice novillo fuera de rango");
+  return { fecha: new Date(Date.UTC(ultima.getUTCFullYear(), ultima.getUTCMonth() + 1, 0)), valor };
+}
 
 /**
  * FB-173: dólar DIVISA venta del día de la página del Banco Nación (solapa «Divisas»): fecha de la cotización y valor
@@ -163,33 +185,6 @@ export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Da
 
 const DESDE_DOLAR = Date.UTC(2023, 0, 1);
 
-/**
- * FB-177: dólar mayorista de referencia del Banco Central (Comunicación A 3500), con historial. API pública del BCRA
- * (variable 5). Se aceptan las dos formas de respuesta conocidas: { results: [{ fecha, valor }] } (v3) y
- * { results: [{ idVariable, detalle: [{ fecha, valor }] }] } (v4).
- */
-export const ID_A3500 = 5;
-export const fuenteBcra = (version: "v4.0" | "v3.0", desde: string, hasta: string) => `https://api.bcra.gob.ar/estadisticas/${version}/monetarias/${ID_A3500}?desde=${desde}&hasta=${hasta}&limit=3000`;
-/** Respaldo si la API del BCRA no responde: dólar mayorista (misma forma que el oficial). */
-export const FUENTE_MAYORISTA = "https://api.argentinadatos.com/v1/cotizaciones/dolares/mayorista";
-
-export function interpretarBcra(json: unknown): { fecha: Date; valor: Decimal }[] {
-  const res = (json as { results?: unknown })?.results;
-  if (!Array.isArray(res)) throw new Error("la respuesta del BCRA no tiene el formato esperado");
-  const items: unknown[] = res.flatMap((r) => (Array.isArray((r as { detalle?: unknown })?.detalle) ? (r as { detalle: unknown[] }).detalle : [r]));
-  const filas: { fecha: Date; valor: Decimal }[] = [];
-  for (const x of items as { fecha?: unknown; valor?: unknown }[]) {
-    const t = typeof x?.fecha === "string" ? x.fecha : "";
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t) ?? /^(\d{2})\/(\d{2})\/(\d{4})/.exec(t);
-    if (!m) continue;
-    const f = m[1].length === 4 ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
-    const v = Number(x.valor);
-    if (!Number.isFinite(v) || v <= 0 || v > 100000) continue;
-    filas.push({ fecha: f, valor: new Decimal(String(x.valor)) });
-  }
-  if (!filas.length) throw new Error("la respuesta del BCRA no trae cotizaciones");
-  return filas;
-}
 
 /** Histórico del dólar oficial: [{ casa, compra, venta, fecha: "aaaa-mm-dd" }] → filas con el valor de venta. */
 export function interpretarDolar(json: unknown): { fecha: Date; valor: Decimal }[] {
@@ -255,7 +250,7 @@ async function bajar(url: string, tipo: "json" | "texto") {
   return tipo === "json" ? r.json() : r.text();
 }
 
-export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string; bcra?: string }
+export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string; carne?: string }
 const CLAVE_ULTIMA = "cotizaciones.ultima_actualizacion";
 
 /** Trae dólar y pizarra. Sin «forzar», no vuelve a intentar si ya se intentó en las últimas 6 horas. */
@@ -265,23 +260,13 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     const ant = leerResultado(prev.valor);
     if (ant && Date.now() - new Date(ant.fecha).getTime() < 6 * 3600000) return null;
   }
-  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "", bcra: "" };
-  // FB-177: dólar BCRA A 3500, los últimos 120 días (completa solo los días que falten)
-  {
-    const iso = (d: Date) => d.toISOString().slice(0, 10);
-    const hasta = iso(new Date()), desde = iso(new Date(Date.now() - 120 * 86400000));
-    const errores: string[] = [];
-    for (const [url, fuente, leer] of [[fuenteBcra("v4.0", desde, hasta), "BCRA", interpretarBcra], [fuenteBcra("v3.0", desde, hasta), "BCRA", interpretarBcra], [FUENTE_MAYORISTA, "MAYORISTA", interpretarDolar]] as const) {
-      try {
-        const filas = leer(await bajar(url, "json")).filter((f) => iso(f.fecha) >= desde);
-        const n = await guardar("DOLAR_BCRA", filas, fuente);
-        const ult = filas.reduce((a, b) => (b.fecha > a.fecha ? b : a));
-        res.bcra = `OK ${fmt(ult.fecha)}: ${ult.valor.toString()}${fuente === "BCRA" ? "" : " (respaldo: mayorista de argentinadatos)"}${n ? ` · ${n} día(s) nuevos` : ""}`;
-        break;
-      } catch (e) { errores.push((e as Error).message); }
-    }
-    if (!res.bcra) res.bcra = `No se pudo traer: ${errores.join("; ")}`;
-  }
+  const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "", carne: "" };
+  // FB-191: índice novillo del mes (MAG)
+  try {
+    const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto")));
+    const n = await guardar("CARNE", [k], "MAG");
+    res.carne = `OK ${fmt(k.fecha)}: ${k.valor.toString()}${n ? "" : " (ya estaba)"}`;
+  } catch (e) { res.carne = `No se pudo traer: ${(e as Error).message}`; }
   try {
     const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
     res.dolar = `OK (${n} día(s) nuevos)`;
@@ -331,8 +316,10 @@ export async function ultimaActualizacion(): Promise<ResultadoActualizacion | nu
 }
 
 // Texto legible en Configuración → Parámetros: "aaaa-mm-ddThh:mm:ssZ | Dólar: … | Pizarra: …"
-const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra} | Divisa: ${r.divisa ?? ""} | BCRA: ${r.bcra ?? ""}`;
+const escribirResultado = (r: ResultadoActualizacion) => `${r.fecha} | Dólar: ${r.dolar} | Pizarra: ${r.pizarra} | Divisa: ${r.divisa ?? ""} | Novillo: ${r.carne ?? ""}`;
 function leerResultado(v: string): ResultadoActualizacion | null {
-  const [fecha, dolar, pizarra, divisa, bcra] = v.split(" | ");
-  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, ""), divisa: (divisa ?? "").replace(/^Divisa: /, ""), bcra: (bcra ?? "").replace(/^BCRA: /, "") } : null;
+  // (los registros viejos pueden traer un campo «BCRA:» de antes: se ignora)
+  const partes = v.split(" | ").filter((x) => !x.startsWith("BCRA: "));
+  const [fecha, dolar, pizarra, divisa, carne] = partes;
+  return fecha && !Number.isNaN(new Date(fecha).getTime()) ? { fecha, dolar: (dolar ?? "").replace(/^Dólar: /, ""), pizarra: (pizarra ?? "").replace(/^Pizarra: /, ""), divisa: (divisa ?? "").replace(/^Divisa: /, ""), carne: (carne ?? "").replace(/^Novillo: /, "") } : null;
 }

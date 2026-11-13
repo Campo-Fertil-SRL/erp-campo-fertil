@@ -4,7 +4,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
-import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO } from "./calculos";
+import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO, mermaPorHumedad, puntosHumedad } from "./calculos";
 
 export type Errores = Record<string, string>;
 export const numeroIngreso = (n: number) => `I-${String(n).padStart(5, "0")}`;
@@ -58,23 +58,24 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   if (!OPERACIONES.some(([k]) => k === x.operacion)) e.operacion = "Elegí de quién es el cereal";
   const directo = x.directo === "1" || x.directo === "on" || x.directo === "true";
   const kgSinMerma = numero(x.kgSinMerma, "kgSinMerma", e, { entero: true, min: 1, max: 80000, req: "Cargá los kilos sin merma" });
-  const mermaKg = numero(x.mermaKg, "mermaKg", e, { entero: true, min: 0, max: 80000 }) ?? 0;
-  if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
+  // FB-189: sin merma cargada se toma la de humedad (kg × puntos / 100); la escrita a mano manda
+  const mermaEscrita = numero(x.mermaKg, "mermaKg", e, { entero: true, min: 0, max: 80000 });
   const kgDeclarado = numero(x.kgDeclarado, "kgDeclarado", e, { entero: true, min: 0, max: 80000 });
   const kgConMermaDeclarado = numero(x.kgConMermaDeclarado, "kgConMermaDeclarado", e, { entero: true, min: 0, max: 80000 });
   const mermaDeclarada = numero(x.mermaDeclarada, "mermaDeclarada", e, { entero: true, min: 0, max: 80000 });
   const humedad = numero(x.humedad, "humedad", e, { min: 0, max: 40 });
   const humedadFinal = numero(x.humedadFinal, "humedadFinal", e, { min: 0, max: 40 });
+  const mermaKg = mermaEscrita ?? mermaPorHumedad(kgSinMerma ?? 0, puntosHumedad(humedad, humedadFinal));
+  if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
   if (humedad !== null && humedadFinal !== null && humedadFinal > humedad) e.humedadFinal = "No puede ser mayor que la humedad de entrada";
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
   const precios = { precioParitaria: numero(x.precioParitaria, "precioParitaria", e, { min: 0, max: 10000 }), precioSecado: numero(x.precioSecado, "precioSecado", e, { min: 0, max: 10000 }), precioFumigacion: numero(x.precioFumigacion, "precioFumigacion", e, { min: 0, max: 10000 }), precioInhibidor: numero(x.precioInhibidor, "precioInhibidor", e, { min: 0, max: 10000 }) };
   let tipoCambio = numero(x.tipoCambio, "tipoCambio", e, { min: 0.0001, max: 1e7 });
   // FB-177: sin dólar cargado se toma el BNA divisa venta del último día anterior a la fecha del ingreso (en general, el
-  // del día anterior); si no hay ninguno, el BCRA A 3500 como respaldo
+  // del día anterior). Solo el divisa BNA (FB-192: se sacó el BCRA A 3500)
   if (tipoCambio === null && !e.tipoCambio && fecha) {
-    const d = (await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } }))
-      ?? (await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_BCRA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } }));
+    const d = await prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA", fecha: { lt: fecha } }, orderBy: { fecha: "desc" } });
     if (d) tipoCambio = Number(d.valor.toString());
   }
   if (x.estadoServicios && !ESTADOS_SERVICIO.some(([k]) => k === x.estadoServicios)) e.estadoServicios = "Estado inválido";
@@ -140,7 +141,7 @@ export async function anularIngreso(ingresoId: number, motivo: string, usuarioId
 }
 
 /** Stock de la planta (FB-160): kilos con merma de los ingresos no anulados que entraron a planta (no los «directo»),
- *  por cereal, silo y dueño (propio, o cada tercero que lo tiene en acopio). Los egresos se restan cuando existan. */
+ *  por cereal, silo y dueño (propio, o cada tercero que lo tiene en acopio). Con los egresos: `stockConEgresos` (FB-184). */
 export async function stockPlanta() {
   const ingresos = await prisma.ingresoPlanta.groupBy({ by: ["productoId", "siloId", "operacion", "productorId"], where: { anulado: false, directo: false }, _sum: { kgConMerma: true }, _count: true });
   const [productos, silos, clientes] = await Promise.all([
