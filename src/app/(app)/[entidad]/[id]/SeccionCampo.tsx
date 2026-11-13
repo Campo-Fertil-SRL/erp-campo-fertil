@@ -6,12 +6,13 @@ import { fecha, num } from "@/lib/formato";
 import { rendimiento } from "@/lib/agro/calculos";
 import { FormRapido } from "@/components/FormRapido";
 import { Insignia } from "@/components/ui";
-import { agregarCultivoAccion, agregarGanadoAccion, agregarLoteAccion, registrarCosechaAccion, terminarGanadoAccion } from "../../campos/acciones";
+import { agregarCultivoAccion, agregarGanadoAccion, agregarLoteAccion, cambiarFechasCultivoAccion, registrarCosechaAccion, terminarGanadoAccion } from "../../campos/acciones";
 import { intervaloSiembra, ocupacionEn, type Intervalo } from "@/lib/agro/ocupacion";
 
 const ESTADO: Record<string, [string, string]> = { PLANIFICADA: ["Planificada", "gray"], SEMBRADA: ["Sembrada", "green"], COSECHADA: ["Cosechada", "amber"], CERRADA: ["Cerrada", "gray"] };
 
-/** Lotes del campo con sus cultivos (varios por lote) y lo cosechado, por ciclo. Altas rápidas en la misma pantalla. */
+/** Lotes del campo con sus cultivos (varios por lote) y lo cosechado, por ciclo. Altas rápidas en la misma pantalla.
+ *  Desde FB-182 se ve en su propia pantalla (/campos/cultivos/:id), con las fechas de cada cultivo editables. */
 export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { campoId: number; ciclo?: string; permisos: string[] }) {
   const u = { permisos };
   const [campo, lotes, campanias, cultivos] = await Promise.all([
@@ -49,6 +50,8 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
   const puedeCosecha = tienePermiso(u, "cosechas.crear");
   const puedeEditarLote = tienePermiso(u, "lotes.editar");
   const puedeGanado = tienePermiso(u, "ganaderia.editar"); // la ganadería la lleva otra gente (FB-078)
+  const puedeFechas = tienePermiso(u, "siembras.editar");
+  const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
   const hoy = new Date().toISOString().slice(0, 10);
 
   return (
@@ -59,7 +62,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
           <div className="flex flex-wrap items-center gap-1 text-sm">
             <span className="text-gray-500">Ciclo:</span>
             {ciclos.map((c) => (
-              <Link key={c} href={`/campos/${campoId}?ciclo=${encodeURIComponent(c)}`} className={`rounded-full px-2.5 py-0.5 ${c === ciclo ? "bg-marca-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-marca-50"}`}>{c}</Link>
+              <Link key={c} href={`/campos/cultivos/${campoId}?ciclo=${encodeURIComponent(c)}`} className={`rounded-full px-2.5 py-0.5 ${c === ciclo ? "bg-marca-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-marca-50"}`}>{c}</Link>
             ))}
           </div>
         )}
@@ -112,7 +115,22 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                             <td className="font-medium"><Link className="text-marca-700 hover:underline" href={`/siembras/${s.id}`}>{s.cultivo.nombre}</Link></td>
                             <td>{s.campania.nombre}</td>
                             <td className="text-right">{num(s.superficieSembrada)}</td>
-                            <td className="whitespace-nowrap text-xs">{(() => { const i = intervaloSiembra(s); return `${fecha(i.ini)} → ${i.fin ? fecha(i.fin) : "—"}`; })()}{!s.fechaFin && !["COSECHADA", "CERRADA"].includes(s.estado) ? <span className="text-gray-500"> (estimado)</span> : ""}</td>
+                            <td className="whitespace-nowrap text-xs">
+                              {(() => { const i = intervaloSiembra(s); return `${fecha(i.ini)} → ${i.fin ? fecha(i.fin) : "—"}`; })()}{!s.fechaFin && !["COSECHADA", "CERRADA"].includes(s.estado) ? <span className="text-gray-500"> (estimado)</span> : ""}
+                              {/* FB-182: inicio (siembra) y fin (libera el lote) editables desde acá */}
+                              {puedeFechas && (
+                                <details className="mt-1">
+                                  <summary className="cursor-pointer text-marca-700">Cambiar fechas</summary>
+                                  <div className="mt-1">
+                                    <FormRapido accion={cambiarFechasCultivoAccion.bind(null, campoId, s.id)} boton="Guardar" campos={[
+                                      { nombre: "fechaSiembra", etiqueta: "Siembra (inicio)", tipo: "fecha", valor: iso(s.fechaSiembra), ancho: "w-40" },
+                                      { nombre: "fechaFin", etiqueta: "Libera el lote (fin)", tipo: "fecha", valor: iso(s.fechaFin), ancho: "w-40" },
+                                    ]} />
+                                    <p className="text-[11px] text-gray-500">Vacío: se toma la fecha de la campaña.</p>
+                                  </div>
+                                </details>
+                              )}
+                            </td>
                             <td><Insignia color={color}>{txt}</Insignia></td>
                             <td className="text-right">{tn.isZero() ? "—" : num(tn.toString())}</td>
                             <td className="text-right">{r.kgHa && !tn.isZero() ? num(r.kgHa.toString()) : "—"}</td>

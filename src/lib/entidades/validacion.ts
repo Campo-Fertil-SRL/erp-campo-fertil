@@ -69,9 +69,6 @@ function reglasEntidad(slug: string, d: Datos, e: Errores) {
     const tot = num("superficieTotal");
     const prod = num("superficieProductiva");
     if (tot !== null && prod !== null && prod > tot) e.superficieProductiva = "No puede superar la superficie total";
-    if (d.tenencia === "ALQUILADO" && !d.vencimientoContrato) e.vencimientoContrato = "Obligatorio para campos alquilados";
-    if (d.inicioContrato instanceof Date && d.vencimientoContrato instanceof Date && d.vencimientoContrato < d.inicioContrato)
-      e.vencimientoContrato = "Debe ser posterior al inicio";
   }
   if (slug === "lotes") {
     const s = num("superficie");

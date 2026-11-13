@@ -43,8 +43,9 @@ export async function vencimientos(): Promise<Vencimiento[]> {
   }
   for (const c of await prisma.chofer.findMany({ where: { activo: true, licenciaVencimiento: { lte: limite } } }))
     agregar({ origen: "Licencias", titulo: `Licencia de ${c.nombre} ${c.apellido}`, detalle: `Categoría ${c.licenciaCategoria ?? "—"} · vence ${fecha(c.licenciaVencimiento)}`, fecha: c.licenciaVencimiento, href: `/choferes/${c.id}` });
-  for (const c of await prisma.campo.findMany({ where: { activo: true, tenencia: "ALQUILADO", vencimientoContrato: { lte: limite } } }))
-    agregar({ origen: "Contratos", titulo: `Contrato del campo ${c.nombre}`, detalle: `vence ${fecha(c.vencimientoContrato)}`, fecha: c.vencimientoContrato, href: `/campos/${c.id}` });
+  // FB-181: el vencimiento está en cada contrato de arrendamiento del campo
+  for (const k of await prisma.contratoArrendamiento.findMany({ where: { activo: true, vencimiento: { not: null, lte: limite }, campo: { activo: true, tenencia: "ALQUILADO" } }, include: { campo: { select: { nombre: true } } } }))
+    agregar({ origen: "Contratos", titulo: `Contrato del campo ${k.campo.nombre}${k.arrendador ? ` (${k.arrendador})` : ""}`, detalle: `vence ${fecha(k.vencimiento)}`, fecha: k.vencimiento, href: `/campos/${k.campoId}#contratos` });
   for (const m of await prisma.movimientoStock.findMany({ where: { tipo: "INGRESO", vencimiento: { not: null, lte: limite }, articulo: { activo: true } }, include: { articulo: true } }))
     agregar({ origen: "Insumos", titulo: `${m.articulo.nombre}`, detalle: `lote ${m.loteProveedor ?? "—"} · vence ${fecha(m.vencimiento)}`, fecha: m.vencimiento, href: `/stock?articulo=${m.articuloId}` });
   // Mantenimientos por fecha, km u horas

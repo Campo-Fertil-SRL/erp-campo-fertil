@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.56.0 — Ficha del campo más simple; lotes y cultivos en su propia pantalla (2026-11-13)
+- **Costos por campaña sin la lista roja de avisos** (FB-180): el campo sin arrendamiento (o valor estimado) muestra un **⚠ junto a su nombre** (pasando el mouse se ve el detalle) y debajo «Sin arrendamiento cargado: cargalo en la ficha del campo».
+- **Formulario del campo** (FB-181): se sacaron **Propietario** y la sección **Contrato** (referencia, inicio y vencimiento): esos datos van en cada contrato de «Contratos de arrendamiento» / «Valor estimado». **Tenencia** (propio / arrendado) pasa a la parte General. El aviso de **contratos por vencer** ahora usa el vencimiento de cada contrato.
+- **Lotes y cultivos en su propia pantalla** (FB-182): en la ficha del campo hay un botón **«Lotes y cultivos →»** que abre la pantalla con los lotes, sus cultivos por ciclo, el ganado y las cosechas. En cada cultivo, **«Cambiar fechas»** permite modificar la fecha de **siembra (inicio)** y la de **fin** (cuando libera el lote); el sistema controla que el lote no quede ocupado de más. En la ficha del campo ya no está la tabla de reparto del costo por lote (se ve en Costos por campaña).
+- **Tablero de siembra**: en «Dónde está sembrado cada cultivo» se ve solo el campo (sin el detalle de lotes).
+- **Listado de campos**: se sacaron los botones Costos por campaña (sigue en el menú), Importar lotes, Importar lotes por campaña y Pasar lotes a otro campo (siguen en el listado de Lotes).
+
 ## v0.55.0 — Contratos de arrendamiento por campo y razones sociales (2026-11-12)
 - **Varios contratos por campo** (FB-178): en la ficha del campo, la sección **«Contratos de arrendamiento»** reemplaza los datos de arrendamiento del formulario. Cada contrato tiene **arrendador**, **uso** (campo entero, agricultura o ganadería), **hectáreas**, forma (monto por ha en pesos o USD, quintales de grano o kg de carne), valor por ha, referencia y vigencia. Ejemplos: un campo con 3 arrendadores (cada uno con sus ha); un campo con la parte agrícola de un contrato y la ganadera de otro.
 - **Cómo se calcula**: cada contrato con sus ha (vacío: todo el campo). «Campo entero» se reparte entre todos los usos, como hasta ahora; «Agricultura», solo entre los cultivos; «Ganadería» va a la ganadería, que se lleva aparte. El sistema controla que entre todos los contratos no se pasen de las ha del campo. Se pueden editar y quitar.

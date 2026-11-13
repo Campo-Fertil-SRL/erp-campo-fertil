@@ -159,7 +159,7 @@ export async function cargarDemo(): Promise<string> {
   for (const { lotes, arrendamientoForma, arrendamientoGrano, arrendamientoMoneda, arrendamientoValorHa, ...c } of campos as (typeof campos[number] & { arrendamientoMoneda?: string; arrendamientoGrano?: string })[]) {
     const campo = await prisma.campo.create({ data: { ...c, esDemo } });
     // FB-178: el arrendamiento va en un contrato del campo
-    await prisma.contratoArrendamiento.create({ data: { campoId: campo.id, arrendador: c.tenencia === "ALQUILADO" ? c.propietario : null, forma: arrendamientoForma, grano: arrendamientoGrano ?? null, moneda: arrendamientoMoneda ?? null, valorHa: arrendamientoValorHa, referencia: "contrato" in c ? (c as { contrato?: string }).contrato ?? null : null } });
+    await prisma.contratoArrendamiento.create({ data: { campoId: campo.id, arrendador: c.tenencia === "ALQUILADO" ? c.propietario : null, forma: arrendamientoForma, grano: arrendamientoGrano ?? null, moneda: arrendamientoMoneda ?? null, valorHa: arrendamientoValorHa, referencia: "contrato" in c ? (c as { contrato?: string }).contrato ?? null : null, inicio: (c as { inicioContrato?: Date }).inicioContrato ?? null, vencimiento: (c as { vencimientoContrato?: Date }).vencimientoContrato ?? null } });
     await prisma.lote.createMany({ data: lotes.map(([nombre, sup]) => ({ campoId: campo.id, nombre, superficie: sup, superficieProductiva: sup - 5, esDemo })) });
   }
   // Cotizaciones demo (FB-080): días hábiles de los últimos 15 meses (no pisa las reales), y un pago del arrendamiento
