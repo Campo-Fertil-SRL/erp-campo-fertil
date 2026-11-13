@@ -116,7 +116,8 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                             <td>{s.campania.nombre}</td>
                             <td className="text-right">{num(s.superficieSembrada)}</td>
                             <td className="whitespace-nowrap text-xs">
-                              {(() => { const i = intervaloSiembra(s); return `${fecha(i.ini)} → ${i.fin ? fecha(i.fin) : "—"}`; })()}{!s.fechaFin && !["COSECHADA", "CERRADA"].includes(s.estado) ? <span className="text-gray-500"> (estimado)</span> : ""}
+                              {/* FB-188: se muestran las fechas cargadas; sin fecha queda vacío (el control de ocupación del lote usa la campaña) */}
+                              {s.fechaSiembra || s.fechaFin ? `${s.fechaSiembra ? fecha(s.fechaSiembra) : "sin fecha"} → ${s.fechaFin ? fecha(s.fechaFin) : "sin fecha"}` : <span className="text-gray-500">Sin fecha</span>}
                               {/* FB-182: inicio (siembra) y fin (libera el lote) editables desde acá */}
                               {puedeFechas && (
                                 <details className="mt-1">
@@ -126,7 +127,7 @@ export async function SeccionCampo({ campoId, ciclo: cicloPedido, permisos }: { 
                                       { nombre: "fechaSiembra", etiqueta: "Siembra (inicio)", tipo: "fecha", valor: iso(s.fechaSiembra), ancho: "w-40" },
                                       { nombre: "fechaFin", etiqueta: "Libera el lote (fin)", tipo: "fecha", valor: iso(s.fechaFin), ancho: "w-40" },
                                     ]} />
-                                    <p className="text-[11px] text-gray-500">Vacío: se toma la fecha de la campaña.</p>
+                                    <p className="text-[11px] text-gray-500">Se pueden dejar vacías (sin fecha): borrá la fecha y guardá.</p>
                                   </div>
                                 </details>
                               )}
