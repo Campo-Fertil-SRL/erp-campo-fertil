@@ -2,14 +2,10 @@ import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { num } from "@/lib/formato";
 import { tableroSiembra } from "@/lib/agro/tableroSiembra";
-import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { Encabezado, Kpi, Vacio } from "@/components/ui";
 
 export const metadata = { title: "Tablero de siembra" };
 
-const ESTADO: Record<string, { nombre: string; color: string }> = {
-  PLANIFICADA: { nombre: "Planificada", color: "gray" }, SEMBRADA: { nombre: "Sembrada", color: "green" },
-  COSECHADA: { nombre: "Cosechada", color: "amber" }, CERRADA: { nombre: "Cerrada", color: "gray" },
-};
 const ha = (v: number) => `${num(v)} ha`;
 const pct = (v: number) => `${num(v)} %`;
 
@@ -76,16 +72,11 @@ export default async function TableroSiembra({ searchParams }: { searchParams: P
                   <p className="text-sm text-gray-600"><b className="text-gray-900">{ha(c.ha)}</b> · {pct(c.pct)} de la siembra · {c.campos.length} campo(s)</p>
                 </div>
                 <div className="overflow-x-auto"><table className="tabla">
-                  <thead><tr><th>Campo</th><th>Lotes</th><th className="w-1/4">Del cultivo</th><th className="text-right">%</th><th className="text-right">Hectáreas</th></tr></thead>
+                  <thead><tr><th>Campo</th><th className="w-1/2">Del cultivo</th><th className="text-right">%</th><th className="text-right">Hectáreas</th></tr></thead>
                   <tbody>
                     {c.campos.map((k) => (
                       <tr key={k.campoId}>
                         <td className="font-medium"><Link href={`/campos/${k.campoId}`} className="hover:text-marca-700 hover:underline">{k.campo}</Link></td>
-                        <td className="text-xs">
-                          {k.lotes.map((l) => (
-                            <span key={l.siembraId} className="mb-1 mr-2 inline-flex items-center gap-1 whitespace-nowrap">Lote {l.lote}: {ha(l.ha)} <Insignia color={ESTADO[l.estado]?.color}>{ESTADO[l.estado]?.nombre ?? l.estado}</Insignia></span>
-                          ))}
-                        </td>
                         <td><Barra valor={k.pctDelCultivo} titulo={`${k.campo}: ${pct(k.pctDelCultivo)} de ${c.cultivo}`} /></td>
                         <td className="text-right tabular-nums">{pct(k.pctDelCultivo)}</td>
                         <td className="text-right font-medium tabular-nums">{ha(k.ha)}</td>

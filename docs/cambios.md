@@ -4,6 +4,7 @@
 - **Costos por campaña sin la lista roja de avisos** (FB-180): el campo sin arrendamiento (o valor estimado) muestra un **⚠ junto a su nombre** (pasando el mouse se ve el detalle) y debajo «Sin arrendamiento cargado: cargalo en la ficha del campo».
 - **Formulario del campo** (FB-181): se sacaron **Propietario** y la sección **Contrato** (referencia, inicio y vencimiento): esos datos van en cada contrato de «Contratos de arrendamiento» / «Valor estimado». **Tenencia** (propio / arrendado) pasa a la parte General. El aviso de **contratos por vencer** ahora usa el vencimiento de cada contrato.
 - **Lotes y cultivos en su propia pantalla** (FB-182): en la ficha del campo hay un botón **«Lotes y cultivos →»** que abre la pantalla con los lotes, sus cultivos por ciclo, el ganado y las cosechas. En cada cultivo, **«Cambiar fechas»** permite modificar la fecha de **siembra (inicio)** y la de **fin** (cuando libera el lote); el sistema controla que el lote no quede ocupado de más. En la ficha del campo ya no está la tabla de reparto del costo por lote (se ve en Costos por campaña).
+- **Tablero de siembra**: en «Dónde está sembrado cada cultivo» se ve solo el campo (sin el detalle de lotes).
 - **Listado de campos**: se sacaron los botones Costos por campaña (sigue en el menú), Importar lotes, Importar lotes por campaña y Pasar lotes a otro campo (siguen en el listado de Lotes).
 
 ## v0.55.0 — Contratos de arrendamiento por campo y razones sociales (2026-11-12)
