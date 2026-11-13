@@ -30,7 +30,13 @@ export function FormContrato({ accion, inicial, razones, editando, cancelarHref 
   return (
     <form ref={ref} action={enviar} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {sel("razonSocialId", "Imputa a (razón social)", razones, razones[0]?.etiqueta ? `${razones[0].etiqueta} (predeterminada)` : "Predeterminada")}
+        {/* FB-186: cada razón social una sola vez; sin elegir, la predeterminada (la primera de la lista) */}
+        <label className="block"><span className="etiqueta">Imputa a (razón social)</span>
+          <select name="razonSocialId" defaultValue={inicial.razonSocialId || razones[0]?.valor || ""} className={`input ${err.razonSocialId ? "!border-red-400" : ""}`}>
+            {razones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+          </select>
+          {err.razonSocialId && <span className="text-xs text-red-700">{err.razonSocialId}</span>}
+        </label>
         {campo("arrendador", "Arrendador", { placeholder: "Dueño de esa parte", maxLength: 120 })}
         <label className="block"><span className="etiqueta">Uso</span>
           <select name="uso" defaultValue={inicial.uso || "TODOS"} className="input">
