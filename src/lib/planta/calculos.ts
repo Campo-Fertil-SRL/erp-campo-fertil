@@ -1,5 +1,6 @@
 // Cálculos de un ingreso a planta (FB-160), sin base de datos (los usa también el formulario).
-// · Kg con merma (= a liquidar) = kg sin merma − merma.
+// · Kg con merma (= a liquidar) = kg sin merma − merma. Sin merma cargada se propone la de humedad: kg × puntos / 100
+//   (FB-189).
 // · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos), redondeados al entero
 //   (FB-168: 3,6 → 4; 3,4 → 3; 3,5 → 4): el secado se cobra por punto entero.
 // · Servicios en U$D (precio por tonelada): paritaria y fumigación = kg sin merma × precio / 1000;
@@ -21,9 +22,23 @@ export interface EntradaCalculo {
 
 const r2 = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
+/** Puntos de humedad: humedad de entrada − a la que se dejó (nunca negativos), redondeados al entero (FB-168). */
+export function puntosHumedad(humedad: number | null, humedadFinal: number | null): Decimal | null {
+  return humedad !== null && humedadFinal !== null ? Decimal.max(0, new Decimal(humedad).sub(humedadFinal)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP) : null;
+}
+
+/**
+ * FB-189: merma por humedad que se propone = kg de descarga − kg de descarga × (100 − puntos) / 100, es decir
+ * kg × puntos / 100, redondeada al kg (ej. 31.800 kg con 4 puntos → 1.272 kg de merma, 30.528 kg con merma).
+ */
+export function mermaPorHumedad(kgSinMerma: number, puntos: Decimal | null): number {
+  if (!puntos || puntos.lte(0) || !(kgSinMerma > 0)) return 0;
+  return new Decimal(kgSinMerma).mul(puntos).div(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
+}
+
 export function calcularIngreso(e: EntradaCalculo) {
   const kgConMerma = e.kgSinMerma - e.mermaKg;
-  const puntos = e.humedad !== null && e.humedadFinal !== null ? Decimal.max(0, new Decimal(e.humedad).sub(e.humedadFinal)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP) : null;
+  const puntos = puntosHumedad(e.humedad, e.humedadFinal);
   const t = new Decimal(e.kgSinMerma).div(1000);
   const usdParitaria = r2(t.mul(e.precioParitaria ?? 0));
   const usdFumigacion = r2(t.mul(e.precioFumigacion ?? 0));

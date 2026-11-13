@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
-import { calcularIngreso, OPERACIONES } from "@/lib/planta/calculos";
+import { calcularIngreso, mermaPorHumedad, OPERACIONES, puntosHumedad } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
 import type { EstadoIngreso } from "./acciones";
 
@@ -34,6 +34,17 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   }, [v.fecha]);
   useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
   const dolarSugerido = dolarDe(v.fecha);
+  // FB-189: la merma se propone con los puntos de humedad (kg × puntos / 100) mientras no se la escriba a mano
+  const mermaAuto = useRef(!inicial.mermaKg);
+  const ultimaMerma = useRef("");
+  useEffect(() => {
+    if (!mermaAuto.current) return;
+    const m = mermaPorHumedad(n(v.kgSinMerma) ?? 0, puntosHumedad(n(v.humedad), n(v.humedadFinal)));
+    const valor = m ? String(m) : "";
+    ultimaMerma.current = valor;
+    setV((p) => (p.mermaKg === valor ? p : { ...p, mermaKg: valor }));
+  }, [v.kgSinMerma, v.humedad, v.humedadFinal]);
+  useEffect(() => { if ((v.mermaKg ?? "") !== ultimaMerma.current) mermaAuto.current = false; }, [v.mermaKg]);
   // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
   // FB-173: precio vigente a la fecha del ingreso; para Campo Fértil el suyo (si lo tiene), para un tercero el general
   const esInterno = (id?: string) => !!o.productores.find((x) => x.valor === id)?.interno;
@@ -116,7 +127,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
-        {Campo({ k: "mermaKg", label: "Merma (kg)", modo: "numeric" })}
+        {Campo({ k: "mermaKg", label: "Merma (kg) · se propone por humedad: kg × puntos / 100", modo: "numeric" })}
         <Dato t="Kg con merma (a liquidar)">{kg(c.kgConMerma)}{difDeclarado !== null && difDeclarado !== 0 && <span className={`ml-2 text-xs ${difDeclarado < 0 ? "text-red-700" : "text-gray-600"}`}>({difDeclarado > 0 ? "+" : ""}{kg(difDeclarado)} kg vs. declarado)</span>}</Dato>
         {Sel({ k: "siloId", label: "Silo", lista: o.silos, vacio: v.directo === "1" ? "No entra (directo)" : "—" })}
         {Campo({ k: "humedad", label: "Humedad %", modo: "decimal" })}

@@ -4,7 +4,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
-import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO } from "./calculos";
+import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO, mermaPorHumedad, puntosHumedad } from "./calculos";
 
 export type Errores = Record<string, string>;
 export const numeroIngreso = (n: number) => `I-${String(n).padStart(5, "0")}`;
@@ -58,13 +58,15 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   if (!OPERACIONES.some(([k]) => k === x.operacion)) e.operacion = "Elegí de quién es el cereal";
   const directo = x.directo === "1" || x.directo === "on" || x.directo === "true";
   const kgSinMerma = numero(x.kgSinMerma, "kgSinMerma", e, { entero: true, min: 1, max: 80000, req: "Cargá los kilos sin merma" });
-  const mermaKg = numero(x.mermaKg, "mermaKg", e, { entero: true, min: 0, max: 80000 }) ?? 0;
-  if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
+  // FB-189: sin merma cargada se toma la de humedad (kg × puntos / 100); la escrita a mano manda
+  const mermaEscrita = numero(x.mermaKg, "mermaKg", e, { entero: true, min: 0, max: 80000 });
   const kgDeclarado = numero(x.kgDeclarado, "kgDeclarado", e, { entero: true, min: 0, max: 80000 });
   const kgConMermaDeclarado = numero(x.kgConMermaDeclarado, "kgConMermaDeclarado", e, { entero: true, min: 0, max: 80000 });
   const mermaDeclarada = numero(x.mermaDeclarada, "mermaDeclarada", e, { entero: true, min: 0, max: 80000 });
   const humedad = numero(x.humedad, "humedad", e, { min: 0, max: 40 });
   const humedadFinal = numero(x.humedadFinal, "humedadFinal", e, { min: 0, max: 40 });
+  const mermaKg = mermaEscrita ?? mermaPorHumedad(kgSinMerma ?? 0, puntosHumedad(humedad, humedadFinal));
+  if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
   if (humedad !== null && humedadFinal !== null && humedadFinal > humedad) e.humedadFinal = "No puede ser mayor que la humedad de entrada";
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
   const factor = numero(x.factor, "factor", e, { min: 0, max: 200 });
