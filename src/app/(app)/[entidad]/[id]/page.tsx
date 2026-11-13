@@ -44,6 +44,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   return (
     <>
       <Encabezado titulo={etiquetaDe(def.etiqueta, reg)} subtitulo={`${def.singular[0].toUpperCase()}${def.singular.slice(1)}${activo ? "" : " · INACTIVO"}`} volver={`/${def.slug}`}>
+        {/* FB-185: Lotes y cultivos, arriba */}
+        {def.slug === "campos" && <Link href={`/campos/cultivos/${id}${sp.ciclo ? `?ciclo=${encodeURIComponent(sp.ciclo)}` : ""}`} className="btn-primario">Lotes y cultivos →</Link>}
         {puedeAnular && (
           <form action={cambiarActivoEntidad.bind(null, def.slug, id, !activo)}>
             <button className={activo ? "btn-peligro" : "btn-secundario"}>{activo ? "Desactivar" : "Reactivar"}</button>
@@ -60,18 +62,15 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {/* Campo (FB-018): primero los datos del campo, después agregar lote y la lista de lotes */}
       {def.slug === "campos" && <h2 className="mb-2 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">Datos del campo</h2>}
 
+      {/* FB-185: en el campo, los contratos van entre los datos generales y «Otros» (observaciones, al final) */}
       <FormularioEntidad def={def} valores={valoresIniciales(def, reg)} opciones={opciones} accion={guardarEntidad.bind(null, def.slug, id)}
-        modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`} />
+        modo="edicion" soloLectura={!puedeEditar} cancelarHref={`/${def.slug}`}
+        {...(def.slug === "campos" ? { alFinal: ["Otros"], entre: <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} contrato={sp.contrato} permisos={u.permisos} /></div> } : {})} />
 
       {def.modelo === "equipo" && <div className="mt-6"><SeccionDocumentosEquipo equipoId={id} ruta={`/${def.slug}/${id}`} permisos={u.permisos} /></div>}
       {/* Tractores y acoplados: el estado lo cambian los viajes; a mano solo taller / fuera de servicio (FB-145) */}
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
-
-      {/* FB-182: los lotes y cultivos tienen su propia pantalla */}
-      {def.slug === "campos" && <div className="mt-6 flex flex-wrap gap-2"><Link href={`/campos/cultivos/${id}${sp.ciclo ? `?ciclo=${encodeURIComponent(sp.ciclo)}` : ""}`} className="btn-primario">Lotes y cultivos →</Link></div>}
-      {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} contrato={sp.contrato} permisos={u.permisos} /></div>}
-
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}
