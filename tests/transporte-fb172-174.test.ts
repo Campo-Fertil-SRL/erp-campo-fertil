@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarViaje, type EntradaViaje } from "@/lib/viajes/servicio";
 import { estadoEquipoDeViaje } from "@/lib/viajes/calculos";
 import { guardarPrioridades } from "@/lib/flota/prioridad";
-import { interpretarBcra, interpretarDivisaBna, interpretarHistoricoBna } from "@/lib/cotizaciones";
+import { interpretarBcra, interpretarDivisaBna, interpretarHistoricoBna, interpretarIndiceNovillo, TablaCotizaciones } from "@/lib/cotizaciones";
 import { preciosPara } from "@/lib/planta/servicio";
 import { confirmarImportacionKm, prepararImportacionKm } from "@/lib/flota/kmMensual";
 import { kmSinViaje } from "@/lib/flota/kmSinViaje";
@@ -115,6 +115,21 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     const tc = async (fecha: string) => { const r = await guardarIngreso(ent(fecha) as never, null, actor); if (!r.ok) throw new Error(JSON.stringify(r.errores)); return (await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } })).tipoCambio?.toString(); };
     expect(await tc("2026-11-10")).toBe("1420");
     expect(await tc("2026-11-06")).toBe("1400");
+  });
+
+  it("FB-191: índice novillo del mes (fila «Totales» del MAG), con fecha del último día del mes", () => {
+    const fila = (f: string, cab: string, imp: string, ind: string) => `<tr><td>${f}</td><td>${cab}</td><td>${imp}</td><td>${ind}</td><td><div class="barra"></div></td></tr>`;
+    const html = `<table><tr><th>Fecha</th><th>Cabezas</th><th>Importe</th><th>Índice</th></tr>
+      ${fila("Vi 23/10/2026", "2.851", "4.550.395.300,00", "- *")}${fila("Ma 27/10/2026", "4.980", "8.044.559.900,00", "4.312,391")}
+      ${fila("Ju 29/10/2026", "73", "", "- *")}${fila("Vi 30/10/2026", "3.791", "6.159.036.000,00", "4.151,250")}
+      <tr><td>Totales</td><td>80.045</td><td>131.340.085.900,00</td><td>4.186,564</td></tr></table>`;
+    const r = interpretarIndiceNovillo(html);
+    expect([r.fecha.toISOString().slice(0, 10), r.valor.toString()]).toEqual(["2026-10-31", "4186.564"]);
+    expect(() => interpretarIndiceNovillo("<p>sin tabla 01/10/2026</p>")).toThrow(/Totales/);
+    // Un pago de noviembre se valúa con el índice de octubre (mensual: no exige uno del mismo día)
+    const t = new TablaCotizaciones([{ tipo: "CARNE", fecha: r.fecha, valor: r.valor }]);
+    expect(t.exacta("CARNE", "2026-11-20")).toMatchObject({ valor: r.valor });
+    expect(t.exacta("CARNE", "2027-01-15")).toHaveProperty("error");
   });
 
   it("precio vigente según la fecha («desde») y el de Campo Fértil aparte", async () => {
