@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.56.1 — Ficha del campo: orden (2026-11-13)
+- **Ficha del campo** (FB-185): el botón **«Lotes y cultivos →»** pasa arriba, junto a Desactivar; la sección **«Otros»** (observaciones) va al final, después de los contratos de arrendamiento. Se guarda igual que antes, con el botón Guardar (que queda al final).
+
 ## v0.56.0 — Ficha del campo más simple; lotes y cultivos en su propia pantalla (2026-11-13)
 - **Costos por campaña sin la lista roja de avisos** (FB-180): el campo sin arrendamiento (o valor estimado) muestra un **⚠ junto a su nombre** (pasando el mouse se ve el detalle) y debajo «Sin arrendamiento cargado: cargalo en la ficha del campo».
 - **Formulario del campo** (FB-181): se sacaron **Propietario** y la sección **Contrato** (referencia, inicio y vencimiento): esos datos van en cada contrato de «Contratos de arrendamiento» / «Valor estimado». **Tenencia** (propio / arrendado) pasa a la parte General. El aviso de **contratos por vencer** ahora usa el vencimiento de cada contrato.
