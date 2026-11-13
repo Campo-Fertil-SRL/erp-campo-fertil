@@ -5,6 +5,7 @@
 - **En destino** (se completa después): kg **descargados en destino** (desc. puerto), kg **aplicados** (con merma por manipuleo o por factor) y la diferencia, humedad, PH, proteína y **factor** (según el análisis de cada camión).
 - **Flete** (cuando lo paga Campo Fértil): km, tarifa por tonelada, neto (tarifa × toneladas descargadas, o netas si todavía no están), IVA, total, otros, N° y vencimiento de la factura. Más adelante se vincula con Transporte.
 - **Stock de cereal**: ahora es lo que entró menos lo que salió, por cereal, silo y dueño (con columnas Entró / Salió / Stock). Los egresos directo o anulados no descuentan.
+- **Cuenta corriente de choferes** (FB-187): cuando en una orden de pago se paga menos y queda un pendiente, la descripción nombra solo la última liquidación (ej. «Pendiente de la liquidación L-00037 (orden de pago OPC-00011)»), sin el detalle de cada ajuste. Rige para las órdenes nuevas.
 - **Contratos de arrendamiento**: en «Imputa a (razón social)» Campo Fértil SRL aparecía dos veces; ahora cada razón social aparece una sola vez (FB-186).
 - El **contrato** por ahora es un dato del egreso; el apartado de contratos (control de lo entregado de cada uno) viene después.
 

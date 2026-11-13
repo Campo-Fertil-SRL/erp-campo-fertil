@@ -38,4 +38,15 @@ describe("FB-107: pagar menos de lo elegido deja lo que falta pendiente, como aj
     expect((await extractoChofer(ch)).saldo.toString()).toBe("130000");
     expect((await pendientesDePago(ch)).ajustes.map((x) => x.id).sort()).toEqual([a1, a2].sort());
   });
+
+  it("FB-187: con una liquidación en la orden, la descripción nombra solo la última liquidación", async () => {
+    const ch = (await prisma.chofer.create({ data: { nombre: "Ana", apellido: "Gómez", dni: "20333444" } })).id;
+    const l1 = await prisma.liquidacion.create({ data: { numero: 36, choferId: ch, desde: d("2026-09-01"), hasta: d("2026-09-30"), total: "100000", estado: "APROBADA" } });
+    const l2 = await prisma.liquidacion.create({ data: { numero: 37, choferId: ch, desde: d("2026-10-01"), hasta: d("2026-10-31"), total: "200000", estado: "APROBADA" } });
+    const a1 = await crearAjuste({ choferId: ch, fecha: d("2026-10-05"), tipo: "A_FAVOR", concepto: "Viáticos", importe: "5000", imputacion: "GASTO_VIAJE" }, actor);
+    await crearPagoChofer({ choferId: ch, fecha: d("2026-11-05"), medio: "Transferencia", ajusteIds: [a1], liquidacionIds: [l1.id, l2.id], adelantoIds: [], montoPagado: "150000" }, actor);
+    const aj = (await pendientesDePago(ch)).ajustes[0];
+    expect(aj.importe.toString()).toBe("155000");
+    expect(aj.concepto).toBe("Pendiente de la liquidación L-00037 (orden de pago OPC-00001)");
+  });
 });

@@ -253,8 +253,13 @@ export async function crearPagoChofer(e: EntradaPagoChofer, usuarioId: number) {
     if (pendiente.gt(0)) {
       // Ya figura en el resultado por su comprobante original: el ajuste no vuelve a ir al estado de resultados
       const op = numeroComprobante("PAGO_CHOFER", pago.numero);
-      const aj = await tx.ajusteChofer.create({ data: { numero: await siguienteNumero(tx, "AJUSTE_CHOFER"), choferId: e.choferId, fecha: e.fecha, tipo: "A_FAVOR", importe: pendiente.toString(), imputacion: "NINGUNA", concepto: `Pendiente de la orden de pago ${op}: ${quedan.join("; ")}`.slice(0, 500), usuarioId, esDemo: e.esDemo ?? false } });
-      await tx.pagoChoferItem.create({ data: { pagoId: pago.id, tipo: ITEM_PENDIENTE, ajusteId: aj.id, descripcion: `Queda pendiente para el próximo pago (ajuste ${numeroComprobante("AJUSTE_CHOFER", aj.numero)}): ${quedan.join("; ")}`.slice(0, 500), importe: pendiente.neg().toString() } });
+      // FB-187: si en la orden hay liquidaciones, la descripción nombra solo la última (lo pendiente se arrastra en ella)
+      const ultimaLiq = items.filter((i) => "liquidacionId" in i).sort((a, b) => fechaItem(b) - fechaItem(a))[0];
+      const liq = ultimaLiq ? ultimaLiq.descripcion.replace(/ \(.*\)$/, "").replace(/^Liquidación/, "liquidación") : null; // «liquidación L-00037»
+      const detalle = liq ? `pendiente de la ${liq}` : quedan.join("; ");
+      const concepto = liq ? `Pendiente de la ${liq} (orden de pago ${op})` : `Pendiente de la orden de pago ${op}: ${detalle}`;
+      const aj = await tx.ajusteChofer.create({ data: { numero: await siguienteNumero(tx, "AJUSTE_CHOFER"), choferId: e.choferId, fecha: e.fecha, tipo: "A_FAVOR", importe: pendiente.toString(), imputacion: "NINGUNA", concepto: concepto.slice(0, 500), usuarioId, esDemo: e.esDemo ?? false } });
+      await tx.pagoChoferItem.create({ data: { pagoId: pago.id, tipo: ITEM_PENDIENTE, ajusteId: aj.id, descripcion: `Queda pendiente para el próximo pago (ajuste ${numeroComprobante("AJUSTE_CHOFER", aj.numero)}): ${detalle}`.slice(0, 500), importe: pendiente.neg().toString() } });
     }
     for (const l of liqs) {
       await tx.liquidacion.update({ where: { id: l.id }, data: { estado: "PAGADA", pagoId: pago.id, fechaPago: e.fecha, medioPago: medioTexto } });
