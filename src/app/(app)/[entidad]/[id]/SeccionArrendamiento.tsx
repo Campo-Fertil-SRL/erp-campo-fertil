@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { tienePermiso } from "@/lib/auth-core";
 import { FormRapido } from "@/components/FormRapido";
 import { Insignia } from "@/components/ui";
-import { ciclosDisponibles, contratoDe, costoCampoEnCiclo, describirContrato, separarGanaderia, sinUsoAgricola, unidadContrato, USOS_CONTRATO } from "@/lib/agro/arrendamiento";
+import { ciclosDisponibles, contratoDe, costoCampoEnCiclo, describirContrato, unidadContrato, USOS_CONTRATO } from "@/lib/agro/arrendamiento";
 import { cicloActual } from "@/lib/agro/importarCampos";
 import { razonesSociales, rsEfectiva } from "@/lib/razonesSociales";
 import { fecha, num, pesosEnteros, dolaresEnteros } from "@/lib/formato";
@@ -14,21 +14,19 @@ const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
 /**
  * Arrendamiento del campo (FB-080, FB-178): sus contratos (uno o varios: arrendadores, usos y razones sociales), el
- * costo de la campaña, cómo se reparte entre los lotes y los pagos de cada contrato.
+ * costo de la campaña y los pagos de cada contrato (el reparto por lote se ve en Costos por campaña).
  */
 export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, contrato: contratoPedido, permisos }: { campoId: number; ciclo?: string; contrato?: string; permisos: string[] }) {
   const ciclos = await ciclosDisponibles();
   const actual = cicloActual();
   const ciclo = cicloPedido && /^\d{4}\/\d{4}$/.test(cicloPedido) ? cicloPedido : ciclos.includes(actual) ? actual : ciclos[0] ?? actual;
   const rss = await razonesSociales();
-  const [{ campo, costo, reparto }, pagos] = await Promise.all([
+  const [{ campo, costo }, pagos] = await Promise.all([
     costoCampoEnCiclo(campoId, ciclo, undefined, new Date(), { predeterminada: rss.predeterminada }),
     prisma.pagoArrendamiento.findMany({ where: { campoId, ciclo }, orderBy: [{ fecha: "asc" }, { id: "asc" }], include: { contrato: { select: { arrendador: true, uso: true } } } }),
   ]);
   const puede = tienePermiso({ permisos }, "campos.editar");
   const alquilado = campo.tenencia === "ALQUILADO";
-  const sep = separarGanaderia(reparto);
-  const sinUso = sinUsoAgricola(reparto);
   const ambos = (ars: { toString(): string }, usd: { toString(): string } | null) => <>{pesosEnteros(ars.toString())} <span className="text-gray-500">· {usd === null ? "US$ —" : dolaresEnteros(usd.toString())}</span></>;
   const nombreRs = (id: number | null) => rss.lista.find((r) => r.id === rsEfectiva(id, rss.predeterminada))?.nombre ?? "—";
   const varias = rss.lista.length > 1;
@@ -90,22 +88,6 @@ export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, contra
           </div>
         </details>
       )}
-
-      {reparto.lotes.length > 0 && (
-        <div className="mb-3 overflow-x-auto">
-          <table className="tabla">
-            <thead><tr><th>Lote</th><th>Uso en {ciclo}</th><th className="text-right">Ha</th><th className="text-right">% del costo</th><th className="text-right">Costo asignado</th></tr></thead>
-            <tbody>
-              {reparto.lotes.flatMap((l) => l.usos.filter((u) => u.tipo === "CULTIVO").map((u) => (
-                <tr key={u.clave}><td>{l.lote}</td><td>{u.etiqueta}</td><td className="text-right">{num(u.ha.toString())}</td><td className="text-right">{num(u.pct.toString())} %</td><td className="text-right">{ambos(u.costo.ars, u.costo.usd)}</td></tr>
-              )))}
-            </tbody>
-          </table>
-          {sep.ganaderia.ha.gt(0) && <p className="mt-1 text-xs text-amber-800">Ganadería: {num(sep.ganaderia.ha.toString())} ha · {pesosEnteros(sep.ganaderia.costo.ars.toString())} del costo del campo, se lleva aparte (no entra en el costo agrícola).</p>}
-          <p className="mt-1 text-xs text-gray-600">Usadas {num(reparto.haUsadas.toString())} ha{sinUso.ha.gt(0) ? ` · sin usar ${num(sinUso.ha.toString())} ha (${pesosEnteros(sinUso.costo.ars.toString())}), repartido entre los cultivos según su %` : ""}.</p>
-        </div>
-      )}
-      {!reparto.lotes.length && <p className="mb-3 text-sm text-gray-500">Sin lotes en uso en {ciclo}. Cargalos con <Link className="underline" href="/importar/lotes">Importar lotes por campaña</Link>.</p>}
 
       {alquilado && (
         <div>

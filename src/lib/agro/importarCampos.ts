@@ -386,7 +386,7 @@ export async function confirmarImportacionCampos(entrada: Omit<FilaCampo, "error
         const haCampo = grupo.find((f) => !f.lote && f.hectareas && parsearNumero(f.hectareas) !== "NaN")?.hectareas;
         const completos = lotes.length > 0 && lotes.every((l) => l.superficie !== null);
         const total = haCampo ? new Decimal(parsearNumero(haCampo)!) : completos ? lotes.reduce((a, l) => a.add(l.superficie!.toString()), new Decimal(0)) : null;
-        const incompleto = total === null || !(campo.agronomoId ?? agId) || (campo.tenencia === "ALQUILADO" && !campo.vencimientoContrato);
+        const incompleto = total === null || !(campo.agronomoId ?? agId);
         await tx.campo.update({ where: { id: campo.id }, data: { superficieTotal: total?.toString() ?? null, revisar: incompleto } });
         if (incompleto) r.incompletos++;
       }

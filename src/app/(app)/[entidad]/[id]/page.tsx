@@ -13,7 +13,6 @@ import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
 import { SeccionDocumentosEquipo } from "./SeccionDocumentosEquipo";
 import { fichasIncompletas } from "@/lib/flota/ficha";
 import { SeccionChofer, SeccionCliente, SeccionCosecha, SeccionProveedor } from "./Secciones";
-import { SeccionCampo } from "./SeccionCampo";
 import { SeccionArrendamiento } from "./SeccionArrendamiento";
 import { SeccionSiembra } from "./SeccionSiembra";
 
@@ -69,8 +68,10 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {def.modelo === "equipo" && <SeccionEquipo slug={def.slug} equipoId={id} puedeEditar={puedeEditar} />}
       {def.modelo === "equipo" && <SeccionCostosEquipo equipoId={id} />}
 
+      {/* FB-182: los lotes y cultivos tienen su propia pantalla */}
+      {def.slug === "campos" && <div className="mt-6 flex flex-wrap gap-2"><Link href={`/campos/cultivos/${id}${sp.ciclo ? `?ciclo=${encodeURIComponent(sp.ciclo)}` : ""}`} className="btn-primario">Lotes y cultivos →</Link></div>}
       {def.slug === "campos" && <div className="mt-6"><SeccionArrendamiento campoId={id} ciclo={sp.ciclo} contrato={sp.contrato} permisos={u.permisos} /></div>}
-      {def.slug === "campos" && <div className="mt-6"><SeccionCampo campoId={id} ciclo={sp.ciclo} permisos={u.permisos} /></div>}
+
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}

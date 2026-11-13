@@ -66,10 +66,9 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
         {def.slug === "gastos-flota" && <Link href="/categorias-gasto-flota" className="btn-secundario">Categorías</Link>}
         {def.slug === "categorias-gasto-flota" && <Link href="/gastos-flota" className="btn-secundario">Gastos de flota</Link>}
         {def.slug === "campos" && tienePermiso(u, "siembras.ver") && <Link href="/tablero-siembra" className="btn-secundario">Tablero de siembra</Link>}
-        {def.slug === "campos" && <Link href="/costos-campos" className="btn-secundario">Costos por campaña</Link>}
-        {(def.slug === "campos" || def.slug === "lotes") && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes-sin-campania" className="btn-secundario">Importar lotes</Link>}
-        {(def.slug === "campos" || def.slug === "lotes") && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes" className="btn-secundario">Importar lotes por campaña</Link>}
-        {(def.slug === "campos" || def.slug === "lotes") && tienePermiso(u, "lotes.editar") && <Link href="/campos/lotes" className="btn-secundario">Pasar lotes a otro campo</Link>}
+        {def.slug === "lotes" && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes-sin-campania" className="btn-secundario">Importar lotes</Link>}
+        {def.slug === "lotes" && tienePermiso(u, "lotes.crear") && <Link href="/importar/lotes" className="btn-secundario">Importar lotes por campaña</Link>}
+        {def.slug === "lotes" && tienePermiso(u, "lotes.editar") && <Link href="/campos/lotes" className="btn-secundario">Pasar lotes a otro campo</Link>}
         {def.slug === "campos" && tienePermiso(u, "reportes.ver") && <Link href="/reportes/ocupacion-campos" className="btn-secundario">Ocupación de campos</Link>}
         {def.slug === "campos" && superficiesRepetidas > 0 && <Link href="/campos/superficies" className="btn-secundario !border-amber-400 !text-amber-800">Corregir superficies ({superficiesRepetidas})</Link>}
         {!sinBotonesBase && tienePermiso(u, permisoDe(def, "exportar")) && (

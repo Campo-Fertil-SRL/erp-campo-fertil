@@ -161,3 +161,22 @@ export async function ocupacionLotes(fecha: Date, filtro: { campoId?: number; ag
     }),
   }));
 }
+
+/**
+ * FB-182: cambia las fechas de un cultivo (siembra y cuándo libera el lote) desde la pantalla de lotes y cultivos.
+ * Vacío = sin fecha (se usa la de la campaña). Controla que el lote no quede ocupado de más en ningún momento.
+ */
+export async function cambiarFechasSiembra(siembraId: number, fechaSiembra: string, fechaFin: string, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const f = (v: string) => (v ? (/^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00Z`) : undefined) : null);
+  const ini = f(fechaSiembra), fin = f(fechaFin);
+  if (ini === undefined || fin === undefined) return { ok: false, error: "Fecha inválida" };
+  if (ini && fin && fin <= ini) return { ok: false, error: "La fecha de fin tiene que ser posterior a la de siembra" };
+  const s = await prisma.siembra.findUnique({ where: { id: siembraId }, include: { campania: true, cultivo: true, cosechas: { where: { activo: true }, select: { fecha: true } } } });
+  if (!s || !s.activo) return { ok: false, error: "Cultivo inexistente" };
+  const intervalo = intervaloSiembra({ ...s, fechaSiembra: ini, fechaFin: fin });
+  const err = await validarOcupacion(s.loteId, { ha: Number(s.superficieSembrada), ...intervalo, etiqueta: `${s.cultivo.nombre} ${num(s.superficieSembrada)} ha` }, { siembraId });
+  if (err) return { ok: false, error: err };
+  await prisma.siembra.update({ where: { id: siembraId }, data: { fechaSiembra: ini, fechaFin: fin } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "siembras", registroId: siembraId, antes: { fechaSiembra: s.fechaSiembra, fechaFin: s.fechaFin }, despues: { fechaSiembra: ini, fechaFin: fin } });
+  return { ok: true };
+}

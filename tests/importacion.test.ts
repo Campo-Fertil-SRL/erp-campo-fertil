@@ -70,7 +70,7 @@ describe("importación de maestros", () => {
     expect(sinRazon.faltantes).toEqual(["Razón social"]);
     const lotes = await prepararImportacion(def("campos"), leerCsv("Nombre;Superficie total (ha);Tenencia;Vencimiento del contrato\nLa Esperanza;850,5;Alquilado;31/05/2027\n"));
     expect(lotes.filas[0].errores).toEqual({});
-    expect(lotes.filas[0].valores).toMatchObject({ tenencia: "ALQUILADO", vencimientoContrato: "2027-05-31" });
+    expect(lotes.filas[0].valores).toMatchObject({ tenencia: "ALQUILADO" }); // FB-181: el vencimiento va en el contrato, no en el campo
     const r = await confirmarImportacion(def("campos"), lotes.filas, actor);
     expect(r.creados).toBe(1);
     expect((await prisma.campo.findFirstOrThrow()).superficieTotal!.toString()).toBe("850.5");

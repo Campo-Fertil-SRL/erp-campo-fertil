@@ -24,11 +24,11 @@ describe("definición de entidades", () => {
 });
 
 describe("validarEntidad", () => {
-  it("campo: obligatorios, productiva ≤ total, contrato obligatorio si es alquilado", () => {
+  it("campo: obligatorios, productiva ≤ total (el vencimiento va en cada contrato, FB-181)", () => {
     const r = validarEntidad(def("campos"), { nombre: "", superficieTotal: "100", superficieProductiva: "150", tenencia: "ALQUILADO" }, "alta");
     expect(r.errores.nombre).toBeDefined();
     expect(r.errores.superficieProductiva).toMatch(/superar/);
-    expect(r.errores.vencimientoContrato).toBeDefined();
+    expect(r.errores.vencimientoContrato).toBeUndefined();
   });
   it("campo válido convierte decimales en formato argentino a string exacto", () => {
     const r = validarEntidad(def("campos"), { nombre: "A", superficieTotal: "1.250,55", tenencia: "PROPIO" }, "alta");

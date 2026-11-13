@@ -8,7 +8,7 @@ import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { crear } from "@/lib/entidades/servicio";
 import type { EstadoRapido } from "@/components/FormRapido";
 import { auditar } from "@/lib/auditoria";
-import { registrarUsoGanadero, terminarUsoGanadero } from "@/lib/agro/ocupacion";
+import { cambiarFechasSiembra, registrarUsoGanadero, terminarUsoGanadero } from "@/lib/agro/ocupacion";
 
 /** Altas rápidas desde la ficha del campo: lotes, cultivos del lote (siembras) y cosechas. */
 async function alta(slug: string, campoId: number, valores: Record<string, string>, ok: string): Promise<EstadoRapido> {
@@ -21,7 +21,7 @@ async function alta(slug: string, campoId: number, valores: Record<string, strin
   }
   const r = await crear(def, valores, u.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los datos" };
-  revalidatePath(`/campos/${campoId}`);
+  revalidatePath(`/campos/${campoId}`); revalidatePath(`/campos/cultivos/${campoId}`);
   return { ok: true, mensaje: ok };
 }
 
@@ -51,7 +51,7 @@ export async function registrarCosechaAccion(campoId: number, _p: EstadoRapido, 
     const s = await prisma.siembra.findUniqueOrThrow({ where: { id: Number(t(f, "siembraId")) } });
     await prisma.siembra.update({ where: { id: s.id }, data: { estado: "COSECHADA", fechaFin: new Date(`${t(f, "fecha")}T00:00:00Z`) } });
     await auditar({ usuarioId: u.id, operacion: "EDITAR", modulo: "siembras", registroId: s.id, antes: { estado: s.estado, fechaFin: s.fechaFin }, despues: { estado: "COSECHADA", fechaFin: t(f, "fecha") } });
-    revalidatePath(`/campos/${campoId}`);
+    revalidatePath(`/campos/${campoId}`); revalidatePath(`/campos/cultivos/${campoId}`);
     return { ok: true, mensaje: "Cosecha registrada. La siembra quedó cosechada y el lote libre desde esa fecha." };
   }
   return r;
@@ -63,7 +63,7 @@ export async function agregarGanadoAccion(campoId: number, _p: EstadoRapido, f: 
   try { u = await requerirPermiso("ganaderia.editar"); } catch (e) { return { mensaje: (e as Error).message }; }
   const r = await registrarUsoGanadero({ loteId: Number(t(f, "loteId")), hectareas: t(f, "hectareas"), desde: t(f, "desde"), hasta: t(f, "hasta"), observaciones: t(f, "observaciones") }, u.id);
   if (!r.ok) return { mensaje: r.error };
-  revalidatePath(`/campos/${campoId}`);
+  revalidatePath(`/campos/${campoId}`); revalidatePath(`/campos/cultivos/${campoId}`);
   return { ok: true, mensaje: "Ganado cargado en el lote." };
 }
 
@@ -74,7 +74,7 @@ export async function terminarGanadoAccion(campoId: number, usoId: number, _p: E
   try {
     await terminarUsoGanadero(usoId, t(f, "hasta") || null, u.id, t(f, "anular") === "SI");
   } catch (e) { return { mensaje: (e as Error).message }; }
-  revalidatePath(`/campos/${campoId}`);
+  revalidatePath(`/campos/${campoId}`); revalidatePath(`/campos/cultivos/${campoId}`);
   return { ok: true, mensaje: t(f, "anular") === "SI" ? "Período de ganado anulado." : "Listo: el lote queda libre desde esa fecha." };
 }
 
@@ -85,4 +85,16 @@ export async function corregirSuperficiesAccion(f: FormData) {
   const n = ids.length ? await corregirSuperficieRepetida(ids, u.id) : 0;
   revalidatePath("/campos");
   redirect(`/campos/superficies?ok=${encodeURIComponent(n ? `Se corrigieron ${n} campo(s): la superficie de cada lote quedó para completar en su ficha.` : "No se tildó ningún campo.")}`);
+}
+
+/** FB-182: fechas de un cultivo (siembra y cuándo libera el lote) desde la pantalla de lotes y cultivos. */
+export async function cambiarFechasCultivoAccion(campoId: number, siembraId: number, _p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    const u = await requerirPermiso("siembras.editar");
+    const r = await cambiarFechasSiembra(siembraId, t(f, "fechaSiembra"), t(f, "fechaFin"), u.id);
+    if (!r.ok) return { mensaje: r.error };
+    revalidatePath(`/campos/cultivos/${campoId}`);
+    revalidatePath(`/campos/${campoId}`);
+    return { ok: true, mensaje: "Fechas guardadas." };
+  } catch (e) { return { mensaje: (e as Error).message }; }
 }

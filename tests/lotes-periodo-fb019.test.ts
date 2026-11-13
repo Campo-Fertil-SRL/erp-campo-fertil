@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { crear, actualizar } from "@/lib/entidades/servicio";
-import { limitesCiclo, intervaloSiembra, picoOcupacion, registrarUsoGanadero, terminarUsoGanadero, intervalosLote, ocupacionEn } from "@/lib/agro/ocupacion";
+import { cambiarFechasSiembra, limitesCiclo, intervaloSiembra, picoOcupacion, registrarUsoGanadero, terminarUsoGanadero, intervalosLote, ocupacionEn } from "@/lib/agro/ocupacion";
 import { obtenerAlertas } from "@/lib/alertas";
 import { limpiar, adminId } from "./helpers";
 
@@ -91,6 +91,20 @@ describe("uso del lote por período (FB-019)", () => {
     const b = (await obtenerAlertas({ permisos: ["siembras.ver"] })).filter((x) => x.categoria === "LOTES");
     expect(b[0].texto).toMatch(/terminó .* no hay un cultivo cargado después/);
   });
+
+  it("FB-182: cambiar las fechas de un cultivo controla que el lote no quede ocupado de más", async () => {
+    const trigo = await crear(def("siembras"), { loteId: String(c.lote), campaniaId: String(c.campTrigo), cultivoId: String(c.trigo), superficieSembrada: "400", estado: "SEMBRADA", fechaSiembra: "2026-06-20", fechaFin: "2026-12-15" }, actor);
+    const soja = await sembrar({ fechaSiembra: "2026-12-20", fechaFin: "2027-05-01" });
+    if (!trigo.ok || !soja.ok) throw new Error("no sembró");
+    // La soja no puede empezar antes de que el trigo libere el lote
+    expect(await cambiarFechasSiembra(soja.id, "2026-12-01", "2027-05-01", actor)).toMatchObject({ ok: false });
+    expect(await cambiarFechasSiembra(soja.id, "2027-01-10", "2026-12-31", actor)).toMatchObject({ ok: false, error: expect.stringMatching(/posterior/) });
+    // Adelantar el fin del trigo deja sembrar antes
+    expect(await cambiarFechasSiembra(trigo.id, "2026-06-20", "2026-11-30", actor)).toEqual({ ok: true });
+    expect(await cambiarFechasSiembra(soja.id, "2026-12-01", "", actor)).toEqual({ ok: true });
+    const s = await prisma.siembra.findUniqueOrThrow({ where: { id: soja.id } });
+    expect([s.fechaSiembra?.toISOString().slice(0, 10), s.fechaFin]).toEqual(["2026-12-01", null]);
+  });
 });
 
 describe("reporte de ocupación de campos y lotes (FB-022)", () => {
@@ -121,4 +135,5 @@ describe("reporte de ocupación de campos y lotes (FB-022)", () => {
     const otro = await prisma.agronomo.create({ data: { nombre: "Otra" } });
     expect((await reportePorId("ocupacion-campos")!.generar({ desde: d("2026-10-01"), hasta: d("2026-10-01"), agronomo: otro.id })).filas).toHaveLength(0);
   });
+
 });
