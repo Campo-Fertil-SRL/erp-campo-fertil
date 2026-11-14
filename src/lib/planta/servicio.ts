@@ -143,12 +143,15 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
 export async function sincronizarCosecha(tx: Tx, ingresoId: number): Promise<string | null> {
   const i = await tx.ingresoPlanta.findUnique({ where: { id: ingresoId }, include: { cosecha: true, producto: { select: { nombre: true } } } });
   if (!i) return null;
-  const corresponde = !i.anulado && i.operacion === "PROPIO" && !!i.loteId;
-  const siembra = corresponde ? await siembraDeCosecha(tx, i.loteId!, i.productoId, i.campaniaId, i.fecha) : null;
+  const corresponde = !i.anulado && i.operacion === "PROPIO" && !!(i.loteId || i.campoId);
+  const siembra = corresponde ? await siembraDeCosecha(tx, i.loteId, i.campoId, i.productoId, i.producto.nombre, i.campaniaId, i.fecha) : null;
   const actual = i.cosecha;
   if (!siembra) {
     if (actual?.activo) await tx.cosecha.update({ where: { id: actual.id }, data: { activo: false } });
-    return corresponde ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote${i.campaniaId ? " y campaña" : ""}: la cosecha no se pudo registrar (cargá la siembra y volvé a guardar el ingreso)` : null;
+    if (!corresponde) return null;
+    const cereal = i.producto.nombre.toLowerCase();
+    return i.loteId ? `No hay una siembra de ${cereal} en ese lote: la cosecha no se pudo registrar (cargá la siembra y volvé a guardar el ingreso)`
+      : `Elegí el lote: en ese campo no hay una sola siembra de ${cereal} para registrar la cosecha`;
   }
   const toneladas = new Decimal(i.kgConMerma).div(1000).toDecimalPlaces(3);
   const precio = actual?.precioTn ? new Decimal(actual.precioTn.toString()) : null;
@@ -158,11 +161,36 @@ export async function sincronizarCosecha(tx: Tx, ingresoId: number): Promise<str
   return null;
 }
 
-/** Siembra a la que va la cosecha: cereal (cultivo de ese producto) + lote, en la campaña del ingreso si la tiene. */
-async function siembraDeCosecha(tx: Tx, loteId: number, productoId: number, campaniaId: number | null, fecha: Date) {
-  const w = { loteId, activo: true, cultivo: { productoCargaId: productoId }, ...(campaniaId ? { campaniaId } : {}) };
-  const previas = await tx.siembra.findFirst({ where: { ...w, OR: [{ fechaSiembra: null }, { fechaSiembra: { lte: fecha } }] }, orderBy: [{ fechaSiembra: { sort: "desc", nulls: "last" } }, { id: "desc" }], select: { id: true } });
-  return (previas ?? (await tx.siembra.findFirst({ where: w, orderBy: { id: "desc" }, select: { id: true } })))?.id ?? null;
+/**
+ * Siembra a la que va la cosecha (FB-201/203): cereal + campo + lote. El cultivo es el de ese cereal (vinculado al
+ * producto, o con el mismo nombre si no se vinculó: «Colza», «Soja 1ra»…). Se prefiere la campaña del ingreso, pero si
+ * en esa campaña no hay, vale la de otra. Sin lote, solo si en el campo hay un único lote con ese cultivo.
+ */
+async function siembraDeCosecha(tx: Tx, loteId: number | null, campoId: number | null, productoId: number, cereal: string, campaniaId: number | null, fecha: Date) {
+  const base = {
+    activo: true,
+    ...(loteId ? { loteId } : { lote: { campoId: campoId! } }),
+    cultivo: { OR: [{ productoCargaId: productoId }, { productoCargaId: null, nombre: { startsWith: cereal.trim(), mode: "insensitive" as const } }] },
+  };
+  for (const w of campaniaId ? [{ ...base, campaniaId }, base] : [base]) {
+    const todas = await tx.siembra.findMany({ where: w, select: { id: true, loteId: true, fechaSiembra: true }, orderBy: [{ fechaSiembra: { sort: "desc", nulls: "last" } }, { id: "desc" }] });
+    if (!todas.length) continue;
+    if (!loteId && new Set(todas.map((s) => s.loteId)).size > 1) return null;
+    return (todas.find((s) => !s.fechaSiembra || s.fechaSiembra <= fecha) ?? todas[0]).id;
+  }
+  return null;
+}
+
+/** FB-203: vuelve a revisar la cosecha de todos los ingresos propios (o que ya tenían cosecha). Para los que no la encuentran, dice por qué. */
+export async function sincronizarCosechas() {
+  const ids = await prisma.ingresoPlanta.findMany({ where: { OR: [{ operacion: "PROPIO", anulado: false }, { cosecha: { isNot: null } }] }, select: { id: true, numero: true }, orderBy: { numero: "asc" } });
+  const faltan: string[] = [];
+  for (const x of ids) {
+    const aviso = await prisma.$transaction((tx) => sincronizarCosecha(tx, x.id));
+    if (aviso) faltan.push(`${numeroIngreso(x.numero)}: ${aviso.split(":")[0].replace("Elegí el lote", "sin lote")}`);
+  }
+  const con = await prisma.cosecha.count({ where: { activo: true, ingresoPlantaId: { not: null } } });
+  return { con, faltan };
 }
 
 export async function anularIngreso(ingresoId: number, motivo: string, usuarioId: number) {

@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { traerCosechasAccion } from "../planta/acciones";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { SOLAPA_DE_MAESTRO } from "@/lib/nav";
@@ -31,5 +32,8 @@ export default async function ListadoEntidadPagina({ params, searchParams }: { p
       </>
     );
   }
+  // FB-203: traer a Cosechas los ingresos a planta propios que falten
+  if (slug === "cosechas" && tienePermiso(u, "cosechas.editar"))
+    return <ListadoEntidad def={def} u={u} sp={sp} acciones={<form action={traerCosechasAccion}><button className="btn-secundario">Traer de ingresos a planta</button></form>} />;
   return <ListadoEntidad def={def} u={u} sp={sp} />;
 }
