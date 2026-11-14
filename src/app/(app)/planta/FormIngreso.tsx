@@ -34,6 +34,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
   const dolarSugerido = dolarDe(v.fecha);
   // FB-189: la merma se propone con los puntos de humedad (kg × puntos / 100) mientras no se la escriba a mano
+  const [conMerma, setConMerma] = useState<string | null>(null); // FB-202: texto mientras se escribe los kg con merma
   const mermaAuto = useRef(!inicial.mermaKg || inicial.mermaKg === "0"); // FB-193: en 0 también se propone
   const ultimaMerma = useRef(inicial.mermaKg ?? "");
   useEffect(() => {
@@ -129,7 +130,13 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
         {Campo({ k: "mermaKg", label: "Merma (kg) · se propone por humedad: kg × puntos / 100", modo: "numeric" })}
-        <Dato t="Kg con merma (a liquidar)">{kg(c.kgConMerma)}{difDeclarado !== null && difDeclarado !== 0 && <span className={`ml-2 text-xs ${difDeclarado < 0 ? "text-red-700" : "text-gray-600"}`}>({difDeclarado > 0 ? "+" : ""}{kg(difDeclarado)} kg vs. declarado)</span>}</Dato>
+        {/* FB-202: los kg con merma se pueden escribir; la merma pasa a ser la diferencia y los puntos de humedad no cambian */}
+        <label className="block"><span className="etiqueta">Kg con merma (a liquidar) · se puede escribir</span>
+          <input inputMode="numeric" value={conMerma ?? kg(c.kgConMerma)} onFocus={() => setConMerma(String(c.kgConMerma))} onBlur={() => setConMerma(null)}
+            onChange={(e) => { const t = e.target.value; setConMerma(t); const con = n(t); const sin = n(v.kgSinMerma); if (con !== null && sin !== null) set("mermaKg", String(Math.round(sin - con))); }}
+            className={`input ${c.kgConMerma > (n(v.kgSinMerma) ?? 0) ? "!border-red-400" : ""}`} />
+          {difDeclarado !== null && difDeclarado !== 0 && <span className={`mt-1 block text-xs ${difDeclarado < 0 ? "text-red-700" : "text-gray-600"}`}>({difDeclarado > 0 ? "+" : ""}{kg(difDeclarado)} kg sin merma vs. declarado)</span>}
+        </label>
         {Sel({ k: "siloId", label: "Silo", lista: o.silos, vacio: v.directo === "1" ? "No entra (directo)" : "—" })}
         {Campo({ k: "humedad", label: "Humedad %", modo: "decimal" })}
         {Campo({ k: "humedadFinal", label: "Se dejó en (humedad %)", modo: "decimal", ph: "Ej. la base del cereal" })}

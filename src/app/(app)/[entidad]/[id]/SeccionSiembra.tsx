@@ -59,7 +59,7 @@ export async function SeccionSiembra({ siembraId, permisos, ok }: { siembraId: n
           <ul className="space-y-1">{s.distribuciones.map((dd) => <li key={dd.id}><Link className="text-marca-700 hover:underline" href={`/gastos-agricolas/${dd.gastoId}`}>{dd.gasto.descripcion}</Link> — {pesos(dd.importe)} <span className="text-xs text-gray-500">({num(dd.porcentaje)} % de {pesos(dd.gasto.importe)})</span></li>)}</ul>
         </section>
         <section className="tarjeta p-4 text-sm">
-          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Cosechas ({s.cosechas.length})</h2>{puede("cosechas.crear") && <Link href="/cosechas/nuevo" className="text-marca-700 hover:underline">+ Cosecha</Link>}</div>
+          <div className="mb-2 flex items-center justify-between"><h2 className="font-semibold">Cosechas ({s.cosechas.length})</h2>{puede("planta.crear") && <Link href="/planta/nuevo" className="text-marca-700 hover:underline">+ Ingreso a planta</Link>}</div>
           <ul className="space-y-1">{s.cosechas.map((c) => <li key={c.id}><Link className="text-marca-700 hover:underline" href={`/cosechas/${c.id}`}>{fecha(c.fecha)} · {num(c.toneladas)} t</Link> × {pesos(c.precioTn)} = {pesos(c.ingreso)}{c.humedad ? ` · ${num(c.humedad)} % hum.` : ""}</li>)}</ul>
         </section>
         <section className="tarjeta p-4 text-sm">

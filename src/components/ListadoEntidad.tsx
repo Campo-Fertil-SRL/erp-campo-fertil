@@ -74,7 +74,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
         {!sinBotonesBase && tienePermiso(u, permisoDe(def, "exportar")) && (
           <a href={`/api/exportar/${def.slug}?${exportar}`} className="btn-secundario">Exportar CSV</a>
         )}
-        {!sinBotonesBase && tienePermiso(u, permisoDe(def, "crear")) && (
+        {!sinBotonesBase && !def.sinAlta && tienePermiso(u, permisoDe(def, "crear")) && (
           <>
             <Link href={`/importar/${def.slug}`} className="btn-secundario">Importar</Link>
             <Link href={`/${def.slug}/nuevo`} className="btn-primario">+ {def.genero === "f" ? "Nueva" : "Nuevo"} {def.singular}</Link>
