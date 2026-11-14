@@ -977,6 +977,10 @@ model Cosecha {
 
   viajes Viaje[]
 
+  // FB-201: la cosecha que generó un ingreso a planta propio (campaña + lote + cereal = siembra); se mantiene sola
+  ingresoPlantaId Int?           @unique @map("ingreso_planta_id")
+  ingresoPlanta   IngresoPlanta? @relation(fields: [ingresoPlantaId], references: [id], onDelete: SetNull)
+
   @@index([siembraId])
   @@index([fecha])
   @@map("cosechas")
@@ -2106,6 +2110,7 @@ model IngresoPlanta {
   obsServicios        String?             @map("obs_servicios")
   anulado             Boolean             @default(false)
   motivoAnulacion     String?             @map("motivo_anulacion")
+  cosecha             Cosecha? // FB-201
   usuarioId           Int?                @map("usuario_id")
   creadoEn            DateTime            @default(now()) @map("creado_en")
   actualizadoEn       DateTime            @updatedAt @map("actualizado_en")

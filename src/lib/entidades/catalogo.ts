@@ -793,9 +793,10 @@ export const ENTIDADES: EntidadDef[] = [
     etiqueta: ["fecha"],
     orden: { fecha: "desc" },
     busqueda: ["destino"],
-    columnas: ["siembraId", "fecha", "toneladas", "humedad", "precioTn", "ingreso", "destino"],
-    descripcion: "Una siembra puede tener varias cosechas. El ingreso se calcula como toneladas × precio. Los viajes que la transportan se vinculan desde el viaje.",
+    columnas: ["siembraId", "fecha", "toneladas", "humedad", "precioTn", "ingreso", "destino", "ingresoPlantaId"],
+    descripcion: "Se registran solas con cada ingreso a planta propio (campaña + lote + cereal): fecha, toneladas y humedad salen del ingreso. Acá se completa el precio. Lo que no pasó por planta se carga a mano. El ingreso $ es toneladas × precio.",
     campos: [
+      { nombre: "ingresoPlantaId", etiqueta: "Ingreso a planta", tipo: "relacion", soloLectura: true, relacion: { modelo: "ingresoPlanta", include: "ingresoPlanta", etiqueta: ["numero"], where: { id: 0 } }, ayuda: "Si viene de un ingreso a planta, fecha, toneladas y humedad se cambian desde el ingreso" },
       { nombre: "siembraId", etiqueta: "Siembra", tipo: "relacion", requerido: true, relacion: { modelo: "siembra", include: "siembra", etiqueta: ["nombre"], where: { activo: true } } },
       { nombre: "fecha", etiqueta: "Fecha", tipo: "fecha", requerido: true },
       { nombre: "toneladas", etiqueta: "Toneladas", tipo: "decimal", requerido: true, min: 0 },

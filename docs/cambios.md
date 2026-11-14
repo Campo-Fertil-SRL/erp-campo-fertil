@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.58.0 — Las cosechas salen de los ingresos a planta (2026-11-14)
+- **Cosechas desde planta** (FB-201): cada ingreso a planta **propio** con campaña y lote registra solo la cosecha de su siembra (mismo lote, campaña y cultivo de ese cereal). Fecha, toneladas (con merma) y humedad salen del ingreso y se actualizan al editarlo; si se anula, la cosecha se da de baja. En la cosecha se completa el precio (y el destino). Si hay soja de primera y de segunda en el mismo lote, toma la primera sembrada; se puede cambiar en la cosecha y se respeta.
+- Los ingresos propios que ya estaban cargados generan su cosecha al actualizar (migración).
+- En la ficha del ingreso se ve el enlace a su cosecha, o un aviso si falta la siembra o el lote.
+- Lo que no pasa por planta se sigue cargando a mano en Cosechas.
+
 ## v0.57.3 — Traer cotizaciones de días anteriores (2026-11-14)
 - **«Traer cotizaciones de días anteriores»** (FB-200): el recuadro de Configuración → Cotizaciones (Desde / Hasta) ahora trae todo: el **dólar divisa** de cada día del rango (histórico del Banco Nación), el **dólar oficial** (con todo su historial), la **pizarra** del día y el **índice novillo** del mes, y muestra el resultado de cada uno. La pizarra y el índice novillo de días o meses anteriores no están en esas páginas: si falta alguno, se carga a mano.
 
