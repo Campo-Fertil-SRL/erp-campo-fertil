@@ -168,6 +168,8 @@ export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decima
  * falten (la página principal solo muestra el día). Toma cada fila «Dolar U.S.A  compra  venta  [fecha]»; si la fila
  * no trae fecha se usa la pedida.
  */
+/** Como el buscador de la página (pedido «ajax»): devuelve solo la tabla */
+const AJAX = { "X-Requested-With": "XMLHttpRequest" };
 // FB-199: la página del Banco Nación cambió: la moneda va en «idMoneda» (Dólar U.S.A = 55), como lo pide su buscador
 export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${String(f.getUTCDate()).padStart(2, "0")}%2F${String(f.getUTCMonth() + 1).padStart(2, "0")}%2F${f.getUTCFullYear()}&idMoneda=55`;
 export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Date; valor: Decimal }[] {
@@ -245,10 +247,10 @@ async function guardar(tipo: string, filas: { fecha: Date; valor: Decimal }[], f
   return nuevos;
 }
 
-async function bajar(url: string, tipo: "json" | "texto") {
+async function bajar(url: string, tipo: "json" | "texto", extra: Record<string, string> = {}) {
   let r: Response;
   try {
-    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9", "X-Requested-With": "XMLHttpRequest" }, cache: "no-store" });
+    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9", ...extra }, cache: "no-store" });
   } catch (e) {
     // FB-195: el motivo real (sin respuesta, certificado, nombre del sitio…) para poder corregirlo
     const causa = (e as { cause?: { code?: string; message?: string } }).cause;
@@ -274,7 +276,7 @@ export async function traerDivisaRango(desde: Date, hasta: Date): Promise<{ dias
   let nuevos = 0;
   const errores: string[] = [];
   for (let i = 0; i < dias.length; i += 6) {
-    const r = await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")));
+    const r = await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f), "BNA")));
     r.forEach((x, k) => { if (x.status === "fulfilled") nuevos += x.value; else errores.push(`${fmt(dias[i + k])}: ${(x.reason as Error)?.message ?? x.reason}`); });
   }
   return { dias: dias.length, nuevos, errores };
@@ -320,7 +322,7 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
       const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 43 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
       const dias = Array.from({ length: 42 }, (_, i) => new Date(hoy.getTime() - (i + 1) * 86400000)).filter((f) => ![0, 6].includes(f.getUTCDay()) && !tiene.has(f.getTime()));
       const r: PromiseSettledResult<number>[] = [];
-      for (let i = 0; i < dias.length; i += 6) r.push(...(await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")))));
+      for (let i = 0; i < dias.length; i += 6) r.push(...(await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f), "BNA")))));
       const completados = r.reduce((a, x) => a + (x.status === "fulfilled" ? x.value : 0), 0);
       const fallas = r.filter((x): x is PromiseRejectedResult => x.status === "rejected");
       if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;
