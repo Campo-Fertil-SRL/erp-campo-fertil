@@ -323,6 +323,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-13 | — | — | 1 h 00 m | Interactivo | Desarrollo | 10 | v0.57.0: FB-186 a FB-189 (imputa a, pendiente del chofer, fechas vacías del cultivo, merma por humedad); pruebas y navegador |
 | 2026-11-13 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.57.0: FB-190 a FB-192 (viajes del día, índice novillo, sin dólar A 3500) |
 | 2026-11-13 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.57.0 (merge PR #49) |
+| 2026-11-14 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.57.1: FB-193 calcular mermas de los ingresos ya cargados |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

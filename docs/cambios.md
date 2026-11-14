@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.57.1 — Planta: merma de los ingresos ya cargados (2026-11-14)
+- **Calcular mermas** (FB-193): en Planta → Ingresos aparece un aviso con el botón **«Calcular mermas»** cuando hay ingresos ya cargados con puntos de humedad y la merma en 0: les calcula la merma por humedad (kg × puntos / 100) y actualiza los kg con merma (y el stock). No toca los que tienen una merma escrita ni los servicios. Queda en la auditoría.
+- Al editar un ingreso con la merma en 0, el formulario también propone la merma por humedad.
+
 ## v0.57.0 — Planta: egresos (2026-11-13)
 - **Egresos de planta** (FB-184): nuevo ítem **Planta → Egresos** para registrar cada camión que sale con cereal. Datos del egreso (fecha, cereal, **de quién es el cereal** —Campo Fértil o un tercero en acopio—, romaneo, carta de porte, CTG, contrato, directo), **kilos netos que salen** y de **qué silo(s)** (pueden ser varios; los kg de los silos tienen que sumar los netos; en cada silo se ve cuánto hay de ese cereal y dueño), transporte y destino (transporte, chofer, patente, destino, localidad, remitente comercial, cupo, entregador).
 - **En destino** (se completa después): kg **descargados en destino** (desc. puerto), kg **aplicados** (con merma por manipuleo o por factor) y la diferencia, humedad, PH, proteína y **factor** (según el análisis de cada camión).

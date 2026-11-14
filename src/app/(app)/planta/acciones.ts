@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularIngreso, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
+import { anularIngreso, completarMermas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
@@ -73,4 +73,13 @@ export async function guardarPrecioAccion(f: FormData) {
   await auditar({ usuarioId: u.id, operacion: p === null ? "ANULAR" : actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: actual?.id, antes: actual, despues: { servicio, clienteId, desde: desdeTxt, precioUsd: p } });
   revalidatePath("/planta/precios");
   redirect("/planta/precios?ok=1");
+}
+
+/** FB-193: completa la merma por humedad de los ingresos ya cargados que la tienen en 0. */
+export async function completarMermasAccion() {
+  const u = await requerirPermiso("planta.editar");
+  const r = await completarMermas(u.id, true);
+  revalidatePath("/planta");
+  revalidatePath("/planta/stock");
+  redirect(`/planta?mermas=${r.cantidad}`);
 }

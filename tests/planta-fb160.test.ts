@@ -101,6 +101,19 @@ describe("FB-160: planta — ingresos", () => {
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: m.id } })).mermaKg).toBe(0);
   });
 
+  it("FB-193: completa la merma por humedad de los ingresos ya cargados con merma en 0 (no toca las escritas)", async () => {
+    const { completarMermas } = await import("@/lib/planta/servicio");
+    const a = await guardarIngreso(base({ kgSinMerma: "31800", mermaKg: "0", humedad: "15,9", humedadFinal: "12" }), null, actor);
+    const b = await guardarIngreso(base({ kgSinMerma: "30000", mermaKg: "500", humedad: "15,9", humedadFinal: "12" }), null, actor);
+    const c = await guardarIngreso(base({ kgSinMerma: "30000", mermaKg: "0", humedad: "12", humedadFinal: "12" }), null, actor);
+    if (!a.ok || !b.ok || !c.ok) throw new Error("no guardó");
+    expect(await completarMermas(actor, false)).toEqual({ cantidad: 1, kg: 1272 });
+    expect(await completarMermas(actor, true)).toEqual({ cantidad: 1, kg: 1272 });
+    const kg = async (id: number) => { const i = await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id } }); return [i.mermaKg, i.kgConMerma]; };
+    expect([await kg(a.id), await kg(b.id), await kg(c.id)]).toEqual([[1272, 30528], [500, 29500], [0, 30000]]);
+    expect(await completarMermas(actor, false)).toEqual({ cantidad: 0, kg: 0 });
+  });
+
   it("FB-163: inhibidor de olor (kg sin merma × precio / 1000) y precio del cliente al facturar", async () => {
     const c = calcularIngreso({ kgSinMerma: 30000, mermaKg: 0, humedad: null, humedadFinal: null, precioParitaria: 3, precioSecado: null, precioFumigacion: null, precioInhibidor: 1.2, tipoCambio: 1000, alicuotaIva: 21 });
     expect([c.usdInhibidor.toString(), c.totalUsd.toString(), c.total.toString()]).toEqual(["36", "126", "152460"]);

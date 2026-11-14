@@ -2,10 +2,11 @@ import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
-import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, num, pesos } from "@/lib/formato";
 import { nombreEstadoServicio, OPERACIONES } from "@/lib/planta/calculos";
-import { numeroIngreso } from "@/lib/planta/servicio";
+import { completarMermas, numeroIngreso } from "@/lib/planta/servicio";
+import { completarMermasAccion } from "./acciones";
 
 export const metadata = { title: "Planta · Ingresos" };
 const COLOR_OP: Record<string, string> = { PROPIO: "green", ACOPIO: "blue", COMPRA: "amber", CANJE: "purple" };
@@ -27,6 +28,8 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
   ]);
+  // FB-193: ingresos ya cargados con puntos de humedad y merma en 0
+  const faltan = tienePermiso(u, "planta.editar") ? await completarMermas(u.id, false) : { cantidad: 0, kg: 0 };
   const validos = ingresos.filter((i) => !i.anulado);
   const suma = (f: (i: (typeof validos)[number]) => number) => validos.reduce((a, i) => a + f(i), 0);
   const aPlanta = validos.filter((i) => !i.directo);
@@ -38,6 +41,13 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
         <Link href="/planta/servicios" className="btn-secundario">Servicios</Link>
         {tienePermiso(u, "planta.crear") && <Link href="/planta/nuevo" className="btn-primario">+ Nuevo ingreso</Link>}
       </Encabezado>
+      {sp.mermas && <div className="mb-3"><Aviso>Merma por humedad completada en {sp.mermas} ingreso(s).</Aviso></div>}
+      {faltan.cantidad > 0 && (
+        <form action={completarMermasAccion} className="tarjeta mb-4 flex flex-wrap items-center justify-between gap-2 border-amber-300 bg-amber-50 p-3 text-sm">
+          <span>Hay <b>{faltan.cantidad}</b> ingreso(s) con puntos de humedad y la merma en 0. Calcularla (kg × puntos / 100) los deja con <b>{num(faltan.kg)} kg</b> de merma en total.</span>
+          <button className="btn-primario">Calcular mermas</button>
+        </form>
+      )}
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
         <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={desde} className="input w-auto" /></label>
         <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={hasta} className="input w-auto" /></label>

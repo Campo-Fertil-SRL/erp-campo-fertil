@@ -195,3 +195,21 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
     return { ok: true as const, cambiados: ingresos.length };
   });
 }
+
+/**
+ * FB-193: completa la merma por humedad (kg × puntos / 100) de los ingresos ya cargados que la tienen en 0 y tienen
+ * puntos de humedad (no anulados). No toca los que tienen merma escrita ni los servicios (se calculan sobre los kg sin
+ * merma). Auditado, en una transacción. Sin `aplicar`, solo cuenta.
+ */
+export async function completarMermas(usuarioId: number, aplicar: boolean) {
+  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, puntos: { gt: 0 } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, mermaKg: true, kgConMerma: true } });
+  const cambios = candidatos.map((i) => ({ i, merma: mermaPorHumedad(i.kgSinMerma, new Decimal(i.puntos!.toString())) })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
+  if (!aplicar) return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
+  await prisma.$transaction(async (tx) => {
+    for (const { i, merma } of cambios) {
+      await tx.ingresoPlanta.update({ where: { id: i.id }, data: { mermaKg: merma, kgConMerma: i.kgSinMerma - merma } });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, antes: { mermaKg: i.mermaKg, kgConMerma: i.kgConMerma }, despues: { mermaKg: merma, kgConMerma: i.kgSinMerma - merma, motivo: "merma por humedad (FB-193)" } }, tx);
+    }
+  }, { timeout: 120000 });
+  return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
+}
