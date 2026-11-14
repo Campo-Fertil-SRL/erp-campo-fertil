@@ -5,6 +5,7 @@
 - Lo que no pasa por planta se carga como ingreso con el tilde **«directo»**: también genera su cosecha. Por eso en Cosechas ya no hay «+ Nueva cosecha» ni «Importar» (las cargadas antes a mano quedan).
 - El **destino** lo da el egreso: la cosecha no lo completa.
 - Los ingresos propios que ya estaban cargados generan su cosecha al actualizar (migración).
+- **Kg con merma editables** (FB-202): en el ingreso a planta se pueden escribir los kg con merma; la merma pasa a ser la diferencia con los kg sin merma y los puntos de humedad no cambian.
 - En la ficha del ingreso se ve el enlace a su cosecha, o un aviso si falta la siembra o el lote. En la ficha de la siembra, «+ Cosecha» pasa a «+ Ingreso a planta».
 
 ## v0.57.3 — Traer cotizaciones de días anteriores (2026-11-14)
