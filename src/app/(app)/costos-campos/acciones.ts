@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
 import { requerirPermiso } from "@/lib/auth";
@@ -59,6 +60,7 @@ export async function traerCotizacionesAccion() {
   await actualizarCotizaciones(true);
   revalidatePath("/cotizaciones");
   revalidatePath("/costos-campos");
+  redirect("/cotizaciones?traidas=1"); // FB-195: que se vea que terminó y qué trajo
 }
 
 /** Carga a mano (o corrige) la cotización de un día. Lo cargado a mano no se pisa al traer de internet. */

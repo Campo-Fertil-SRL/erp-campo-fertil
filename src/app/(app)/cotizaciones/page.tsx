@@ -12,8 +12,9 @@ export const metadata = { title: "Cotizaciones" };
 
 const TIPOS = Object.keys(TIPOS_COTIZACION) as TipoCotizacion[];
 
-export default async function Cotizaciones() {
+export default async function Cotizaciones({ searchParams }: { searchParams: Promise<{ traidas?: string }> }) {
   const u = await requerirPermisoPagina("campos.ver");
+  const sp = await searchParams;
   after(() => actualizarCotizaciones().catch(() => null));
   const puede = tienePermiso(u, "campos.editar");
   const [ultima, filas] = await Promise.all([
@@ -27,12 +28,14 @@ export default async function Cotizaciones() {
 
   return (
     <>
-      <Encabezado titulo="Cotizaciones" subtitulo="Dólar venta (Banco Nación) y precios pizarra de Rosario por día: se usan para pasar a pesos o dólares los pagos y costos" volver="/costos-campos">
+      <Encabezado titulo="Cotizaciones" subtitulo="Dólar (Banco Nación), dólar divisa, pizarra de Rosario e índice novillo: se usan para pasar a pesos o dólares los pagos y costos" volver="/configuracion">
         {puede && <form action={traerCotizacionesAccion}><button className="btn-secundario">Traer de internet ahora</button></form>}
       </Encabezado>
       <div className="tarjeta mb-5 space-y-1 p-4 text-sm text-gray-700">
-        <p>Se traen solas de internet una vez cada varias horas (cuando alguien entra a Costos de campos o a esta pantalla): el dólar desde <i>argentinadatos.com</i> (dólar oficial Banco Nación, venta) y la pizarra desde la Cámara Arbitral de la Bolsa de Comercio de Rosario. Para un día sin cotización (fin de semana o feriado) se usa la del último día hábil anterior.</p>
-        <p>Si un día no se pudo traer, o querés corregir un valor, cargalo a mano abajo: lo cargado a mano no se pisa. La <b>carne</b> por ahora se carga a mano.</p>
+        <p>Se traen solas de internet cada algunas horas mientras se usa el sistema (o con «Traer de internet ahora»): el dólar oficial venta del Banco Nación (de <i>argentinadatos.com</i>), el <b>dólar divisa venta</b> de la página del Banco Nación (y su histórico para los días que falten), la pizarra de la Cámara Arbitral de Rosario y el <b>índice novillo del mes</b> del Mercado Agroganadero. Para un día sin cotización (fin de semana o feriado) se usa la del último día hábil anterior.</p>
+        <p>Si un día no se pudo traer, o querés corregir un valor, cargalo a mano abajo: lo cargado a mano no se pisa.</p>
+        {sp.traidas && <p className="font-medium text-marca-800">Listo: abajo, en «Último intento», está lo que se pudo traer de cada página.</p>}
+        {!ultima && <p className="text-xs text-gray-500">Todavía no hay ningún intento registrado.</p>}
         {ultima && <p className="text-xs">Último intento: {fechaHora(ultima.fecha)} · Dólar: <span className={ultima.dolar.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.dolar}</span> · Pizarra: <span className={ultima.pizarra.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.pizarra}</span>{ultima.carne ? <> · Índice novillo: <span className={ultima.carne.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.carne}</span></> : null}{ultima.divisa ? <> · Dólar divisa BNA: <span className={ultima.divisa.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.divisa}</span></> : null}</p>}
       </div>
       {puede && (

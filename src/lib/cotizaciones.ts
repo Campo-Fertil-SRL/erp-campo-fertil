@@ -245,8 +245,16 @@ async function guardar(tipo: string, filas: { fecha: Date; valor: Decimal }[], f
 }
 
 async function bajar(url: string, tipo: "json" | "texto") {
-  const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "Mozilla/5.0 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html" }, cache: "no-store" });
-  if (!r.ok) throw new Error(`respondió ${r.status}`);
+  let r: Response;
+  try {
+    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9" }, cache: "no-store" });
+  } catch (e) {
+    // FB-195: el motivo real (sin respuesta, certificado, nombre del sitio…) para poder corregirlo
+    const causa = (e as { cause?: { code?: string; message?: string } }).cause;
+    const nombre = (e as Error).name === "TimeoutError" ? "no respondió a tiempo" : causa?.code ?? causa?.message ?? (e as Error).message;
+    throw new Error(`no se pudo conectar con ${new URL(url).hostname} (${nombre})`);
+  }
+  if (!r.ok) throw new Error(`la página respondió ${r.status}`);
   return tipo === "json" ? r.json() : r.text();
 }
 
@@ -261,47 +269,52 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     if (ant && Date.now() - new Date(ant.fecha).getTime() < 6 * 3600000) return null;
   }
   const res: ResultadoActualizacion = { fecha: new Date().toISOString(), dolar: "", pizarra: "", divisa: "", carne: "" };
-  // FB-191: índice novillo del mes (MAG)
-  try {
-    const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto")));
-    const n = await guardar("CARNE", [k], "MAG");
-    res.carne = `OK ${fmt(k.fecha)}: ${k.valor.toString()}${n ? "" : " (ya estaba)"}`;
-  } catch (e) { res.carne = `No se pudo traer: ${(e as Error).message}`; }
-  try {
-    const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
-    res.dolar = `OK (${n} día(s) nuevos)`;
-  } catch (e) { res.dolar = `No se pudo traer: ${(e as Error).message}`; }
-  try {
-    const d = interpretarDivisaBna(String(await bajar(FUENTE_DIVISA, "texto")));
-    const n = await guardar("DOLAR_DIVISA", [d], "BNA");
-    res.divisa = `OK ${fmt(d.fecha)}: ${d.valor.toString()}${n ? "" : " (ya estaba)"}`;
-  } catch (e) { res.divisa = `No se pudo traer: ${(e as Error).message}`; }
-  // FB-177: completar del histórico del Banco Nación los días hábiles de las últimas 2 semanas que falten
-  try {
-    const hoy = dia(new Date());
-    const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 15 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
-    let completados = 0, fallas = 0;
-    for (let i = 1; i <= 14 && fallas < 3; i++) {
-      const f = new Date(hoy.getTime() - i * 86400000);
-      if ([0, 6].includes(f.getUTCDay()) || tiene.has(f.getTime())) continue;
-      try {
-        const filas = interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f);
-        completados += await guardar("DOLAR_DIVISA", filas, "BNA");
-        for (const x of filas) tiene.add(x.fecha.getTime());
-      } catch { fallas++; }
-    }
-    if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;
-    if (fallas) res.divisa = `${res.divisa} · el histórico no respondió (${fallas})`;
-  } catch { /* sin base o sin red: queda para el próximo intento */ }
-  try {
-    const p = interpretarPizarra(String(await bajar(FUENTE_PIZARRA, "texto")));
-    const granos = Object.keys(p.precios) as Grano[];
-    if (!granos.length) throw new Error("no se encontraron precios en la página");
-    const f = p.fecha ?? dia(new Date());
-    let n = 0;
-    for (const g of granos) n += await guardar(g, [{ fecha: f, valor: p.precios[g]! }], "BCR");
-    res.pizarra = `OK ${fmt(f)}: ${granos.map((g) => NOMBRE_GRANO[g]).join(", ")}${n ? "" : " (ya estaban)"}`;
-  } catch (e) { res.pizarra = `No se pudo traer: ${(e as Error).message}`; }
+  const error = (e: unknown) => `No se pudo traer: ${(e as Error)?.message ?? String(e)}`;
+  // FB-195: todas las fuentes a la vez (antes una detrás de otra: si alguna no respondía, tardaba más de un minuto y
+  // la pantalla no mostraba nada). Cada una informa su resultado aunque las demás fallen.
+  const novillo = async () => {
+    try {
+      const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto")));
+      const n = await guardar("CARNE", [k], "MAG");
+      res.carne = `OK ${fmt(k.fecha)}: ${k.valor.toString()}${n ? "" : " (ya estaba)"}`;
+    } catch (e) { res.carne = error(e); }
+  };
+  const dolar = async () => {
+    try {
+      const n = await guardar("DOLAR", interpretarDolar(await bajar(FUENTE_DOLAR, "json")), "BNA");
+      res.dolar = `OK (${n} día(s) nuevos)`;
+    } catch (e) { res.dolar = error(e); }
+  };
+  const divisa = async () => {
+    try {
+      const d = interpretarDivisaBna(String(await bajar(FUENTE_DIVISA, "texto")));
+      const n = await guardar("DOLAR_DIVISA", [d], "BNA");
+      res.divisa = `OK ${fmt(d.fecha)}: ${d.valor.toString()}${n ? "" : " (ya estaba)"}`;
+    } catch (e) { res.divisa = error(e); }
+    // FB-177: completar del histórico del Banco Nación los días hábiles de las últimas 2 semanas que falten (a la vez)
+    try {
+      const hoy = dia(new Date());
+      const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 15 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+      const dias = Array.from({ length: 14 }, (_, i) => new Date(hoy.getTime() - (i + 1) * 86400000)).filter((f) => ![0, 6].includes(f.getUTCDay()) && !tiene.has(f.getTime()));
+      const r = await Promise.allSettled(dias.map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")));
+      const completados = r.reduce((a, x) => a + (x.status === "fulfilled" ? x.value : 0), 0);
+      const fallas = r.filter((x): x is PromiseRejectedResult => x.status === "rejected");
+      if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;
+      if (fallas.length) res.divisa = `${res.divisa} · el histórico no respondió (${fallas.length}: ${(fallas[0].reason as Error)?.message ?? fallas[0].reason})`;
+    } catch { /* sin base o sin red: queda para el próximo intento */ }
+  };
+  const pizarra = async () => {
+    try {
+      const p = interpretarPizarra(String(await bajar(FUENTE_PIZARRA, "texto")));
+      const granos = Object.keys(p.precios) as Grano[];
+      if (!granos.length) throw new Error("no se encontraron precios en la página");
+      const f = p.fecha ?? dia(new Date());
+      let n = 0;
+      for (const g of granos) n += await guardar(g, [{ fecha: f, valor: p.precios[g]! }], "BCR");
+      res.pizarra = `OK ${fmt(f)}: ${granos.map((g) => NOMBRE_GRANO[g]).join(", ")}${n ? "" : " (ya estaban)"}`;
+    } catch (e) { res.pizarra = error(e); }
+  };
+  await Promise.all([novillo(), dolar(), divisa(), pizarra()]);
   await prisma.parametro.upsert({
     where: { clave: CLAVE_ULTIMA },
     create: { clave: CLAVE_ULTIMA, nombre: "Última actualización de cotizaciones", valor: escribirResultado(res), descripcion: "Se completa sola al traer el dólar y la pizarra (FB-080)" },
