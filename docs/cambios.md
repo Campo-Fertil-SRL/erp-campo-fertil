@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.57.2 — Dólar divisa por rango de fechas (2026-11-14)
+- **Traer el dólar divisa de días anteriores** (FB-198): en Configuración → Cotizaciones, el recuadro ahora pide **Desde** y **Hasta** (por defecto, hoy): busca en el histórico del Banco Nación cada día hábil del rango que falte (los ya cargados no se tocan) y dice cuántos trajo. Para un solo día, la misma fecha en las dos. Hasta 6 meses por vez.
+- **Histórico del Banco Nación** (FB-199): el banco cambió su buscador (la moneda ahora va como «idMoneda», Dólar U.S.A = 55); el sistema lo pide igual que la página, así vuelve a traer los días anteriores.
+
 ## v0.57.1 — Planta: merma de los ingresos ya cargados (2026-11-14)
 - **Calcular mermas** (FB-193): en Planta → Ingresos aparece un aviso con el botón **«Calcular mermas»** cuando hay ingresos ya cargados con puntos de humedad y la merma en 0: les calcula la merma por humedad (kg × puntos / 100) y actualiza los kg con merma (y el stock). No toca los que tienen una merma escrita ni los servicios. Queda en la auditoría.
 - Al editar un ingreso con la merma en 0, el formulario también propone la merma por humedad.

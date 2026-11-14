@@ -326,6 +326,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-14 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.57.1: FB-193 a FB-196 (mermas de ingresos cargados, cotizaciones en Configuración y traer en paralelo con motivo, stock en t) |
 | 2026-11-14 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.57.1: FB-197 dólar divisa de días anteriores |
 | 2026-11-14 | — | — | 0 h 05 m | Interactivo | Despliegue/config. | 10 | Publicación de v0.57.1 (merge PR #50) |
+| 2026-11-14 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.57.2: FB-198 dólar divisa por rango de fechas |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

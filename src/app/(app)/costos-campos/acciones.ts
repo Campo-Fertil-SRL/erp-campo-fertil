@@ -8,7 +8,7 @@ import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
 import { guardarContrato, quitarContrato } from "@/lib/agro/contratos";
-import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaDe } from "@/lib/cotizaciones";
+import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaRango } from "@/lib/cotizaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -82,16 +82,18 @@ export async function cargarCotizacionAccion(_p: EstadoRapido, f: FormData): Pro
   } catch (e) { return { mensaje: (e as Error).message }; }
 }
 
-/** FB-197: trae del histórico del Banco Nación el dólar divisa de un día puntual. */
+/** FB-197/198: trae del histórico del Banco Nación el dólar divisa de un día o de un rango (desde / hasta). */
 export async function traerDivisaAccion(_p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
   try {
     await requerirPermiso("campos.editar");
-    const fecha = t(f, "fecha");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { mensaje: "Elegí la fecha", errores: { fecha: "Obligatoria" } };
-    const r = await traerDivisaDe(dia(fecha));
+    const desde = t(f, "desde"), hasta = t(f, "hasta") || new Date().toISOString().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return { mensaje: "Elegí desde qué fecha", errores: { desde: "Obligatoria" } };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(hasta) || hasta < desde) return { mensaje: "La fecha «hasta» tiene que ser posterior", errores: { hasta: "Inválida" } };
+    if ((dia(hasta).getTime() - dia(desde).getTime()) / 86400000 > 180) return { mensaje: "Elegí un rango de hasta 6 meses", errores: { desde: "Rango muy largo" } };
+    const r = await traerDivisaRango(dia(desde), dia(hasta));
     revalidatePath("/cotizaciones");
-    if (!r.ok) return { mensaje: `No se pudo traer del Banco Nación: ${r.error}. Cargalo a mano abajo.` };
-    const fmt = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
-    return { ok: true, mensaje: `Guardado: dólar divisa venta del ${fmt(r.fecha)} = ${r.valor.toNumber().toLocaleString("es-AR")}${fmt(r.fecha) !== fmt(dia(fecha)) ? " (el Banco Nación no publicó ese día: es el último anterior)" : ""}.` };
+    if (!r.dias) return { ok: true, mensaje: "Esos días ya estaban cargados." };
+    if (r.errores.length === r.dias) return { mensaje: `No se pudo traer del Banco Nación (${r.errores[0]}). Cargalo a mano abajo.` };
+    return { ok: true, mensaje: `Listo: ${r.nuevos} día(s) nuevos de ${r.dias} consultado(s)${r.errores.length ? ` · sin respuesta: ${r.errores.length} (ej. ${r.errores[0]})` : ""}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }
