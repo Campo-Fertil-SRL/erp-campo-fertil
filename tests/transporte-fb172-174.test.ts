@@ -98,6 +98,9 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     // Como la tabla del Banco Nación («La cotizaciones más cercanas…»): Monedas | Compra | Venta | Fecha
     const bna = `<table><tr><th>Monedas</th><th>Compra</th><th>Venta</th><th>Fecha</th></tr><tr><td>Dolar U.S.A</td><td>1525.0000</td><td>1534.0000</td><td>30/10/2026</td></tr></table>`;
     expect(interpretarHistoricoBna(bna, new Date("2026-10-31T00:00:00Z")).map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()])).toEqual([["2026-10-30", "1534"]]);
+    // FB-199: respuesta real del servidor (idMoneda=55): varias filas, con el código de la página alrededor
+    const real = `<script>$.datepicker.regional['es'] = { dateFormat: 'dd/mm/yy' };</script><table><tr><td>Dolar U.S.A</td><td>1530.0000</td><td class="dest">1539.0000</td><td>29/10/2026</td></tr><tr><td>Dolar U.S.A</td><td>1525.0000</td><td>1534.0000</td><td>30/10/2026</td></tr></table>`;
+    expect(interpretarHistoricoBna(real, new Date("2026-10-30T00:00:00Z")).map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()])).toEqual([["2026-10-29", "1539"], ["2026-10-30", "1534"]]);
   });
 
   it("FB-177/192: planta toma el divisa BNA del último día anterior al ingreso (solo divisa)", async () => {
