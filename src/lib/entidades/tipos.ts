@@ -78,6 +78,8 @@ export interface EntidadDef {
   /** Campos que forman el nombre visible del registro */
   etiqueta: string[];
   descripcion?: string;
+  /** No se dan de alta a mano ni se importan: se generan desde otro módulo (FB-201: cosechas desde los ingresos a planta). */
+  sinAlta?: boolean;
   /**
    * Ficha completa: campos que deberían estar cargados y/o marca `revisar` (alta rápida desde un viaje).
    * Si falta algo se avisa en el listado y en la ficha, sin impedir guardar. Al guardar la ficha se quita la marca.

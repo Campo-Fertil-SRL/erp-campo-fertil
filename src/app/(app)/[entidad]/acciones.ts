@@ -14,6 +14,7 @@ export type EstadoForm = { errores?: Errores; mensaje?: string; valores?: Record
 export async function guardarEntidad(slug: string, id: number | null, _prev: EstadoForm, form: FormData): Promise<EstadoForm> {
   const def = obtenerEntidad(slug);
   if (!def) return { mensaje: "Módulo inexistente" };
+  if (!id && def.sinAlta) return { mensaje: `${def.titulo}: se generan solas, no se cargan a mano` }; // FB-201
   const valores: Record<string, string> = {};
   for (const c of def.campos) valores[c.nombre] = c.tipo === "booleano" ? (form.get(c.nombre) === "on" ? "true" : "false") : String(form.get(c.nombre) ?? "");
   let usuario;

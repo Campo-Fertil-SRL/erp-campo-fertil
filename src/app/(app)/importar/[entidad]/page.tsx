@@ -30,7 +30,7 @@ export default async function Importar({ params }: { params: Promise<{ entidad: 
     );
   }
   const def = obtenerEntidad(slug);
-  if (!def) notFound();
+  if (!def || def.sinAlta) notFound();
   await requerirPermisoPagina(permisoDe(def, "crear"));
   const volver = SOLAPA_DE_MAESTRO[def.slug] ? `/flota?solapa=${SOLAPA_DE_MAESTRO[def.slug]}` : `/${def.slug}`;
   const campos = camposImportables(def).map((c) => ({ nombre: c.nombre, etiqueta: c.etiqueta, requerido: !!c.requerido && !(def.slug === "campanias" && c.nombre === "nombre") }));

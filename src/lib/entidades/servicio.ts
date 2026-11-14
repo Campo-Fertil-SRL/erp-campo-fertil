@@ -249,7 +249,7 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
   }
   if (def.slug === "cosechas") {
     // FB-201: si viene de un ingreso a planta, fecha, toneladas y humedad mandan desde el ingreso
-    if (actual?.ingresoPlantaId) for (const k of ["fecha", "toneladas", "humedad"]) datos[k] = actual[k] as never;
+    if (actual?.ingresoPlantaId) for (const k of ["siembraId", "fecha", "toneladas", "humedad"]) datos[k] = actual[k] as never;
     const tn = datos.toneladas !== null ? Number(datos.toneladas) : 0;
     datos.ingreso = datos.precioTn !== null && datos.precioTn !== undefined ? (Math.round(tn * Number(datos.precioTn) * 100) / 100).toFixed(2) : "0";
   }

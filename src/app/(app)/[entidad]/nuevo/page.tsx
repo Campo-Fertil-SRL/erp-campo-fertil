@@ -22,7 +22,7 @@ const DEFAULTS: Record<string, Record<string, string>> = {
 
 export default async function NuevoRegistro({ params }: { params: Promise<{ entidad: string }> }) {
   const def = obtenerEntidad((await params).entidad);
-  if (!def) notFound();
+  if (!def || def.sinAlta) notFound();
   await requerirPermisoPagina(permisoDe(def, "crear"));
   const opciones = await opcionesRelaciones(def);
   const valores = { ...valoresIniciales(def, null), ...(DEFAULTS[def.slug] ?? {}) };

@@ -340,6 +340,7 @@ export interface ResultadoImportacion {
 
 /** Confirma: vuelve a validar cada fila en el servidor y la crea con el servicio normal (auditado). */
 export async function confirmarImportacion(def: EntidadDef, filas: { n: number; valores: Valores }[], usuarioId: number, puedeEditar = true): Promise<ResultadoImportacion> {
+  if (def.sinAlta) throw new Error(`${def.titulo}: se generan solas, no se importan`); // FB-201
   if (filas.length > MAX_FILAS) throw new Error(`Máximo ${MAX_FILAS} filas por importación`);
   const permitidos = new Set(camposImportables(def).map((c) => c.nombre));
   const res: ResultadoImportacion = { creados: 0, completados: 0, sinCambios: 0, errores: [] };

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { anularIngreso, guardarIngreso } from "@/lib/planta/servicio";
-import { actualizar, crear } from "@/lib/entidades/servicio";
+import { actualizar } from "@/lib/entidades/servicio";
+import { confirmarImportacion } from "@/lib/importacion";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { limpiar, adminId } from "./helpers";
 
@@ -22,37 +23,39 @@ beforeEach(async () => {
 });
 const ing = (o: Record<string, string> = {}) => ({ fecha: "2026-11-10", productoId: String(c.soja), productorId: String(c.cf), operacion: "PROPIO", campoId: String(c.campo), loteId: String(c.lote), campaniaId: String(c.camp), kgSinMerma: "30000", mermaKg: "500", humedad: "14", humedadFinal: "13", tipoCambio: "1000", ...o });
 
-describe("FB-201: la cosecha va de la mano del ingreso a planta", () => {
+describe("FB-201: la cosecha sale del ingreso a planta (cereal + campo + lote)", () => {
   it("el ingreso propio crea la cosecha de su siembra; editarlo la actualiza y anularlo la da de baja", async () => {
     const r = await guardarIngreso(ing(), null, actor);
     expect(r).toMatchObject({ ok: true, aviso: null });
     if (!r.ok) return;
+    // Soja de primera y de segunda en el lote: va a la última sembrada hasta la fecha del ingreso
     let k = await prisma.cosecha.findUniqueOrThrow({ where: { ingresoPlantaId: r.id } });
-    expect([k.siembraId, k.toneladas.toString(), k.humedad?.toString(), k.destino, k.activo]).toEqual([c.sie1, "29.5", "14", "Planta", true]);
+    expect([k.siembraId, k.toneladas.toString(), k.humedad?.toString(), k.destino, k.activo]).toEqual([c.sie2, "29.5", "14", null, true]);
 
-    // Se elige la soja de segunda y se completa el precio en la cosecha: se respetan al volver a guardar el ingreso
+    // En la cosecha se completa el precio; siembra, fecha y toneladas mandan desde el ingreso
     const def = obtenerEntidad("cosechas")!;
-    expect(await actualizar(def, k.id, { siembraId: String(c.sie2), fecha: "2020-01-01", toneladas: "1", precioTn: "300000", destino: "Planta" }, actor)).toMatchObject({ ok: true });
+    expect(await actualizar(def, k.id, { siembraId: String(c.sie1), fecha: "2020-01-01", toneladas: "1", precioTn: "300000" }, actor)).toMatchObject({ ok: true });
     k = await prisma.cosecha.findUniqueOrThrow({ where: { id: k.id } });
     expect([k.siembraId, k.toneladas.toString(), k.fecha.toISOString().slice(0, 10), k.ingreso.toString()]).toEqual([c.sie2, "29.5", "2026-11-10", "8850000"]);
-    await guardarIngreso(ing({ kgSinMerma: "40000" }), r.id, actor);
+    await guardarIngreso(ing({ kgSinMerma: "40000", directo: "1" }), r.id, actor); // el directo también es cosecha
     k = await prisma.cosecha.findUniqueOrThrow({ where: { id: k.id } });
-    expect([k.siembraId, k.toneladas.toString(), k.ingreso.toString()]).toEqual([c.sie2, "39.5", "11850000"]);
+    expect([k.toneladas.toString(), k.ingreso.toString(), k.activo]).toEqual(["39.5", "11850000", true]);
 
     await anularIngreso(r.id, "error", actor);
     expect((await prisma.cosecha.findUniqueOrThrow({ where: { id: k.id } })).activo).toBe(false);
     expect(await prisma.cosecha.count()).toBe(1);
   });
 
-  it("sin siembra de ese cereal en el lote avisa; un tercero no genera cosecha; la cosecha a mano sigue", async () => {
+  it("sin campaña toma la siembra de ese cereal en el lote; sin siembra avisa; un tercero no genera; no hay alta a mano", async () => {
+    const r0 = await guardarIngreso(ing({ campaniaId: "", fecha: "2026-01-10" }), null, actor);
+    if (!r0.ok) throw new Error("no guardó");
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { ingresoPlantaId: r0.id } })).siembraId).toBe(c.sie1);
     await prisma.siembra.updateMany({ data: { activo: false } });
-    const r = await guardarIngreso(ing(), null, actor);
-    expect(r).toMatchObject({ ok: true, aviso: expect.stringContaining("No hay una siembra de soja") });
+    expect(await guardarIngreso(ing(), null, actor)).toMatchObject({ ok: true, aviso: expect.stringContaining("No hay una siembra de soja") });
     const wag = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
     await guardarIngreso(ing({ productorId: String(wag.id), operacion: "ACOPIO" }), null, actor);
-    expect(await prisma.cosecha.count()).toBe(0);
-    await prisma.siembra.updateMany({ data: { activo: true } });
-    expect(await crear(obtenerEntidad("cosechas")!, { siembraId: String(c.sie1), fecha: "2026-11-05", toneladas: "10" }, actor)).toMatchObject({ ok: true });
     expect(await prisma.cosecha.count()).toBe(1);
+    expect(obtenerEntidad("cosechas")!.sinAlta).toBe(true); // sin «+ Nueva cosecha» ni importación
+    await expect(confirmarImportacion(obtenerEntidad("cosechas")!, [], actor)).rejects.toThrow("se generan solas");
   });
 });

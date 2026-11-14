@@ -133,34 +133,36 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
 }
 
 /**
- * FB-201: la cosecha va de la mano del ingreso a planta. Un ingreso propio (no anulado) con campaña y lote crea o
- * actualiza la cosecha de su siembra (misma campaña, lote y cultivo de ese cereal): fecha, toneladas con merma y
- * humedad salen del ingreso; el precio, el destino y las observaciones se pueden completar en la cosecha. Si hay más
- * de una siembra de ese cereal en el lote (soja de primera y de segunda), se respeta la que se eligió en la cosecha;
- * si no, la primera sembrada. Si el ingreso deja de corresponder (anulado, de un tercero, sin lote o sin siembra), su
- * cosecha se da de baja. Devuelve un aviso cuando un ingreso propio no encuentra la siembra.
+ * FB-201: la cosecha sale del ingreso a planta (también del «directo», que no pasa por planta). Un ingreso propio
+ * (no anulado) con lote crea o actualiza la cosecha de la siembra de ese cereal en ese lote (y en la campaña, si el
+ * ingreso la tiene; si no, la última sembrada hasta la fecha del ingreso). Fecha, toneladas con merma y humedad salen
+ * del ingreso; el precio se completa en la cosecha. El destino lo da el egreso, no el ingreso. Si el ingreso deja de
+ * corresponder (anulado, de un tercero, sin lote o sin siembra), su cosecha se da de baja. Devuelve un aviso cuando
+ * un ingreso propio no encuentra la siembra.
  */
 export async function sincronizarCosecha(tx: Tx, ingresoId: number): Promise<string | null> {
   const i = await tx.ingresoPlanta.findUnique({ where: { id: ingresoId }, include: { cosecha: true, producto: { select: { nombre: true } } } });
   if (!i) return null;
+  const corresponde = !i.anulado && i.operacion === "PROPIO" && !!i.loteId;
+  const siembra = corresponde ? await siembraDeCosecha(tx, i.loteId!, i.productoId, i.campaniaId, i.fecha) : null;
   const actual = i.cosecha;
-  const candidatas = !i.anulado && i.operacion === "PROPIO" && i.campaniaId && i.loteId
-    ? await tx.siembra.findMany({ where: { campaniaId: i.campaniaId, loteId: i.loteId, activo: true, cultivo: { productoCargaId: i.productoId } }, orderBy: [{ fechaSiembra: { sort: "asc", nulls: "last" } }, { id: "asc" }], select: { id: true } })
-    : [];
-  if (!candidatas.length) {
+  if (!siembra) {
     if (actual?.activo) await tx.cosecha.update({ where: { id: actual.id }, data: { activo: false } });
-    return !i.anulado && i.operacion === "PROPIO" && i.campaniaId && i.loteId ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote y campaña: la cosecha no se pudo registrar (cargá la siembra y volvé a guardar el ingreso)` : null;
+    return corresponde ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote${i.campaniaId ? " y campaña" : ""}: la cosecha no se pudo registrar (cargá la siembra y volvé a guardar el ingreso)` : null;
   }
-  const siembraId = actual && candidatas.some((c) => c.id === actual.siembraId) ? actual.siembraId : candidatas[0].id;
   const toneladas = new Decimal(i.kgConMerma).div(1000).toDecimalPlaces(3);
   const precio = actual?.precioTn ? new Decimal(actual.precioTn.toString()) : null;
-  const datos = {
-    siembraId, fecha: i.fecha, toneladas: toneladas.toString(), humedad: i.humedad, activo: true,
-    ingreso: precio ? toneladas.mul(precio).toDecimalPlaces(2).toString() : "0",
-  };
+  const datos = { siembraId: siembra, fecha: i.fecha, toneladas: toneladas.toString(), humedad: i.humedad, activo: true, ingreso: precio ? toneladas.mul(precio).toDecimalPlaces(2).toString() : "0" };
   if (actual) await tx.cosecha.update({ where: { id: actual.id }, data: datos });
-  else await tx.cosecha.create({ data: { ...datos, ingresoPlantaId: i.id, destino: i.directo ? "Directo (no pasó por planta)" : "Planta", observaciones: `Ingreso a planta ${numeroIngreso(i.numero)}` } });
+  else await tx.cosecha.create({ data: { ...datos, ingresoPlantaId: i.id, observaciones: `Ingreso a planta ${numeroIngreso(i.numero)}` } });
   return null;
+}
+
+/** Siembra a la que va la cosecha: cereal (cultivo de ese producto) + lote, en la campaña del ingreso si la tiene. */
+async function siembraDeCosecha(tx: Tx, loteId: number, productoId: number, campaniaId: number | null, fecha: Date) {
+  const w = { loteId, activo: true, cultivo: { productoCargaId: productoId }, ...(campaniaId ? { campaniaId } : {}) };
+  const previas = await tx.siembra.findFirst({ where: { ...w, OR: [{ fechaSiembra: null }, { fechaSiembra: { lte: fecha } }] }, orderBy: [{ fechaSiembra: { sort: "desc", nulls: "last" } }, { id: "desc" }], select: { id: true } });
+  return (previas ?? (await tx.siembra.findFirst({ where: w, orderBy: { id: "desc" }, select: { id: true } })))?.id ?? null;
 }
 
 export async function anularIngreso(ingresoId: number, motivo: string, usuarioId: number) {

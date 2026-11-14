@@ -40,8 +40,8 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       {i.anulado && <Aviso tipo="info">Anulado: {i.motivoAnulacion}. No suma stock ni servicios.</Aviso>}
       {/* FB-201: la cosecha que generó este ingreso propio */}
-      {i.cosecha?.activo ? <p className="mb-3 text-sm">Cosecha: <Link className="text-marca-700 hover:underline" href={`/cosechas/${i.cosecha.id}`}>{i.cosecha.siembra.nombre}</Link> (precio y destino se completan en la cosecha)</p>
-        : !i.anulado && i.operacion === "PROPIO" && <Aviso tipo="info">{i.loteId && i.campaniaId ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote y campaña: la cosecha no se registró. Cargá la siembra y volvé a guardar el ingreso.` : "Elegí el lote y la campaña para que el ingreso registre la cosecha de la siembra."}</Aviso>}
+      {i.cosecha?.activo ? <p className="mb-3 text-sm">Cosecha: <Link className="text-marca-700 hover:underline" href={`/cosechas/${i.cosecha.id}`}>{i.cosecha.siembra.nombre}</Link> (el precio se completa en la cosecha)</p>
+        : !i.anulado && i.operacion === "PROPIO" && <Aviso tipo="info">{i.loteId ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote${i.campaniaId ? " y campaña" : ""}: la cosecha no se registró. Cargá la siembra y volvé a guardar el ingreso.` : "Elegí el lote para que el ingreso registre la cosecha."}</Aviso>}
       {i.viaje && <p className="mb-3 text-sm">Viaje: <Link className="text-marca-700 hover:underline" href={`/viajes/${i.viaje.id}`}>{numeroViaje(i.viaje.numero)}</Link> (flete, tarifa y facturación del flete)</p>}
       {puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
       {!i.anulado && tienePermiso(u, "planta.anular") && (
