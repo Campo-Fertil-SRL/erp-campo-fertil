@@ -90,10 +90,11 @@ export async function traerDivisaAccion(_p: EstadoRapido, f: FormData): Promise<
     if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) return { mensaje: "Elegí desde qué fecha", errores: { desde: "Obligatoria" } };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hasta) || hasta < desde) return { mensaje: "La fecha «hasta» tiene que ser posterior", errores: { hasta: "Inválida" } };
     if ((dia(hasta).getTime() - dia(desde).getTime()) / 86400000 > 180) return { mensaje: "Elegí un rango de hasta 6 meses", errores: { desde: "Rango muy largo" } };
-    const r = await traerDivisaRango(dia(desde), dia(hasta));
+    // FB-200: además del divisa del rango, todo lo demás (dólar oficial con su historial, pizarra, índice novillo)
+    const [r, todo] = await Promise.all([traerDivisaRango(dia(desde), dia(hasta)), actualizarCotizaciones(true)]);
     revalidatePath("/cotizaciones");
-    if (!r.dias) return { ok: true, mensaje: "Esos días ya estaban cargados." };
-    if (r.errores.length === r.dias) return { mensaje: `No se pudo traer del Banco Nación (${r.errores[0]}). Cargalo a mano abajo.` };
-    return { ok: true, mensaje: `Listo: ${r.nuevos} día(s) nuevos de ${r.dias} consultado(s)${r.errores.length ? ` · sin respuesta: ${r.errores.length} (ej. ${r.errores[0]})` : ""}.` };
+    const divisa = !r.dias ? "ya estaban todos los días" : r.errores.length === r.dias ? `no se pudo traer (${r.errores[0]})` : `${r.nuevos} día(s) nuevos de ${r.dias}${r.errores.length ? ` · sin cotización o sin respuesta: ${r.errores.length}` : ""}`;
+    const res = todo ? ` · Dólar oficial: ${todo.dolar} · Pizarra: ${todo.pizarra} · Índice novillo: ${todo.carne ?? "—"}` : "";
+    return { ok: r.errores.length < r.dias || !r.dias, mensaje: `Dólar divisa: ${divisa}${res}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }

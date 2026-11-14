@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.57.3 — Traer cotizaciones de días anteriores (2026-11-14)
+- **«Traer cotizaciones de días anteriores»** (FB-200): el recuadro de Configuración → Cotizaciones (Desde / Hasta) ahora trae todo: el **dólar divisa** de cada día del rango (histórico del Banco Nación), el **dólar oficial** (con todo su historial), la **pizarra** del día y el **índice novillo** del mes, y muestra el resultado de cada uno. La pizarra y el índice novillo de días o meses anteriores no están en esas páginas: si falta alguno, se carga a mano.
+
 ## v0.57.2 — Dólar divisa por rango de fechas (2026-11-14)
 - **Traer el dólar divisa de días anteriores** (FB-198): en Configuración → Cotizaciones, el recuadro ahora pide **Desde** y **Hasta** (por defecto, hoy): busca en el histórico del Banco Nación cada día hábil del rango que falte (los ya cargados no se tocan) y dice cuántos trajo. Para un solo día, la misma fecha en las dos. Hasta 6 meses por vez.
 - **Histórico del Banco Nación** (FB-199): el banco cambió su buscador (la moneda ahora va como «idMoneda», Dólar U.S.A = 55); el sistema lo pide igual que la página, así vuelve a traer los días anteriores.
