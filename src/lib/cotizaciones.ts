@@ -168,7 +168,8 @@ export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decima
  * falten (la página principal solo muestra el día). Toma cada fila «Dolar U.S.A  compra  venta  [fecha]»; si la fila
  * no trae fecha se usa la pedida.
  */
-export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${String(f.getUTCDate()).padStart(2, "0")}%2F${String(f.getUTCMonth() + 1).padStart(2, "0")}%2F${f.getUTCFullYear()}&filtroEuro=0&filtroDolar=1`;
+// FB-199: la página del Banco Nación cambió: la moneda va en «idMoneda» (Dólar U.S.A = 55), como lo pide su buscador
+export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${String(f.getUTCDate()).padStart(2, "0")}%2F${String(f.getUTCMonth() + 1).padStart(2, "0")}%2F${f.getUTCFullYear()}&idMoneda=55`;
 export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Date; valor: Decimal }[] {
   const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
   const num = (t: string) => new Decimal(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
@@ -247,7 +248,7 @@ async function guardar(tipo: string, filas: { fecha: Date; valor: Decimal }[], f
 async function bajar(url: string, tipo: "json" | "texto") {
   let r: Response;
   try {
-    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9" }, cache: "no-store" });
+    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9", "X-Requested-With": "XMLHttpRequest" }, cache: "no-store" });
   } catch (e) {
     // FB-195: el motivo real (sin respuesta, certificado, nombre del sitio…) para poder corregirlo
     const causa = (e as { cause?: { code?: string; message?: string } }).cause;
