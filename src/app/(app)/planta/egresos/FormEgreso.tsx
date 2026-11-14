@@ -75,7 +75,7 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
                   <label key={s.valor} className="block rounded-md border border-gray-200 p-2">
                     <span className="text-sm font-medium">{s.etiqueta}</span>
                     <input name={`silo_${s.valor}`} inputMode="numeric" value={v[`silo_${s.valor}`] ?? ""} onChange={(e) => set(`silo_${s.valor}`, e.target.value)} placeholder="kg" className="input mt-1" />
-                    {disp !== null && <span className={`mt-1 block text-xs ${disp - (n(v[`silo_${s.valor}`]) ?? 0) < 0 ? "text-red-700" : "text-gray-500"}`}>Hay {kg(disp)} kg de ese cereal y dueño</span>}
+                    {disp !== null && <span className={`mt-1 block text-xs ${disp - (n(v[`silo_${s.valor}`]) ?? 0) < 0 ? "text-red-700" : "text-gray-500"}`}>Hay {(disp / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t de ese cereal y dueño</span>}
                   </label>
                 );
               })}

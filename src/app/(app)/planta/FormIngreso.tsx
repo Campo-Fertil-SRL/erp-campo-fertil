@@ -34,8 +34,8 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
   const dolarSugerido = dolarDe(v.fecha);
   // FB-189: la merma se propone con los puntos de humedad (kg × puntos / 100) mientras no se la escriba a mano
-  const mermaAuto = useRef(!inicial.mermaKg);
-  const ultimaMerma = useRef("");
+  const mermaAuto = useRef(!inicial.mermaKg || inicial.mermaKg === "0"); // FB-193: en 0 también se propone
+  const ultimaMerma = useRef(inicial.mermaKg ?? "");
   useEffect(() => {
     if (!mermaAuto.current) return;
     const m = mermaPorHumedad(n(v.kgSinMerma) ?? 0, puntosHumedad(n(v.humedad), n(v.humedadFinal)));
@@ -43,7 +43,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
     ultimaMerma.current = valor;
     setV((p) => (p.mermaKg === valor ? p : { ...p, mermaKg: valor }));
   }, [v.kgSinMerma, v.humedad, v.humedadFinal]);
-  useEffect(() => { if ((v.mermaKg ?? "") !== ultimaMerma.current) mermaAuto.current = false; }, [v.mermaKg]);
+  useEffect(() => { const m = v.mermaKg ?? ""; if (m !== ultimaMerma.current && m !== (inicial.mermaKg ?? "")) mermaAuto.current = false; }, [v.mermaKg]); // eslint-disable-line react-hooks/exhaustive-deps
   // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
   // FB-173: precio vigente a la fecha del ingreso; para Campo Fértil el suyo (si lo tiene), para un tercero el general
   const esInterno = (id?: string) => !!o.productores.find((x) => x.valor === id)?.interno;

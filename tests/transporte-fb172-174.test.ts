@@ -95,6 +95,9 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     expect(interpretarHistoricoBna(html, pedida).map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()])).toEqual([["2026-11-06", "1415"], ["2026-11-07", "1420"]]);
     expect(interpretarHistoricoBna("<td>Dolar U.S.A</td><td>1.410,00</td><td>1.421,50</td>", pedida).map((f) => f.valor.toString())).toEqual(["1421.5"]);
     expect(() => interpretarHistoricoBna("<p>nada</p>", pedida)).toThrow();
+    // Como la tabla del Banco Nación («La cotizaciones más cercanas…»): Monedas | Compra | Venta | Fecha
+    const bna = `<table><tr><th>Monedas</th><th>Compra</th><th>Venta</th><th>Fecha</th></tr><tr><td>Dolar U.S.A</td><td>1525.0000</td><td>1534.0000</td><td>30/10/2026</td></tr></table>`;
+    expect(interpretarHistoricoBna(bna, new Date("2026-10-31T00:00:00Z")).map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()])).toEqual([["2026-10-30", "1534"]]);
   });
 
   it("FB-177/192: planta toma el divisa BNA del último día anterior al ingreso (solo divisa)", async () => {
