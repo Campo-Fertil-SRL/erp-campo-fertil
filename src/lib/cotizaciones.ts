@@ -258,14 +258,25 @@ async function bajar(url: string, tipo: "json" | "texto") {
   return tipo === "json" ? r.json() : r.text();
 }
 
-/** FB-197: trae del histórico del Banco Nación el dólar divisa de un día (o el último anterior que publica) y lo guarda. */
-export async function traerDivisaDe(fecha: Date): Promise<{ ok: true; fecha: Date; valor: Decimal } | { ok: false; error: string }> {
-  try {
-    const filas = interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(fecha), "texto")), fecha);
-    await guardar("DOLAR_DIVISA", filas, "BNA");
-    const u = filas.reduce((a, b) => (b.fecha > a.fecha ? b : a));
-    return { ok: true, fecha: u.fecha, valor: u.valor };
-  } catch (e) { return { ok: false, error: (e as Error).message }; }
+
+/**
+ * FB-198: dólar divisa de un rango de fechas (días hábiles; los que ya están no se vuelven a pedir), de a 6 consultas
+ * a la vez. Hasta 120 días.
+ */
+export async function traerDivisaRango(desde: Date, hasta: Date): Promise<{ dias: number; nuevos: number; errores: string[] }> {
+  const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: desde, lte: hasta } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+  const dias: Date[] = [];
+  for (let t = desde.getTime(); t <= hasta.getTime() && dias.length < 120; t += 86400000) {
+    const f = new Date(t);
+    if (![0, 6].includes(f.getUTCDay()) && !tiene.has(t)) dias.push(f);
+  }
+  let nuevos = 0;
+  const errores: string[] = [];
+  for (let i = 0; i < dias.length; i += 6) {
+    const r = await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")));
+    r.forEach((x, k) => { if (x.status === "fulfilled") nuevos += x.value; else errores.push(`${fmt(dias[i + k])}: ${(x.reason as Error)?.message ?? x.reason}`); });
+  }
+  return { dias: dias.length, nuevos, errores };
 }
 
 export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string; carne?: string }

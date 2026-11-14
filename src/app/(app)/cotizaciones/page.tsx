@@ -40,9 +40,12 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
       </div>
       {puede && (
         <div className="tarjeta mb-5 p-4">
-          <p className="mb-2 text-sm font-medium text-marca-800">Traer el dólar divisa de un día (histórico del Banco Nación)</p>
-          <FormRapido accion={traerDivisaAccion} boton="Traer" campos={[{ nombre: "fecha", etiqueta: "Fecha", tipo: "fecha", requerido: true, ancho: "w-44" }]} />
-          <p className="mt-1 text-xs text-gray-500">Si ese día no hubo cotización (fin de semana o feriado), trae la del último día anterior.</p>
+          <p className="mb-2 text-sm font-medium text-marca-800">Traer el dólar divisa de días anteriores (histórico del Banco Nación)</p>
+          <FormRapido accion={traerDivisaAccion} boton="Traer" campos={[
+            { nombre: "desde", etiqueta: "Desde", tipo: "fecha", requerido: true, ancho: "w-44" },
+            { nombre: "hasta", etiqueta: "Hasta", tipo: "fecha", valor: hoy, ancho: "w-44" },
+          ]} />
+          <p className="mt-1 text-xs text-gray-500">Busca cada día hábil del rango que falte (los ya cargados no se tocan). Para un solo día, poné la misma fecha en las dos.</p>
         </div>
       )}
       {puede && (
