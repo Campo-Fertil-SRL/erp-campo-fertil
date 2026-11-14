@@ -4,6 +4,7 @@
 - **Calcular mermas** (FB-193): en Planta → Ingresos aparece un aviso con el botón **«Calcular mermas»** cuando hay ingresos ya cargados con puntos de humedad y la merma en 0: les calcula la merma por humedad (kg × puntos / 100) y actualiza los kg con merma (y el stock). No toca los que tienen una merma escrita ni los servicios. Queda en la auditoría.
 - Al editar un ingreso con la merma en 0, el formulario también propone la merma por humedad.
 - **Cotizaciones** (FB-194/195): pasa a **Configuración → Cotizaciones**, con los demás maestros. «Traer de internet ahora» consulta todas las páginas a la vez (antes, una detrás de otra: si alguna no respondía tardaba más de un minuto y no se veía nada), avisa cuando termina y en «Último intento» muestra el motivo exacto de cada una (ej. «no se pudo conectar con www.bna.com.ar (…)»).
+- **Dólar divisa de días anteriores** (FB-197): el histórico del Banco Nación ahora completa los días hábiles que falten de las **últimas 6 semanas** (antes, 2). Y en Configuración → Cotizaciones hay un recuadro **«Traer el dólar divisa de un día»**: se elige la fecha (ej. 30/10/2026) y lo busca en el histórico del Banco Nación; si ese día no hubo cotización, trae la del último día anterior. Si el Banco Nación no responde, muestra el motivo y se puede cargar a mano.
 - **Stock de cereal en toneladas** (FB-196): la pantalla de stock se muestra en toneladas (3 decimales); en el egreso, lo disponible de cada silo también.
 
 ## v0.57.0 — Planta: egresos (2026-11-13)

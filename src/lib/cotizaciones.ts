@@ -168,7 +168,7 @@ export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decima
  * falten (la página principal solo muestra el día). Toma cada fila «Dolar U.S.A  compra  venta  [fecha]»; si la fila
  * no trae fecha se usa la pedida.
  */
-export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${f.getUTCDate()}%2F${f.getUTCMonth() + 1}%2F${f.getUTCFullYear()}&filtroEuro=0&filtroDolar=1`;
+export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${String(f.getUTCDate()).padStart(2, "0")}%2F${String(f.getUTCMonth() + 1).padStart(2, "0")}%2F${f.getUTCFullYear()}&filtroEuro=0&filtroDolar=1`;
 export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Date; valor: Decimal }[] {
   const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
   const num = (t: string) => new Decimal(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
@@ -258,6 +258,16 @@ async function bajar(url: string, tipo: "json" | "texto") {
   return tipo === "json" ? r.json() : r.text();
 }
 
+/** FB-197: trae del histórico del Banco Nación el dólar divisa de un día (o el último anterior que publica) y lo guarda. */
+export async function traerDivisaDe(fecha: Date): Promise<{ ok: true; fecha: Date; valor: Decimal } | { ok: false; error: string }> {
+  try {
+    const filas = interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(fecha), "texto")), fecha);
+    await guardar("DOLAR_DIVISA", filas, "BNA");
+    const u = filas.reduce((a, b) => (b.fecha > a.fecha ? b : a));
+    return { ok: true, fecha: u.fecha, valor: u.valor };
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+}
+
 export interface ResultadoActualizacion { fecha: string; dolar: string; pizarra: string; divisa?: string; carne?: string }
 const CLAVE_ULTIMA = "cotizaciones.ultima_actualizacion";
 
@@ -294,9 +304,11 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     // FB-177: completar del histórico del Banco Nación los días hábiles de las últimas 2 semanas que falten (a la vez)
     try {
       const hoy = dia(new Date());
-      const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 15 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
-      const dias = Array.from({ length: 14 }, (_, i) => new Date(hoy.getTime() - (i + 1) * 86400000)).filter((f) => ![0, 6].includes(f.getUTCDay()) && !tiene.has(f.getTime()));
-      const r = await Promise.allSettled(dias.map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")));
+      // FB-197: los días hábiles de las últimas 6 semanas que falten, de a 6 consultas a la vez
+      const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 43 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+      const dias = Array.from({ length: 42 }, (_, i) => new Date(hoy.getTime() - (i + 1) * 86400000)).filter((f) => ![0, 6].includes(f.getUTCDay()) && !tiene.has(f.getTime()));
+      const r: PromiseSettledResult<number>[] = [];
+      for (let i = 0; i < dias.length; i += 6) r.push(...(await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto")), f), "BNA")))));
       const completados = r.reduce((a, x) => a + (x.status === "fulfilled" ? x.value : 0), 0);
       const fallas = r.filter((x): x is PromiseRejectedResult => x.status === "rejected");
       if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;

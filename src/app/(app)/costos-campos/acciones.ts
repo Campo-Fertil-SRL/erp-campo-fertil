@@ -8,7 +8,7 @@ import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
 import { guardarContrato, quitarContrato } from "@/lib/agro/contratos";
-import { actualizarCotizaciones, dia, esTipoCotizacion } from "@/lib/cotizaciones";
+import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaDe } from "@/lib/cotizaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -79,5 +79,19 @@ export async function cargarCotizacionAccion(_p: EstadoRapido, f: FormData): Pro
     revalidatePath("/cotizaciones");
     revalidatePath("/costos-campos");
     return { ok: true, mensaje: "Cotización guardada." };
+  } catch (e) { return { mensaje: (e as Error).message }; }
+}
+
+/** FB-197: trae del histórico del Banco Nación el dólar divisa de un día puntual. */
+export async function traerDivisaAccion(_p: EstadoRapido, f: FormData): Promise<EstadoRapido> {
+  try {
+    await requerirPermiso("campos.editar");
+    const fecha = t(f, "fecha");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { mensaje: "Elegí la fecha", errores: { fecha: "Obligatoria" } };
+    const r = await traerDivisaDe(dia(fecha));
+    revalidatePath("/cotizaciones");
+    if (!r.ok) return { mensaje: `No se pudo traer del Banco Nación: ${r.error}. Cargalo a mano abajo.` };
+    const fmt = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
+    return { ok: true, mensaje: `Guardado: dólar divisa venta del ${fmt(r.fecha)} = ${r.valor.toNumber().toLocaleString("es-AR")}${fmt(r.fecha) !== fmt(dia(fecha)) ? " (el Banco Nación no publicó ese día: es el último anterior)" : ""}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }

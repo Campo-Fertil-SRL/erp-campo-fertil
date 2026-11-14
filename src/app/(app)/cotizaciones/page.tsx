@@ -6,7 +6,7 @@ import { Encabezado, Vacio } from "@/components/ui";
 import { FormRapido } from "@/components/FormRapido";
 import { TIPOS_COTIZACION, actualizarCotizaciones, ultimaActualizacion, type TipoCotizacion } from "@/lib/cotizaciones";
 import { fecha, fechaHora, num } from "@/lib/formato";
-import { cargarCotizacionAccion, traerCotizacionesAccion } from "../costos-campos/acciones";
+import { cargarCotizacionAccion, traerCotizacionesAccion, traerDivisaAccion } from "../costos-campos/acciones";
 
 export const metadata = { title: "Cotizaciones" };
 
@@ -38,6 +38,13 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
         {!ultima && <p className="text-xs text-gray-500">Todavía no hay ningún intento registrado.</p>}
         {ultima && <p className="text-xs">Último intento: {fechaHora(ultima.fecha)} · Dólar: <span className={ultima.dolar.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.dolar}</span> · Pizarra: <span className={ultima.pizarra.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.pizarra}</span>{ultima.carne ? <> · Índice novillo: <span className={ultima.carne.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.carne}</span></> : null}{ultima.divisa ? <> · Dólar divisa BNA: <span className={ultima.divisa.startsWith("OK") ? "text-green-700" : "text-red-700"}>{ultima.divisa}</span></> : null}</p>}
       </div>
+      {puede && (
+        <div className="tarjeta mb-5 p-4">
+          <p className="mb-2 text-sm font-medium text-marca-800">Traer el dólar divisa de un día (histórico del Banco Nación)</p>
+          <FormRapido accion={traerDivisaAccion} boton="Traer" campos={[{ nombre: "fecha", etiqueta: "Fecha", tipo: "fecha", requerido: true, ancho: "w-44" }]} />
+          <p className="mt-1 text-xs text-gray-500">Si ese día no hubo cotización (fin de semana o feriado), trae la del último día anterior.</p>
+        </div>
+      )}
       {puede && (
         <div className="tarjeta mb-5 p-4">
           <p className="mb-2 text-sm font-medium text-marca-800">Cargar o corregir una cotización</p>
