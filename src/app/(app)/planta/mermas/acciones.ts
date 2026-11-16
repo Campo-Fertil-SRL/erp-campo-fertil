@@ -1,7 +1,8 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { guardarMermasCereal } from "@/lib/planta/mermas";
+import { redirect } from "next/navigation";
+import { guardarMermasCereal, recalcularMermas } from "@/lib/planta/mermas";
 
 export type EstadoMermas = { ok?: boolean; mensaje?: string; errores?: Record<string, string> } | undefined;
 
@@ -15,4 +16,12 @@ export async function guardarMermasAccion(productoId: number, _p: EstadoMermas, 
     revalidatePath("/planta/mermas");
     return { ok: true, mensaje: `Guardado (${r.filas} fila(s) en la tabla de humedad)` };
   } catch (e) { return { ok: false, mensaje: (e as Error).message }; }
+}
+
+/** FB-209: recalcula la merma de los ingresos ya cargados con las reglas de su cereal. */
+export async function recalcularMermasAccion() {
+  const u = await requerirPermiso("planta.editar");
+  const r = await recalcularMermas(u.id, true);
+  revalidatePath("/planta"); revalidatePath("/planta/mermas"); revalidatePath("/cosechas");
+  redirect(`/planta/mermas?ok=${encodeURIComponent(`Merma recalculada en ${r.cantidad} ingreso(s).`)}`);
 }

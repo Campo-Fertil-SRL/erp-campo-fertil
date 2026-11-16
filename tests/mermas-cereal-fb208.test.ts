@@ -37,3 +37,25 @@ describe("FB-208: el ingreso usa las mermas del cereal", () => {
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } })).mermaKg).toBe(450);
   });
 });
+
+describe("FB-209: recalcular la merma de los ingresos ya cargados", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  it("solo cereales con mermas cargadas, no anulados; muestra antes y aplica (kg sin merma no cambian)", async () => {
+    const { recalcularMermas } = await import("@/lib/planta/mermas");
+    const colza = await prisma.productoCarga.upsert({ where: { nombre: "Cereal FB-209" }, update: {}, create: { nombre: "Cereal FB-209" } });
+    const otro = await prisma.productoCarga.upsert({ where: { nombre: "Otro FB-209" }, update: {}, create: { nombre: "Otro FB-209" } });
+    const cli = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
+    const ing = (productoId: number, mermaKg: string, anulado = false) => guardarIngreso({ fecha: "2026-11-02", productoId: String(productoId), productorId: String(cli.id), operacion: "ACOPIO", kgSinMerma: "30580", mermaKg, humedad: "19,4", humedadFinal: "11,9", tipoCambio: "1000" } as never, null, actor).then(async (r) => { if (!r.ok) throw new Error(JSON.stringify(r)); if (anulado) await prisma.ingresoPlanta.update({ where: { id: r.id }, data: { anulado: true } }); return r.id; });
+    const a = await ing(colza.id, "2446"); await ing(colza.id, "100", true); const b = await ing(otro.id, "2446");
+    await guardarMermasCereal(colza.id, { humedadBase: "8,5", manipuleo: "0,10", tabla: "19,4\t12,39\n19,5\t12,5" }, actor);
+    const previa = await recalcularMermas(actor, false);
+    expect(previa).toMatchObject({ cantidad: 1, porCereal: [{ cereal: "Cereal FB-209", cantidad: 1, antes: 2446, despues: 3819 }] });
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: a } })).mermaKg).toBe(2446); // sin aplicar no toca
+    await recalcularMermas(actor, true);
+    const x = await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: a } });
+    expect([x.kgSinMerma, x.mermaKg, x.kgConMerma]).toEqual([30580, 3819, 26761]);
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: b } })).mermaKg).toBe(2446);
+    expect((await recalcularMermas(actor, false)).cantidad).toBe(0);
+  });
+});

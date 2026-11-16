@@ -1,6 +1,10 @@
 // FB-208: mermas de cada cereal en planta: humedad base, tabla de merma por humedad y % de volátil, manipuleo y zaranda.
 import { prisma } from "../db";
+import { Decimal } from "decimal.js";
 import { auditar } from "../auditoria";
+import { mermaPropuesta } from "./calculos";
+import { reglasDe } from "./consultas";
+import { sincronizarCosecha } from "./servicio";
 
 const num = (s: string) => { const t = s.trim().replace(/%/g, ""); if (!t) return null; const x = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t); return Number.isFinite(x) ? x : NaN; };
 
@@ -39,4 +43,36 @@ export async function guardarMermasCereal(productoId: number, x: { humedadBase?:
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: productoId, antes: { cereal: antes.nombre, humedadBase: antes.humedadBase, volatil: antes.mermaVolatil, manipuleo: antes.mermaManipuleo, zaranda: antes.mermaZaranda, tabla: antes.tablaMermaHumedad.map((f) => [f.humedad, f.porcentaje]) }, despues: { ...datos, tabla: t.filas.map((f) => [f.humedad, f.pct]), motivo: "mermas del cereal (FB-208)" } }, tx);
     return { ok: true as const, filas: t.filas.length };
   });
+}
+
+/**
+ * FB-209: vuelve a calcular la merma (y los kg con merma) de los ingresos ya cargados con las reglas actuales de su
+ * cereal (tabla de humedad + volátil + manipuleo + zaranda). Solo los cereales que ya tienen sus mermas cargadas en
+ * «Mermas por cereal»; no anulados. Los kg sin merma (balanza) no cambian. Sin `aplicar`, solo muestra qué cambiaría.
+ * Al aplicar: una transacción, auditado, y la cosecha de cada ingreso propio se actualiza.
+ */
+export async function recalcularMermas(usuarioId: number, aplicar: boolean) {
+  const ingresos = await prisma.ingresoPlanta.findMany({
+    where: { anulado: false, producto: { OR: [{ tablaMermaHumedad: { some: {} } }, { mermaVolatil: { gt: 0 } }, { mermaManipuleo: { gt: 0 } }, { mermaZaranda: { gt: 0 } }] } },
+    select: { id: true, numero: true, kgSinMerma: true, mermaKg: true, kgConMerma: true, humedad: true, puntos: true, producto: { select: { nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } },
+  });
+  const cambios = ingresos.map((i) => {
+    const m = mermaPropuesta(i.kgSinMerma, i.humedad === null ? null : Number(i.humedad.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg;
+    return { i, merma: Math.min(m, i.kgSinMerma) };
+  }).filter((c) => c.merma !== c.i.mermaKg);
+  const porCereal = new Map<string, { cantidad: number; antes: number; despues: number }>();
+  for (const c of cambios) {
+    const x = porCereal.get(c.i.producto.nombre) ?? { cantidad: 0, antes: 0, despues: 0 };
+    x.cantidad++; x.antes += c.i.mermaKg; x.despues += c.merma; porCereal.set(c.i.producto.nombre, x);
+  }
+  const resumen = { revisados: ingresos.length, cantidad: cambios.length, porCereal: [...porCereal.entries()].map(([cereal, x]) => ({ cereal, ...x })).sort((a, b) => a.cereal.localeCompare(b.cereal)) };
+  if (!aplicar || !cambios.length) return resumen;
+  await prisma.$transaction(async (tx) => {
+    for (const { i, merma } of cambios) {
+      await tx.ingresoPlanta.update({ where: { id: i.id }, data: { mermaKg: merma, kgConMerma: i.kgSinMerma - merma } });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, antes: { mermaKg: i.mermaKg, kgConMerma: i.kgConMerma }, despues: { mermaKg: merma, kgConMerma: i.kgSinMerma - merma, motivo: "recálculo de mermas por cereal (FB-209)" } }, tx);
+      await sincronizarCosecha(tx, i.id); // las toneladas de su cosecha
+    }
+  }, { timeout: 300000 });
+  return resumen;
 }
