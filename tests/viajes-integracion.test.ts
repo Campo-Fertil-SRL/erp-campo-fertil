@@ -348,3 +348,12 @@ describe("FB-140: ningún equipo «En viaje» sin viaje en curso", () => {
     expect(await repararEquiposSinViaje(actor)).toBe(0);
   });
 });
+
+describe("FB-211: viajes pendientes de completar", () => {
+  it("lista lo que falta: toneladas, descarga, tarifa y CTG", async () => {
+    const { faltantesViaje } = await import("@/lib/viajes/calculos");
+    expect(faltantesViaje({ toneladas: null, toneladasDestino: null, tarifaValor: null, cartaPorte: "" })).toEqual(["toneladas de origen", "descarga", "tarifa", "CTG / remito"]);
+    expect(faltantesViaje({ toneladas: "30", toneladasDestino: null, tarifaValor: "18000", cartaPorte: "123" })).toEqual(["descarga"]);
+    expect(faltantesViaje({ toneladas: "30", toneladasDestino: "29.5", tarifaValor: null, importeManual: true, cartaPorte: "123" })).toEqual([]);
+  });
+});

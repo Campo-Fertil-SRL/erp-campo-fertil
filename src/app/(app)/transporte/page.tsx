@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
-import { ESTADOS_ACTIVOS, numeroViaje } from "@/lib/viajes/calculos";
+import { ESTADOS_ACTIVOS, faltantesViaje, numeroViaje } from "@/lib/viajes/calculos";
 import { repararEquiposSinViaje } from "@/lib/viajes/servicio";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { COLOR_ESTADO_UNIDAD } from "@/lib/flota/estadosUnidad";
@@ -67,7 +67,10 @@ export default async function TableroTransporte({ searchParams }: { searchParams
       </section>
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">
-        <h2 className="mb-3 text-sm font-semibold">Estado de los camiones (hoy), por prioridad de carga</h2>
+        <h2 className="mb-3 text-sm font-semibold">Estado de los camiones (hoy), por prioridad de carga
+          {/* FB-211 */}
+          {(() => { const n = activos.filter((x) => faltantesViaje(x).length).length; return n ? <span className="ml-2 font-normal"><Insignia color="amber">{n} viaje(s) pendiente(s) de completar</Insignia></span> : null; })()}
+        </h2>
         {camiones.length === 0 ? <Vacio>No hay tractores cargados.</Vacio> : (
           <table className="tabla">
             <thead><tr><th className="text-center">Prioridad</th><th>Unidad (tractor + acoplado)</th><th>Estado</th><th>Viaje</th><th>Recorrido</th><th>Cliente</th><th>Chofer</th><th>Retorno</th></tr></thead>
@@ -82,7 +85,15 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                     <td className="text-center text-base font-semibold">{prioridad(c.id) ?? <span className="text-sm font-normal text-gray-400">—</span>}</td>
                     <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/camiones/${c.id}`}>{c.patente ?? c.interno}</Link>{acoplado && <> + {acoplado.patente ?? acoplado.interno}</>} <span className="block text-xs font-normal text-gray-500">{c.interno}</span></td>
                     <td>{v && v.estado === "PENDIENTE" && c.estado.nombre === "Disponible" ? <Insignia color="amber">Retorno: esperando carga</Insignia> : <Insignia color={COLOR_ESTADO_UNIDAD[c.estado.nombre] ?? "gray"}>{c.estado.nombre}</Insignia>}</td>
-                    <td>{v ? <Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> : "—"}{v && <span className="block text-xs text-gray-500">desde {fecha(v.fecha)}</span>}</td>
+                    <td>{v ? <Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> : "—"}{v && <span className="block text-xs text-gray-500">desde {fecha(v.fecha)}</span>}
+                      {/* FB-211: viajes en curso a los que les faltan datos (también el anterior que espera la descarga) */}
+                      {deCamion.map((x) => ({ x, falta: faltantesViaje(x) })).filter((p) => p.falta.length).map(({ x, falta }) => (
+                        <span key={x.id} className="mt-1 block" title={`Falta: ${falta.join(", ")}`}>
+                          <Link href={`/viajes/${x.id}/editar`}><Insignia color="amber">Pendiente de completar{x.id !== v?.id ? ` · ${numeroViaje(x.numero)}` : ""}</Insignia></Link>
+                          <span className="block text-xs text-amber-800">Falta: {falta.join(", ")}</span>
+                        </span>
+                      ))}
+                    </td>
                     <td>{v ? `${v.origen.nombre} → ${v.destino.nombre}` : "—"}</td>
                     <td>{v?.cliente.razonSocial ?? "—"}</td>
                     <td>{v?.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : c.choferHabitual ? <span className="text-gray-500">{c.choferHabitual.apellido}, {c.choferHabitual.nombre}</span> : "—"}</td>

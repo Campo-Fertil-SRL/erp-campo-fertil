@@ -318,3 +318,17 @@ export function comisionViaje(base: string | null, valor: Decimal.Value | null, 
       return new Decimal(0);
   }
 }
+
+/**
+ * FB-211: datos que le faltan a un viaje en curso para quedar completo (se avisa en el tablero de transporte):
+ * toneladas de origen, la descarga (toneladas en destino), la tarifa al cliente y el CTG / remito.
+ */
+export function faltantesViaje(v: { toneladas: unknown; toneladasDestino: unknown; tarifaValor: unknown; importeManual?: boolean; cartaPorte: string | null; viajeIdaId?: number | null }): string[] {
+  const vacio = (x: unknown) => x === null || x === undefined || Number(String(x)) <= 0;
+  return [
+    vacio(v.toneladas) && "toneladas de origen",
+    vacio(v.toneladasDestino) && "descarga",
+    vacio(v.tarifaValor) && !v.importeManual && "tarifa",
+    !v.cartaPorte?.trim() && "CTG / remito",
+  ].filter((x): x is string => !!x);
+}
