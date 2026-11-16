@@ -142,8 +142,9 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar" |
     // Fletero (FB-122): proveedor con rubro «Fletero»; su ficha (CUIT, condición fiscal) se completa en Proveedores
     if (tipo === "fletero") {
       let f = await prisma.proveedor.findFirst({ where: { razonSocial: igual } });
-      if (!f) { f = await prisma.proveedor.create({ data: { razonSocial: n, rubro: "Fletero", observaciones: "Alta rápida desde un viaje: completar CUIT y condición fiscal" } }); await alta("proveedores", f.id); }
-      else if (!f.activo) return { ok: false, error: `${f.razonSocial} existe pero está dado de baja en Proveedores` };
+      if (!f) { f = await prisma.proveedor.create({ data: { razonSocial: n, rubro: "Fletero", esFletero: true, observaciones: "Alta rápida desde un viaje: completar CUIT y condición fiscal" } }); await alta("fleteros", f.id); }
+      else if (!f.activo) return { ok: false, error: `${f.razonSocial} existe pero está dado de baja` };
+      else if (!f.esFletero) await prisma.proveedor.update({ where: { id: f.id }, data: { esFletero: true } }); // FB-204: pasa a Fleteros
       return { ok: true, opcion: { valor: String(f.id), etiqueta: f.razonSocial } };
     }
     if (tipo === "producto") {

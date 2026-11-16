@@ -168,6 +168,7 @@ model Proveedor {
   email           String?
   condicionFiscal String?  @map("condicion_fiscal")
   condicionesPago String?  @map("condiciones_pago")
+  esFletero       Boolean  @default(false) @map("es_fletero") // FB-204: los fleteros se llevan aparte de los proveedores
   observaciones   String?
   activo          Boolean  @default(true)
   esDemo          Boolean  @default(false) @map("es_demo")

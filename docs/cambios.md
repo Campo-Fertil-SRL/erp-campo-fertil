@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.59.0 — Fleteros aparte de los proveedores (2026-11-16)
+- **Fleteros** (FB-204): pantalla propia en Transporte → Fleteros, con alta, edición, importación y exportación. No se listan más en Proveedores. Siguen siendo proveedores por dentro: sus facturas, pagos y cuenta corriente se cargan igual.
+- En el viaje («Equipo de tercero») el campo Fletero ofrece solo fleteros; el que se crea desde el viaje queda en Fleteros.
+- Con el tilde «Es fletero» se pasa uno de Proveedores a Fleteros (o al revés).
+- Al actualizar pasan solos a Fleteros los proveedores con rubro Transporte o Fletero y los que ya figuran como fletero en algún viaje (migración).
+
 ## v0.58.1 — Cosechas: encontrar la siembra y traer las que faltan (2026-11-14)
 - **Botón «Traer de ingresos a planta»** en Cosechas (FB-203): registra la cosecha de los ingresos propios que todavía no la tienen y lista los que no pudo, con el motivo (sin siembra de ese cereal en el lote, o sin lote).
 - La siembra se busca con más flexibilidad: el cultivo puede estar vinculado al cereal o llamarse igual («Colza», «Soja 1ra»); si en la campaña del ingreso no hay, vale la de otra campaña; sin lote, si en el campo hay un solo lote con ese cultivo.
