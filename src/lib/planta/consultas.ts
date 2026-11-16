@@ -1,12 +1,24 @@
 // Opciones del formulario de ingreso a planta (FB-160).
 import { prisma } from "../db";
+import type { ReglasMerma } from "./calculos";
 import { numeroViaje } from "../viajes/calculos";
 import { parametroNumero } from "../viajes/consultas";
+
+/** FB-208: reglas de merma de un cereal (para el formulario y el servidor). */
+export function reglasDe(c: { humedadBase: { toString(): string } | null; mermaVolatil: { toString(): string } | null; mermaManipuleo: { toString(): string } | null; mermaZaranda: { toString(): string } | null; tablaMermaHumedad: { humedad: { toString(): string }; porcentaje: { toString(): string } }[] }): ReglasMerma {
+  const n = (x: { toString(): string } | null) => (x === null ? 0 : Number(x.toString()));
+  return { base: c.humedadBase === null ? null : Number(c.humedadBase.toString()), tabla: c.tablaMermaHumedad.map((f) => ({ humedad: Number(f.humedad.toString()), pct: Number(f.porcentaje.toString()) })), volatil: n(c.mermaVolatil), manipuleo: n(c.mermaManipuleo), zaranda: n(c.mermaZaranda) };
+}
+
+export async function reglasMermaCereal(productoId: number, db: Pick<typeof prisma, "productoCarga"> = prisma): Promise<ReglasMerma | null> {
+  const c = await db.productoCarga.findUnique({ where: { id: productoId }, select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } });
+  return c ? reglasDe(c) : null;
+}
 
 export async function opcionesIngreso(viajeActual?: number | null) {
   const hace = new Date(Date.now() - 120 * 86400000);
   const [cereales, clientes, campos, lotes, campanias, silos, viajes, precios, dolares, iva] = await Promise.all([
-    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true } }),
+    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true, interno: true } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.lote.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, campoId: true } }),
@@ -25,7 +37,7 @@ export async function opcionesIngreso(viajeActual?: number | null) {
     parametroNumero("IVA_SERVICIOS_PLANTA", 21),
   ]);
   return {
-    cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre, humedadBase: c.humedadBase?.toString() ?? "" })),
+    cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre, humedadBase: c.humedadBase?.toString() ?? "", reglas: reglasDe(c) })),
     productores: clientes.map((c) => ({ valor: String(c.id), etiqueta: c.razonSocial, interno: c.interno })),
     campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
     lotes: lotes.map((l) => ({ valor: String(l.id), etiqueta: l.nombre, campoId: String(l.campoId) })),

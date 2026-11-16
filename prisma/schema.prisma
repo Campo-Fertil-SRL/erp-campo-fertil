@@ -595,6 +595,11 @@ model ProductoCarga {
   id                   Int                   @id @default(autoincrement())
   nombre               String                @unique
   humedadBase          Decimal?              @map("humedad_base") @db.Decimal(5, 2) // FB-160: humedad base del cereal en planta
+  // FB-208: mermas del cereal en planta (además de la de humedad, que sale de su tabla): % sobre los kg sin merma
+  mermaVolatil         Decimal?              @map("merma_volatil") @db.Decimal(6, 3)
+  mermaManipuleo       Decimal?              @map("merma_manipuleo") @db.Decimal(6, 3)
+  mermaZaranda         Decimal?              @map("merma_zaranda") @db.Decimal(6, 3)
+  tablaMermaHumedad    MermaHumedad[]
   revisar              Boolean               @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo               Boolean               @default(true)
   viajes               Viaje[]
@@ -2064,6 +2069,19 @@ model PrecioServicioPlanta {
 
 /// Ingreso de cereal a la planta (o «directo» al cliente, que no mueve stock), con lo declarado, lo medido por la
 /// planta y los servicios que se le cobran al productor.
+/// FB-208: tabla de merma por humedad de cada cereal: con la humedad de entrada (la fila más alta que no la supera)
+/// se toma el % de merma sobre los kg sin merma.
+model MermaHumedad {
+  id         Int           @id @default(autoincrement())
+  productoId Int           @map("producto_id")
+  producto   ProductoCarga @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  humedad    Decimal       @db.Decimal(5, 2)
+  porcentaje Decimal       @db.Decimal(6, 3)
+
+  @@unique([productoId, humedad])
+  @@map("mermas_humedad")
+}
+
 model IngresoPlanta {
   id                  Int                 @id @default(autoincrement())
   numero              Int                 @unique @default(autoincrement())

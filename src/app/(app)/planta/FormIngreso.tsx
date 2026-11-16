@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
-import { calcularIngreso, mermaPorHumedad, OPERACIONES, puntosHumedad } from "@/lib/planta/calculos";
+import { calcularIngreso, mermaPropuesta, OPERACIONES, puntosHumedad } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
 import type { EstadoIngreso } from "./acciones";
 
@@ -33,17 +33,26 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   }, [v.fecha]);
   useEffect(() => { if (v.tipoCambio !== ultimoAuto.current) auto.current = false; }, [v.tipoCambio]);
   const dolarSugerido = dolarDe(v.fecha);
-  // FB-189: la merma se propone con los puntos de humedad (kg × puntos / 100) mientras no se la escriba a mano
+  // FB-208: la merma se propone con las reglas del cereal (tabla de humedad, volátil, manipuleo y zaranda) mientras no se la escriba a mano
+  const reglas = o.cereales.find((c) => c.valor === v.productoId)?.reglas ?? null;
+  const propuesta = mermaPropuesta(n(v.kgSinMerma) ?? 0, n(v.humedad), puntosHumedad(n(v.humedad), n(v.humedadFinal)), reglas);
+  const pc = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 3 });
+  const detalleMerma = [
+    propuesta.detalle.humedad ? `humedad ${pc(propuesta.detalle.humedad)} %${propuesta.detalle.porTabla ? "" : " (sin tabla: por puntos)"}` : "",
+    propuesta.detalle.volatil ? `volátil ${pc(propuesta.detalle.volatil)} %` : "", propuesta.detalle.manipuleo ? `manipuleo ${pc(propuesta.detalle.manipuleo)} %` : "",
+    propuesta.detalle.zaranda ? `zaranda ${pc(propuesta.detalle.zaranda)} %` : "",
+  ].filter(Boolean).join(" + ");
   const [conMerma, setConMerma] = useState<string | null>(null); // FB-202: texto mientras se escribe los kg con merma
   const mermaAuto = useRef(!inicial.mermaKg || inicial.mermaKg === "0"); // FB-193: en 0 también se propone
   const ultimaMerma = useRef(inicial.mermaKg ?? "");
   useEffect(() => {
     if (!mermaAuto.current) return;
-    const m = mermaPorHumedad(n(v.kgSinMerma) ?? 0, puntosHumedad(n(v.humedad), n(v.humedadFinal)));
+    const m = propuesta.kg;
     const valor = m ? String(m) : "";
     ultimaMerma.current = valor;
     setV((p) => (p.mermaKg === valor ? p : { ...p, mermaKg: valor }));
-  }, [v.kgSinMerma, v.humedad, v.humedadFinal]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.kgSinMerma, v.humedad, v.humedadFinal, v.productoId]);
   useEffect(() => { const m = v.mermaKg ?? ""; if (m !== ultimaMerma.current && m !== (inicial.mermaKg ?? "")) mermaAuto.current = false; }, [v.mermaKg]); // eslint-disable-line react-hooks/exhaustive-deps
   // FB-163: se propone el precio general; el de cada cliente se ajusta al facturar (Servicios a productores)
   // FB-173: precio vigente a la fecha del ingreso; para Campo Fértil el suyo (si lo tiene), para un tercero el general
@@ -129,7 +138,9 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
-        {Campo({ k: "mermaKg", label: "Merma (kg) · se propone por humedad: kg × puntos / 100", modo: "numeric" })}
+        <div>{Campo({ k: "mermaKg", label: "Merma (kg) · se propone según el cereal", modo: "numeric" })}
+          {/* FB-208: de dónde sale la merma propuesta */}
+          <span className="mt-1 block text-xs text-gray-600">{detalleMerma ? `Propuesta: ${detalleMerma} = ${pc(propuesta.detalle.total)} % → ${kg(propuesta.kg)} kg` : "Sin merma para esa humedad"}{propuesta.kg !== (n(v.mermaKg) ?? 0) && v.mermaKg ? " (escrita a mano)" : ""}</span></div>
         {/* FB-202: los kg con merma se pueden escribir; la merma pasa a ser la diferencia y los puntos de humedad no cambian */}
         <label className="block"><span className="etiqueta">Kg con merma (a liquidar) · se puede escribir</span>
           <input inputMode="numeric" value={conMerma ?? kg(c.kgConMerma)} onFocus={() => setConMerma(String(c.kgConMerma))} onBlur={() => setConMerma(null)}

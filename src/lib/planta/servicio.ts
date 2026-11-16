@@ -4,7 +4,8 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
-import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO, mermaPorHumedad, puntosHumedad } from "./calculos";
+import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO, mermaPropuesta, puntosHumedad } from "./calculos";
+import { reglasDe, reglasMermaCereal } from "./consultas";
 
 export type Errores = Record<string, string>;
 export const numeroIngreso = (n: number) => `I-${String(n).padStart(5, "0")}`;
@@ -58,14 +59,14 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   if (!OPERACIONES.some(([k]) => k === x.operacion)) e.operacion = "Elegí de quién es el cereal";
   const directo = x.directo === "1" || x.directo === "on" || x.directo === "true";
   const kgSinMerma = numero(x.kgSinMerma, "kgSinMerma", e, { entero: true, min: 1, max: 80000, req: "Cargá los kilos sin merma" });
-  // FB-189: sin merma cargada se toma la de humedad (kg × puntos / 100); la escrita a mano manda
+  // FB-208: sin merma cargada se propone la del cereal (tabla de humedad + volátil + manipuleo + zaranda); la escrita manda
   const mermaEscrita = numero(x.mermaKg, "mermaKg", e, { entero: true, min: 0, max: 80000 });
   const kgDeclarado = numero(x.kgDeclarado, "kgDeclarado", e, { entero: true, min: 0, max: 80000 });
   const kgConMermaDeclarado = numero(x.kgConMermaDeclarado, "kgConMermaDeclarado", e, { entero: true, min: 0, max: 80000 });
   const mermaDeclarada = numero(x.mermaDeclarada, "mermaDeclarada", e, { entero: true, min: 0, max: 80000 });
   const humedad = numero(x.humedad, "humedad", e, { min: 0, max: 40 });
   const humedadFinal = numero(x.humedadFinal, "humedadFinal", e, { min: 0, max: 40 });
-  const mermaKg = mermaEscrita ?? mermaPorHumedad(kgSinMerma ?? 0, puntosHumedad(humedad, humedadFinal));
+  const mermaKg = mermaEscrita ?? mermaPropuesta(kgSinMerma ?? 0, humedad, puntosHumedad(humedad, humedadFinal), productoId ? await reglasMermaCereal(productoId) : null).kg;
   if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
   if (humedad !== null && humedadFinal !== null && humedadFinal > humedad) e.humedadFinal = "No puede ser mayor que la humedad de entrada";
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
@@ -263,13 +264,13 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
 }
 
 /**
- * FB-193: completa la merma por humedad (kg × puntos / 100) de los ingresos ya cargados que la tienen en 0 y tienen
- * puntos de humedad (no anulados). No toca los que tienen merma escrita ni los servicios (se calculan sobre los kg sin
+ * FB-193/208: completa la merma (la que se propone para su cereal) de los ingresos ya cargados que la tienen en 0 y
+ * tienen humedad cargada (no anulados). No toca los que tienen merma escrita ni los servicios (se calculan sobre los kg sin
  * merma). Auditado, en una transacción. Sin `aplicar`, solo cuenta.
  */
 export async function completarMermas(usuarioId: number, aplicar: boolean) {
-  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, puntos: { gt: 0 } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, mermaKg: true, kgConMerma: true } });
-  const cambios = candidatos.map((i) => ({ i, merma: mermaPorHumedad(i.kgSinMerma, new Decimal(i.puntos!.toString())) })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
+  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, humedad: { not: null } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, humedad: true, mermaKg: true, kgConMerma: true, producto: { select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } } });
+  const cambios = candidatos.map((i) => ({ i, merma: mermaPropuesta(i.kgSinMerma, Number(i.humedad!.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
   if (!aplicar) return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
   await prisma.$transaction(async (tx) => {
     for (const { i, merma } of cambios) {

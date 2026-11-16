@@ -65,7 +65,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
       {sp.mermas && <div className="mb-3"><Aviso>Merma por humedad completada en {sp.mermas} ingreso(s).</Aviso></div>}
       {faltan.cantidad > 0 && (
         <form action={completarMermasAccion} className="tarjeta mb-4 flex flex-wrap items-center justify-between gap-2 border-amber-300 bg-amber-50 p-3 text-sm">
-          <span>Hay <b>{faltan.cantidad}</b> ingreso(s) con puntos de humedad y la merma en 0. Calcularla (kg × puntos / 100) los deja con <b>{num(faltan.kg)} kg</b> de merma en total.</span>
+          <span>Hay <b>{faltan.cantidad}</b> ingreso(s) con puntos de humedad y la merma en 0. Calcularla (según las mermas de su cereal) los deja con <b>{num(faltan.kg)} kg</b> de merma en total.</span>
           <button className="btn-primario">Calcular mermas</button>
         </form>
       )}

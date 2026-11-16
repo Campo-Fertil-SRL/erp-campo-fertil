@@ -24,6 +24,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/planta/servicios", etiqueta: "Servicios a productores", permiso: "planta.ver" },
       { href: "/silos-planta", etiqueta: "Silos", permiso: "planta.ver" },
       { href: "/planta/precios", etiqueta: "Precios de servicios", permiso: "planta.ver" },
+      { href: "/planta/mermas", etiqueta: "Mermas por cereal", permiso: "planta.ver" },
     ],
   },
   {
