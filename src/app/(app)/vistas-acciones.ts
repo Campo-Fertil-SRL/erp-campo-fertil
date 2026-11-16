@@ -1,6 +1,7 @@
 "use server";
 import { requerirUsuario } from "@/lib/auth";
 import { eliminarVista, fijarPreferida, guardarVista } from "@/lib/vistas";
+import { guardarFiltrosElegidos } from "@/lib/filtros";
 
 type Resultado = { ok: true; id?: number } | { ok: false; error: string };
 const intentar = async (f: () => Promise<number | void>): Promise<Resultado> => {
@@ -19,4 +20,10 @@ export async function eliminarVistaAccion(id: number) {
 export async function preferidaAccion(pantalla: string, vistaId: number | null) {
   const u = await requerirUsuario();
   return intentar(() => fijarPreferida(u, pantalla, vistaId));
+}
+
+/** FB-206: qué filtros ve el usuario en una pantalla (null = los de siempre). */
+export async function guardarFiltrosAccion(pantalla: string, claves: string[] | null) {
+  const u = await requerirUsuario();
+  return intentar(() => guardarFiltrosElegidos(u.id, pantalla, claves));
 }

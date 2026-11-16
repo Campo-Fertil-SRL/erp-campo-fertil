@@ -3,7 +3,10 @@ import { tienePermiso } from "@/lib/auth";
 import type { UsuarioSesion } from "@/lib/auth-core";
 import { permisoDe } from "@/lib/entidades/catalogo";
 import type { EntidadDef } from "@/lib/entidades/tipos";
-import { faltantesFicha, listar, whereListado } from "@/lib/entidades/servicio";
+import { faltantesFicha, listar, opcionesRelaciones, whereListado } from "@/lib/entidades/servicio";
+import { camposFiltrables, claveFiltro, esRango, whereFiltrosCampo } from "@/lib/entidades/filtros";
+import { filtrosElegidos } from "@/lib/filtros";
+import { BarraFiltros, type FiltroBarra } from "./BarraFiltros";
 import { prisma } from "@/lib/db";
 import { pesos } from "@/lib/formato";
 import { formatearCelda } from "@/lib/entidades/presentacion";
@@ -34,10 +37,20 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
   const estado = (["activos", "inactivos", "todos"].includes(sp.estado ?? "") ? sp.estado : "activos") as "activos" | "inactivos" | "todos";
   // Columnas y vistas guardadas (FB-046)
   const vistas = await vistasPantalla(u, `entidad:${def.slug}`, sp, ruta ?? `/${def.slug}`, fijos);
-  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado, pagina: Number(sp.pagina) || 1, porPagina: 200, desde: sp.desde, hasta: sp.hasta });
+  // FB-206: filtros que elige cada usuario (estado, fechas y cualquier dato de la ficha)
+  const pantallaFiltros = `entidad:${def.slug}`;
+  const filtrables = camposFiltrables(def);
+  const porDefecto = ["estado", ...(def.filtroFecha ? ["fecha"] : [])];
+  const disponibles = [...porDefecto, ...filtrables.map(claveFiltro)];
+  const elegidos = await filtrosElegidos(u.id, pantallaFiltros, disponibles, porDefecto);
+  const spTxt = sp as Record<string, string | undefined>;
+  const extra = whereFiltrosCampo(def, spTxt, elegidos);
+  const conFecha = elegidos.includes("fecha");
+  const filtroEstado = elegidos.includes("estado") ? estado : "todos";
+  const { filas, total, pagina, paginas } = await listar(def, { q: sp.q, estado: filtroEstado, pagina: Number(sp.pagina) || 1, porPagina: 200, desde: conFecha ? sp.desde : undefined, hasta: conFecha ? sp.hasta : undefined, extra });
   // FB-152: con filtro de fechas en gastos de flota, la cantidad y el total de lo filtrado
   const totalGastos = def.slug === "gastos-flota" && (sp.desde || sp.hasta || sp.q)
-    ? (await prisma.gastoFlota.aggregate({ where: whereListado(def, { q: sp.q, estado, desde: sp.desde, hasta: sp.hasta }) as never, _sum: { importe: true } }))._sum.importe : null;
+    ? (await prisma.gastoFlota.aggregate({ where: whereListado(def, { q: sp.q, estado: filtroEstado, desde: conFecha ? sp.desde : undefined, hasta: conFecha ? sp.hasta : undefined, extra }) as never, _sum: { importe: true } }))._sum.importe : null;
   // FB-043: campos importados con el total del campo repetido en cada lote
   const superficiesRepetidas = def.slug === "campos" ? (await camposConSuperficieRepetida()).length : 0;
   // Fichas incompletas definidas en el catálogo (ej. clientes creados rápido desde un viaje)
@@ -52,11 +65,43 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
     ...(avisos ? [{ clave: "_ficha", titulo: "Ficha" }] : []),
     { clave: "_estado", titulo: "Estado" },
   ];
-  const qs = (extra: Record<string, string | number>) => {
-    const p = new URLSearchParams({ ...fijos, ...(sp.q ? { q: sp.q } : {}), estado, ...Object.fromEntries(Object.entries(extra).map(([k, v]) => [k, String(v)])) });
+  // Parámetros de los filtros por campo que están en uso (para el paginado y el CSV)
+  const paramsCampos = Object.fromEntries(Object.entries(spTxt).filter((e): e is [string, string] => e[0].startsWith("f_") && !!e[1] && elegidos.includes(e[0].replace(/_[dh]$/, ""))));
+  const qs = (mas: Record<string, string | number>) => {
+    const p = new URLSearchParams({ ...fijos, ...(sp.q ? { q: sp.q } : {}), estado, ...(conFecha && sp.desde ? { desde: sp.desde } : {}), ...(conFecha && sp.hasta ? { hasta: sp.hasta } : {}), ...paramsCampos, ...Object.fromEntries(Object.entries(mas).map(([k, v]) => [k, String(v)])) });
     return `?${p}`;
   };
-  const exportar = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), estado, ...(def.filtroFecha && sp.desde ? { desde: sp.desde } : {}), ...(def.filtroFecha && sp.hasta ? { hasta: sp.hasta } : {}) });
+  const exportar = new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), estado: filtroEstado, ...(def.filtroFecha && conFecha && sp.desde ? { desde: sp.desde } : {}), ...(def.filtroFecha && conFecha && sp.hasta ? { hasta: sp.hasta } : {}), ...paramsCampos });
+
+  // Controles de cada filtro (las listas de las relaciones solo se cargan si el filtro está a la vista)
+  const relVisibles = filtrables.filter((c) => c.relacion && elegidos.includes(claveFiltro(c)));
+  const opRel = relVisibles.length ? await opcionesRelaciones({ ...def, campos: relVisibles }) : {};
+  const sel = (name: string, ops: { valor: string; etiqueta: string }[]) => (
+    <select name={name} defaultValue={spTxt[name] ?? ""} className="input w-auto max-w-[14rem]"><option value="">Todos</option>{ops.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+  );
+  const filtrosBarra: FiltroBarra[] = [
+    { clave: "q", etiqueta: "Buscar", siempre: true, nodo: <input name="q" defaultValue={sp.q} placeholder="Buscar…" className="input max-w-xs" /> },
+    { clave: "estado", etiqueta: "Activos / inactivos", nodo: (
+      <select name="estado" defaultValue={estado} className="input w-auto">
+        <option value="activos">Activos</option><option value="inactivos">Inactivos</option><option value="todos">Todos</option>
+      </select>) },
+    ...(def.filtroFecha ? [{ clave: "fecha", etiqueta: "Fecha (desde / hasta)", nodo: (
+      <span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" title="Hasta" /></span>) }] : []),
+    ...filtrables.map((c): FiltroBarra => {
+      const k = claveFiltro(c);
+      const nodo = c.relacion ? sel(k, opRel[c.nombre] ?? [])
+        : c.tipo === "opcion" ? sel(k, c.opciones ?? [])
+        : c.tipo === "booleano" ? sel(k, [{ valor: "si", etiqueta: "Sí" }, { valor: "no", etiqueta: "No" }])
+        : esRango(c) ? (
+          <span className="flex gap-1">
+            <input type={c.tipo === "fecha" ? "date" : "text"} inputMode={c.tipo === "fecha" ? undefined : "decimal"} name={`${k}_d`} defaultValue={spTxt[`${k}_d`]} placeholder="desde" className="input w-32" />
+            <input type={c.tipo === "fecha" ? "date" : "text"} inputMode={c.tipo === "fecha" ? undefined : "decimal"} name={`${k}_h`} defaultValue={spTxt[`${k}_h`]} placeholder="hasta" className="input w-32" />
+          </span>)
+        : <input name={k} defaultValue={spTxt[k]} placeholder="contiene…" className="input w-44" />;
+      return { clave: k, etiqueta: c.etiqueta, nodo };
+    }),
+  ];
+  const hayFiltros = !!(sp.q || (conFecha && (sp.desde || sp.hasta)) || Object.keys(paramsCampos).length);
 
   return (
     <>
@@ -84,24 +129,9 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
       {/* Mensaje de una acción que vuelve al listado (ej. «Se cargaron 12 gastos», FB-143) */}
       {sp.ok && sp.ok.includes(" ") && <div className="mb-3"><Aviso>{sp.ok.slice(0, 700)}</Aviso></div>}
 
-      <form className="mb-4 flex flex-wrap gap-2">
-        {Object.entries(fijos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <input name="q" defaultValue={sp.q} placeholder="Buscar…" className="input max-w-xs" />
-        <select name="estado" defaultValue={estado} className="input w-auto">
-          <option value="activos">Activos</option>
-          <option value="inactivos">Inactivos</option>
-          <option value="todos">Todos</option>
-        </select>
-        {def.filtroFecha && (
-          <>
-            <label className="flex items-center gap-1 text-sm text-gray-600">Desde <input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
-            <label className="flex items-center gap-1 text-sm text-gray-600">Hasta <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
-          </>
-        )}
-        <button className="btn-secundario">Filtrar</button>
-        {def.filtroFecha && (sp.desde || sp.hasta || sp.q) && <a href={`/${def.slug}`} className="self-center text-sm text-marca-700 hover:underline">Limpiar filtros</a>}
-      </form>
+      <BarraFiltros pantalla={pantallaFiltros} filtros={filtrosBarra} elegidos={elegidos} porDefecto={porDefecto}
+        ocultos={<>{Object.entries(fijos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        limpiar={hayFiltros ? `${ruta ?? `/${def.slug}`}${Object.keys(fijos).length ? `?${new URLSearchParams(fijos)}` : ""}` : undefined} />
       {totalGastos !== null && <p className="-mt-2 mb-3 text-sm text-gray-700">{total} gasto(s) · total <b>{pesos(totalGastos)}</b></p>}
 
       <TablaVistas

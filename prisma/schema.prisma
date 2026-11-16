@@ -37,6 +37,7 @@ model Usuario {
   permisosPropios  UsuarioPermiso[]
   vistas           Vista[]
   vistasPreferidas VistaPreferida[]
+  preferencias     PreferenciaUsuario[]
   movimientosStock MovimientoStock[]
 
   @@map("usuarios")
@@ -1892,6 +1893,18 @@ model Vista {
 /**
  * La vista con la que cada usuario abre cada pantalla.
  */
+/// FB-206: preferencias de cada usuario por pantalla (ej. «filtros:viajes» = qué filtros se muestran).
+model PreferenciaUsuario {
+  usuarioId     Int      @map("usuario_id")
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  clave         String
+  valor         Json
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@id([usuarioId, clave])
+  @@map("preferencias_usuario")
+}
+
 model VistaPreferida {
   usuarioId Int     @map("usuario_id")
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
