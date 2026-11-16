@@ -7,6 +7,7 @@
 // marcados «para revisar». La confirmación vuelve a analizar todo contra la base (no confía en la vista previa) y guarda
 // en una sola transacción: o entran todos los viajes o ninguno.
 // Volver a importar (FB-097): una fila de un viaje ya cargado no lo duplica, pero completa los datos que le faltan
+import { mapaNombresLugares } from "../lugares/unificar";
 // (km, tarifa, carta de porte, cereal, origen/destino, observaciones) sin pisar nunca lo cargado.
 import { mapaNombresClientes } from "../clientes/unificar";
 import { Decimal } from "decimal.js";
@@ -321,8 +322,7 @@ export async function confirmarImportacionViajes(entrada: FilaViaje[], usuarioId
         const x = (await mapaNombresClientes(tx)).buscar(texto); // FB-159: respeta los clientes unificados
         id = x?.id ?? (r.clientes++, (await tx.cliente.create({ data: { razonSocial: texto.trim().replace(/\s+/g, " "), revisar: true } })).id);
       } else if (tipo === "lugar") {
-        const todos = await tx.lugar.findMany({ select: { id: true, nombre: true } });
-        const x = todos.find((c) => norm(c.nombre) === norm(texto));
+        const x = (await mapaNombresLugares(tx)).buscar(texto); // FB-207: respeta los lugares unificados
         const generico = texto === ORIGEN_SIN_ESPECIFICAR || texto === DESTINO_SIN_ESPECIFICAR;
         id = x?.id ?? (!generico && r.lugares++, (await tx.lugar.create({ data: { nombre: generico ? texto : titulo(texto), revisar: !generico } })).id);
       } else {

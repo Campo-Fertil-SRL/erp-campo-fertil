@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.59.0 — Fleteros aparte de los proveedores (2026-11-16)
+## v0.59.0 — Fleteros aparte, filtros a gusto de cada usuario y unificar lugares (2026-11-16)
+- **Filtros a gusto** (FB-206): en todas las pantallas con filtros hay un botón **«Filtros (n/m)»** para agregar o quitar los filtros que se quieren ver; se guarda para cada usuario. Un filtro quitado deja de aplicarse. En los listados de maestros (clientes, proveedores, fleteros, campos, siembras, cosechas, lugares…) se puede filtrar por **cualquier dato de la ficha** (lista, desde / hasta o «contiene»). En Viajes se suman producto, origen, destino, fletero, propio / tercero e ingreso en planta; en Ingresos a planta, campo, lote, campaña, silo y directo; en Egresos, destino, transporte, contrato, directo y «sin descarga».
+- **Unificar orígenes y destinos** (FB-207): en Orígenes y destinos → «Unificar repetidos», como en Clientes. Los viajes (origen, destino y retorno), tarifas y distancias de los repetidos pasan al que queda; los repetidos quedan dados de baja y su nombre se recuerda (si una planilla o un viaje lo trae, se toma el que quedó).
 - **Fleteros** (FB-204): pantalla propia en Transporte → Fleteros, con alta, edición, importación y exportación. No se listan más en Proveedores. Siguen siendo proveedores por dentro: sus facturas, pagos y cuenta corriente se cargan igual.
 - En el viaje («Equipo de tercero») el campo Fletero ofrece solo fleteros; el que se crea desde el viaje queda en Fleteros.
 - Con el tilde «Es fletero» se pasa uno de Proveedores a Fleteros (o al revés).

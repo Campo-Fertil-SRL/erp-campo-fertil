@@ -574,6 +574,10 @@ model Lugar {
   revisar       Boolean @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo        Boolean @default(true)
   esDemo        Boolean @default(false) @map("es_demo")
+  // FB-207: lugar repetido unificado en otro (queda inactivo y su nombre sirve de alias al importar o crear rápido)
+  unificadoEnId Int?    @map("unificado_en_id")
+  unificadoEn   Lugar?  @relation("LugarUnificado", fields: [unificadoEnId], references: [id])
+  unificados    Lugar[] @relation("LugarUnificado")
 
   viajesOrigen    Viaje[]     @relation("ViajeOrigen")
   viajesDestino   Viaje[]     @relation("ViajeDestino")

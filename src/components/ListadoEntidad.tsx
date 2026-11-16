@@ -108,6 +108,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
       <Encabezado titulo={titulo ?? def.titulo} subtitulo={def.descripcion ?? `${total} ${total === 1 ? def.singular : def.titulo.toLowerCase()}`}>
         {acciones}
         {def.slug === "clientes" && tienePermiso(u, "clientes.editar") && <Link href="/clientes/unificar" className="btn-secundario">Unificar clientes</Link>}
+        {def.slug === "lugares" && tienePermiso(u, "lugares.editar") && <Link href="/lugares/unificar" className="btn-secundario">Unificar repetidos</Link>}
         {def.slug === "gastos-flota" && <Link href="/categorias-gasto-flota" className="btn-secundario">Categorías</Link>}
         {def.slug === "categorias-gasto-flota" && <Link href="/gastos-flota" className="btn-secundario">Gastos de flota</Link>}
         {def.slug === "campos" && tienePermiso(u, "siembras.ver") && <Link href="/tablero-siembra" className="btn-secundario">Tablero de siembra</Link>}
