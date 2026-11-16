@@ -19,3 +19,14 @@ export async function guardarFiltrosElegidos(usuarioId: number, pantalla: string
   const valor = [...new Set(claves.filter((c) => typeof c === "string" && c.length <= 80))].slice(0, 100);
   await prisma.preferenciaUsuario.upsert({ where, update: { valor }, create: { usuarioId, clave: clave(pantalla), valor } });
 }
+
+/**
+ * Para pantallas con filtros propios: lee los filtros elegidos por el usuario y saca de los parámetros los de los
+ * filtros que no se muestran (así un filtro quitado nunca se aplica, aunque venga en la dirección o en una vista).
+ * `defs`: clave del filtro → nombres de los parámetros que usa.
+ */
+export async function prepararFiltros<T extends object>(usuarioId: number, pantalla: string, sp: T, defs: Record<string, string[]>, porDefecto: string[] = Object.keys(defs)) {
+  const elegidos = await filtrosElegidos(usuarioId, pantalla, Object.keys(defs), porDefecto);
+  const fuera = new Set(Object.entries(defs).filter(([k]) => !elegidos.includes(k)).flatMap(([, ps]) => ps));
+  return { elegidos, porDefecto, sp: Object.fromEntries(Object.entries(sp).filter(([k]) => !fuera.has(k))) as T };
+}

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -20,7 +22,9 @@ const ESTADOS: Record<string, [string, string]> = { STOCK: ["En stock", "gray"],
 
 export default async function Cubiertas({ searchParams }: { searchParams: Promise<{ estado?: string; equipo?: string; ver?: string; cubierta?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("cubiertas.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "cubiertas", await searchParams, { estado: ["estado"], equipo: ["equipo"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "cubiertas", sp, "/flota/cubiertas");
   const where: Record<string, unknown> = {};
   if (sp.estado) where.estado = sp.estado;
@@ -40,12 +44,12 @@ export default async function Cubiertas({ searchParams }: { searchParams: Promis
       <Encabezado titulo="Cubiertas" subtitulo={porEstado.map((p) => `${ESTADOS[p.estado]?.[0] ?? p.estado}: ${p._count}`).join(" · ") || "Sin cubiertas"} />
       {tienePermiso(u, "cubiertas.crear") && <AltaCubiertas proveedores={[...proveedores.filter((p) => p.rubro === "CUBIERTAS"), ...proveedores.filter((p) => p.rubro !== "CUBIERTAS")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial }))} />}
       {sp.cubierta && <p className="mb-2 text-sm">Mostrando una cubierta · <Link href="/flota/cubiertas" className="text-marca-700 hover:underline">ver todas</Link></p>}
-      <form className="mb-3 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todas menos bajas</option>{Object.entries(ESTADOS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select>
-        <select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos los equipos</option>{equipos.map((e) => <option key={e.id} value={e.id}>{e.patente ?? e.interno}</option>)}</select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="cubiertas" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todas menos bajas</option>{Object.entries(ESTADOS).map(([k, [t]]) => <option key={k} value={k}>{t}</option>)}</select></> },
+          { clave: "equipo", etiqueta: "Equipo", nodo: <><select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos los equipos</option>{equipos.map((e) => <option key={e.id} value={e.id}>{e.patente ?? e.interno}</option>)}</select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={puedeMover ? COLUMNAS : COLUMNAS.filter((c) => c.clave !== "accion")}

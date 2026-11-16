@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -19,7 +21,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function FacturasProveedores({ searchParams }: { searchParams: Promise<{ proveedor?: string; estado?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("comprobantes_proveedores.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "facturas-proveedores", await searchParams, { proveedor: ["proveedor"], estado: ["estado"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "facturas-proveedores", sp, "/facturas-proveedores");
   const where: Record<string, unknown> = {};
   if (sp.proveedor) where.proveedorId = Number(sp.proveedor);
@@ -46,12 +50,12 @@ export default async function FacturasProveedores({ searchParams }: { searchPara
         <Kpi titulo="Vencido" valor={pesos(vencido)} />
         <Kpi titulo="Vence en 7 días" valor={pesos(semana)} />
       </div>
-      <form className="mb-3 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="facturas-proveedores" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "proveedor", etiqueta: "Proveedor", nodo: <><select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></> },
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

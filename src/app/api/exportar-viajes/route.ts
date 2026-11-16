@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { whereViajes } from "@/lib/viajes/filtros";
 import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { aCsv } from "@/lib/csv";
@@ -15,12 +16,7 @@ export async function GET(req: Request) {
   if (!u) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
   if (!tienePermiso(u, "viajes.exportar")) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   const sp = new URL(req.url).searchParams;
-  const where: Record<string, unknown> = {};
-  if (sp.get("estado") && sp.get("estado") !== "activos") where.estado = sp.get("estado");
-  for (const [k, c] of [["unidad", "unidadId"], ["chofer", "choferId"], ["cliente", "clienteId"]] as const) if (sp.get(k)) where[c] = Number(sp.get(k));
-  const q = sp.get("q")?.trim();
-  if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
-  if (sp.get("desde") || sp.get("hasta")) where.fecha = { ...(sp.get("desde") ? { gte: new Date(`${sp.get("desde")}T00:00:00Z`) } : {}), ...(sp.get("hasta") ? { lte: new Date(`${sp.get("hasta")}T00:00:00Z`) } : {}) };
+  const where = whereViajes(Object.fromEntries(sp.entries())); // FB-206: los mismos filtros que la pantalla
   const viajes = await prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, producto: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, gastos: { where: { anulado: false } } }, orderBy: { numero: "asc" }, take: 10000 });
   const ivaFletes = await parametroNumero("IVA_FLETES", 21);
   const csv = aCsv(

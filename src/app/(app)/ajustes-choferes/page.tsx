@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -17,7 +19,9 @@ export const metadata = { title: "Ajustes de choferes" };
  */
 export default async function AjustesChoferes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("cuenta_corriente_choferes.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "ajustes-choferes", await searchParams, { chofer: ["chofer"], estado: ["estado"], ver: ["ver"], desde: ["desde", "hasta"] });
+  const sp = fl.sp;
   const puede = tienePermiso(u, "cuenta_corriente_choferes.crear");
   const ver = sp.ver === "sin" || (sp.ver && IMPUTACIONES_AJUSTE[sp.ver]) ? sp.ver : "todos";
   const choferId = Number(sp.chofer) || null;
@@ -43,16 +47,14 @@ export default async function AjustesChoferes({ searchParams }: { searchParams: 
     <>
       <Encabezado titulo="Ajustes de choferes" volver="/cuenta-corriente-choferes" subtitulo={sinClasificar ? `${sinClasificar} ajuste(s) sin clasificar: no entran al estado de resultados de camiones hasta que se aclare a qué van` : "Todos los ajustes están clasificados"} />
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
-      <form className="mb-3 flex flex-wrap items-end gap-2">
-        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
-        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
-        <label><span className="etiqueta">Chofer</span><select name="chofer" defaultValue={choferId ? String(choferId) : ""} className="input w-auto"><option value="">Todos</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></label>
-        <label><span className="etiqueta">Estado</span><select name="estado" defaultValue={estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Pendiente de pago</option><option value="PAGADO">Pagado</option></select></label>
-        <label><span className="etiqueta">Va a</span><select name="ver" defaultValue={ver} className="input w-auto"><option value="todos">Todos</option><option value="sin">Sin clasificar</option>{opciones}</select></label>
-        <button className="btn-secundario">Filtrar</button>
-        {qs && <Link href="/ajustes-choferes" className="btn-secundario">Ver todos</Link>}
-        {qs && <span className="text-sm text-gray-600">{ajustes.length} ajuste(s) · neto <b>{pesos(ajustes.reduce((a, j) => a + (j.tipo === "A_FAVOR" ? 1 : -1) * Number(j.importe), 0))}</b></span>}
-      </form>
+      <BarraFiltros pantalla="ajustes-choferes" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        extra={<>{qs && <Link href="/ajustes-choferes" className="btn-secundario">Ver todos</Link>}{qs && <span className="text-sm text-gray-600">{ajustes.length} ajuste(s) · neto <b>{pesos(ajustes.reduce((a, j) => a + (j.tipo === "A_FAVOR" ? 1 : -1) * Number(j.importe), 0))}</b></span>}</>}
+        filtros={[
+          { clave: "desde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto"  title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto"  title="Hasta" /></span></> },
+          { clave: "chofer", etiqueta: "Chofer", nodo: <><select name="chofer" defaultValue={choferId ? String(choferId) : ""} className="input w-auto"><option value="">Todos</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></> },
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Pendiente de pago</option><option value="PAGADO">Pagado</option></select></> },
+          { clave: "ver", etiqueta: "Va a", nodo: <><select name="ver" defaultValue={ver} className="input w-auto"><option value="todos">Todos</option><option value="sin">Sin clasificar</option>{opciones}</select></> },
+        ]} />
       {puede && ajustes.length > 0 && (
         <form id="masivo" action={clasificarAjustesAccion} className="tarjeta mb-3 flex flex-wrap items-end gap-2 p-3">
           <input type="hidden" name="volver" value={volver} />
