@@ -4,6 +4,7 @@
 - **Fleteros** (FB-204): pantalla propia en Transporte → Fleteros, con alta, edición, importación y exportación. No se listan más en Proveedores. Siguen siendo proveedores por dentro: sus facturas, pagos y cuenta corriente se cargan igual.
 - En el viaje («Equipo de tercero») el campo Fletero ofrece solo fleteros; el que se crea desde el viaje queda en Fleteros.
 - Con el tilde «Es fletero» se pasa uno de Proveedores a Fleteros (o al revés).
+- **Viaje nuevo sin esperar la descarga del anterior** (FB-205): si el viaje anterior del equipo o del chofer ya tiene las toneladas de origen y solo le falta la descarga, se puede cargar el siguiente con el mismo equipo y chofer. El anterior sigue «En viaje» hasta que se informe la descarga, y el equipo no queda Disponible mientras tenga otro viaje en curso.
 - Al actualizar pasan solos a Fleteros los proveedores con rubro Transporte o Fletero y los que ya figuran como fletero en algún viaje (migración).
 
 ## v0.58.1 — Cosechas: encontrar la siembra y traer las que faltan (2026-11-14)

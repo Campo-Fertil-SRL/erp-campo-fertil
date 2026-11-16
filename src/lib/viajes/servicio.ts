@@ -205,10 +205,15 @@ async function validarReferencias(tx: Tx, d: Datos, viajeId: number | null, e: E
 
   // Un equipo, camión, acoplado o chofer no puede estar en dos viajes en curso a la vez, salvo la ida y su
   // retorno (FB-039): el retorno se carga con el mismo equipo aunque la ida todavía no tenga la descarga.
+  // FB-205: tampoco bloquea un viaje anterior que ya cargó (tiene toneladas de origen) y solo espera la descarga,
+  // que puede demorar; sigue «En viaje» hasta que se informe y el equipo no queda Disponible mientras tenga otro.
   const excluir = [...(viajeId ? [{ id: viajeId }, { viajeIdaId: viajeId }] : []), ...(d.viajeIdaId ? [{ id: d.viajeIdaId }] : [])];
   const ocupado = async (campo: "unidadId" | "camionId" | "acopladoId" | "choferId", id: number | null | undefined, clave: string) => {
     if (!id || e[clave]) return;
-    const otro = await tx.viaje.findFirst({ where: { [campo]: id, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }], ...(excluir.length ? { NOT: excluir } : {}) } });
+    const otro = await tx.viaje.findFirst({ where: {
+      [campo]: id, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }],
+      AND: [{ OR: [{ toneladas: null }, { toneladas: { lte: 0 } }] }, ...(excluir.length ? [{ NOT: excluir }] : [])],
+    } });
     if (otro) e[clave] = `${campo === "choferId" ? "El chofer" : campo === "unidadId" ? "El equipo" : campo === "camionId" ? `El camión ${unidad?.camion.patente ?? unidad?.camion.interno ?? ""}` : `El acoplado ${unidad?.acoplado?.patente ?? unidad?.acoplado?.interno ?? ""}`} ya está en el viaje ${numeroViaje(otro.numero)} en curso`;
   };
   await ocupado("unidadId", d.unidadId, "unidadId");

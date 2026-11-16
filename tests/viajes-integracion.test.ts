@@ -198,8 +198,16 @@ describe("viajes: equipo completo y tarifas del viaje", () => {
   });
 
   it("no permite el mismo equipo, tractor o chofer en dos viajes en curso, ni origen = destino", async () => {
-    await guardarViaje(ida(), null, actor);
-    const r = await guardarViaje(ida(), null, actor);
+    // FB-205: si el anterior ya cargó y solo espera la descarga, el nuevo viaje se puede cargar igual
+    const cargado = await guardarViaje(ida(), null, actor);
+    const siguiente = await guardarViaje(ida({ fecha: "2026-09-21" }), null, actor);
+    expect(siguiente.ok).toBe(true);
+    if (!cargado.ok || !siguiente.ok) return;
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: cargado.id } })).estado).toBe("EN_VIAJE");
+    await prisma.viaje.updateMany({ where: { id: { in: [cargado.id, siguiente.id] } }, data: { estado: "CANCELADO" } });
+    // Sin las toneladas de origen el anterior todavía no cargó: no se puede duplicar el equipo ni el chofer
+    await guardarViaje(ida({ toneladas: "" }), null, actor);
+    const r = await guardarViaje(ida({ toneladas: "" }), null, actor);
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.errores.unidadId).toMatch(/V-/);
@@ -280,8 +288,6 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     if (!vuelta.ok) throw new Error(JSON.stringify(vuelta.errores));
     const estados = async () => (await prisma.viaje.findMany({ where: { id: { in: [r.id, vuelta.id] } }, orderBy: { id: "asc" } })).map((v) => v.estado);
     expect(await estados()).toEqual(["EN_VIAJE", "EN_VIAJE"]);
-    // Un tercer viaje con el mismo equipo sigue sin permitirse
-    expect((await guardarViaje(ida({ destinoId: String(ctx.sinZona) }), null, actor)).ok).toBe(false);
     // Descarga de la ida: se finaliza la ida, el retorno sigue y el equipo queda En viaje
     expect((await guardarViaje(ida({ toneladasDestino: "29.5" }), r.id, actor)).ok).toBe(true);
     expect(await estados()).toEqual(["FINALIZADO", "EN_VIAJE"]);
