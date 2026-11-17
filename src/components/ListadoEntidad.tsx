@@ -82,7 +82,7 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
         )}
       </Encabezado>
       {/* Mensaje de una acción que vuelve al listado (ej. «Se cargaron 12 gastos», FB-143) */}
-      {sp.ok && sp.ok.includes(" ") && <div className="mb-3"><Aviso>{sp.ok.slice(0, 200)}</Aviso></div>}
+      {sp.ok && sp.ok.includes(" ") && <div className="mb-3"><Aviso>{sp.ok.slice(0, 700)}</Aviso></div>}
 
       <form className="mb-4 flex flex-wrap gap-2">
         {Object.entries(fijos).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}

@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.58.1 — Cosechas: encontrar la siembra y traer las que faltan (2026-11-14)
+- **Botón «Traer de ingresos a planta»** en Cosechas (FB-203): registra la cosecha de los ingresos propios que todavía no la tienen y lista los que no pudo, con el motivo (sin siembra de ese cereal en el lote, o sin lote).
+- La siembra se busca con más flexibilidad: el cultivo puede estar vinculado al cereal o llamarse igual («Colza», «Soja 1ra»); si en la campaña del ingreso no hay, vale la de otra campaña; sin lote, si en el campo hay un solo lote con ese cultivo.
+
 ## v0.58.0 — Las cosechas salen de los ingresos a planta (2026-11-14)
 - **Cosechas desde planta** (FB-201): cada ingreso a planta **propio** con lote registra solo la cosecha: se toma por **cereal + campo + lote** (la siembra de ese cereal en ese lote; en la campaña del ingreso si la tiene). Fecha, toneladas (con merma) y humedad salen del ingreso y se actualizan al editarlo; si se anula, la cosecha se da de baja. En la cosecha se completa el precio.
 - Lo que no pasa por planta se carga como ingreso con el tilde **«directo»**: también genera su cosecha. Por eso en Cosechas ya no hay «+ Nueva cosecha» ni «Importar» (las cargadas antes a mano quedan).

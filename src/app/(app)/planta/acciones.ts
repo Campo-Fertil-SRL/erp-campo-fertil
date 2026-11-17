@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularIngreso, completarMermas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
+import { anularIngreso, completarMermas, sincronizarCosechas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
@@ -82,4 +82,13 @@ export async function completarMermasAccion() {
   revalidatePath("/planta");
   revalidatePath("/planta/stock");
   redirect(`/planta?mermas=${r.cantidad}`);
+}
+
+/** FB-203: trae a Cosechas los ingresos a planta propios que todavía no tienen su cosecha. */
+export async function traerCosechasAccion() {
+  await requerirPermiso("cosechas.editar");
+  const r = await sincronizarCosechas();
+  revalidatePath("/cosechas");
+  const msg = `Cosechas desde ingresos a planta: ${r.con}.${r.faltan.length ? ` Sin cosecha (${r.faltan.length}): ${r.faltan.join(" · ")}` : ""}`;
+  redirect(`/cosechas?ok=${encodeURIComponent(msg)}`);
 }

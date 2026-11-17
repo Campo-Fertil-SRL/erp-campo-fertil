@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { anularIngreso, guardarIngreso } from "@/lib/planta/servicio";
+import { anularIngreso, guardarIngreso, sincronizarCosechas } from "@/lib/planta/servicio";
 import { actualizar } from "@/lib/entidades/servicio";
 import { confirmarImportacion } from "@/lib/importacion";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
@@ -57,5 +57,23 @@ describe("FB-201: la cosecha sale del ingreso a planta (cereal + campo + lote)",
     expect(await prisma.cosecha.count()).toBe(1);
     expect(obtenerEntidad("cosechas")!.sinAlta).toBe(true); // sin «+ Nueva cosecha» ni importación
     await expect(confirmarImportacion(obtenerEntidad("cosechas")!, [], actor)).rejects.toThrow("se generan solas");
+  });
+
+  it("FB-203: cultivo con el nombre del cereal sin vincular, sin lote (un solo lote en el campo), otra campaña; «traer» las que faltan", async () => {
+    const colza = (await prisma.productoCarga.upsert({ where: { nombre: "Colza" }, update: {}, create: { nombre: "Colza" } })).id;
+    const cul = await prisma.cultivo.upsert({ where: { nombre: "Colza" }, update: { productoCargaId: null, activo: true }, create: { nombre: "Colza" } });
+    const otra = await prisma.campania.create({ data: { nombre: "2025/2026" } });
+    const sie = await prisma.siembra.create({ data: { nombre: "C", campaniaId: otra.id, loteId: c.lote, cultivoId: cul.id, superficieSembrada: "50", fechaSiembra: new Date("2026-05-01") } });
+    const r = await guardarIngreso(ing({ productoId: String(colza), loteId: "" }), null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.aviso).toBeNull();
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { ingresoPlantaId: r.id } })).siembraId).toBe(sie.id);
+
+    // Una cargada antes (sin cosecha) se trae con el botón; la que no tiene siembra se informa
+    await prisma.cosecha.deleteMany();
+    const sinSiembra = await guardarIngreso(ing({ productoId: String((await prisma.productoCarga.upsert({ where: { nombre: "Maíz" }, update: {}, create: { nombre: "Maíz" } })).id) }), null, actor);
+    const t = await sincronizarCosechas();
+    expect(t.con).toBe(1);
+    expect(t.faltan).toEqual([expect.stringContaining(sinSiembra.ok ? `I-${String(sinSiembra.numero).padStart(5, "0")}: No hay una siembra de maíz` : "x")]);
   });
 });
