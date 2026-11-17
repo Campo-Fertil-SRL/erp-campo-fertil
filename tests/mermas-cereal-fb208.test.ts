@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
-import { mermaPropuesta, pctMermaHumedad, type ReglasMerma } from "@/lib/planta/calculos";
+import { humedadParaTabla, mermaPropuesta, pctMermaHumedad, type ReglasMerma } from "@/lib/planta/calculos";
 import { guardarMermasCereal, leerTablaHumedad } from "@/lib/planta/mermas";
 import { guardarIngreso } from "@/lib/planta/servicio";
 import { limpiar, adminId } from "./helpers";
@@ -11,12 +11,20 @@ const reglas: ReglasMerma = { base: 13.5, tabla: [{ humedad: 13.6, pct: 0.69 }, 
 describe("FB-208: mermas por cereal", () => {
   it("humedad por tabla (fila más alta que no supera; hasta la base, nada) + volátil + manipuleo + zaranda", () => {
     expect([pctMermaHumedad(reglas, 13.5), pctMermaHumedad(reglas, 13.6), pctMermaHumedad(reglas, 14.7), pctMermaHumedad(reglas, 19)]).toEqual([0, 0.69, 1.15, 2.3]);
-    const m = mermaPropuesta(30000, 14.7, new Decimal(3), reglas);
+    // FB-214: se busca base + (humedad de ingreso − humedad a la que se secó): 13,5 + (15,2 − 14) = 14,7
+    const m = mermaPropuesta(30000, 15.2, 14, new Decimal(2), reglas);
     expect(m.kg).toBe(450); // 30.000 × (1,15 + 0,1 + 0,25) % = 450
-    expect(m.detalle).toMatchObject({ humedad: 1.15, porTabla: true, total: 1.5 });
-    expect(mermaPropuesta(30000, 13, new Decimal(0), reglas).kg).toBe(105); // bajo la base: solo volátil + manipuleo
+    expect(m.detalle).toMatchObject({ humedad: 1.15, porTabla: true, buscada: 14.7, total: 1.5 });
+    expect(humedadParaTabla(reglas, 14.7, null)).toBe(14.7); // sin humedad final: la de ingreso
+    expect(mermaPropuesta(30000, 13, 13, new Decimal(0), reglas).kg).toBe(105); // no se secó: solo volátil + manipuleo
     // Sin tabla: la humedad por puntos, como antes
-    expect(mermaPropuesta(31800, 15.9, new Decimal(4), null).kg).toBe(1272);
+    expect(mermaPropuesta(31800, 15.9, 12, new Decimal(4), null).kg).toBe(1272);
+  });
+
+  it("ejemplo de colza: base 8,5 + (19,4 − 11,9) = 16,0 → 8,70 % + manipuleo 0,10 % = 8,80 %", () => {
+    const colza: ReglasMerma = { base: 8.5, tabla: [{ humedad: 15.9, pct: 8.59 }, { humedad: 16, pct: 8.7 }, { humedad: 16.1, pct: 8.8 }, { humedad: 19.4, pct: 12.39 }], volatil: 0, manipuleo: 0.1, zaranda: 0 };
+    const m = mermaPropuesta(30580, 19.4, 11.9, new Decimal(8), colza);
+    expect([m.detalle.buscada, m.detalle.humedad, m.kg, 30580 - m.kg]).toEqual([16, 8.7, 2691, 27889]);
   });
 
   it("lee la tabla pegada de Excel y avisa los errores", () => {
@@ -32,7 +40,7 @@ describe("FB-208: el ingreso usa las mermas del cereal", () => {
     const soja = await prisma.productoCarga.upsert({ where: { nombre: "Cereal FB-208" }, update: {}, create: { nombre: "Cereal FB-208" } });
     expect(await guardarMermasCereal(soja.id, { humedadBase: "13,5", volatil: "0,1", manipuleo: "0,25", zaranda: "", tabla: "13,6\t0,69\n14\t1,15\n15\t2,3" }, actor)).toMatchObject({ ok: true, filas: 3 });
     const cli = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
-    const r = await guardarIngreso({ fecha: "2026-11-02", productoId: String(soja.id), productorId: String(cli.id), operacion: "ACOPIO", kgSinMerma: "30000", humedad: "14,7", humedadFinal: "13,5", tipoCambio: "1000" } as never, null, actor);
+    const r = await guardarIngreso({ fecha: "2026-11-02", productoId: String(soja.id), productorId: String(cli.id), operacion: "ACOPIO", kgSinMerma: "30000", humedad: "15,2", humedadFinal: "14", tipoCambio: "1000" } as never, null, actor);
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: r.id } })).mermaKg).toBe(450);
   });
@@ -48,13 +56,13 @@ describe("FB-209: recalcular la merma de los ingresos ya cargados", () => {
     const cli = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
     const ing = (productoId: number, mermaKg: string, anulado = false) => guardarIngreso({ fecha: "2026-11-02", productoId: String(productoId), productorId: String(cli.id), operacion: "ACOPIO", kgSinMerma: "30580", mermaKg, humedad: "19,4", humedadFinal: "11,9", tipoCambio: "1000" } as never, null, actor).then(async (r) => { if (!r.ok) throw new Error(JSON.stringify(r)); if (anulado) await prisma.ingresoPlanta.update({ where: { id: r.id }, data: { anulado: true } }); return r.id; });
     const a = await ing(colza.id, "2446"); await ing(colza.id, "100", true); const b = await ing(otro.id, "2446");
-    await guardarMermasCereal(colza.id, { humedadBase: "8,5", manipuleo: "0,10", tabla: "19,4\t12,39\n19,5\t12,5" }, actor);
+    await guardarMermasCereal(colza.id, { humedadBase: "8,5", manipuleo: "0,10", tabla: "15,9\t8,59\n16\t8,7\n16,1\t8,8" }, actor);
     const previa = await recalcularMermas(actor, false);
-    expect(previa).toMatchObject({ cantidad: 1, porCereal: [{ cereal: "Cereal FB-209", cantidad: 1, antes: 2446, despues: 3819 }] });
+    expect(previa).toMatchObject({ cantidad: 1, porCereal: [{ cereal: "Cereal FB-209", cantidad: 1, antes: 2446, despues: 2691 }] });
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: a } })).mermaKg).toBe(2446); // sin aplicar no toca
     await recalcularMermas(actor, true);
     const x = await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: a } });
-    expect([x.kgSinMerma, x.mermaKg, x.kgConMerma]).toEqual([30580, 3819, 26761]);
+    expect([x.kgSinMerma, x.mermaKg, x.kgConMerma]).toEqual([30580, 2691, 27889]);
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: b } })).mermaKg).toBe(2446);
     expect((await recalcularMermas(actor, false)).cantidad).toBe(0);
   });

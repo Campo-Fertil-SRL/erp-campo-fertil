@@ -23,7 +23,7 @@ export function FormMermas({ accion, valores, puede }: { accion: (p: EstadoMerma
       </div>
       <label className="block"><span className="etiqueta">Tabla de merma por humedad (humedad % → merma %)</span>
         <textarea name="tabla" defaultValue={valores.tabla} rows={10} disabled={!puede} placeholder={"14,0\t0,69\n14,5\t1,27\n15,0\t1,84"} className={`input font-mono text-sm ${err.tabla ? "!border-red-400" : ""}`} />
-        <span className="mt-1 block text-xs text-gray-600">Una fila por línea: humedad y % de merma. Se puede pegar copiando las dos columnas de Excel. Se toma la fila más alta que no supere la humedad del camión; hasta la humedad base no hay merma.</span>
+        <span className="mt-1 block text-xs text-gray-600">Una fila por línea: humedad y % de merma. Se puede pegar copiando las dos columnas de Excel. Se busca la humedad base + lo que se secó (humedad de ingreso − humedad a la que se dejó) y se toma la fila más alta que no la supere; hasta la humedad base no hay merma.</span>
         {err.tabla && <span className="mt-1 block text-xs text-red-700">{err.tabla}</span>}
       </label>
       {puede && (

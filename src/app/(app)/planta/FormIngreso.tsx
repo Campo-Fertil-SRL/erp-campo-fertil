@@ -35,10 +35,10 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const dolarSugerido = dolarDe(v.fecha);
   // FB-208: la merma se propone con las reglas del cereal (tabla de humedad, volátil, manipuleo y zaranda) mientras no se la escriba a mano
   const reglas = o.cereales.find((c) => c.valor === v.productoId)?.reglas ?? null;
-  const propuesta = mermaPropuesta(n(v.kgSinMerma) ?? 0, n(v.humedad), puntosHumedad(n(v.humedad), n(v.humedadFinal)), reglas);
+  const propuesta = mermaPropuesta(n(v.kgSinMerma) ?? 0, n(v.humedad), n(v.humedadFinal), puntosHumedad(n(v.humedad), n(v.humedadFinal)), reglas);
   const pc = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 3 });
   const detalleMerma = [
-    propuesta.detalle.humedad ? `humedad ${pc(propuesta.detalle.humedad)} %${propuesta.detalle.porTabla ? "" : " (sin tabla: por puntos)"}` : "",
+    propuesta.detalle.humedad ? `humedad ${pc(propuesta.detalle.humedad)} %${propuesta.detalle.porTabla ? ` (tabla en ${pc(propuesta.detalle.buscada ?? 0)} %)` : " (sin tabla: por puntos)"}` : "",
     propuesta.detalle.volatil ? `volátil ${pc(propuesta.detalle.volatil)} %` : "", propuesta.detalle.manipuleo ? `manipuleo ${pc(propuesta.detalle.manipuleo)} %` : "",
     propuesta.detalle.zaranda ? `zaranda ${pc(propuesta.detalle.zaranda)} %` : "",
   ].filter(Boolean).join(" + ");

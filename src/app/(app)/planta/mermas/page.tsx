@@ -22,7 +22,7 @@ export default async function MermasCereal({ searchParams }: { searchParams: Pro
   const cereales = await prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, include: { tablaMermaHumedad: { orderBy: { humedad: "asc" } } } });
   return (
     <>
-      <Encabezado titulo="Planta · Mermas por cereal" subtitulo="La merma que se propone en cada ingreso: % de la tabla de humedad + volátil + manipuleo + zaranda, sobre los kg sin merma (se puede cambiar a mano en el ingreso)" volver="/planta" />
+      <Encabezado titulo="Planta · Mermas por cereal" subtitulo="La merma que se propone en cada ingreso: % de la tabla en (humedad base + humedad de ingreso − humedad a la que se secó) + volátil + manipuleo + zaranda, sobre los kg sin merma (se puede cambiar a mano en el ingreso)" volver="/planta" />
       {sp.ok && <div className="mb-3"><Aviso>{sp.ok}</Aviso></div>}
       {previa && previa.cantidad > 0 && (
         <form action={recalcularMermasAccion} className="tarjeta mb-4 border-amber-300 bg-amber-50 p-4 text-sm">

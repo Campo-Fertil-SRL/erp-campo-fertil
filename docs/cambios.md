@@ -3,6 +3,7 @@
 ## v0.59.1 — Solo cereales en Planta y puntos de secado hacia arriba (2026-11-17)
 - **Solo cereales en Planta** (FB-212): los productos transportados tienen la marca **«Es cereal»** (Configuración → Productos transportados). Solo los cereales aparecen en ingresos, egresos y Mermas por cereal (la broza, el fertilizante, etc. no). Al actualizar se marcan solos los que ya se usaron en planta, los de algún cultivo, los que tienen humedad base y los de nombre de cereal conocido; el resto se tilda o destilda a mano.
 - En **Mermas por cereal**, arriba, un botón por cereal para ver solo ese.
+- **Merma por humedad: qué se busca en la tabla** (FB-214): se busca la **humedad base del cereal + lo que se secó** (humedad de ingreso − humedad a la que se dejó), y a ese % se le suman manipuleo, volátil y zaranda. Ej. colza: 8,5 + (19,4 − 11,9) = 16,0 → 8,70 % + 0,10 % = 8,80 % → con 30.580 kg, 2.691 kg de merma (27.889 kg con merma). Si no se cargó a cuánto se secó, se busca la humedad de ingreso. En el ingreso se ve en qué humedad se buscó. En Mermas por cereal aparece el aviso para recalcular los ingresos ya cargados con esta regla.
 - **Puntos de secado siempre hacia arriba** (FB-213): 1,1 → 2; 1,5 → 2; 3,6 → 4 (3,0 sigue siendo 3). Vale para los ingresos que se cargan o se editan desde ahora.
 
 ## v0.59.0 — Fleteros aparte, filtros a gusto de cada usuario y unificar lugares (2026-11-16)
