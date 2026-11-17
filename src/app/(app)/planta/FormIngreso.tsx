@@ -43,6 +43,8 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
     propuesta.detalle.zaranda ? `zaranda ${pc(propuesta.detalle.zaranda)} %` : "",
   ].filter(Boolean).join(" + ");
   const [conMerma, setConMerma] = useState<string | null>(null); // FB-202: texto mientras se escribe los kg con merma
+  // FB-215/216: poner la merma propuesta y volver a recalcularla sola al cambiar kilos o humedades
+  const recalcular = () => { const valor = propuesta.kg ? String(propuesta.kg) : ""; mermaAuto.current = true; ultimaMerma.current = valor; setConMerma(null); set("mermaKg", valor); };
   const mermaAuto = useRef(!inicial.mermaKg || inicial.mermaKg === "0"); // FB-193: en 0 también se propone
   const ultimaMerma = useRef(inicial.mermaKg ?? "");
   useEffect(() => {
@@ -137,14 +139,18 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Medido por la planta</legend>
+        {/* FB-216: recalcular con lo cargado (merma según el cereal, kg con merma, puntos y servicios); después sigue sola */}
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2 lg:col-span-4">
+          <button type="button" className="btn-secundario !py-1.5 text-sm" onClick={recalcular}>↻ Recalcular</button>
+          <span className="text-xs text-gray-600">Vuelve a calcular la merma y los kg con merma con los kilos y las humedades cargados; si cambiás algo, se sigue recalculando sola.</span>
+        </div>
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
         <div>{Campo({ k: "mermaKg", label: "Merma (kg) · se propone según el cereal", modo: "numeric" })}
           {/* FB-208: de dónde sale la merma propuesta */}
           <span className="mt-1 block text-xs text-gray-600">{detalleMerma ? `Propuesta: ${detalleMerma} = ${pc(propuesta.detalle.total)} % → ${kg(propuesta.kg)} kg` : "Sin merma para esa humedad"}{propuesta.kg !== (n(v.mermaKg) ?? 0) && v.mermaKg ? " (escrita a mano)" : ""}</span>
           {/* FB-215: volver a la propuesta; desde ahí se recalcula sola al cambiar kilos o humedades */}
           {propuesta.kg !== (n(v.mermaKg) ?? 0) && (
-            <button type="button" className="mt-1 text-xs font-medium text-marca-700 underline hover:text-marca-900"
-              onClick={() => { const valor = propuesta.kg ? String(propuesta.kg) : ""; mermaAuto.current = true; ultimaMerma.current = valor; setConMerma(null); set("mermaKg", valor); }}>
+            <button type="button" className="mt-1 text-xs font-medium text-marca-700 underline hover:text-marca-900" onClick={recalcular}>
               Usar la propuesta ({kg(propuesta.kg)} kg)
             </button>
           )}</div>

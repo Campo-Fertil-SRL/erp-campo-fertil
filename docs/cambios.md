@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.59.3 — Botón «Recalcular» en el ingreso a planta (2026-11-17)
+- **«↻ Recalcular»** (FB-216): fijo arriba del recuadro «Medido por la planta». Vuelve a calcular la merma (según el cereal) y los kg con merma con los kilos y las humedades cargados en ese momento, aunque la merma estuviera escrita a mano; desde ahí, si se cambia la humedad o los kilos, se sigue recalculando sola. Se guarda con «Guardar ingreso».
+
 ## v0.59.2 — Usar la merma propuesta (2026-11-17)
 - **«Usar la propuesta»** (FB-215): en el ingreso a planta, cuando la merma escrita no coincide con la que se propone según el cereal, aparece el botón **«Usar la propuesta (N kg)»**. Al tocarlo pone esa merma y, desde ahí, se recalcula sola mientras se cambian los kilos o las humedades (para ir viendo cómo varía). Se guarda con «Guardar ingreso».
 
