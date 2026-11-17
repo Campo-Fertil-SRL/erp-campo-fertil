@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.59.2 — Usar la merma propuesta (2026-11-17)
+- **«Usar la propuesta»** (FB-215): en el ingreso a planta, cuando la merma escrita no coincide con la que se propone según el cereal, aparece el botón **«Usar la propuesta (N kg)»**. Al tocarlo pone esa merma y, desde ahí, se recalcula sola mientras se cambian los kilos o las humedades (para ir viendo cómo varía). Se guarda con «Guardar ingreso».
+
 ## v0.59.1 — Solo cereales en Planta y puntos de secado hacia arriba (2026-11-17)
 - **Solo cereales en Planta** (FB-212): los productos transportados tienen la marca **«Es cereal»** (Configuración → Productos transportados). Solo los cereales aparecen en ingresos, egresos y Mermas por cereal (la broza, el fertilizante, etc. no). Al actualizar se marcan solos los que ya se usaron en planta, los de algún cultivo, los que tienen humedad base y los de nombre de cereal conocido; el resto se tilda o destilda a mano.
 - En **Mermas por cereal**, arriba, un botón por cereal para ver solo ese.
