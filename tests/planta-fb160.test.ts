@@ -17,16 +17,16 @@ beforeEach(async () => {
   ctx.s1 = (await prisma.siloPlanta.create({ data: { nombre: "Silo 1" } })).id;
   await prisma.precioServicioPlanta.createMany({ data: [{ servicio: "PARITARIA", precioUsd: "3.5" }, { servicio: "SECADO", precioUsd: "4.5" }, { servicio: "PARITARIA", clienteId: ctx.cf, precioUsd: "3" }] });
 });
-const base = (o: Record<string, string> = {}) => ({ fecha: "2026-11-02", productoId: String(ctx.soja), productorId: String(ctx.wag), operacion: "ACOPIO", kgSinMerma: "30000", mermaKg: "420", humedad: "13,4", humedadFinal: "12", precioParitaria: "3", precioSecado: "4,5", tipoCambio: "1000", siloId: String(ctx.s1), ...o });
+const base = (o: Record<string, string> = {}) => ({ fecha: "2026-11-02", productoId: String(ctx.soja), productorId: String(ctx.wag), operacion: "ACOPIO", kgSinMerma: "30000", mermaKg: "420", humedad: "13,4", humedadFinal: "12,4", precioParitaria: "3", precioSecado: "4,5", tipoCambio: "1000", siloId: String(ctx.s1), ...o });
 
 describe("FB-160: planta — ingresos", () => {
   it("cálculo: kg con merma, puntos, paritaria y secado (fórmulas de la planilla)", () => {
-    const c = calcularIngreso({ kgSinMerma: 30000, mermaKg: 420, humedad: 13.4, humedadFinal: 12, precioParitaria: 3, precioSecado: 4.5, precioFumigacion: null, tipoCambio: 1000, alicuotaIva: 21 });
+    const c = calcularIngreso({ kgSinMerma: 30000, mermaKg: 420, humedad: 13.4, humedadFinal: 12.4, precioParitaria: 3, precioSecado: 4.5, precioFumigacion: null, tipoCambio: 1000, alicuotaIva: 21 });
     expect([c.kgConMerma, c.puntos?.toString(), c.usdParitaria.toString(), c.usdSecado.toString(), c.totalUsd.toString(), c.neto.toString(), c.iva.toString(), c.total.toString()])
       .toEqual([29580, "1", "90", "135", "225", "225000", "47250", "272250"]);
-    // FB-168: los puntos se redondean al entero (3,6 → 4; 3,5 → 4; 3,4 → 3)
+    // FB-213: los puntos se redondean siempre hacia arriba (1,1 → 2; 1,5 → 2; 3,6 → 4; 3,4 → 4; 3,0 → 3)
     const p = (h: number) => calcularIngreso({ kgSinMerma: 1000, mermaKg: 0, humedad: h, humedadFinal: 12, precioParitaria: null, precioSecado: 1, precioFumigacion: null, tipoCambio: 1, alicuotaIva: 0 }).puntos?.toString();
-    expect([p(15.6), p(15.5), p(15.4), p(11)]).toEqual(["4", "4", "3", "0"]);
+    expect([p(13.1), p(13.5), p(15.6), p(15.4), p(15), p(11)]).toEqual(["2", "2", "4", "4", "3", "0"]);
   });
 
   it("precios: el general; Campo Fértil tiene el suyo (FB-173)", async () => {

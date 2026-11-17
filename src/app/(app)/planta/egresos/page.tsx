@@ -35,7 +35,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
   };
   const [egresos, cereales, titulares] = await Promise.all([
     prisma.egresoPlanta.findMany({ where, include: { producto: true, titular: true, silos: { include: { silo: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
-    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { egresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
   ]);
   const validos = egresos.filter((e) => !e.anulado);

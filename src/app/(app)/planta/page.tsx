@@ -46,7 +46,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
   );
   const [ingresos, cereales, productores] = await Promise.all([
     prisma.ingresoPlanta.findMany({ where, include: { producto: true, productor: true, silo: true, viaje: { select: { numero: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
-    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
   ]);
   // FB-193: ingresos ya cargados con puntos de humedad y merma en 0

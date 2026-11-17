@@ -433,9 +433,10 @@ export const ENTIDADES: EntidadDef[] = [
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
     busqueda: ["nombre"],
-    columnas: ["nombre", "humedadBase"],
+    columnas: ["nombre", "esCereal", "humedadBase"],
     campos: [
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true },
+      { nombre: "esCereal", etiqueta: "Es cereal (se usa en Planta)", tipo: "booleano", ayuda: "FB-212: solo los cereales aparecen en ingresos, egresos y mermas de Planta" },
       { nombre: "humedadBase", etiqueta: "Humedad base en planta (%)", tipo: "porcentaje", min: 0, max: 40, ayuda: "FB-160: ej. soja 13,5; se propone como humedad final en los ingresos a planta" },
     ],
   },

@@ -66,7 +66,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
   const mermaDeclarada = numero(x.mermaDeclarada, "mermaDeclarada", e, { entero: true, min: 0, max: 80000 });
   const humedad = numero(x.humedad, "humedad", e, { min: 0, max: 40 });
   const humedadFinal = numero(x.humedadFinal, "humedadFinal", e, { min: 0, max: 40 });
-  const mermaKg = mermaEscrita ?? mermaPropuesta(kgSinMerma ?? 0, humedad, puntosHumedad(humedad, humedadFinal), productoId ? await reglasMermaCereal(productoId) : null).kg;
+  const mermaKg = mermaEscrita ?? mermaPropuesta(kgSinMerma ?? 0, humedad, humedadFinal, puntosHumedad(humedad, humedadFinal), productoId ? await reglasMermaCereal(productoId) : null).kg;
   if (kgSinMerma !== null && mermaKg > kgSinMerma) e.mermaKg = "No puede superar los kilos sin merma";
   if (humedad !== null && humedadFinal !== null && humedadFinal > humedad) e.humedadFinal = "No puede ser mayor que la humedad de entrada";
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
@@ -269,8 +269,8 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
  * merma). Auditado, en una transacción. Sin `aplicar`, solo cuenta.
  */
 export async function completarMermas(usuarioId: number, aplicar: boolean) {
-  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, humedad: { not: null } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, humedad: true, mermaKg: true, kgConMerma: true, producto: { select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } } });
-  const cambios = candidatos.map((i) => ({ i, merma: mermaPropuesta(i.kgSinMerma, Number(i.humedad!.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
+  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, humedad: { not: null } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, humedad: true, humedadFinal: true, mermaKg: true, kgConMerma: true, producto: { select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } } });
+  const cambios = candidatos.map((i) => ({ i, merma: mermaPropuesta(i.kgSinMerma, Number(i.humedad!.toString()), i.humedadFinal === null ? null : Number(i.humedadFinal.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
   if (!aplicar) return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
   await prisma.$transaction(async (tx) => {
     for (const { i, merma } of cambios) {

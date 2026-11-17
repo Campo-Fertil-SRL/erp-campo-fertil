@@ -54,10 +54,10 @@ export async function guardarMermasCereal(productoId: number, x: { humedadBase?:
 export async function recalcularMermas(usuarioId: number, aplicar: boolean) {
   const ingresos = await prisma.ingresoPlanta.findMany({
     where: { anulado: false, producto: { OR: [{ tablaMermaHumedad: { some: {} } }, { mermaVolatil: { gt: 0 } }, { mermaManipuleo: { gt: 0 } }, { mermaZaranda: { gt: 0 } }] } },
-    select: { id: true, numero: true, kgSinMerma: true, mermaKg: true, kgConMerma: true, humedad: true, puntos: true, producto: { select: { nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } },
+    select: { id: true, numero: true, kgSinMerma: true, mermaKg: true, kgConMerma: true, humedad: true, humedadFinal: true, puntos: true, producto: { select: { nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } },
   });
   const cambios = ingresos.map((i) => {
-    const m = mermaPropuesta(i.kgSinMerma, i.humedad === null ? null : Number(i.humedad.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg;
+    const m = mermaPropuesta(i.kgSinMerma, i.humedad === null ? null : Number(i.humedad.toString()), i.humedadFinal === null ? null : Number(i.humedadFinal.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg;
     return { i, merma: Math.min(m, i.kgSinMerma) };
   }).filter((c) => c.merma !== c.i.mermaKg);
   const porCereal = new Map<string, { cantidad: number; antes: number; despues: number }>();
