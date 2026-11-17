@@ -36,6 +36,29 @@ export function mermaPorHumedad(kgSinMerma: number, puntos: Decimal | null): num
   return new Decimal(kgSinMerma).mul(puntos).div(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
 }
 
+/**
+ * FB-208: mermas de cada cereal. La de humedad sale de su tabla (humedad % → merma %): con la humedad de entrada se
+ * toma la fila más alta que no la supera; si la humedad no pasa la humedad base del cereal, no hay merma por humedad.
+ * Volátil, manipuleo y zaranda son % fijos del cereal. Todos son % sobre los kg sin merma y se suman. Sin tabla
+ * cargada para el cereal, la de humedad se toma como antes: kg × puntos / 100.
+ */
+export interface ReglasMerma { base: number | null; tabla: { humedad: number; pct: number }[]; volatil: number; manipuleo: number; zaranda: number }
+
+export function pctMermaHumedad(r: ReglasMerma | null | undefined, humedad: number | null): number | null {
+  if (!r?.tabla.length) return null;
+  if (humedad === null || (r.base !== null && humedad <= r.base)) return 0;
+  const filas = r.tabla.filter((f) => f.humedad <= humedad);
+  return filas.length ? filas.reduce((a, f) => (f.humedad > a.humedad ? f : a)).pct : 0;
+}
+
+export function mermaPropuesta(kgSinMerma: number, humedad: number | null, puntos: Decimal | null, r?: ReglasMerma | null) {
+  const tabla = pctMermaHumedad(r, humedad);
+  const hum = tabla ?? (puntos && puntos.gt(0) ? puntos.toNumber() : 0);
+  const pct = new Decimal(hum).add(r?.volatil ?? 0).add(r?.manipuleo ?? 0).add(r?.zaranda ?? 0);
+  const kg = kgSinMerma > 0 && pct.gt(0) ? new Decimal(kgSinMerma).mul(pct).div(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber() : 0;
+  return { kg, detalle: { humedad: hum, porTabla: tabla !== null, volatil: r?.volatil ?? 0, manipuleo: r?.manipuleo ?? 0, zaranda: r?.zaranda ?? 0, total: pct.toNumber() } };
+}
+
 export function calcularIngreso(e: EntradaCalculo) {
   const kgConMerma = e.kgSinMerma - e.mermaKg;
   const puntos = puntosHumedad(e.humedad, e.humedadFinal);

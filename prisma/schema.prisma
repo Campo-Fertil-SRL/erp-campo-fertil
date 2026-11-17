@@ -37,6 +37,7 @@ model Usuario {
   permisosPropios  UsuarioPermiso[]
   vistas           Vista[]
   vistasPreferidas VistaPreferida[]
+  preferencias     PreferenciaUsuario[]
   movimientosStock MovimientoStock[]
 
   @@map("usuarios")
@@ -168,6 +169,7 @@ model Proveedor {
   email           String?
   condicionFiscal String?  @map("condicion_fiscal")
   condicionesPago String?  @map("condiciones_pago")
+  esFletero       Boolean  @default(false) @map("es_fletero") // FB-204: los fleteros se llevan aparte de los proveedores
   observaciones   String?
   activo          Boolean  @default(true)
   esDemo          Boolean  @default(false) @map("es_demo")
@@ -572,6 +574,10 @@ model Lugar {
   revisar       Boolean @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo        Boolean @default(true)
   esDemo        Boolean @default(false) @map("es_demo")
+  // FB-207: lugar repetido unificado en otro (queda inactivo y su nombre sirve de alias al importar o crear rápido)
+  unificadoEnId Int?    @map("unificado_en_id")
+  unificadoEn   Lugar?  @relation("LugarUnificado", fields: [unificadoEnId], references: [id])
+  unificados    Lugar[] @relation("LugarUnificado")
 
   viajesOrigen    Viaje[]     @relation("ViajeOrigen")
   viajesDestino   Viaje[]     @relation("ViajeDestino")
@@ -589,6 +595,11 @@ model ProductoCarga {
   id                   Int                   @id @default(autoincrement())
   nombre               String                @unique
   humedadBase          Decimal?              @map("humedad_base") @db.Decimal(5, 2) // FB-160: humedad base del cereal en planta
+  // FB-208: mermas del cereal en planta (además de la de humedad, que sale de su tabla): % sobre los kg sin merma
+  mermaVolatil         Decimal?              @map("merma_volatil") @db.Decimal(6, 3)
+  mermaManipuleo       Decimal?              @map("merma_manipuleo") @db.Decimal(6, 3)
+  mermaZaranda         Decimal?              @map("merma_zaranda") @db.Decimal(6, 3)
+  tablaMermaHumedad    MermaHumedad[]
   revisar              Boolean               @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo               Boolean               @default(true)
   viajes               Viaje[]
@@ -1891,6 +1902,18 @@ model Vista {
 /**
  * La vista con la que cada usuario abre cada pantalla.
  */
+/// FB-206: preferencias de cada usuario por pantalla (ej. «filtros:viajes» = qué filtros se muestran).
+model PreferenciaUsuario {
+  usuarioId     Int      @map("usuario_id")
+  usuario       Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  clave         String
+  valor         Json
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@id([usuarioId, clave])
+  @@map("preferencias_usuario")
+}
+
 model VistaPreferida {
   usuarioId Int     @map("usuario_id")
   usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
@@ -2046,6 +2069,19 @@ model PrecioServicioPlanta {
 
 /// Ingreso de cereal a la planta (o «directo» al cliente, que no mueve stock), con lo declarado, lo medido por la
 /// planta y los servicios que se le cobran al productor.
+/// FB-208: tabla de merma por humedad de cada cereal: con la humedad de entrada (la fila más alta que no la supera)
+/// se toma el % de merma sobre los kg sin merma.
+model MermaHumedad {
+  id         Int           @id @default(autoincrement())
+  productoId Int           @map("producto_id")
+  producto   ProductoCarga @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  humedad    Decimal       @db.Decimal(5, 2)
+  porcentaje Decimal       @db.Decimal(6, 3)
+
+  @@unique([productoId, humedad])
+  @@map("mermas_humedad")
+}
+
 model IngresoPlanta {
   id                  Int                 @id @default(autoincrement())
   numero              Int                 @unique @default(autoincrement())

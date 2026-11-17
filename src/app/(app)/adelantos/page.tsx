@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -21,7 +23,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Adelantos({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("adelantos.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "adelantos", await searchParams, { chofer: ["chofer"], situacion: ["situacion"], desde: ["desde", "hasta"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "adelantos", sp, "/adelantos");
   const importar = sp.importar === "1" && tienePermiso(u, "adelantos.crear");
   // Filtro por fechas (FB-106)
@@ -53,16 +57,14 @@ export default async function Adelantos({ searchParams }: { searchParams: Promis
       {/* Importación dentro de esta pantalla (FB-105) */}
       {importar && <section className="tarjeta mb-5 p-4"><h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Importar adelantos</h2><InstruccionesAdelantos /><ImportadorAdelantos /></section>}
       {tienePermiso(u, "adelantos.crear") && !importar && <section className="tarjeta mb-5 p-4"><FormAdelanto choferes={choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` }))} /></section>}
-      <form className="mb-3 flex flex-wrap items-end gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
-        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
-        <label><span className="etiqueta">Chofer</span><select name="chofer" defaultValue={choferId ? String(choferId) : ""} className="input w-auto"><option value="">Todos</option>{todosChoferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></label>
-        <label><span className="etiqueta">Situación</span><select name="situacion" defaultValue={situacion ?? ""} className="input w-auto"><option value="">Todas</option><option value="PENDIENTE">Pendiente</option><option value="DESCONTADO">Descontado</option><option value="ANULADO">Anulado</option></select></label>
-        <button className="btn-secundario">Filtrar</button>
-        {filtrado && <Link href="/adelantos" className="btn-secundario">Ver todos</Link>}
-        {filtrado && <span className="text-sm text-gray-600">Total del filtro: <b>{pesos(adelantos.filter((a) => !a.anulado).reduce((s, a) => s + Number(a.importe), 0))}</b> (sin anulados)</span>}
-      </form>
+      <BarraFiltros pantalla="adelantos" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        extra={<>{filtrado && <Link href="/adelantos" className="btn-secundario">Ver todos</Link>}{filtrado && <span className="text-sm text-gray-600">Total del filtro: <b>{pesos(adelantos.filter((a) => !a.anulado).reduce((s, a) => s + Number(a.importe), 0))}</b> (sin anulados)</span>}</>}
+        filtros={[
+          { clave: "desde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto"  title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto"  title="Hasta" /></span></> },
+          { clave: "chofer", etiqueta: "Chofer", nodo: <><select name="chofer" defaultValue={choferId ? String(choferId) : ""} className="input w-auto"><option value="">Todos</option>{todosChoferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></> },
+          { clave: "situacion", etiqueta: "Situación", nodo: <><select name="situacion" defaultValue={situacion ?? ""} className="input w-auto"><option value="">Todas</option><option value="PENDIENTE">Pendiente</option><option value="DESCONTADO">Descontado</option><option value="ANULADO">Anulado</option></select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

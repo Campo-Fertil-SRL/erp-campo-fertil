@@ -8,7 +8,7 @@ export async function opcionesViaje() {
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { camion: { include: { estado: true } }, acoplado: true } }),
     prisma.chofer.findMany({ where: { activo: true, estado: "ACTIVO" }, orderBy: { numero: "asc" } }),
-    prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
+    prisma.proveedor.findMany({ where: { activo: true, esFletero: true }, orderBy: { razonSocial: "asc" } }), // FB-204: solo fleteros
   ]);
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   return {

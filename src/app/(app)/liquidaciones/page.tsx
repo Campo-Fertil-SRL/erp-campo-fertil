@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
@@ -19,7 +21,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Liquidaciones({ searchParams }: { searchParams: Promise<{ estado?: string; chofer?: string; vista?: string; desde?: string; hasta?: string }> }) {
   const u = await requerirPermisoPagina("liquidaciones.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "liquidaciones", await searchParams, { chofer: ["chofer"], estado: ["estado"], desde: ["desde", "hasta"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "liquidaciones", sp, "/liquidaciones");
   // Filtro por fechas (FB-120): liquidaciones cuyo período termina entre Desde y Hasta
   const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -42,16 +46,14 @@ export default async function Liquidaciones({ searchParams }: { searchParams: Pr
           <ul className="space-y-1">{pendientes.map((p) => <li key={p.choferId}><Insignia color="amber">{p._count} viajes</Insignia> {nombre(p.choferId)} — comisión acumulada {pesos(p._sum.comisionImporte ?? 0)}</li>)}</ul>
         </section>
       )}
-      <form className="mb-4 flex flex-wrap items-end gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
-        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
-        <label><span className="etiqueta">Chofer</span><select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto"><option value="">Todos</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></label>
-        <label><span className="etiqueta">Estado</span><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option>{ESTADOS_LIQUIDACION.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}</select></label>
-        <button className="btn-secundario">Filtrar</button>
-        {filtrado && <Link href="/liquidaciones" className="btn-secundario">Ver todas</Link>}
-        {filtrado && <span className="text-sm text-gray-600">{liqs.length} liquidación(es) · total <b>{pesos(liqs.filter((l) => l.estado !== "ANULADA").reduce((a, l) => a + Number(l.total), 0))}</b> (sin anuladas)</span>}
-      </form>
+      <BarraFiltros pantalla="liquidaciones" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-4"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        extra={<>{filtrado && <Link href="/liquidaciones" className="btn-secundario">Ver todas</Link>}{filtrado && <span className="text-sm text-gray-600">{liqs.length} liquidación(es) · total <b>{pesos(liqs.filter((l) => l.estado !== "ANULADA").reduce((a, l) => a + Number(l.total), 0))}</b> (sin anuladas)</span>}</>}
+        filtros={[
+          { clave: "desde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto"  title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto"  title="Hasta" /></span></> },
+          { clave: "chofer", etiqueta: "Chofer", nodo: <><select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto"><option value="">Todos</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}</select></> },
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option>{ESTADOS_LIQUIDACION.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}</select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

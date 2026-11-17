@@ -142,8 +142,9 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar" |
     // Fletero (FB-122): proveedor con rubro «Fletero»; su ficha (CUIT, condición fiscal) se completa en Proveedores
     if (tipo === "fletero") {
       let f = await prisma.proveedor.findFirst({ where: { razonSocial: igual } });
-      if (!f) { f = await prisma.proveedor.create({ data: { razonSocial: n, rubro: "Fletero", observaciones: "Alta rápida desde un viaje: completar CUIT y condición fiscal" } }); await alta("proveedores", f.id); }
-      else if (!f.activo) return { ok: false, error: `${f.razonSocial} existe pero está dado de baja en Proveedores` };
+      if (!f) { f = await prisma.proveedor.create({ data: { razonSocial: n, rubro: "Fletero", esFletero: true, observaciones: "Alta rápida desde un viaje: completar CUIT y condición fiscal" } }); await alta("fleteros", f.id); }
+      else if (!f.activo) return { ok: false, error: `${f.razonSocial} existe pero está dado de baja` };
+      else if (!f.esFletero) await prisma.proveedor.update({ where: { id: f.id }, data: { esFletero: true } }); // FB-204: pasa a Fleteros
       return { ok: true, opcion: { valor: String(f.id), etiqueta: f.razonSocial } };
     }
     if (tipo === "producto") {
@@ -151,7 +152,9 @@ export async function crearRapidoAccion(tipo: "cliente" | "producto" | "lugar" |
       if (!p) { p = await prisma.productoCarga.create({ data: { nombre: n, revisar: true } }); await alta("productos-carga", p.id); }
       return { ok: true, opcion: { valor: String(p.id), etiqueta: p.nombre } };
     }
-    let l = await prisma.lugar.findFirst({ where: { nombre: igual } });
+    // FB-207: si es el nombre de un lugar unificado, se toma el que quedó
+    const ali = await prisma.lugar.findFirst({ where: { nombre: igual, unificadoEnId: { not: null } }, select: { unificadoEnId: true } });
+    let l = ali?.unificadoEnId ? await prisma.lugar.findUnique({ where: { id: ali.unificadoEnId } }) : await prisma.lugar.findFirst({ where: { nombre: igual } });
     if (!l) { l = await prisma.lugar.create({ data: { nombre: n, revisar: true } }); await alta("lugares", l.id); }
     return { ok: true, opcion: { valor: String(l.id), etiqueta: l.nombre } };
   } catch (e) {

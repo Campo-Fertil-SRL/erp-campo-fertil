@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -18,7 +20,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Facturas({ searchParams }: { searchParams: Promise<{ cliente?: string; tipo?: string; estado?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("facturacion.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "facturas", await searchParams, { cliente: ["cliente"], tipo: ["tipo"], estado: ["estado"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "facturas", sp, "/facturas");
   const inicioMes = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
   const where: Record<string, unknown> = {};
@@ -52,13 +56,13 @@ export default async function Facturas({ searchParams }: { searchParams: Promise
         <Kpi titulo="Vencido" valor={pesos(vencido)} href="/cuentas-corrientes" />
         <Kpi titulo="Viajes sin facturar" valor={sinFacturar._count} detalle={pesos(sinFacturar._sum.importe ?? 0) + " sin IVA"} href={puede ? "/facturas/nueva" : undefined} />
       </div>
-      <form className="mb-3 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="cliente" defaultValue={sp.cliente ?? ""} className="input w-auto"><option value="">Todos los clientes</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select>
-        <select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto"><option value="">Todos los tipos</option>{Object.entries(TIPOS_COMPROBANTE).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}</select>
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="facturas" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "cliente", etiqueta: "Cliente", nodo: <><select name="cliente" defaultValue={sp.cliente ?? ""} className="input w-auto"><option value="">Todos los clientes</option>{clientes.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select></> },
+          { clave: "tipo", etiqueta: "Tipo", nodo: <><select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto"><option value="">Todos los tipos</option>{Object.entries(TIPOS_COMPROBANTE).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}</select></> },
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option><option value="PENDIENTE">Con saldo pendiente</option><option value="ANULADO">Anulados</option></select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

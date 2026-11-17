@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -16,7 +18,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Pagos({ searchParams }: { searchParams: Promise<{ proveedor?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("pagos.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "pagos", await searchParams, { proveedor: ["proveedor"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "pagos", sp, "/pagos");
   const [pagos, proveedores] = await Promise.all([
     prisma.pago.findMany({ where: sp.proveedor ? { proveedorId: Number(sp.proveedor) } : {}, include: { proveedor: true, medios: true, imputaciones: { select: { importe: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 300 }),
@@ -27,11 +31,11 @@ export default async function Pagos({ searchParams }: { searchParams: Promise<{ 
       <Encabezado titulo="Pagos a proveedores" subtitulo="Órdenes de pago: medios e imputación a facturas">
         {tienePermiso(u, "pagos.crear") && <Link href="/pagos/nueva" className="btn-primario">+ Nuevo pago</Link>}
       </Encabezado>
-      <form className="mb-3 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="pagos" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "proveedor", etiqueta: "Proveedor", nodo: <><select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

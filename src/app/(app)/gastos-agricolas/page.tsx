@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
@@ -17,7 +19,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Gastos({ searchParams }: { searchParams: Promise<{ campania?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("gastos_agricolas.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "gastos-agricolas", await searchParams, { campania: ["campania"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "gastos-agricolas", sp, "/gastos-agricolas");
   const campanias = await prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } });
   const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
@@ -28,11 +32,11 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
       <Encabezado titulo="Gastos agrícolas" subtitulo={`${gastos.length} gastos · ${pesos(total)} (sin anulados)`}>
         {tienePermiso(u, "gastos_agricolas.crear") && <Link href="/gastos-agricolas/nuevo" className="btn-primario">+ Nuevo gasto</Link>}
       </Encabezado>
-      <form className="mb-4 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="gastos-agricolas" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-4"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "campania", etiqueta: "Campaña", nodo: <><select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

@@ -90,6 +90,7 @@ export const ENTIDADES: EntidadDef[] = [
     orden: { razonSocial: "asc" },
     busqueda: ["razonSocial", "cuit", "rubro", "localidad"],
     columnas: ["razonSocial", "cuit", "rubro", "localidad", "telefono", "condicionesPago"],
+    filtroBase: { esFletero: false }, // FB-204: los fleteros van en su propia pantalla
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
       { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
@@ -100,6 +101,33 @@ export const ENTIDADES: EntidadDef[] = [
       },
       { nombre: "condicionesPago", etiqueta: "Condiciones de pago", tipo: "texto", placeholder: "Ej. 30 días fecha factura", seccion: "Datos fiscales" },
       ...datosContacto,
+      { nombre: "esFletero", etiqueta: "Es fletero (pasa a Fleteros)", tipo: "booleano", seccion: "Otros" },
+      { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
+    ],
+  },
+  {
+    // FB-204: fleteros (transportistas de equipos de terceros). Son proveedores (facturas, pagos y cuenta corriente
+    // funcionan igual), pero se listan y se cargan aparte.
+    slug: "fleteros",
+    titulo: "Fleteros",
+    singular: "fletero",
+    genero: "m",
+    modelo: "proveedor",
+    permiso: "proveedores",
+    etiqueta: ["razonSocial"],
+    orden: { razonSocial: "asc" },
+    busqueda: ["razonSocial", "cuit", "localidad"],
+    columnas: ["razonSocial", "cuit", "localidad", "telefono", "condicionesPago"],
+    filtroBase: { esFletero: true },
+    datosFijos: { esFletero: true },
+    descripcion: "Transportistas con equipos de terceros. Se eligen en el viaje («Equipo de tercero»); sus facturas y pagos se cargan como los de cualquier proveedor.",
+    campos: [
+      { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
+      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
+      { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
+      { nombre: "condicionesPago", etiqueta: "Condiciones de pago", tipo: "texto", placeholder: "Ej. 30 días fecha factura", seccion: "Datos fiscales" },
+      ...datosContacto,
+      { nombre: "esFletero", etiqueta: "Es fletero (si se destilda, pasa a Proveedores)", tipo: "booleano", seccion: "Otros" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true, seccion: "Otros" },
     ],
   },

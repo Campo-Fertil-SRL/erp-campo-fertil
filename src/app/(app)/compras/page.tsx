@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
@@ -18,7 +20,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Compras({ searchParams }: { searchParams: Promise<{ estado?: string; proveedor?: string; q?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("compras.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "compras", await searchParams, { estado: ["estado"], proveedor: ["proveedor"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "compras", sp, "/compras");
   const where: Record<string, unknown> = {};
   if (sp.estado === "PENDIENTES") where.estado = { in: ESTADOS_PENDIENTES };
@@ -74,17 +78,13 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
         </section>
       )}
 
-      <form className="mb-3 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <input name="q" defaultValue={sp.q} placeholder="N.º de orden" className="input w-36" />
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
-          <option value="">Todos los estados</option>
-          <option value="PENDIENTES">Pendientes (sin recibir del todo)</option>
-          {Object.entries(ESTADOS_OC).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)}
-        </select>
-        <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="compras" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "q", etiqueta: "Buscar", siempre: true, nodo: <><input name="q" defaultValue={sp.q} placeholder="N.º de orden" className="input w-36" /></> },
+          { clave: "estado", etiqueta: "Estado", nodo: <><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"> <option value="">Todos los estados</option> <option value="PENDIENTES">Pendientes (sin recibir del todo)</option> {Object.entries(ESTADOS_OC).map(([k, v]) => <option key={k} value={k}>{v.nombre}</option>)} </select></> },
+          { clave: "proveedor", etiqueta: "Proveedor", nodo: <><select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto"><option value="">Todos los proveedores</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

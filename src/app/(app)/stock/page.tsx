@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos, diasHasta } from "@/lib/formato";
@@ -22,7 +24,9 @@ const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", D
 
 export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("stock.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "stock", await searchParams, { tipo: ["tipo"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "stock", sp, "/stock");
   const whereMov: Record<string, unknown> = {};
   if (sp.articulo) whereMov.articuloId = Number(sp.articulo);
@@ -113,12 +117,11 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
       <section className="tarjeta overflow-x-auto">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-4">
           <h2 className="text-sm font-semibold">Movimientos {sp.articulo ? `de ${articulos.find((a) => a.id === Number(sp.articulo))?.nombre ?? ""}` : "recientes"} {(sp.articulo || sp.tipo) && <Link href="/stock" className="ml-2 text-xs text-marca-700">ver todos</Link>}</h2>
-          <form className="flex flex-wrap gap-2">
-            {sp.articulo && <input type="hidden" name="articulo" value={sp.articulo} />}
-            {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-            <select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto !py-1 text-sm" aria-label="Tipo de movimiento"><option value="">Todos los tipos</option>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            <button className="btn-secundario !py-1 text-sm">Filtrar</button>
-          </form>
+          <BarraFiltros pantalla="stock" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className=""
+            ocultos={<>{sp.articulo && <input type="hidden" name="articulo" value={sp.articulo} />}{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+            filtros={[
+              { clave: "tipo", etiqueta: "Tipo", nodo: <><select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto !py-1 text-sm" aria-label="Tipo de movimiento"><option value="">Todos los tipos</option>{Object.entries(TIPO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></> },
+            ]} />
         </div>
         {movimientos.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla mt-2">

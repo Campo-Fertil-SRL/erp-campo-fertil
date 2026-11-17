@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
@@ -20,7 +22,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Labores({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("labores.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "labores", await searchParams, { campania: ["campania"], anuladas: ["anuladas"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "labores", sp, "/labores");
   const campanias = await prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } });
   const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
@@ -35,14 +39,12 @@ export default async function Labores({ searchParams }: { searchParams: Promise<
         {tienePermiso(u, "labores.crear") && <Link href="/labores/nuevo" className="btn-primario">+ Nueva labor</Link>}
       </Encabezado>
       <GuiaLabores abierta={labores.length === 0} />
-      <form className="mb-4 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">
-          {campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-        </select>
-        <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="anuladas" value="1" defaultChecked={!!sp.anuladas} /> Ver anuladas</label>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <BarraFiltros pantalla="labores" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-4"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        filtros={[
+          { clave: "campania", etiqueta: "Campaña", nodo: <><select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto"> {campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)} </select></> },
+          { clave: "anuladas", etiqueta: "Ver anuladas", nodo: <><label className="flex items-center gap-1 text-sm"><input type="checkbox" name="anuladas" value="1" defaultChecked={!!sp.anuladas} /> Ver anuladas</label></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

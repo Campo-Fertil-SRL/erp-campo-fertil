@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fechaHora } from "@/lib/formato";
@@ -19,7 +21,9 @@ const COLOR: Record<string, string> = { LOGIN_FALLIDO: "orange", BLOQUEO: "red",
 
 export default async function Auditoria({ searchParams }: { searchParams: Promise<FiltroAuditoria & { pagina?: string; vista?: string }> }) {
   const u = await requerirPermisoPagina("auditoria.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "auditoria", await searchParams, { usuario: ["usuario"], modulo: ["modulo"], operacion: ["operacion"], registro: ["registro"], seguridad: ["seguridad"], desde: ["desde", "hasta"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "auditoria", sp as Record<string, string | undefined>, "/auditoria");
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   const where = whereAuditoria(sp);
@@ -38,21 +42,17 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
       <Encabezado titulo="Auditoría" subtitulo={`${total} operación(es) con los filtros elegidos · quién hizo qué y cuándo`}>
         {tienePermiso(u, "auditoria.exportar") && <a className="btn-secundario" href={`/api/exportar-auditoria${qs({})}`}>Exportar CSV</a>}
       </Encabezado>
-      <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde ?? ""} className="input" /></label>
-        <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta ?? ""} className="input" /></label>
-        <label className="block"><span className="etiqueta">Usuario</span>
-          <select name="usuario" defaultValue={sp.usuario ?? ""} className="input"><option value="">Todos</option>{usuarios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label>
-        <label className="block"><span className="etiqueta">Módulo</span>
-          <select name="modulo" defaultValue={sp.modulo ?? ""} className="input"><option value="">Todos</option>{modulos.map((m) => <option key={m.modulo} value={m.modulo}>{m.modulo}</option>)}</select></label>
-        <label className="block"><span className="etiqueta">Operación</span>
-          <select name="operacion" defaultValue={sp.operacion ?? ""} className="input"><option value="">Todas</option>{operaciones.map((o) => <option key={o.operacion} value={o.operacion}>{nombreOperacion(o.operacion)}</option>)}</select></label>
-        <label className="block"><span className="etiqueta">N° de registro</span><input name="registro" defaultValue={sp.registro ?? ""} className="input w-28" /></label>
-        <label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" name="seguridad" value="1" defaultChecked={!!sp.seguridad} /> Solo seguridad (ingresos, bloqueos, contraseñas, permisos, backups)</label>
-        <button className="btn-primario">Filtrar</button>
-        <Link href="/auditoria" className="self-center text-sm text-marca-700 hover:underline">Limpiar</Link>
-      </form>
+      <BarraFiltros pantalla="auditoria" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="tarjeta mb-4    p-4"
+        ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
+        extra={<><Link href="/auditoria" className="self-center text-sm text-marca-700 hover:underline">Limpiar</Link></>}
+        filtros={[
+          { clave: "desde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde ?? ""} className="input"  title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta ?? ""} className="input"  title="Hasta" /></span></> },
+          { clave: "usuario", etiqueta: "Usuario", nodo: <> <select name="usuario" defaultValue={sp.usuario ?? ""} className="input"><option value="">Todos</option>{usuarios.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></> },
+          { clave: "modulo", etiqueta: "Módulo", nodo: <> <select name="modulo" defaultValue={sp.modulo ?? ""} className="input"><option value="">Todos</option>{modulos.map((m) => <option key={m.modulo} value={m.modulo}>{m.modulo}</option>)}</select></> },
+          { clave: "operacion", etiqueta: "Operación", nodo: <> <select name="operacion" defaultValue={sp.operacion ?? ""} className="input"><option value="">Todas</option>{operaciones.map((o) => <option key={o.operacion} value={o.operacion}>{nombreOperacion(o.operacion)}</option>)}</select></> },
+          { clave: "registro", etiqueta: "N° de registro", nodo: <><input name="registro" defaultValue={sp.registro ?? ""} className="input w-28" /></> },
+          { clave: "seguridad", etiqueta: "Solo seguridad (ingresos, bloqueos, contraseñas, permisos, backups)", nodo: <><label className="flex items-center gap-2 self-center text-sm"><input type="checkbox" name="seguridad" value="1" defaultChecked={!!sp.seguridad} /> Solo seguridad (ingresos, bloqueos, contraseñas, permisos, backups)</label></> },
+        ]} />
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}

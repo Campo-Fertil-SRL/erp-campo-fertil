@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
+import { FILTROS_VIAJES, FILTROS_VIAJES_DEFECTO, whereViajes } from "@/lib/viajes/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ESTADOS_VIAJE, diferenciaToneladas, infoEstado, numeroViaje } from "@/lib/viajes/calculos";
@@ -42,22 +45,15 @@ const POR_PAGINA = 200;
 
 export default async function Viajes({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("viajes.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const f = await prepararFiltros(u.id, "viajes", await searchParams, FILTROS_VIAJES, FILTROS_VIAJES_DEFECTO);
+  const sp = f.sp;
+  const ve = (k: string) => f.elegidos.includes(k);
   const vistas = await vistasPantalla(u, "viajes", sp, "/viajes");
   const pagina = Math.max(1, Number(sp.pagina) || 1);
-  const where: Record<string, unknown> = {};
-  if (sp.estado === "activos") where.estado = { in: ["PENDIENTE", "ASIGNADO", "CARGANDO", "EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO"] };
-  else if (sp.estado) where.estado = sp.estado;
   // FB-171: «Ocultar anulados» (se recuerda en esta computadora)
   const sinAnulados = (await cookies()).get("viajes-sin-anulados")?.value === "1";
-  if (sinAnulados && !sp.estado) where.estado = { not: "CANCELADO" };
-  if (sp.unidad) where.unidadId = Number(sp.unidad);
-  if (sp.chofer) where.choferId = Number(sp.chofer);
-  if (sp.cliente) where.clienteId = Number(sp.cliente);
-  if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
-  // Buscar por N° de viaje o por CTG / N° de remito
-  const q = sp.q?.trim();
-  if (q) where.OR = [...(/^\D*\d{1,9}$/.test(q) ? [{ numero: Number(q.replace(/\D/g, "")) }] : []), { cartaPorte: { contains: q, mode: "insensitive" } }];
+  const where = whereViajes(sp, sinAnulados);
 
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
     prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, producto: true, campo: { select: { nombre: true } }, lote: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
@@ -68,6 +64,16 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
     prisma.viaje.aggregate({ where: { ...where, estado: where.estado ?? { not: "CANCELADO" } }, _sum: { importe: true, toneladas: true } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  // FB-206: listas de los filtros agregados (solo si están a la vista)
+  const op = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
+  const extras = {
+    productos: ve("producto") ? (await prisma.productoCarga.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } })).map((x) => op(x.id, x.nombre)) : [],
+    lugares: ve("origen") || ve("destino") ? (await prisma.lugar.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } })).map((x) => op(x.id, x.nombre)) : [],
+    fleteros: ve("fletero") ? (await prisma.proveedor.findMany({ where: { esFletero: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } })).map((x) => op(x.id, x.razonSocial)) : [],
+  };
+  const sel = (name: string, ops: { valor: string; etiqueta: string }[]) => (
+    <select name={name} defaultValue={sp[name] ?? ""} className="input w-auto max-w-[14rem]"><option value="">Todos</option>{ops.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+  );
   const anular = tienePermiso(u, "viajes.anular");
   const qs = (p: number) => `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "ok" && k !== "vista")) as Record<string, string>, pagina: String(p) })}`;
 
@@ -80,32 +86,42 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
-      <form className="mb-4 flex flex-wrap gap-2">
-        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
-        <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" />
-        <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
-          <option value="">Todos los estados</option>
-          <option value="activos">En curso / pendientes</option>
-          {ESTADOS_VIAJE.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}
-        </select>
-        <select name="unidad" defaultValue={sp.unidad ?? ""} className="input w-auto">
-          <option value="">Todos los equipos</option>
-          {/* FB-171: por dominios (tractor + acoplado) */}
-          {unidades.map((c) => <option key={c.id} value={c.id}>{nombreUnidad(c.camion, c.acoplado)}{c.activo ? "" : " (inactivo)"}</option>)}
-        </select>
-        <select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto">
-          <option value="">Todos los choferes</option>
-          {choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}
-        </select>
-        <select name="cliente" defaultValue={sp.cliente ?? ""} className="input w-auto">
-          <option value="">Todos los clientes</option>
-          {clientes.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}
-        </select>
-        <input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" title="Desde" />
-        <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" title="Hasta" />
-        <button className="btn-secundario">Filtrar</button>
-        <OcultarAnulados activo={sinAnulados} />
-      </form>
+      <BarraFiltros pantalla="viajes" elegidos={f.elegidos} porDefecto={f.porDefecto}
+        ocultos={sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
+        extra={<OcultarAnulados activo={sinAnulados} />}
+        filtros={[
+          { clave: "q", etiqueta: "Buscar", siempre: true, nodo: <input name="q" defaultValue={sp.q} placeholder="N° de viaje o CTG / remito" className="input w-56" /> },
+          { clave: "estado", etiqueta: "Estado", nodo: (
+            <select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto">
+              <option value="">Todos los estados</option>
+              <option value="activos">En curso / pendientes</option>
+              {ESTADOS_VIAJE.map((e) => <option key={e.codigo} value={e.codigo}>{e.nombre}</option>)}
+            </select>) },
+          { clave: "unidad", etiqueta: "Equipo", nodo: (
+            <select name="unidad" defaultValue={sp.unidad ?? ""} className="input w-auto">
+              <option value="">Todos los equipos</option>
+              {/* FB-171: por dominios (tractor + acoplado) */}
+              {unidades.map((c) => <option key={c.id} value={c.id}>{nombreUnidad(c.camion, c.acoplado)}{c.activo ? "" : " (inactivo)"}</option>)}
+            </select>) },
+          { clave: "chofer", etiqueta: "Chofer", nodo: (
+            <select name="chofer" defaultValue={sp.chofer ?? ""} className="input w-auto">
+              <option value="">Todos los choferes</option>
+              {choferes.map((c) => <option key={c.id} value={c.id}>{c.apellido}, {c.nombre}</option>)}
+            </select>) },
+          { clave: "cliente", etiqueta: "Cliente", nodo: (
+            <select name="cliente" defaultValue={sp.cliente ?? ""} className="input w-auto">
+              <option value="">Todos los clientes</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}
+            </select>) },
+          { clave: "fecha", etiqueta: "Fecha (desde / hasta)", nodo: (
+            <span className="flex gap-1"><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" title="Desde" /><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" title="Hasta" /></span>) },
+          { clave: "producto", etiqueta: "Producto", nodo: sel("producto", extras.productos) },
+          { clave: "origen", etiqueta: "Origen", nodo: sel("origen", extras.lugares) },
+          { clave: "destino", etiqueta: "Destino", nodo: sel("destino", extras.lugares) },
+          { clave: "fletero", etiqueta: "Fletero", nodo: sel("fletero", extras.fleteros) },
+          { clave: "tipo", etiqueta: "Propio / tercero", nodo: sel("tipo", [{ valor: "PROPIO", etiqueta: "Equipo propio" }, { valor: "CONTRATADO", etiqueta: "Equipo de tercero" }]) },
+          { clave: "planta", etiqueta: "Ingreso en planta", nodo: sel("planta", [{ valor: "si", etiqueta: "Sí" }, { valor: "no", etiqueta: "No" }]) },
+        ]} />
       {/* Anular los viajes tildados (FB-121) */}
       {anular && (
         <form id="anularViajes" action={anularViajesAccion} className="mb-3 flex flex-wrap items-center gap-2 text-sm">

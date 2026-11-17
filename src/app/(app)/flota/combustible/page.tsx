@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { consumosPorEquipo, opcionesCarga } from "@/lib/flota/consultas";
@@ -21,7 +23,9 @@ const COLUMNAS: ColumnaTV[] = [
 
 export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string; vista?: string; cequipo?: string; cdesde?: string; chasta?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican)
+  const fl = await prepararFiltros(u.id, "combustible", await searchParams, { cequipo: ["cequipo"], cdesde: ["cdesde", "chasta"] });
+  const sp = fl.sp;
   const vistas = await vistasPantalla(u, "combustible", sp, "/flota/combustible");
   const where: Record<string, unknown> = { activo: true };
   if (sp.equipo) where.equipoId = Number(sp.equipo);
@@ -43,14 +47,13 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
 
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Consumo por equipo</h2>
-        <form className="mb-3 flex flex-wrap items-end gap-2">
-          {(["equipo", "desde", "hasta", "vista"] as const).map((k) => sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null)}
-          <label><span className="etiqueta">Dominio</span><select name="cequipo" defaultValue={sp.cequipo ?? ""} className="input w-auto"><option value="">Todos</option>{[...opciones.equipos].sort((a, b) => a.dominio.localeCompare(b.dominio)).map((e) => <option key={e.valor} value={e.valor}>{e.dominio}</option>)}</select></label>
-          <label><span className="etiqueta">Desde</span><input type="date" name="cdesde" defaultValue={sp.cdesde} className="input w-auto" /></label>
-          <label><span className="etiqueta">Hasta</span><input type="date" name="chasta" defaultValue={sp.chasta} className="input w-auto" /></label>
-          <button className="btn-secundario">Filtrar</button>
-          {(sp.cequipo || sp.cdesde || sp.chasta) && <a className="btn-secundario" href={`/flota/combustible?${new URLSearchParams(Object.entries({ equipo: sp.equipo, desde: sp.desde, hasta: sp.hasta, vista: sp.vista }).filter((e): e is [string, string] => !!e[1])).toString()}`}>Quitar filtro</a>}
-        </form>
+        <BarraFiltros pantalla="combustible" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
+          ocultos={<>{(["equipo", "desde", "hasta", "vista"] as const).map((k) => sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null)}</>}
+          extra={<>{(sp.cequipo || sp.cdesde || sp.chasta) && <a className="btn-secundario" href={`/flota/combustible?${new URLSearchParams(Object.entries({ equipo: sp.equipo, desde: sp.desde, hasta: sp.hasta, vista: sp.vista }).filter((e): e is [string, string] => !!e[1])).toString()}`}>Quitar filtro</a>}</>}
+          filtros={[
+            { clave: "cequipo", etiqueta: "Dominio", nodo: <><select name="cequipo" defaultValue={sp.cequipo ?? ""} className="input w-auto"><option value="">Todos</option>{[...opciones.equipos].sort((a, b) => a.dominio.localeCompare(b.dominio)).map((e) => <option key={e.valor} value={e.valor}>{e.dominio}</option>)}</select></> },
+            { clave: "cdesde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="cdesde" defaultValue={sp.cdesde} className="input w-auto"  title="Desde" /><input type="date" name="chasta" defaultValue={sp.chasta} className="input w-auto"  title="Hasta" /></span></> },
+          ]} />
         {consumos.length === 0 ? <Vacio>{sp.cequipo || sp.cdesde || sp.chasta ? "No hay cargas con estos filtros." : "Todavía no hay cargas."}</Vacio> : (
           <table className="tabla">
             <thead><tr><th>Dominio</th><th className="text-right">Cargas</th><th className="text-right">Litros</th><th className="text-right">Gasto</th><th className="text-right">Km medidos</th><th className="text-right">Km/l</th><th className="text-right">l/100 km</th><th className="text-right">$ por km</th><th>Alertas</th></tr></thead>

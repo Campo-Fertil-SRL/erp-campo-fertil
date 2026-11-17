@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
@@ -15,14 +17,33 @@ const ini = () => new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10
 /** Ingresos de cereal a la planta (FB-160) con filtros y totales. */
 export default async function IngresosPlanta({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("planta.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican; sin «Fecha», todas las fechas)
+  const f = await prepararFiltros(u.id, "planta", await searchParams, {
+    fecha: ["desde", "hasta"], cereal: ["cereal"], productor: ["productor"], operacion: ["operacion"], anulados: ["anulados"],
+    campo: ["campo"], lote: ["lote"], campania: ["campania"], silo: ["silo"], directo: ["directo"],
+  }, ["fecha", "cereal", "productor", "operacion", "anulados"]);
+  const sp = f.sp;
+  const ve = (k: string) => f.elegidos.includes(k);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : ini();
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta ?? "") ? sp.hasta! : new Date().toISOString().slice(0, 10);
+  const id = (k: string) => (sp[k] && Number.isInteger(Number(sp[k])) ? Number(sp[k]) : null);
   const where = {
-    fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
-    ...(sp.cereal ? { productoId: Number(sp.cereal) } : {}), ...(sp.productor ? { productorId: Number(sp.productor) } : {}),
+    ...(ve("fecha") ? { fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } } : {}),
+    ...(id("cereal") ? { productoId: id("cereal")! } : {}), ...(id("productor") ? { productorId: id("productor")! } : {}),
     ...(sp.operacion ? { operacion: sp.operacion } : {}), ...(sp.anulados === "1" ? {} : { anulado: false }),
+    ...(id("campo") ? { campoId: id("campo")! } : {}), ...(id("lote") ? { loteId: id("lote")! } : {}), ...(id("campania") ? { campaniaId: id("campania")! } : {}),
+    ...(id("silo") ? { siloId: id("silo")! } : {}), ...(sp.directo === "si" || sp.directo === "no" ? { directo: sp.directo === "si" } : {}),
   };
+  const op = <T extends { id: number }>(xs: T[], et: (x: T) => string) => xs.map((x) => ({ valor: String(x.id), etiqueta: et(x) }));
+  const [campos, lotes, campanias, silos] = await Promise.all([
+    ve("campo") ? prisma.campo.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { nombre: "asc" } }) : [],
+    ve("lote") ? prisma.lote.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { nombre: "asc" }, include: { campo: { select: { nombre: true } } } }) : [],
+    ve("campania") ? prisma.campania.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { nombre: "desc" } }) : [],
+    ve("silo") ? prisma.siloPlanta.findMany({ orderBy: { nombre: "asc" } }) : [],
+  ]);
+  const sel = (name: string, ops: { valor: string; etiqueta: string }[], ancho = "w-auto") => (
+    <select name={name} defaultValue={sp[name] ?? ""} className={`input ${ancho}`}><option value="">Todos</option>{ops.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+  );
   const [ingresos, cereales, productores] = await Promise.all([
     prisma.ingresoPlanta.findMany({ where, include: { producto: true, productor: true, silo: true, viaje: { select: { numero: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
@@ -44,19 +65,24 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
       {sp.mermas && <div className="mb-3"><Aviso>Merma por humedad completada en {sp.mermas} ingreso(s).</Aviso></div>}
       {faltan.cantidad > 0 && (
         <form action={completarMermasAccion} className="tarjeta mb-4 flex flex-wrap items-center justify-between gap-2 border-amber-300 bg-amber-50 p-3 text-sm">
-          <span>Hay <b>{faltan.cantidad}</b> ingreso(s) con puntos de humedad y la merma en 0. Calcularla (kg × puntos / 100) los deja con <b>{num(faltan.kg)} kg</b> de merma en total.</span>
+          <span>Hay <b>{faltan.cantidad}</b> ingreso(s) con puntos de humedad y la merma en 0. Calcularla (según las mermas de su cereal) los deja con <b>{num(faltan.kg)} kg</b> de merma en total.</span>
           <button className="btn-primario">Calcular mermas</button>
         </form>
       )}
-      <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
-        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={desde} className="input w-auto" /></label>
-        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={hasta} className="input w-auto" /></label>
-        <label><span className="etiqueta">Cereal</span><select name="cereal" defaultValue={sp.cereal ?? ""} className="input w-auto"><option value="">Todos</option>{cereales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
-        <label><span className="etiqueta">Productor</span><select name="productor" defaultValue={sp.productor ?? ""} className="input w-56"><option value="">Todos</option>{productores.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select></label>
-        <label><span className="etiqueta">De quién es</span><select name="operacion" defaultValue={sp.operacion ?? ""} className="input w-auto"><option value="">Todos</option>{OPERACIONES.map(([k, t]) => <option key={k} value={k}>{t.split(" (")[0]}</option>)}</select></label>
-        <label className="flex items-center gap-1 pb-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <div className="tarjeta mb-4 p-3">
+        <BarraFiltros pantalla="planta" elegidos={f.elegidos} porDefecto={f.porDefecto} className="" filtros={[
+          { clave: "fecha", etiqueta: "Fecha (desde / hasta)", nodo: <span className="flex gap-1"><input type="date" name="desde" defaultValue={desde} className="input w-auto" title="Desde" /><input type="date" name="hasta" defaultValue={hasta} className="input w-auto" title="Hasta" /></span> },
+          { clave: "cereal", etiqueta: "Cereal", nodo: sel("cereal", op(cereales, (c) => c.nombre)) },
+          { clave: "productor", etiqueta: "Productor", nodo: sel("productor", op(productores, (c) => c.razonSocial), "w-56") },
+          { clave: "operacion", etiqueta: "De quién es", nodo: sel("operacion", OPERACIONES.map(([k, t]) => ({ valor: k, etiqueta: t.split(" (")[0] }))) },
+          { clave: "campo", etiqueta: "Campo", nodo: sel("campo", op(campos, (c) => c.nombre)) },
+          { clave: "lote", etiqueta: "Lote", nodo: sel("lote", op(lotes, (l) => `${l.campo.nombre} · ${l.nombre}`)) },
+          { clave: "campania", etiqueta: "Campaña", nodo: sel("campania", op(campanias, (c) => c.nombre)) },
+          { clave: "silo", etiqueta: "Silo", nodo: sel("silo", op(silos, (c) => c.nombre)) },
+          { clave: "directo", etiqueta: "Directo", nodo: sel("directo", [{ valor: "si", etiqueta: "Solo directos" }, { valor: "no", etiqueta: "Solo a planta" }]) },
+          { clave: "anulados", etiqueta: "Ver anulados", nodo: <label className="flex items-center gap-1 py-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label> },
+        ]} />
+      </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Kpi titulo="Ingresos" valor={validos.length} detalle={`${aPlanta.length} a planta · ${validos.length - aPlanta.length} directo`} />
         <Kpi titulo="Kg con merma a planta" valor={num(suma((i) => (i.directo ? 0 : i.kgConMerma)))} detalle={`${num(suma((i) => (i.directo ? 0 : i.mermaKg)))} kg de merma`} />

@@ -66,6 +66,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
             <p className={`text-sm font-medium ${cc.saldo.isNegative() ? "text-red-700" : cc.saldo.gt(0) ? "text-green-700" : "text-gray-600"}`}>Saldo: {pesos(cc.saldo)} {cc.saldo.isNegative() ? "(en contra del chofer)" : cc.saldo.gt(0) ? "(a pagar al chofer)" : ""}</p>
           </div>
           <a className="btn-secundario !py-1.5 text-sm" href={`/api/cuenta-corriente-choferes/${choferId}/pdf${qsPdf ? `?${qsPdf}` : ""}`} target="_blank">Descargar PDF</a>
+          <a className="btn-secundario !py-1.5 text-sm" href={`/api/cuenta-corriente-choferes/${choferId}/excel${qsPdf ? `?${qsPdf}` : ""}`}>Descargar Excel</a>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {botones.filter((b) => tienePermiso(u, b.permiso)).map((b) => (

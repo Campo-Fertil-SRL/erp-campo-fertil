@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BarraFiltros } from "@/components/BarraFiltros";
+import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
@@ -12,11 +14,22 @@ const ini = () => new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10
 /** Egresos de cereal de la planta (FB-184) con filtros y totales. */
 export default async function EgresosPlanta({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("planta.ver");
-  const sp = await searchParams;
+  // FB-206: filtros que elige cada usuario (los quitados no se aplican; sin «Fecha», todas las fechas)
+  const f = await prepararFiltros(u.id, "planta-egresos", await searchParams, {
+    fecha: ["desde", "hasta"], cereal: ["cereal"], titular: ["titular"], anulados: ["anulados"],
+    destino: ["destino"], transporte: ["transporte"], contrato: ["contrato"], directo: ["directo"], sinDescarga: ["sinDescarga"],
+  }, ["fecha", "cereal", "titular", "anulados"]);
+  const sp = f.sp;
+  const ve = (k: string) => f.elegidos.includes(k);
+  const contiene = (k: string) => (sp[k]?.trim() ? { contains: sp[k]!.trim(), mode: "insensitive" as const } : undefined);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : ini();
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta ?? "") ? sp.hasta! : new Date().toISOString().slice(0, 10);
   const where = {
-    fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) },
+    ...(ve("fecha") ? { fecha: { gte: new Date(`${desde}T00:00:00Z`), lte: new Date(`${hasta}T00:00:00Z`) } } : {}),
+    ...(contiene("destino") ? { destino: contiene("destino") } : {}), ...(contiene("transporte") ? { transporte: contiene("transporte") } : {}),
+    ...(contiene("contrato") ? { contrato: contiene("contrato") } : {}),
+    ...(sp.directo === "si" || sp.directo === "no" ? { directo: sp.directo === "si" } : {}),
+    ...(sp.sinDescarga === "1" ? { kgDescargados: null } : {}),
     ...(sp.cereal && /^\d+$/.test(sp.cereal) ? { productoId: Number(sp.cereal) } : {}), ...(sp.titular && /^\d+$/.test(sp.titular) ? { titularId: Number(sp.titular) } : {}),
     ...(sp.anulados === "1" ? {} : { anulado: false }),
   };
@@ -33,14 +46,19 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
         <Link href="/planta/stock" className="btn-secundario">Stock</Link>
         {tienePermiso(u, "planta.crear") && <Link href="/planta/egresos/nuevo" className="btn-primario">+ Nuevo egreso</Link>}
       </Encabezado>
-      <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
-        <label><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={desde} className="input w-auto" /></label>
-        <label><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={hasta} className="input w-auto" /></label>
-        <label><span className="etiqueta">Cereal</span><select name="cereal" defaultValue={sp.cereal ?? ""} className="input w-auto"><option value="">Todos</option>{cereales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
-        <label><span className="etiqueta">De quién</span><select name="titular" defaultValue={sp.titular ?? ""} className="input w-56"><option value="">Todos</option>{titulares.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select></label>
-        <label className="flex items-center gap-1 pb-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label>
-        <button className="btn-secundario">Filtrar</button>
-      </form>
+      <div className="tarjeta mb-4 p-3">
+        <BarraFiltros pantalla="planta-egresos" elegidos={f.elegidos} porDefecto={f.porDefecto} className="" filtros={[
+          { clave: "fecha", etiqueta: "Fecha (desde / hasta)", nodo: <span className="flex gap-1"><input type="date" name="desde" defaultValue={desde} className="input w-auto" title="Desde" /><input type="date" name="hasta" defaultValue={hasta} className="input w-auto" title="Hasta" /></span> },
+          { clave: "cereal", etiqueta: "Cereal", nodo: <select name="cereal" defaultValue={sp.cereal ?? ""} className="input w-auto"><option value="">Todos</option>{cereales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select> },
+          { clave: "titular", etiqueta: "De quién", nodo: <select name="titular" defaultValue={sp.titular ?? ""} className="input w-56"><option value="">Todos</option>{titulares.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select> },
+          { clave: "destino", etiqueta: "Destino", nodo: <input name="destino" defaultValue={sp.destino} placeholder="contiene…" className="input w-44" /> },
+          { clave: "transporte", etiqueta: "Transporte", nodo: <input name="transporte" defaultValue={sp.transporte} placeholder="contiene…" className="input w-44" /> },
+          { clave: "contrato", etiqueta: "Contrato", nodo: <input name="contrato" defaultValue={sp.contrato} placeholder="contiene…" className="input w-36" /> },
+          { clave: "directo", etiqueta: "Directo", nodo: <select name="directo" defaultValue={sp.directo ?? ""} className="input w-auto"><option value="">Todos</option><option value="si">Solo directos</option><option value="no">Solo de planta</option></select> },
+          { clave: "sinDescarga", etiqueta: "Sin descarga en destino", nodo: <label className="flex items-center gap-1 py-2 text-sm"><input type="checkbox" name="sinDescarga" value="1" defaultChecked={sp.sinDescarga === "1"} /> Solo sin descarga</label> },
+          { clave: "anulados", etiqueta: "Ver anulados", nodo: <label className="flex items-center gap-1 py-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label> },
+        ]} />
+      </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Kpi titulo="Egresos" valor={validos.length} detalle={`${validos.filter((e) => e.directo).length} directo`} />
         <Kpi titulo="Kg netos que salieron" valor={num(suma((e) => e.kgNetos))} />

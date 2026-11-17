@@ -10,6 +10,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/transporte", etiqueta: "Tablero de transporte", permiso: "viajes.ver" },
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
+      { href: "/fleteros", etiqueta: "Fleteros", permiso: "proveedores.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
       { href: "/distancias", etiqueta: "Distancias", permiso: "lugares.ver" },
     ],
@@ -23,6 +24,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/planta/servicios", etiqueta: "Servicios a productores", permiso: "planta.ver" },
       { href: "/silos-planta", etiqueta: "Silos", permiso: "planta.ver" },
       { href: "/planta/precios", etiqueta: "Precios de servicios", permiso: "planta.ver" },
+      { href: "/planta/mermas", etiqueta: "Mermas por cereal", permiso: "planta.ver" },
     ],
   },
   {

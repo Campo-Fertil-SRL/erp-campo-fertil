@@ -1,5 +1,6 @@
+import { prisma } from "@/lib/db";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { obtener, opcionesRelaciones, etiquetaDe, faltantesFicha } from "@/lib/entidades/servicio";
@@ -31,6 +32,10 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   if (!def || !Number.isInteger(id)) notFound();
   const u = await requerirPermisoPagina(permisoDe(def, "ver"));
   const reg = await obtener(def, id);
+  if (!reg && def.modelo === "proveedor") { // FB-204: proveedores y fleteros comparten tabla; los enlaces viejos van a la pantalla que corresponde
+    const pr = await prisma.proveedor.findUnique({ where: { id }, select: { esFletero: true } });
+    if (pr) redirect(`/${pr.esFletero ? "fleteros" : "proveedores"}/${id}`);
+  }
   if (!reg) notFound();
   const sp = await searchParams;
   const ok = sp.ok;
