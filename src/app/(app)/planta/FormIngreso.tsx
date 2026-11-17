@@ -140,7 +140,14 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         {Campo({ k: "kgSinMerma", label: "Kg sin merma *", modo: "numeric" })}
         <div>{Campo({ k: "mermaKg", label: "Merma (kg) · se propone según el cereal", modo: "numeric" })}
           {/* FB-208: de dónde sale la merma propuesta */}
-          <span className="mt-1 block text-xs text-gray-600">{detalleMerma ? `Propuesta: ${detalleMerma} = ${pc(propuesta.detalle.total)} % → ${kg(propuesta.kg)} kg` : "Sin merma para esa humedad"}{propuesta.kg !== (n(v.mermaKg) ?? 0) && v.mermaKg ? " (escrita a mano)" : ""}</span></div>
+          <span className="mt-1 block text-xs text-gray-600">{detalleMerma ? `Propuesta: ${detalleMerma} = ${pc(propuesta.detalle.total)} % → ${kg(propuesta.kg)} kg` : "Sin merma para esa humedad"}{propuesta.kg !== (n(v.mermaKg) ?? 0) && v.mermaKg ? " (escrita a mano)" : ""}</span>
+          {/* FB-215: volver a la propuesta; desde ahí se recalcula sola al cambiar kilos o humedades */}
+          {propuesta.kg !== (n(v.mermaKg) ?? 0) && (
+            <button type="button" className="mt-1 text-xs font-medium text-marca-700 underline hover:text-marca-900"
+              onClick={() => { const valor = propuesta.kg ? String(propuesta.kg) : ""; mermaAuto.current = true; ultimaMerma.current = valor; setConMerma(null); set("mermaKg", valor); }}>
+              Usar la propuesta ({kg(propuesta.kg)} kg)
+            </button>
+          )}</div>
         {/* FB-202: los kg con merma se pueden escribir; la merma pasa a ser la diferencia y los puntos de humedad no cambian */}
         <label className="block"><span className="etiqueta">Kg con merma (a liquidar) · se puede escribir</span>
           <input inputMode="numeric" value={conMerma ?? kg(c.kgConMerma)} onFocus={() => setConMerma(String(c.kgConMerma))} onBlur={() => setConMerma(null)}
