@@ -18,7 +18,7 @@ export async function reglasMermaCereal(productoId: number, db: Pick<typeof pris
 export async function opcionesIngreso(viajeActual?: number | null) {
   const hace = new Date(Date.now() - 120 * 86400000);
   const [cereales, clientes, campos, lotes, campanias, silos, viajes, precios, dolares, iva] = await Promise.all([
-    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true, interno: true } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.lote.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, campoId: true } }),

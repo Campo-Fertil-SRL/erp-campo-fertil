@@ -161,7 +161,7 @@ export async function stockConEgresos() {
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
   const [cereales, clientes, silos, stock] = await Promise.all([
-    prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),

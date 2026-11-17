@@ -2,7 +2,7 @@
 // · Kg con merma (= a liquidar) = kg sin merma − merma. Sin merma cargada se propone la de humedad: kg × puntos / 100
 //   (FB-189).
 // · Puntos de humedad = humedad de entrada − humedad a la que se dejó (nunca negativos), redondeados al entero
-//   (FB-168: 3,6 → 4; 3,4 → 3; 3,5 → 4): el secado se cobra por punto entero.
+//   (FB-213: siempre hacia arriba: 1,1 → 2; 1,5 → 2; 3,6 → 4): el secado se cobra por punto entero.
 // · Servicios en U$D (precio por tonelada): paritaria y fumigación = kg sin merma × precio / 1000;
 //   secado = kg sin merma × precio × puntos / 1000. Inhibidor de olor (FB-163): como la fumigación. En pesos con el dólar del ingreso (BNA divisa venta propuesto, editable), más IVA.
 import { Decimal } from "decimal.js";
@@ -22,9 +22,10 @@ export interface EntradaCalculo {
 
 const r2 = (d: Decimal) => d.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-/** Puntos de humedad: humedad de entrada − a la que se dejó (nunca negativos), redondeados al entero (FB-168). */
+/** Puntos de humedad: humedad de entrada − a la que se dejó (nunca negativos), redondeados al entero siempre hacia
+ *  arriba (FB-213: 1,1 → 2; 1,5 → 2; 3,6 → 4; 3,0 → 3). */
 export function puntosHumedad(humedad: number | null, humedadFinal: number | null): Decimal | null {
-  return humedad !== null && humedadFinal !== null ? Decimal.max(0, new Decimal(humedad).sub(humedadFinal)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP) : null;
+  return humedad !== null && humedadFinal !== null ? Decimal.max(0, new Decimal(humedad).sub(humedadFinal)).toDecimalPlaces(0, Decimal.ROUND_UP) : null;
 }
 
 /**

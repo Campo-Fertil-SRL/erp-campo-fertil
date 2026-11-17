@@ -59,3 +59,15 @@ describe("FB-209: recalcular la merma de los ingresos ya cargados", () => {
     expect((await recalcularMermas(actor, false)).cantidad).toBe(0);
   });
 });
+
+describe("FB-212: solo los cereales en Planta", () => {
+  beforeEach(async () => { await limpiar(); });
+  it("los productos que no son cereal (broza, fertilizante) no se ofrecen en el ingreso", async () => {
+    const { opcionesIngreso } = await import("@/lib/planta/consultas");
+    await prisma.productoCarga.upsert({ where: { nombre: "Broza FB-212" }, update: { esCereal: false }, create: { nombre: "Broza FB-212" } });
+    await prisma.productoCarga.upsert({ where: { nombre: "Colza FB-212" }, update: { esCereal: true }, create: { nombre: "Colza FB-212", esCereal: true } });
+    const nombres = (await opcionesIngreso()).cereales.map((c) => c.etiqueta);
+    expect(nombres).toContain("Colza FB-212");
+    expect(nombres).not.toContain("Broza FB-212");
+  });
+});

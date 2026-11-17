@@ -595,6 +595,7 @@ model ProductoCarga {
   id                   Int                   @id @default(autoincrement())
   nombre               String                @unique
   humedadBase          Decimal?              @map("humedad_base") @db.Decimal(5, 2) // FB-160: humedad base del cereal en planta
+  esCereal             Boolean               @default(false) @map("es_cereal") // FB-212: se ofrece en Planta (ingresos, egresos, mermas)
   // FB-208: mermas del cereal en planta (además de la de humedad, que sale de su tabla): % sobre los kg sin merma
   mermaVolatil         Decimal?              @map("merma_volatil") @db.Decimal(6, 3)
   mermaManipuleo       Decimal?              @map("merma_manipuleo") @db.Decimal(6, 3)
