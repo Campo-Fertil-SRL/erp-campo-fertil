@@ -74,7 +74,16 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, viajeId: p.viajeId && o.viajes.find((x) => x.valor === p.viajeId)?.productoId !== id ? "" : p.viajeId, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
   const elegirViaje = (id: string) => {
     const x = o.viajes.find((y) => y.valor === id);
-    setV((p) => ({ ...p, viajeId: id, ...(x ? { fecha: p.fecha || x.fecha, productoId: p.productoId || x.productoId, ctg: p.ctg || x.cartaPorte, kgSinMerma: p.kgSinMerma || x.kg, localidad: p.localidad || x.localidad } : {}) }));
+    // FB-227: al cambiar de viaje, lo que había traído el viaje anterior se reemplaza por lo del nuevo (lo escrito a mano
+    // no se toca); sin viaje, se borra lo que venía del anterior
+    setV((p) => {
+      const ant = o.viajes.find((y) => y.valor === p.viajeId);
+      const toma = (actual: string | undefined, delAnterior: string | undefined, delNuevo: string | undefined) =>
+        !actual || (ant && actual === (delAnterior ?? "")) ? (delNuevo ?? "") : actual;
+      return { ...p, viajeId: id,
+        fecha: toma(p.fecha, ant?.fecha, x?.fecha) || p.fecha, productoId: toma(p.productoId, ant?.productoId, x?.productoId) || p.productoId,
+        ctg: toma(p.ctg, ant?.cartaPorte, x?.cartaPorte), kgSinMerma: toma(p.kgSinMerma, ant?.kg, x?.kg), localidad: toma(p.localidad, ant?.localidad, x?.localidad) };
+    });
   };
   const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
   const viaje = o.viajes.find((x) => x.valor === v.viajeId);
