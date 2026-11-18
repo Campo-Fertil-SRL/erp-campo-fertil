@@ -22,12 +22,15 @@ export default async function TableroTransporte({ searchParams }: { searchParams
   const hasta = aFecha(sp.hasta, hoy);
   const periodo = { fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" } };
 
-  const [camiones, activos, viajes, unidades] = await Promise.all([
+  const [camiones, activos, viajes, unidades, enCurso] = await Promise.all([
     prisma.equipo.findMany({ where: { activo: true, categoria: "CAMION" }, include: { estado: true, choferHabitual: true }, orderBy: [{ interno: "asc" }] }),
     prisma.viaje.findMany({ where: { camionId: { not: null }, OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE", viajeIdaId: { not: null } }] }, include: { origen: true, destino: true, cliente: true, chofer: true, acoplado: true, retornoOrigen: true, retornoDestino: true }, orderBy: { fecha: "desc" } }),
     prisma.viaje.findMany({ where: periodo, include: { cliente: true, origen: true, destino: true, viajeRetorno: { include: { destino: true, cliente: true } }, viajeIda: true } }),
     prisma.unidad.findMany({ where: { activo: true }, include: { acoplado: true } }),
+    // FB-217: todos los viajes en curso (también los de fleteros), para el apartado de pendientes de completar
+    prisma.viaje.findMany({ where: { OR: [{ estado: { in: ESTADOS_ACTIVOS } }, { estado: "PENDIENTE" }] }, include: { origen: true, destino: true, chofer: true, transportista: true, camion: true }, orderBy: [{ fecha: "asc" }, { numero: "asc" }] }),
   ]);
+  const pendientes = enCurso.map((x) => ({ x, falta: faltantesViaje(x) })).filter((p) => p.falta.length);
   // FB-172: los camiones en el orden de la prioridad de carga de su unidad (sin prioridad, al final)
   const prioridad = (camionId: number) => unidades.find((x) => x.camionId === camionId)?.prioridadCarga ?? null;
   camiones.sort((a, b) => (prioridad(a.id) ?? 1e9) - (prioridad(b.id) ?? 1e9) || a.interno.localeCompare(b.interno));
@@ -69,7 +72,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <h2 className="mb-3 text-sm font-semibold">Estado de los camiones (hoy), por prioridad de carga
           {/* FB-211 */}
-          {(() => { const n = activos.filter((x) => faltantesViaje(x).length).length; return n ? <span className="ml-2 font-normal"><Insignia color="amber">{n} viaje(s) pendiente(s) de completar</Insignia></span> : null; })()}
+          {pendientes.length > 0 && <a href="#pendientes" className="ml-2 font-normal"><Insignia color="amber">{pendientes.length} viaje(s) pendiente(s) de completar ↓</Insignia></a>}
         </h2>
         {camiones.length === 0 ? <Vacio>No hay tractores cargados.</Vacio> : (
           <table className="tabla">
@@ -86,13 +89,8 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                     <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/camiones/${c.id}`}>{c.patente ?? c.interno}</Link>{acoplado && <> + {acoplado.patente ?? acoplado.interno}</>} <span className="block text-xs font-normal text-gray-500">{c.interno}</span></td>
                     <td>{v && v.estado === "PENDIENTE" && c.estado.nombre === "Disponible" ? <Insignia color="amber">Retorno: esperando carga</Insignia> : <Insignia color={COLOR_ESTADO_UNIDAD[c.estado.nombre] ?? "gray"}>{c.estado.nombre}</Insignia>}</td>
                     <td>{v ? <Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> : "—"}{v && <span className="block text-xs text-gray-500">desde {fecha(v.fecha)}</span>}
-                      {/* FB-211: viajes en curso a los que les faltan datos (también el anterior que espera la descarga) */}
-                      {deCamion.map((x) => ({ x, falta: faltantesViaje(x) })).filter((p) => p.falta.length).map(({ x, falta }) => (
-                        <span key={x.id} className="mt-1 block" title={`Falta: ${falta.join(", ")}`}>
-                          <Link href={`/viajes/${x.id}/editar`}><Insignia color="amber">Pendiente de completar{x.id !== v?.id ? ` · ${numeroViaje(x.numero)}` : ""}</Insignia></Link>
-                          <span className="block text-xs text-amber-800">Falta: {falta.join(", ")}</span>
-                        </span>
-                      ))}
+                      {/* FB-211/217: el detalle está en «Viajes pendientes de completar» */}
+                      {deCamion.some((x) => faltantesViaje(x).length) && <a href="#pendientes" className="mt-1 block"><Insignia color="amber">Pendiente de completar</Insignia></a>}
                     </td>
                     <td>{v ? `${v.origen.nombre} → ${v.destino.nombre}` : "—"}</td>
                     <td>{v?.cliente.razonSocial ?? "—"}</td>
@@ -101,6 +99,29 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {/* FB-217: apartado de viajes pendientes de completar */}
+      <section id="pendientes" className="tarjeta mb-5 scroll-mt-4 overflow-x-auto p-4">
+        <h2 className="mb-3 text-sm font-semibold">Viajes pendientes de completar {pendientes.length > 0 && <span className="font-normal text-gray-600">({pendientes.length})</span>}</h2>
+        {!pendientes.length ? <Vacio>No hay viajes en curso con datos por completar.</Vacio> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Fecha</th><th>Viaje</th><th>Chofer / fletero</th><th>Origen</th><th>Destino</th><th>Falta</th><th></th></tr></thead>
+            <tbody>
+              {pendientes.map(({ x, falta }) => (
+                <tr key={x.id}>
+                  <td className="whitespace-nowrap">{fecha(x.fecha)}</td>
+                  <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${x.id}`}>{numeroViaje(x.numero)}</Link>{x.camion && <span className="block text-xs text-gray-500">{x.camion.patente ?? x.camion.interno}</span>}</td>
+                  <td>{x.chofer ? `${x.chofer.apellido}, ${x.chofer.nombre}` : x.transportista ? <>{x.transportista.razonSocial} <span className="text-xs text-gray-500">(fletero)</span></> : "—"}</td>
+                  <td>{x.origen.nombre}</td>
+                  <td>{x.destino.nombre}</td>
+                  <td className="text-amber-800">{falta.join(", ")}</td>
+                  <td><Link href={`/viajes/${x.id}/editar`} className="btn-secundario !py-1 text-xs">Completar</Link></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}
