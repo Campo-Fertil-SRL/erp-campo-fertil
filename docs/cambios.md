@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.59.8 — CTG al cambiar de viaje en el ingreso (2026-11-18)
+- **Al cambiar de viaje se actualizan sus datos** (FB-227): en el ingreso a planta, si se elige un viaje y después se cambia por otro, el CTG, los kilos, la localidad y la fecha que había traído el primero se reemplazan por los del nuevo (antes quedaban los del primero). Lo escrito a mano no se toca.
+
 ## v0.59.7 — Columnas en Ingresos a planta (2026-11-18)
 - **Columnas y orden en Ingresos a planta** (FB-226): la tabla tiene «Columnas» (agregar, sacar y mover, como en Viajes), orden tocando el título de cualquier columna y vistas guardadas. Columnas que se pueden agregar: romaneo, fecha de la CP, localidad, campo, lote, campaña, viaje, transporte / chofer, patente, directo, kg con merma y merma declarados, humedad a la que se dejó, PH, factor, cada servicio en U$D, total U$D, dólar, factura y observaciones.
 
