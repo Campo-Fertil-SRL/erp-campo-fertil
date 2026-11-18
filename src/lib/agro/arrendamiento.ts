@@ -21,7 +21,7 @@ import { razonesSociales, rsEfectiva } from "../razonesSociales";
 const d = (v: Decimal.Value | { toString(): string } | null | undefined) => new Decimal(v == null ? 0 : v.toString());
 const r2 = (v: Decimal) => v.toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-export interface Contrato { forma: "MONTO_HA" | "GRANO_HA" | "CARNE_HA"; moneda: "ARS" | "USD" | null; grano: Grano | null; valorHa: Decimal }
+export interface Contrato { forma: "MONTO_HA" | "GRANO_HA" | "CARNE_HA" | "PCT_COSECHA"; moneda: "ARS" | "USD" | null; grano: Grano | null; valorHa: Decimal }
 type ContratoDatos = { forma: string | null; moneda: string | null; grano: string | null; valorHa: { toString(): string } | null };
 
 /** Datos de valuación de un contrato (o null si falta algún dato para poder calcular). */
@@ -30,7 +30,7 @@ export function contratoDe(c: ContratoDatos): Contrato | null {
   const forma = c.forma as Contrato["forma"];
   if (forma === "MONTO_HA" && !["ARS", "USD"].includes(c.moneda ?? "")) return null;
   if (forma === "GRANO_HA" && !GRANOS.includes(c.grano as Grano)) return null;
-  if (!["MONTO_HA", "GRANO_HA", "CARNE_HA"].includes(forma)) return null;
+  if (!["MONTO_HA", "GRANO_HA", "CARNE_HA", "PCT_COSECHA"].includes(forma)) return null;
   return { forma, moneda: forma === "MONTO_HA" ? (c.moneda as "ARS" | "USD") : null, grano: forma === "GRANO_HA" ? (c.grano as Grano) : null, valorHa: d(c.valorHa) };
 }
 
@@ -41,11 +41,13 @@ export const USOS_CONTRATO: Record<UsoContrato, string> = { TODOS: "Campo entero
 export function unidadContrato(c: Pick<Contrato, "forma" | "moneda" | "grano">): string {
   if (c.forma === "MONTO_HA") return c.moneda === "USD" ? "USD" : "$";
   if (c.forma === "GRANO_HA") return `qq de ${c.grano ? NOMBRE_GRANO[c.grano].toLowerCase() : "grano"}`;
+  if (c.forma === "PCT_COSECHA") return "$"; // FB-219: se paga en pesos
   return "kg de carne";
 }
 export function describirContrato(c: Contrato): string {
   const v = c.valorHa.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 4 });
   if (c.forma === "MONTO_HA") return `${c.moneda === "USD" ? "USD" : "$"} ${v} por ha`;
+  if (c.forma === "PCT_COSECHA") return `${v} % de la cosecha`;
   return `${v} ${unidadContrato(c)} por ha`;
 }
 
@@ -59,6 +61,8 @@ export interface CostoContrato {
   pendiente: { cantidad: Decimal; ars: Decimal; usd: Decimal; fecha: Date | null };
   total: Importe;
   error?: string;
+  /** FB-219: aclaración (ej. «% de cosecha»: todavía sin cosecha) */
+  nota?: string;
 }
 export interface ContratoCampo { id: number; uso: UsoContrato; razonSocialId: number | null; arrendador: string | null; referencia: string | null; costo: CostoContrato }
 /** Costo del campo en la campaña: la suma de sus contratos. */
@@ -74,16 +78,53 @@ export function fechaValuacion(ciclo: string, hoy = new Date()): Date {
 type PagoValuado = { cantidad: { toString(): string }; importeArs: { toString(): string }; importeUsd: { toString(): string }; contratoId?: number | null };
 export type FilaContrato = ContratoDatos & { id: number; uso: string; razonSocialId: number | null; arrendador: string | null; referencia: string | null; hectareas: { toString(): string } | null };
 
+/**
+ * FB-219: producción del campo en la campaña, por cultivo, para los contratos a «% de cosecha»: toneladas cosechadas,
+ * hectáreas sembradas, grano (para la pizarra) y el precio por tonelada cargado en las cosechas (si lo tienen).
+ */
+export interface ProduccionCultivo { cultivo: string; grano: Grano | null; tn: Decimal; ha: Decimal; precioTn: Decimal | null }
+
+/** Grano de la pizarra que corresponde a un cultivo o producto (por el nombre: «Soja 1ra» → soja). */
+export function granoDe(nombre: string): Grano | null {
+  const n = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  return GRANOS.find((g) => n.startsWith(g)) ?? null;
+}
+
+/**
+ * FB-219: costo de un contrato a «% de cosecha» = rendimiento del campo (t/ha de cada cultivo) × ha contratadas × %
+ * acordado × precio del cereal. Con varios cultivos, cada uno pesa según sus hectáreas sembradas. El precio es el
+ * cargado en la cosecha; si no tiene, la pizarra del grano a la fecha de valuación.
+ */
+export function costoPctCosecha(pct: Decimal, haBase: Decimal, produccion: ProduccionCultivo[], fecha: Date, tabla: TablaCotizaciones): { ars: Decimal; tn: Decimal; error?: string; nota?: string } {
+  const conCosecha = produccion.filter((p) => p.tn.gt(0) && p.ha.gt(0));
+  if (!conCosecha.length) return { ars: new Decimal(0), tn: new Decimal(0), nota: "Todavía sin cosecha: el costo se calcula con lo cosechado" };
+  const haTotal = conCosecha.reduce((a, p) => a.add(p.ha), new Decimal(0));
+  let ars = new Decimal(0), tn = new Decimal(0);
+  for (const p of conCosecha) {
+    // rendimiento × ha del contrato que le tocan a este cultivo × %
+    const t = p.tn.div(p.ha).mul(haBase).mul(p.ha.div(haTotal)).mul(pct).div(100);
+    let precio = p.precioTn;
+    if (!precio) {
+      if (!p.grano) return { ars, tn, error: `Falta el precio de la cosecha de ${p.cultivo} (cargalo en Cosechas)` };
+      const v = valuar({ forma: "GRANO_HA", cantidad: 10, grano: p.grano }, fecha, tabla, false); // 10 qq = 1 t
+      if ("error" in v) return { ars, tn, error: v.error };
+      precio = v.importeArs;
+    }
+    tn = tn.add(t); ars = ars.add(t.mul(precio));
+  }
+  return { ars: r2(ars), tn: tn.toDecimalPlaces(3) };
+}
+
 /** Costo del campo en la campaña: cada contrato con sus ha (vacío: todo el campo) y sus pagos. */
 export function costoCampania(
   campo: { tenencia: string; superficieTotal: { toString(): string } | null },
   contratos: FilaContrato[], haLotes: Decimal, pagos: PagoValuado[],
-  ciclo: string, tabla: TablaCotizaciones, hoy = new Date(),
+  ciclo: string, tabla: TablaCotizaciones, hoy = new Date(), produccion: ProduccionCultivo[] = [],
 ): CostoCampania {
   const haCampo = campo.superficieTotal !== null ? d(campo.superficieTotal) : haLotes;
   const lista: ContratoCampo[] = contratos.map((k) => {
     const c = contratoDe(k);
-    const costo = costoContrato(c, k.hectareas !== null ? d(k.hectareas) : haCampo, campo.tenencia, pagos.filter((p) => p.contratoId === k.id), ciclo, tabla, hoy);
+    const costo = costoContrato(c, k.hectareas !== null ? d(k.hectareas) : haCampo, campo.tenencia, pagos.filter((p) => p.contratoId === k.id), ciclo, tabla, hoy, produccion);
     if (!c) costo.error = "Contrato incompleto: falta la forma, el valor por ha o, según la forma, la moneda o el grano";
     return { id: k.id, uso: (["AGRICOLA", "GANADERO"].includes(k.uso) ? k.uso : "TODOS") as UsoContrato, razonSocialId: k.razonSocialId, arrendador: k.arrendador, referencia: k.referencia, costo };
   });
@@ -96,7 +137,7 @@ export function costoCampania(
 }
 
 /** Costo de un contrato en la campaña. Lo pagado se valúa al día de cada pago; lo que falta, a la última cotización. */
-export function costoContrato(contrato: Contrato | null, haBase: Decimal, tenencia: string, pagos: PagoValuado[], ciclo: string, tabla: TablaCotizaciones, hoy = new Date()): CostoContrato {
+export function costoContrato(contrato: Contrato | null, haBase: Decimal, tenencia: string, pagos: PagoValuado[], ciclo: string, tabla: TablaCotizaciones, hoy = new Date(), produccion: ProduccionCultivo[] = []): CostoContrato {
   const pagado = {
     cantidad: pagos.reduce((a, p) => a.add(d(p.cantidad)), new Decimal(0)),
     ars: pagos.reduce((a, p) => a.add(d(p.importeArs)), new Decimal(0)),
@@ -105,6 +146,19 @@ export function costoContrato(contrato: Contrato | null, haBase: Decimal, tenenc
   };
   const vacio = { contrato, estimado: tenencia !== "ALQUILADO", haBase, pagado, pendiente: { cantidad: new Decimal(0), ars: new Decimal(0), usd: new Decimal(0), fecha: null }, cantidad: new Decimal(0) };
   if (!contrato) return { ...vacio, total: { ars: pagado.ars, usd: pagado.usd } };
+  if (contrato.forma === "PCT_COSECHA") {
+    // FB-219: el costo sale de la cosecha; lo pagado (en pesos) se descuenta de ese total
+    const fecha = fechaValuacion(ciclo, hoy);
+    const k = costoPctCosecha(contrato.valorHa, haBase, produccion, fecha, tabla);
+    if (k.error) return { ...vacio, total: { ars: pagado.ars, usd: pagado.usd }, error: k.error };
+    const falta = Decimal.max(k.ars.sub(pagado.ars), 0);
+    const usdFalta = falta.isZero() ? new Decimal(0) : enMoneda(falta, fecha, "USD", tabla);
+    return {
+      ...vacio, cantidad: k.ars, ...(k.nota ? { nota: k.nota } : {}),
+      pendiente: { cantidad: falta, ars: falta, usd: usdFalta ?? new Decimal(0), fecha },
+      total: { ars: r2(pagado.ars.add(falta)), usd: usdFalta === null ? null : r2(pagado.usd.add(usdFalta)) },
+    };
+  }
   const cantidad = contrato.valorHa.mul(haBase);
   const falta = Decimal.max(cantidad.sub(pagado.cantidad), 0);
   const fecha = fechaValuacion(ciclo, hoy);
@@ -277,7 +331,7 @@ async function cargarCampos(ciclo: string, campoId?: number, inclusoInactivo = f
     include: {
       lotes: {
         where: { activo: true }, orderBy: { nombre: "asc" },
-        include: { siembras: { where: { activo: true }, include: { cultivo: true, campania: true } }, usosGanaderos: { where: { activo: true } } },
+        include: { siembras: { where: { activo: true }, include: { cultivo: { include: { productoCarga: { select: { nombre: true } } } }, campania: true, cosechas: { where: { activo: true }, select: { toneladas: true, precioTn: true } } } }, usosGanaderos: { where: { activo: true } } },
       },
       contratos: { where: { activo: true }, orderBy: { id: "asc" }, include: { razonSocial: { select: { nombre: true } } } },
       pagosArrendamiento: { where: { ciclo, anulado: false }, orderBy: { fecha: "asc" } },
@@ -300,7 +354,17 @@ function calcularCampo(campo: CampoCompleto, ciclo: string, tabla: TablaCotizaci
     const cubren = vigentes.filter((k) => k.uso === "TODOS" || k.uso === (tipo === "CULTIVO" ? "AGRICOLA" : "GANADERO"));
     return cubren.length ? cubren.some((k) => rsDe(k) === o.rs) : o.rs === (o.predeterminada ?? null);
   };
-  const costo = costoCampania(campo, contratos, haLotes, campo.pagosArrendamiento, ciclo, tabla, hoy);
+  // FB-219: producción de la campaña por cultivo (para los contratos a «% de cosecha»)
+  const prod = new Map<string, ProduccionCultivo & { valor: Decimal; tnConPrecio: Decimal }>();
+  for (const l of campo.lotes) for (const s of l.siembras.filter((x) => cicloDe(x.campania) === ciclo)) {
+    const x = prod.get(s.cultivo.nombre) ?? { cultivo: s.cultivo.nombre, grano: granoDe(s.cultivo.productoCarga?.nombre ?? s.cultivo.nombre), tn: new Decimal(0), ha: new Decimal(0), precioTn: null, valor: new Decimal(0), tnConPrecio: new Decimal(0) };
+    x.ha = x.ha.add(d(s.superficieSembrada));
+    for (const c of s.cosechas) { x.tn = x.tn.add(d(c.toneladas)); if (c.precioTn) { x.valor = x.valor.add(d(c.toneladas).mul(d(c.precioTn))); x.tnConPrecio = x.tnConPrecio.add(d(c.toneladas)); } }
+    prod.set(s.cultivo.nombre, x);
+  }
+  // Precio por tonelada: el promedio de las cosechas con precio (si todas lo tienen); si no, la pizarra
+  const produccion = [...prod.values()].map((x) => ({ cultivo: x.cultivo, grano: x.grano, tn: x.tn, ha: x.ha, precioTn: x.tnConPrecio.gt(0) && x.tnConPrecio.eq(x.tn) ? x.valor.div(x.tn) : null }));
+  const costo = costoCampania(campo, contratos, haLotes, campo.pagosArrendamiento, ciclo, tabla, hoy, produccion);
   const lotes = campo.lotes.map((l) => ({
     loteId: l.id, lote: l.nombre, superficie: l.superficie === null ? null : d(l.superficie),
     usos: [
@@ -399,11 +463,14 @@ export async function registrarPagoArrendamiento(
     if (!k) return { ok: false as const, error: activos.length ? "Elegí a qué contrato corresponde el pago" : "Primero cargá el contrato de arrendamiento en la ficha del campo" };
     const c = contratoDe(k);
     if (!c) return { ok: false as const, error: "El contrato está incompleto: revisá la forma y el valor por ha" };
-    const v = valuar({ forma: c.forma, cantidad, moneda: c.moneda, grano: c.grano }, fecha, tabla, true);
+    // FB-219: un contrato a «% de cosecha» se paga en pesos
+    const enPesos = c.forma === "PCT_COSECHA";
+    const fp = enPesos ? { forma: "MONTO_HA" as const, moneda: "ARS" as const, grano: null } : { forma: c.forma, moneda: c.moneda, grano: c.grano };
+    const v = valuar({ ...fp, cantidad }, fecha, tabla, true);
     if ("error" in v) return { ok: false as const, error: v.error };
     const p = await tx.pagoArrendamiento.create({
       data: {
-        campoId: campo.id, contratoId: k.id, ciclo: datos.ciclo, fecha, forma: c.forma, cantidad: cantidad.toString(), moneda: c.moneda, grano: c.grano,
+        campoId: campo.id, contratoId: k.id, ciclo: datos.ciclo, fecha, forma: fp.forma, cantidad: cantidad.toString(), moneda: fp.moneda, grano: fp.grano,
         precioUnitario: v.precioUnitario?.toString() ?? null, cotizacionDolar: v.cotizacionDolar.toString(), importeArs: v.importeArs.toString(), importeUsd: v.importeUsd.toString(),
         observaciones: datos.observaciones?.trim() || null, usuarioId,
       },

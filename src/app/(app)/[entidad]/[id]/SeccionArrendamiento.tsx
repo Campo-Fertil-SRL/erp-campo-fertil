@@ -2,7 +2,6 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { tienePermiso } from "@/lib/auth-core";
 import { FormRapido } from "@/components/FormRapido";
-import { Insignia } from "@/components/ui";
 import { ciclosDisponibles, contratoDe, costoCampoEnCiclo, describirContrato, unidadContrato, USOS_CONTRATO } from "@/lib/agro/arrendamiento";
 import { cicloActual } from "@/lib/agro/importarCampos";
 import { razonesSociales, rsEfectiva } from "@/lib/razonesSociales";
@@ -50,21 +49,21 @@ export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, contra
       ) : (
         <div className="mb-3 overflow-x-auto">
           <table className="tabla">
-            <thead><tr><th>Arrendador</th><th>Uso</th>{varias && <th>Imputa a</th>}<th className="text-right">Ha</th><th>Contrato</th><th className="text-right">Costo de la campaña</th>{alquilado && <th>Pagado / falta</th>}<th>Vigencia</th>{puede && <th></th>}</tr></thead>
+            <thead><tr>{alquilado && <th>Arrendador</th>}<th>Uso</th>{alquilado && varias && <th>Imputa a</th>}<th className="text-right">Ha</th><th>{alquilado ? "Contrato" : "Valor estimado"}</th><th className="text-right">Costo de la campaña</th>{alquilado && <th>Pagado / falta</th>}{alquilado && <th>Vigencia</th>}{puede && <th></th>}</tr></thead>
             <tbody>
               {campo.contratos.map((k) => {
                 const c = costo.contratos.find((x) => x.id === k.id)?.costo ?? null;
                 const ct = contratoDe(k);
                 return (
                   <tr key={k.id} className={editando?.id === k.id ? "bg-marca-50" : ""}>
-                    <td>{k.arrendador || <span className="text-gray-400">—</span>}{k.referencia && <div className="text-xs text-gray-500">{k.referencia}</div>}</td>
+                    {alquilado && <td>{k.arrendador || <span className="text-gray-400">—</span>}{k.referencia && <div className="text-xs text-gray-500">{k.referencia}</div>}</td>}
                     <td>{USOS_CONTRATO[k.uso as keyof typeof USOS_CONTRATO] ?? k.uso}</td>
-                    {varias && <td>{nombreRs(k.razonSocialId)}</td>}
+                    {alquilado && varias && <td>{nombreRs(k.razonSocialId)}</td>}
                     <td className="text-right">{k.hectareas ? num(k.hectareas.toString()) : <span className="text-gray-500">todo el campo{c ? ` (${num(c.haBase.toString())})` : ""}</span>}</td>
-                    <td>{ct ? describirContrato(ct) : <span className="text-orange-700">incompleto</span>}{!alquilado && <span className="ml-1"><Insignia color="green">estimado</Insignia></span>}{c && ct && <div className="text-xs text-gray-500">{num(c.cantidad.toString())} {unidadContrato(ct)} por campaña</div>}</td>
+                    <td>{ct ? describirContrato(ct) : <span className="text-orange-700">incompleto</span>}{c && ct && <div className="text-xs text-gray-500">{ct.forma === "PCT_COSECHA" ? `$ ${num(c.cantidad.toString())} por la cosecha de la campaña` : `${num(c.cantidad.toString())} ${unidadContrato(ct)} por campaña`}</div>}{c?.nota && <div className="text-xs text-amber-700">{c.nota}</div>}{c?.error && <div className="text-xs text-red-700">{c.error}</div>}</td>
                     <td className="text-right">{c ? ambos(c.total.ars, c.total.usd) : <span className="text-xs text-gray-500">no rige en {ciclo}</span>}{c?.error && <div className="text-xs text-red-700">{c.error}</div>}</td>
                     {alquilado && <td className="text-xs">{c && ct ? <>{ambos(c.pagado.ars, c.pagado.usd)}<div className="text-gray-600">{c.pendiente.cantidad.gt(0) ? `Falta ${num(c.pendiente.cantidad.toString())} ${unidadContrato(ct)}${c.pendiente.fecha ? ` (valuado al ${fecha(c.pendiente.fecha)})` : ""}` : "Pagado completo"}</div></> : "—"}</td>}
-                    <td className="whitespace-nowrap text-xs">{k.inicio || k.vencimiento ? `${k.inicio ? fecha(k.inicio) : "…"} → ${k.vencimiento ? fecha(k.vencimiento) : "…"}` : "—"}</td>
+                    {alquilado && <td className="whitespace-nowrap text-xs">{k.inicio || k.vencimiento ? `${k.inicio ? fecha(k.inicio) : "…"} → ${k.vencimiento ? fecha(k.vencimiento) : "…"}` : "—"}</td>}
                     {puede && <td className="whitespace-nowrap text-xs">
                       <Link href={`${base}&contrato=${k.id}#contratos`} className="text-marca-700 hover:underline">Editar</Link>
                       <form action={quitarContratoAccion.bind(null, k.id, campoId)} className="ml-2 inline"><button className="text-red-700 hover:underline">Quitar</button></form>
@@ -80,11 +79,11 @@ export async function SeccionArrendamiento({ campoId, ciclo: cicloPedido, contra
 
       {puede && (
         <details className="mb-4 rounded-md border border-dashed border-marca-300 p-3" open={!!editando || !campo.contratos.length}>
-          <summary className="cursor-pointer text-sm font-medium text-marca-800">{editando ? `Editar contrato: ${etiquetaContrato(editando)}` : "+ Agregar contrato"}</summary>
+          <summary className="cursor-pointer text-sm font-medium text-marca-800">{editando ? `Editar ${alquilado ? `contrato: ${etiquetaContrato(editando)}` : "valor estimado"}` : alquilado ? "+ Agregar contrato" : "+ Agregar valor estimado"}</summary>
           <div className="mt-3">
             <FormContrato key={editando?.id ?? "nuevo"} accion={guardarContratoAccion.bind(null, campoId, editando?.id ?? null)} inicial={inicial} editando={!!editando} cancelarHref={`${base}#contratos`}
-              razones={rss.lista.map((r) => ({ valor: String(r.id), etiqueta: r.nombre }))} />
-            <p className="mt-2 text-xs text-gray-500">Un campo puede tener varios contratos: por arrendador (cada uno con sus hectáreas), por uso (agricultura / ganadería) y a nombre de distintas razones sociales. «Campo entero» se reparte entre todos los usos; «Agricultura», solo entre los cultivos; «Ganadería» va a la ganadería, que se lleva aparte.</p>
+              razones={rss.lista.map((r) => ({ valor: String(r.id), etiqueta: r.nombre }))} propio={!alquilado} />
+            {!alquilado ? <p className="mt-2 text-xs text-gray-500">Campo propio: el valor estimado (como si se alquilara) se reparte entre los lotes según el uso. «Campo entero» se reparte entre todos los usos; «Agricultura», solo entre los cultivos; «Ganadería» va a la ganadería. Se puede cargar uno por uso.</p> : <p className="mt-2 text-xs text-gray-500">Un campo puede tener varios contratos: por arrendador (cada uno con sus hectáreas), por uso (agricultura / ganadería) y a nombre de distintas razones sociales. «Campo entero» se reparte entre todos los usos; «Agricultura», solo entre los cultivos; «Ganadería» va a la ganadería, que se lleva aparte.</p>}
           </div>
         </details>
       )}

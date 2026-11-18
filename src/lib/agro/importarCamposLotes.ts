@@ -78,7 +78,7 @@ export interface FilaCampoNuevo {
 export interface PreviaCamposNuevos { columnas: { titulo: string; uso: string }[]; filas: FilaCampoNuevo[]; resumen: string[] }
 
 const tenenciaDe = (t: string) => { const n = norm(t); return !n ? null : /arrend|alquil/.test(n) ? "ALQUILADO" : /propi/.test(n) ? "PROPIO" : "?"; };
-const formaDe = (t: string) => { const n = norm(t); return !n ? null : /carne|kilo|kg/.test(n) ? "CARNE_HA" : /grano|quintal|qq|soja|maiz|trigo/.test(n) ? "GRANO_HA" : /monto|fijo|\$|usd|peso|dolar/.test(n) ? "MONTO_HA" : "?"; };
+const formaDe = (t: string) => { const n = norm(t); return !n ? null : /cosecha|porcentaje|%/.test(n) ? "PCT_COSECHA" : /carne|kilo|kg/.test(n) ? "CARNE_HA" : /grano|quintal|qq|soja|maiz|trigo/.test(n) ? "GRANO_HA" : /monto|fijo|\$|usd|peso|dolar/.test(n) ? "MONTO_HA" : "?"; };
 const monedaDe = (t: string) => { const n = norm(t); return !n ? null : /usd|u\$s|us\$|dolar/.test(n) ? "USD" : /peso|ars|^\$$/.test(n) ? "ARS" : "?"; };
 const granoDe = (t: string): Grano | "?" | null => { const n = norm(t); if (!n) return null; return GRANOS.find((g) => norm(NOMBRE_GRANO[g]) === n) ?? "?"; };
 
@@ -118,7 +118,7 @@ async function analizarCampos(filas: FilaCampoNuevo[], db: Tx | typeof prisma = 
     if (f.vencimiento === "?") f.errores.push(`vencimiento del contrato “${t.vencimiento}” inválido (dd/mm/aaaa)`);
     if (f.inicio && f.vencimiento && f.inicio !== "?" && f.vencimiento !== "?" && f.vencimiento < f.inicio) f.errores.push("el vencimiento es anterior al inicio del contrato");
     if (!f.forma) faltan.push("forma del arrendamiento");
-    else if (f.forma === "?") f.errores.push(`forma del arrendamiento “${t.forma}” inválida (Monto por ha, Grano por ha o Kilos de carne por ha)`);
+    else if (f.forma === "?") f.errores.push(`forma del arrendamiento “${t.forma}” inválida (Monto por ha, Grano por ha, Kilos de carne por ha o % de cosecha)`);
     if (f.valorHa === null) faltan.push("valor por ha");
     else if (f.valorHa === "NaN" || Number(f.valorHa) <= 0) f.errores.push(`valor por ha inválido “${t.valor}”`);
     if (faltan.length) f.avisos.push(`faltan ${faltan.join(", ")}: el campo queda «a revisar» para completarlo`);
@@ -356,7 +356,7 @@ export const COLUMNAS_CAMPOS = ["Campo", "Ubicación", "Propietario", "Hectárea
 export const COLUMNAS_LOTES = ["Campaña", "Campo", "Lote", "Hectáreas", "Uso", "Cultivo", "Observaciones"];
 const nTxt = (v: { toString(): string } | null | undefined) => (v == null ? "" : v.toString().replace(".", ","));
 const fTxt = (d: Date | null | undefined) => (d ? `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}` : "");
-export const FORMA_TXT: Record<string, string> = { MONTO_HA: "Monto por ha", GRANO_HA: "Grano por ha", CARNE_HA: "Kilos de carne por ha" };
+export const FORMA_TXT: Record<string, string> = { MONTO_HA: "Monto por ha", GRANO_HA: "Grano por ha", CARNE_HA: "Kilos de carne por ha", PCT_COSECHA: "% de cosecha" };
 
 /** Campos activos en el formato de la planilla de campos (para completarla y volver a importarla). */
 export async function exportarCampos(): Promise<string[][]> {

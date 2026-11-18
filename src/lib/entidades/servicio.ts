@@ -123,15 +123,31 @@ export function errorUnico(e: unknown, def: EntidadDef): Errores | null {
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 
 /** Qué le falta a un registro para tener la ficha completa (no bloquea: solo se avisa). */
-export function faltantesFicha(def: EntidadDef, reg: Record<string, unknown>): string[] {
+export function faltantesFicha(def: EntidadDef, reg: Record<string, unknown>, noAplica: Set<string> = new Set()): string[] {
   if (!def.completitud) return [];
   const faltan: string[] = [];
   if (def.completitud.revisar && reg.revisar) faltan.push("revisar: se cargó con datos incompletos (desde un viaje o una importación)");
   for (const c of def.completitud.campos ?? []) {
+    if (noAplica.has(c)) continue;
     const v = reg[c];
     if (v === null || v === undefined || v === "") faltan.push(def.campos.find((x) => x.nombre === c)?.etiqueta.toLowerCase() ?? c);
   }
   return faltan;
+}
+
+/**
+ * FB-221: datos de la ficha que no corresponden pedir a cada registro. Un campo cuyos contratos activos son todos de
+ * ganadería no necesita ingeniero agrónomo (su comisión es sobre la cosecha).
+ */
+export async function noAplicaFicha(def: EntidadDef, ids: number[]): Promise<Map<number, Set<string>>> {
+  const m = new Map<number, Set<string>>();
+  if (def.slug !== "campos" || !ids.length) return m;
+  const ks = await prisma.contratoArrendamiento.findMany({ where: { campoId: { in: ids }, activo: true }, select: { campoId: true, uso: true } });
+  for (const id of ids) {
+    const deEste = ks.filter((k) => k.campoId === id);
+    if (deEste.length && deEste.every((k) => k.uso === "GANADERO")) m.set(id, new Set(["agronomoId"]));
+  }
+  return m;
 }
 
 /** Reglas que necesitan la base y valores calculados antes de guardar. */

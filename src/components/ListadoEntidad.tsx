@@ -3,7 +3,7 @@ import { tienePermiso } from "@/lib/auth";
 import type { UsuarioSesion } from "@/lib/auth-core";
 import { permisoDe } from "@/lib/entidades/catalogo";
 import type { EntidadDef } from "@/lib/entidades/tipos";
-import { faltantesFicha, listar, opcionesRelaciones, whereListado } from "@/lib/entidades/servicio";
+import { faltantesFicha, listar, noAplicaFicha, opcionesRelaciones, whereListado } from "@/lib/entidades/servicio";
 import { camposFiltrables, claveFiltro, esRango, whereFiltrosCampo } from "@/lib/entidades/filtros";
 import { filtrosElegidos } from "@/lib/filtros";
 import { BarraFiltros, type FiltroBarra } from "./BarraFiltros";
@@ -56,7 +56,8 @@ export async function ListadoEntidad({ def, u, sp, fijos = {}, titulo, avisos, a
   // Fichas incompletas definidas en el catálogo (ej. clientes creados rápido desde un viaje)
   if (!avisos && def.completitud) {
     avisos = new Map();
-    for (const f of filas) { const x = faltantesFicha(def, f); if (x.length) avisos.set(f.id as number, x); }
+    const na = await noAplicaFicha(def, filas.map((f) => f.id as number)); // FB-221
+    for (const f of filas) { const x = faltantesFicha(def, f, na.get(f.id as number)); if (x.length) avisos.set(f.id as number, x); }
   }
   // Columnas: las del catálogo se ven de entrada; el resto de los datos de la ficha se pueden agregar desde «Columnas»
   const cols = [...def.columnas, ...def.campos.map((c) => c.nombre).filter((n) => !def.columnas.includes(n))].map((n) => ({ nombre: n, campo: def.campos.find((c) => c.nombre === n) }));

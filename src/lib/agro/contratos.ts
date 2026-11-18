@@ -28,11 +28,12 @@ const numero = (v: string | undefined, k: string, e: Errores, max: number) => {
 export async function guardarContrato(campoId: number, x: EntradaContrato, contratoId: number | null, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
   const forma = x.forma ?? "";
-  if (!["MONTO_HA", "GRANO_HA", "CARNE_HA"].includes(forma)) e.forma = "Elegí la forma";
+  if (!["MONTO_HA", "GRANO_HA", "CARNE_HA", "PCT_COSECHA"].includes(forma)) e.forma = "Elegí la forma";
   const moneda = forma === "MONTO_HA" ? (["ARS", "USD"].includes(x.moneda ?? "") ? x.moneda! : (e.moneda = "Elegí la moneda", null)) : null;
   const grano = forma === "GRANO_HA" ? (GRANOS.includes(x.grano as Grano) ? x.grano! : (e.grano = "Elegí el grano", null)) : null;
   const valorHa = numero(x.valorHa, "valorHa", e, 1e9);
-  if (valorHa === null && !e.valorHa) e.valorHa = "Cargá el valor por ha";
+  if (valorHa === null && !e.valorHa) e.valorHa = forma === "PCT_COSECHA" ? "Cargá el % acordado" : "Cargá el valor por ha";
+  if (forma === "PCT_COSECHA" && valorHa && valorHa.gt(100)) e.valorHa = "El % no puede pasar de 100";
   const hectareas = numero(x.hectareas, "hectareas", e, 1e6);
   const uso = ["TODOS", "AGRICOLA", "GANADERO"].includes(x.uso ?? "") ? x.uso! : "TODOS";
   const inicio = fecha(x.inicio, "inicio", e), vencimiento = fecha(x.vencimiento, "vencimiento", e);
