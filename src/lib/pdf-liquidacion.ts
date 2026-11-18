@@ -31,14 +31,15 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   // Las fuentes estándar del PDF no tienen "→" ni "−": se reemplazan por equivalentes.
   const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
   // Columnas: Fecha | Recorrido | Toneladas | Monto neto | Base | Comisión (anchas para importes de millones)
-  const col = [40, 92, 300, 352, 442, 482];
+  // FB-218: con la columna Rto / CTG
+  const col = [40, 88, 262, 340, 386, 458, 500];
   const fila = (vals: string[], negrita = false) => {
     doc.font(negrita ? "Helvetica-Bold" : "Helvetica").fontSize(8.5);
     const anchos = vals.map((_, i) => (col[i + 1] ?? 555) - col[i] - 4);
     const alto = Math.max(...vals.map((v, i) => doc.heightOfString(t(v), { width: anchos[i] })));
     if (doc.y + alto > 770) doc.addPage();
     const y = doc.y;
-    vals.forEach((v, i) => doc.text(t(v), col[i], y, { width: anchos[i], align: i >= 2 ? "right" : "left" }));
+    vals.forEach((v, i) => doc.text(t(v), col[i], y, { width: anchos[i], align: i >= 3 ? "right" : "left" }));
     doc.y = y + alto + 3;
   };
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
@@ -47,16 +48,17 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   // El detalle guardado es «V-00071 · Origen → Destino · Cliente»: se toma solo el tramo del recorrido.
   const sinNumero = (d: string) => d.replace(/^V-\d+\s*·\s*/, "");
   const recorrido = (d: string) => d.split(" · ").find((p) => p.includes("→")) ?? sinNumero(d);
-  fila(["Fecha", "Origen > Destino", "Toneladas", "Monto neto", "Base", "Comisión"], true);
-  for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
-  fila(["", `${l.cantidadViajes} viajes`, num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
+  const ctg = new Map((await prisma.viaje.findMany({ where: { id: { in: viajes.map((i) => i.viajeId).filter((x): x is number => !!x) } }, select: { id: true, cartaPorte: true } })).map((v) => [v.id, v.cartaPorte ?? ""]));
+  fila(["Fecha", "Origen > Destino", "Rto / CTG", "Toneladas", "Monto neto", "Base", "Comisión"], true);
+  for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), (i.viajeId && ctg.get(i.viajeId)) || "—", num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
+  fila(["", `${l.cantidadViajes} viajes`, "", num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
   // FB-065: adelantos, adicionales y descuentos van en la cuenta corriente y se detallan en la orden de pago.
   // Acá solo sueldo fijo y viáticos de los viajes (y lo que tenga una liquidación vieja, si no es cero).
   const otros = l.items.filter((i) => i.tipo !== "VIAJE" && Number(i.importe) !== 0);
   if (otros.length) {
     doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo fijo y viáticos", 40).fillColor("#000").moveDown(0.3);
     const NOMBRE: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
-    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", pesos(i.importe)]);
+    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", "", pesos(i.importe)]);
   }
   doc.moveDown();
   const resumen: [string, unknown][] = [
