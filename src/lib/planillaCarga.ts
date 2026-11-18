@@ -3,7 +3,7 @@
 // lo cargado, y una hoja con las fichas que están incompletas. Cada hoja se vuelve a subir en Importar.
 import { prisma } from "./db";
 import { obtenerEntidad } from "./entidades/catalogo";
-import { faltantesFicha, listar, opcionesRelaciones } from "./entidades/servicio";
+import { faltantesFicha, listar, noAplicaFicha, opcionesRelaciones } from "./entidades/servicio";
 import { camposImportables, camposVehiculos, textoImportable } from "./importacion";
 import { fichasIncompletas } from "./flota/ficha";
 import { COLUMNAS_CAMPOS, COLUMNAS_LOTES, exportarCampos, exportarLotes } from "./agro/importarCamposLotes";
@@ -66,10 +66,13 @@ async function hojaEntidad(nombre: string, defs: EntidadDef[], campos: { nombre:
     const regs = (await listar(def, { estado: "activos", porPagina: 5000 })).filas as Record<string, unknown>[];
     const flota = def.slug === "camiones" || def.slug === "acoplados" ? await fichasIncompletas(regs.map((r) => r.id as number)) : null;
     const importantes = new Set([...def.campos.filter((c) => c.requerido).map((c) => c.nombre), ...(def.completitud?.campos ?? [])]);
+    const na = await noAplicaFicha(def, regs.map((r) => r.id as number)); // FB-221
     for (const reg of regs) {
       const fila = campos.map((c) => (c.nombre === "__vehiculo" ? (def.slug === "camiones" ? "Tractor" : "Acoplado") : (() => { const dc = defCampo(c.nombre, def); return dc ? textoImportable(dc, reg) : ""; })()));
-      const faltan = [...campos.filter((c, i) => importantes.has(c.nombre) && fila[i] === "").map((c) => c.etiqueta.toLowerCase()), ...faltantesFicha(def, reg).map((x) => (x.startsWith("revisar") ? "revisar la ficha" : x)), ...(flota?.get(reg.id as number) ?? [])];
-      campos.forEach((c, i) => { if (importantes.has(c.nombre) && fila[i] === "") resaltar.add(`${filas.length},${i}`); });
+      const noAp = na.get(reg.id as number) ?? new Set<string>();
+      const falta = (c: { nombre: string }, i: number) => importantes.has(c.nombre) && !noAp.has(c.nombre) && fila[i] === "";
+      const faltan = [...campos.filter(falta).map((c) => c.etiqueta.toLowerCase()), ...faltantesFicha(def, reg, noAp).map((x) => (x.startsWith("revisar") ? "revisar la ficha" : x)), ...(flota?.get(reg.id as number) ?? [])];
+      campos.forEach((c, i) => { if (falta(c, i)) resaltar.add(`${filas.length},${i}`); });
       filas.push([...fila, [...new Set(faltan)].join(", ")]);
     }
   }
@@ -87,8 +90,9 @@ async function pendientes(): Promise<(string | number)[][]> {
     const def = obtenerEntidad(slug);
     if (!def?.completitud) continue;
     const regs = await (prisma as unknown as Record<string, { findMany: (a: unknown) => Promise<Record<string, unknown>[]> }>)[def.modelo].findMany({ where: { activo: true, ...(def.filtroBase ?? {}) }, include: slug === "lotes" ? { campo: true } : undefined, take: 3000 });
+    const na = await noAplicaFicha(def, regs.map((r) => r.id as number)); // FB-221
     for (const r of regs) {
-      const faltan = faltantesFicha(def, r);
+      const faltan = faltantesFicha(def, r, na.get(r.id as number));
       if (faltan.length) filas.push([def.titulo, slug === "lotes" ? `${(r.campo as { nombre: string }).nombre} · lote ${r.nombre}` : String(r[def.etiqueta[0]] ?? r.id), faltan.join(", ")]);
     }
   }
