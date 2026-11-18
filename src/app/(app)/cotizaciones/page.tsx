@@ -45,7 +45,7 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
             { nombre: "desde", etiqueta: "Desde", tipo: "fecha", requerido: true, ancho: "w-44" },
             { nombre: "hasta", etiqueta: "Hasta", tipo: "fecha", valor: hoy, ancho: "w-44" },
           ]} />
-          <p className="mt-1 text-xs text-gray-500">Trae el <b>dólar divisa</b> de cada día hábil del rango que falte (histórico del Banco Nación; los ya cargados no se tocan) y, a la vez, el <b>dólar oficial</b> (con todo su historial), la <b>pizarra</b> del día y el <b>índice novillo</b> del mes. Las páginas de la pizarra y del índice novillo muestran solo el día / mes actual: los anteriores que falten se cargan a mano abajo.</p>
+          <p className="mt-1 text-xs text-gray-500">Trae el <b>dólar divisa</b> de cada día hábil del rango que falte (histórico del Banco Nación; los ya cargados no se tocan) la <b>pizarra</b> de soja, maíz, trigo, girasol y sorgo de cada día del rango (consulta de la Bolsa de Rosario; si ese día no hubo pizarra, el estimativo), el <b>índice novillo</b> de cada mes del rango (Mercado Agroganadero) y el <b>dólar oficial</b> (con todo su historial). Lo cargado a mano no se pisa.</p>
         </div>
       )}
       {puede && (

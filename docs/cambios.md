@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.59.6 — Pizarra e índice novillo de fechas anteriores (2026-11-18)
+- **Pizarra de días anteriores** (FB-223): «Traer cotizaciones de días anteriores» trae la pizarra de soja, maíz, trigo, girasol y sorgo de cada día del rango, desde la consulta de la Cámara Arbitral de la Bolsa de Rosario (si un día no hubo pizarra, el precio estimativo). Lo cargado a mano no se pisa.
+- **Índice novillo día a día** (FB-224): además del índice del mes (la fila «Totales» del MAG: el promedio del mes ponderado por cabezas, ej. 4.196,422), se guarda el índice de cada día de remate (columna nueva «Índice novillo del día» en Cotizaciones; los días sin índice, «- *» o «Falta cerrar», no se toman). Los contratos en carne se valúan con el del mes.
+- **Mes en curso: se usa el del mes anterior** (FB-225): mientras el mes no terminó, su índice no se guarda como índice del mes (solo sus días); todos los cálculos usan el del mes anterior (ej. hasta fin de noviembre, el de octubre).
+- **Índice novillo por mes** (FB-222): el Mercado Agroganadero ahora muestra de entrada solo el día (y sin cerrar da «NAN»); se pide el mes entero con su formulario de fechas. El botón del rango trae el índice de cada mes del rango; la actualización diaria, el del mes anterior y el del mes en curso.
+
 ## v0.59.5 — Contratos a «% de cosecha» y valor estimado del campo propio (2026-11-18)
 - **Nueva forma de pago del contrato: «% de cosecha»** (FB-219). Se carga el % acordado. El costo de la campaña es **rendimiento del campo (t/ha) × ha contratadas × % acordado × precio del cereal**: el rendimiento sale de las cosechas de la campaña en ese campo (toneladas / ha sembradas, de cada cultivo; con varios cultivos, cada uno según sus hectáreas) y el precio es el cargado en la cosecha o, si no tiene, la pizarra del grano. Mientras no haya cosecha el costo queda en 0 con la aclaración. Los pagos de estos contratos se cargan en pesos y se descuentan de ese total.
 - También se puede importar en la planilla de campos con la forma «% de cosecha».
