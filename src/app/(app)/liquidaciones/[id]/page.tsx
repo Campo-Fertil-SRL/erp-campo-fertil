@@ -29,6 +29,8 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
   const usuarios = await prisma.usuario.findMany({ where: { id: { in: l.historial.map((h) => h.usuarioId ?? 0) } }, select: { id: true, nombre: true } });
   const borrador = l.estado === "BORRADOR" && tienePermiso(u, "liquidaciones.editar");
   const viajes = l.items.filter((i) => i.tipo === "VIAJE");
+  // FB-218: el Rto / CTG de cada viaje liquidado
+  const ctg = new Map((await prisma.viaje.findMany({ where: { id: { in: viajes.map((i) => i.viajeId).filter((x): x is number => !!x) } }, select: { id: true, cartaPorte: true } })).map((v) => [v.id, v.cartaPorte]));
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
   const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
   const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
@@ -58,11 +60,12 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
           {borrador && <form action={actualizarAccion.bind(null, id)} title="Suma los viajes y adelantos pendientes del período y recalcula cada viaje con el % de comisión que tiene hoy la ficha del chofer (y su sueldo fijo)"><button className="btn-secundario !py-1.5 text-sm">Actualizar montos</button></form>}
         </div>
         <table className="tabla">
-          <thead><tr><th>Fecha</th><th>Viaje</th><th className="text-right">t</th><th className="text-right">Tarifa chofer neta (base)</th><th className="text-right">Base</th><th className="text-right">Comisión</th><th></th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Viaje</th><th>Rto / CTG</th><th className="text-right">t</th><th className="text-right">Tarifa chofer neta (base)</th><th className="text-right">Base</th><th className="text-right">Comisión</th><th></th></tr></thead>
           <tbody>
             {viajes.map((i) => (
               <tr key={i.id}>
                 <td>{fecha(i.fecha)}</td><td>{i.viajeId ? <Link className="text-marca-700 hover:underline" href={`/viajes/${i.viajeId}`}>{i.descripcion}</Link> : i.descripcion}</td>
+                <td className="whitespace-nowrap">{(i.viajeId && ctg.get(i.viajeId)) || "—"}</td>
                 <td className="text-right">{num(i.toneladas)}</td><td className="text-right">{pesos(i.facturacion)}</td>
                 <td className="text-right">{i.base ? `${num(i.valor)} ${BASE[i.base]}` : "—"}</td><td className="text-right font-medium">{pesos(i.importe)}</td>
                 <td className="text-right">{borrador && <form action={quitarItemAccion.bind(null, id, i.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form>}</td>

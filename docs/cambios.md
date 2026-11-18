@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.59.4 — Viajes pendientes aparte y Rto / CTG en la liquidación (2026-11-18)
+- **Apartado «Viajes pendientes de completar»** (FB-217): en el Tablero de transporte, un recuadro propio con todos los viajes en curso a los que les falta algún dato (también los de fleteros): fecha, viaje (y patente), chofer o fletero, origen, destino, qué falta y el botón «Completar». En la tabla de camiones queda solo la marca «Pendiente de completar», que lleva al apartado.
+- **Rto / CTG en la liquidación** (FB-218): columna nueva en la pantalla de la liquidación y en su PDF.
+
 ## v0.59.3 — Botón «Recalcular» en el ingreso a planta (2026-11-17)
 - **«↻ Recalcular»** (FB-216): fijo arriba del recuadro «Medido por la planta». Vuelve a calcular la merma (según el cereal) y los kg con merma con los kilos y las humedades cargados en ese momento, aunque la merma estuviera escrita a mano; desde ahí, si se cambia la humedad o los kilos, se sigue recalculando sola. Se guarda con «Guardar ingreso».
 
