@@ -324,6 +324,7 @@ export async function traerNovilloMes(anio: number, mes: number, hoy = new Date(
     txtFechaIni: `01/${p2(mes)}/${anio}`, txtFechaFin: `${p2(hasta.getUTCDate())}/${p2(mes)}/${anio}` });
   const html = String(await bajar(FUENTE_NOVILLO, "texto", {}, cuerpo));
   const dias = interpretarNovilloDias(html); // FB-224: el día a día
+  if (fin.getTime() > dia(hoy).getTime()) return { fecha: fin, valor: new Decimal(0), dias }; // FB-225: mes en curso: solo los días
   const k = interpretarIndiceNovillo(html); // el del mes: «Totales» (promedio ponderado por cabezas)
   return { fecha: fin, valor: k.valor, dias };
 }
@@ -337,8 +338,10 @@ export async function traerNovilloRango(desde: Date, hasta: Date, hoy = new Date
   for (const [i, x] of r.entries()) {
     const nombre = `${String(meses[i][1]).padStart(2, "0")}/${meses[i][0]}`;
     if (x.status === "fulfilled") {
-      nuevos += await guardar("CARNE", [x.value], "MAG");
       if (x.value.dias.length) await guardar("CARNE_DIA", x.value.dias, "MAG");
+      // FB-225: el del mes en curso no se guarda como índice del mes (los cálculos siguen con el del mes anterior)
+      if (x.value.fecha.getTime() > dia(hoy).getTime()) { textos.push(`${nombre}: en curso, ${x.value.dias.length} día(s) (se toma el del mes anterior hasta que cierre)`); continue; }
+      nuevos += await guardar("CARNE", [x.value], "MAG");
       textos.push(`${nombre}: ${x.value.valor.toString()} (promedio de ${x.value.dias.length} día(s))`);
     }
     else errores.push(`${nombre}: ${(x.reason as Error)?.message ?? x.reason}`);

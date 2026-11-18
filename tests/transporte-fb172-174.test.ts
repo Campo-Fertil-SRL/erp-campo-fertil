@@ -214,3 +214,26 @@ describe("FB-224: índice novillo día a día y el del mes («Totales»)", () =>
     expect(interpretarIndiceNovillo(html).valor.toString()).toBe("4196.422");
   });
 });
+
+describe("FB-225: el mes en curso no se toma como índice del mes", () => {
+  it("con octubre y noviembre (en curso) guarda el de octubre y de noviembre solo los días", async () => {
+    const { prisma } = await import("@/lib/db");
+    const { limpiar } = await import("./helpers");
+    const { traerNovilloRango } = await import("@/lib/cotizaciones");
+    await limpiar(); await prisma.cotizacion.deleteMany({ where: { tipo: { in: ["CARNE", "CARNE_DIA"] } } });
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (_u: string, o: RequestInit) => {
+      const oct = String(o.body).includes("%2F10%2F2026");
+      const html = oct
+        ? "<tr><td>Vi 30/10/2026</td><td>3.791</td><td>6.159.036.000,00</td><td>4.151,250</td></tr><tr><td>Totales</td><td>80.045</td><td>131.340.085.900,00</td><td>4.186,564</td></tr>"
+        : "<tr><td>Ma 17/11/2026</td><td>10.286</td><td>16.201.900.250,00</td><td>4.125,865</td></tr><tr><td>Totales</td><td>53.980</td><td>84.894.886.150,00</td><td>4.196,422</td></tr>";
+      return new Response(html, { status: 200 });
+    }) as typeof fetch;
+    let r;
+    try { r = await traerNovilloRango(new Date("2026-10-01T00:00:00Z"), new Date("2026-11-18T00:00:00Z"), new Date("2026-11-18T12:00:00Z")); } finally { globalThis.fetch = original; }
+    expect(r.textos.join(" | ")).toMatch(/11\/2026: en curso/);
+    const mes = await prisma.cotizacion.findMany({ where: { tipo: "CARNE" } });
+    expect(mes.map((c) => [c.fecha.toISOString().slice(0, 10), c.valor.toString()])).toEqual([["2026-10-31", "4186.564"]]);
+    expect(await prisma.cotizacion.count({ where: { tipo: "CARNE_DIA" } })).toBe(2);
+  });
+});
