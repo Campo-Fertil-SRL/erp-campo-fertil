@@ -2147,6 +2147,9 @@ model IngresoPlanta {
   obsServicios        String?             @map("obs_servicios")
   anulado             Boolean             @default(false)
   motivoAnulacion     String?             @map("motivo_anulacion")
+  // FB-230: ingreso cerrado: no se edita ni entra en el recálculo de mermas (se puede reabrir)
+  cerrado             Boolean             @default(false)
+  cerradoEn           DateTime?           @map("cerrado_en")
   cosecha             Cosecha? // FB-201
   usuarioId           Int?                @map("usuario_id")
   creadoEn            DateTime            @default(now()) @map("creado_en")

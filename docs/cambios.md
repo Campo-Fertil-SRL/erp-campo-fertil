@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.60.1 — Cerrar ingresos a planta (2026-11-18)
+- **Cerrar ingresos** (FB-230): en Planta → Ingresos se tildan ingresos y «🔒 Cerrar los tildados» (o desde la ficha, «Cerrar ingreso»). Un ingreso cerrado no se puede modificar ni anular, no entra en «Recalcular» ni en «Calcular mermas» (así no vuelve a aparecer el aviso por ellos) y no se le cambian los precios de servicios. Se ve en la columna «Cerrado» y en la ficha (que queda solo para ver). «Reabrir» lo vuelve a habilitar. Auditado.
+
 ## v0.60.0 — Sumar renglones elegidos con Ctrl + clic (2026-11-18)
 - **Ctrl + clic para sumar** (FB-229): en todas las tablas con «Columnas» (Ingresos y Egresos de planta, Viajes, Adelantos, Liquidaciones, maestros, etc.), Ctrl + clic (Cmd + clic en Mac) sobre los renglones los marca y abajo de la tabla aparece «Seleccionados: N» con la suma de cada columna numérica (ej. kg sin merma, merma y kg con merma de los ingresos elegidos). Otro Ctrl + clic lo desmarca; Esc o «limpiar» borra todo. Ctrl + clic sobre un enlace lo sigue abriendo en otra pestaña.
 
