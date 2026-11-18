@@ -53,7 +53,7 @@ export async function guardarMermasCereal(productoId: number, x: { humedadBase?:
  */
 export async function recalcularMermas(usuarioId: number, aplicar: boolean) {
   const ingresos = await prisma.ingresoPlanta.findMany({
-    where: { anulado: false, producto: { OR: [{ tablaMermaHumedad: { some: {} } }, { mermaVolatil: { gt: 0 } }, { mermaManipuleo: { gt: 0 } }, { mermaZaranda: { gt: 0 } }] } },
+    where: { anulado: false, cerrado: false, producto: { OR: [{ tablaMermaHumedad: { some: {} } }, { mermaVolatil: { gt: 0 } }, { mermaManipuleo: { gt: 0 } }, { mermaZaranda: { gt: 0 } }] } },
     select: { id: true, numero: true, kgSinMerma: true, mermaKg: true, kgConMerma: true, humedad: true, humedadFinal: true, puntos: true, producto: { select: { nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } },
   });
   const cambios = ingresos.map((i) => {

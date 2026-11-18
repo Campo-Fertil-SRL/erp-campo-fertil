@@ -8,7 +8,7 @@ import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, num, pesos } from "@/lib/formato";
 import { nombreEstadoServicio, OPERACIONES } from "@/lib/planta/calculos";
 import { completarMermas, numeroIngreso } from "@/lib/planta/servicio";
-import { completarMermasAccion } from "./acciones";
+import { cerrarIngresosAccion, completarMermasAccion } from "./acciones";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
@@ -20,7 +20,7 @@ const COLUMNAS: ColumnaTV[] = [
   { clave: "operacion", titulo: "De quién" }, { clave: "cp", titulo: "CP / CTG" }, { clave: "silo", titulo: "Silo" },
   { clave: "kgDeclarado", titulo: "Kg decl.", numerica: true }, { clave: "kgSinMerma", titulo: "Kg s/merma", numerica: true }, { clave: "merma", titulo: "Merma", numerica: true },
   { clave: "kgConMerma", titulo: "Kg c/merma", numerica: true }, { clave: "humedad", titulo: "Hum. %", numerica: true }, { clave: "puntos", titulo: "Puntos", numerica: true },
-  { clave: "servicios", titulo: "Servicios", numerica: true }, { clave: "estado", titulo: "Estado" },
+  { clave: "servicios", titulo: "Servicios", numerica: true }, { clave: "estado", titulo: "Estado" }, { clave: "cerrado", titulo: "Cerrado" },
   { clave: "romaneo", titulo: "Romaneo", oculta: true }, { clave: "fechaCp", titulo: "Fecha CP", oculta: true }, { clave: "localidad", titulo: "Localidad", oculta: true },
   { clave: "campo", titulo: "Campo", oculta: true }, { clave: "lote", titulo: "Lote", oculta: true }, { clave: "campania", titulo: "Campaña", oculta: true },
   { clave: "viaje", titulo: "Viaje", oculta: true }, { clave: "transporte", titulo: "Transporte / chofer", oculta: true }, { clave: "patente", titulo: "Patente", oculta: true },
@@ -47,6 +47,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
   }, ["fecha", "cereal", "productor", "operacion", "anulados"]);
   const sp = f.sp;
   const vistas = await vistasPantalla(u, "planta", sp, "/planta"); // FB-226
+  const puedeCerrar = tienePermiso(u, "planta.editar"); // FB-230
   const ve = (k: string) => f.elegidos.includes(k);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : ini();
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta ?? "") ? sp.hasta! : new Date().toISOString().slice(0, 10);
@@ -143,9 +144,20 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
         <Kpi titulo="Kg declarados" valor={num(suma((i) => i.kgDeclarado ?? 0))} detalle={`Medido sin merma: ${num(suma((i) => i.kgSinMerma))}`} />
         <Kpi titulo="Servicios (final)" valor={pesos(suma((i) => Number(i.totalServicios)))} detalle={`U$D ${num(suma((i) => Number(i.totalUsd)).toFixed(2))}`} />
       </div>
+      {sp.cerrados && <div className="mb-3"><Aviso>{sp.cerrados}</Aviso></div>}
+      {/* FB-230: cerrar / reabrir los tildados */}
+      {puedeCerrar && (
+        <form id="cerrarIngresos" action={cerrarIngresosAccion} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="volver" value={`/planta?${new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => !!e[1] && !["ok", "cerrados", "mermas"].includes(e[0])))}`} />
+          <span className="text-gray-600">Tildá ingresos y</span>
+          <button name="accion" value="cerrar" className="btn-primario !py-1">🔒 Cerrar los tildados</button>
+          <button name="accion" value="reabrir" className="btn-secundario !py-1">Reabrir los tildados</button>
+          <span className="text-xs text-gray-500">Un ingreso cerrado no se modifica ni se recalcula su merma.</span>
+        </form>
+      )}
       <TablaVistas
         datos={vistas}
-        columnas={COLUMNAS}
+        columnas={puedeCerrar ? [{ clave: "sel", titulo: "", fija: true }, ...COLUMNAS] : COLUMNAS}
         vacio={<Vacio>No hay ingresos con esos filtros.</Vacio>}
         filas={ingresos.map((i) => {
           const n = (x: { toString(): string } | null | undefined) => (x == null ? cel("—", null) : cel(num(x.toString()), Number(x.toString())));
@@ -153,6 +165,8 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
           return {
             id: i.id, clase: i.anulado ? "opacity-50 line-through" : undefined,
             celdas: {
+              sel: cel(i.anulado ? <span className="text-xs text-gray-400">—</span> : <input type="checkbox" name="ingreso" value={i.id} form="cerrarIngresos" className="h-4 w-4 accent-marca-600" aria-label={`Tildar ${numeroIngreso(i.numero)}`} />, null),
+              cerrado: cel(i.cerrado ? <Insignia color="gray">🔒 Cerrado</Insignia> : "", i.cerrado ? 1 : 0),
               numero: cel(<Link className="whitespace-nowrap text-marca-700 hover:underline" href={`/planta/${i.id}`}>{numeroIngreso(i.numero)}</Link>, i.numero),
               fecha: cel(<span className="whitespace-nowrap">{fecha(i.fecha)}</span>, i.fecha),
               cereal: cel(i.producto.nombre), productor: cel(i.productor.razonSocial),

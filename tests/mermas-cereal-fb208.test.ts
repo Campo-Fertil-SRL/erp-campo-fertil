@@ -79,3 +79,25 @@ describe("FB-212: solo los cereales en Planta", () => {
     expect(nombres).not.toContain("Broza FB-212");
   });
 });
+
+describe("FB-230: ingresos cerrados", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  it("no se editan ni anulan, no entran en el recálculo de mermas; se pueden reabrir", async () => {
+    const { recalcularMermas } = await import("@/lib/planta/mermas");
+    const { cerrarIngresos, anularIngreso } = await import("@/lib/planta/servicio");
+    const cer = await prisma.productoCarga.upsert({ where: { nombre: "Cereal FB-230" }, update: {}, create: { nombre: "Cereal FB-230" } });
+    const cli = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
+    const ent = { fecha: "2026-11-02", productoId: String(cer.id), productorId: String(cli.id), operacion: "ACOPIO", kgSinMerma: "30000", mermaKg: "100", humedad: "19,4", humedadFinal: "11,9", tipoCambio: "1000" };
+    const r = await guardarIngreso(ent as never, null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    await guardarMermasCereal(cer.id, { manipuleo: "0,10" }, actor);
+    expect((await recalcularMermas(actor, false)).cantidad).toBe(1);
+    expect(await cerrarIngresos([r.id], true, actor)).toBe(1);
+    expect((await recalcularMermas(actor, false)).cantidad).toBe(0);
+    expect(await guardarIngreso({ ...ent, mermaKg: "200" } as never, r.id, actor)).toMatchObject({ ok: false, errores: { _: expect.stringContaining("cerrado") } });
+    expect(await anularIngreso(r.id, "x", actor)).toMatchObject({ ok: false });
+    expect(await cerrarIngresos([r.id], false, actor)).toBe(1);
+    expect(await guardarIngreso({ ...ent, mermaKg: "200" } as never, r.id, actor)).toMatchObject({ ok: true });
+  });
+});

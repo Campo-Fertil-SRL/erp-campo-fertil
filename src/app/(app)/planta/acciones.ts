@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularIngreso, completarMermas, sincronizarCosechas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
+import { anularIngreso, cerrarIngresos, completarMermas, sincronizarCosechas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
 import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
@@ -91,4 +91,23 @@ export async function traerCosechasAccion() {
   revalidatePath("/cosechas");
   const msg = `Cosechas desde ingresos a planta: ${r.con}.${r.faltan.length ? ` Sin cosecha (${r.faltan.length}): ${r.faltan.join(" · ")}` : ""}`;
   redirect(`/cosechas?ok=${encodeURIComponent(msg)}`);
+}
+
+/** FB-230: cierra o reabre un ingreso desde su ficha. */
+export async function cerrarIngresoAccion(id: number, cerrar: boolean) {
+  const u = await requerirPermiso("planta.editar");
+  await cerrarIngresos([id], cerrar, u.id);
+  revalidatePath("/planta");
+  redirect(`/planta/${id}?ok=${cerrar ? "cerrado" : "reabierto"}`);
+}
+
+/** FB-230: cierra o reabre los ingresos tildados en la lista. */
+export async function cerrarIngresosAccion(f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const cerrar = String(f.get("accion") ?? "cerrar") === "cerrar";
+  const n = await cerrarIngresos(f.getAll("ingreso").map(Number), cerrar, u.id);
+  const volver = String(f.get("volver") ?? "/planta");
+  const destino = volver.startsWith("/planta") ? volver.replace(/[?&]ok=[^&]*/, "") : "/planta";
+  revalidatePath("/planta");
+  redirect(`${destino}${destino.includes("?") ? "&" : "?"}cerrados=${encodeURIComponent(`${n} ingreso(s) ${cerrar ? "cerrado(s)" : "reabierto(s)"}.`)}`);
 }

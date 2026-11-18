@@ -9,9 +9,9 @@ import { opcionesIngreso } from "@/lib/planta/consultas";
 import { numeroIngreso } from "@/lib/planta/servicio";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { FormIngreso } from "../FormIngreso";
-import { anularIngresoAccion, guardarIngresoAccion } from "../acciones";
+import { anularIngresoAccion, cerrarIngresoAccion, guardarIngresoAccion } from "../acciones";
 
-const MSJ: Record<string, string> = { creado: "Ingreso guardado.", editado: "Cambios guardados.", anulado: "Ingreso anulado." };
+const MSJ: Record<string, string> = { creado: "Ingreso guardado.", editado: "Cambios guardados.", anulado: "Ingreso anulado.", cerrado: "Ingreso cerrado: ya no se modifica ni se recalcula su merma.", reabierto: "Ingreso reabierto: se puede modificar." };
 
 export default async function FichaIngreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
@@ -35,6 +35,11 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
     <>
       <Encabezado titulo={`Ingreso ${numeroIngreso(i.numero)}`} subtitulo={`${fecha(i.fecha)} · ${i.producto.nombre} · ${i.productor.razonSocial}${i.anulado ? " · ANULADO" : ""}`} volver="/planta">
         {i.anulado && <Insignia color="red">Anulado</Insignia>}
+        {/* FB-230: cerrar / reabrir */}
+        {i.cerrado && <Insignia color="gray">🔒 Cerrado</Insignia>}
+        {!i.anulado && tienePermiso(u, "planta.editar") && (
+          <form action={cerrarIngresoAccion.bind(null, i.id, !i.cerrado)}><button className={i.cerrado ? "btn-secundario" : "btn-primario"}>{i.cerrado ? "Reabrir ingreso" : "🔒 Cerrar ingreso"}</button></form>
+        )}
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
@@ -43,8 +48,10 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
       {i.cosecha?.activo ? <p className="mb-3 text-sm">Cosecha: <Link className="text-marca-700 hover:underline" href={`/cosechas/${i.cosecha.id}`}>{i.cosecha.siembra.nombre}</Link> (el precio se completa en la cosecha)</p>
         : !i.anulado && i.operacion === "PROPIO" && <Aviso tipo="info">{i.loteId ? `No hay una siembra de ${i.producto.nombre.toLowerCase()} en ese lote: la cosecha no se registró. Cargá la siembra (o vinculá el cultivo con el cereal en Cultivos) y volvé a guardar el ingreso.` : i.campoId ? `Elegí el lote: en ese campo no hay una sola siembra de ${i.producto.nombre.toLowerCase()} para registrar la cosecha.` : "Elegí el campo y el lote para que el ingreso registre la cosecha."}</Aviso>}
       {i.viaje && <p className="mb-3 text-sm">Viaje: <Link className="text-marca-700 hover:underline" href={`/viajes/${i.viaje.id}`}>{numeroViaje(i.viaje.numero)}</Link> (flete, tarifa y facturación del flete)</p>}
-      {puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
-      {!i.anulado && tienePermiso(u, "planta.anular") && (
+      {i.cerrado && <Aviso tipo="info">Ingreso cerrado{i.cerradoEn ? ` el ${fecha(i.cerradoEn)}` : ""}: no se puede modificar ni anular y su merma no se recalcula. Para corregirlo, «Reabrir ingreso».</Aviso>}
+      {puedeEditar && i.cerrado ? <fieldset disabled className="contents"><FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /></fieldset>
+        : puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {!i.anulado && !i.cerrado && tienePermiso(u, "planta.anular") && (
         <form action={anularIngresoAccion.bind(null, i.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el ingreso (deja de sumar stock y servicios)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
           <button className="btn-peligro">Anular</button>

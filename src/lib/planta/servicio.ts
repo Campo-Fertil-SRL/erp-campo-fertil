@@ -92,6 +92,7 @@ export async function guardarIngreso(x: EntradaIngreso, ingresoId: number | null
     const actual = ingresoId ? await tx.ingresoPlanta.findUnique({ where: { id: ingresoId } }) : null;
     if (ingresoId && !actual) return { ok: false as const, errores: { _: "Ingreso inexistente" } };
     if (actual?.anulado) return { ok: false as const, errores: { _: "El ingreso está anulado" } };
+    if (actual?.cerrado) return { ok: false as const, errores: { _: "El ingreso está cerrado: reabrilo para modificarlo" } }; // FB-230
     const ref: Errores = {};
     if (!(await tx.productoCarga.findFirst({ where: { id: productoId!, activo: true } }))) ref.productoId = "Cereal inválido";
     if (!(await tx.cliente.findFirst({ where: { id: productorId!, OR: [{ activo: true }, { id: actual?.productorId ?? 0 }] } }))) ref.productorId = "Productor inválido";
@@ -198,6 +199,7 @@ export async function anularIngreso(ingresoId: number, motivo: string, usuarioId
   if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo" };
   const i = await prisma.ingresoPlanta.findUnique({ where: { id: ingresoId } });
   if (!i || i.anulado) return { ok: false as const, error: "Ingreso inexistente o ya anulado" };
+  if (i.cerrado) return { ok: false as const, error: "El ingreso está cerrado: reabrilo para anularlo" }; // FB-230
   const g = await prisma.$transaction(async (tx) => {
     const g = await tx.ingresoPlanta.update({ where: { id: ingresoId }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 500) } });
     await sincronizarCosecha(tx, ingresoId); // FB-201: su cosecha se da de baja
@@ -242,7 +244,7 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
   if (Object.values(nuevos).every((v) => v === null) && tc === null) return { ok: true as const, cambiados: 0 };
   const alicuota = await parametroNumero("IVA_SERVICIOS_PLANTA", 21);
   return prisma.$transaction(async (tx) => {
-    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false, estadoServicios: { not: ESTADO_INTERNO } } });
+    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: ids }, anulado: false, cerrado: false, estadoServicios: { not: ESTADO_INTERNO } } });
     for (const i of ingresos) {
       const vale = (n: number | null, actual: { toString(): string } | null) => (n !== null ? n : actual === null ? null : Number(actual.toString()));
       const precios = {
@@ -269,7 +271,7 @@ export async function cambiarPreciosServicios(ids: number[], x: { precioParitari
  * merma). Auditado, en una transacción. Sin `aplicar`, solo cuenta.
  */
 export async function completarMermas(usuarioId: number, aplicar: boolean) {
-  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, mermaKg: 0, humedad: { not: null } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, humedad: true, humedadFinal: true, mermaKg: true, kgConMerma: true, producto: { select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } } });
+  const candidatos = await prisma.ingresoPlanta.findMany({ where: { anulado: false, cerrado: false, mermaKg: 0, humedad: { not: null } }, select: { id: true, numero: true, kgSinMerma: true, puntos: true, humedad: true, humedadFinal: true, mermaKg: true, kgConMerma: true, producto: { select: { humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } } } });
   const cambios = candidatos.map((i) => ({ i, merma: mermaPropuesta(i.kgSinMerma, Number(i.humedad!.toString()), i.humedadFinal === null ? null : Number(i.humedadFinal.toString()), i.puntos ? new Decimal(i.puntos.toString()) : null, reglasDe(i.producto)).kg })).filter((c) => c.merma > 0 && c.merma < c.i.kgSinMerma);
   if (!aplicar) return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
   await prisma.$transaction(async (tx) => {
@@ -279,4 +281,21 @@ export async function completarMermas(usuarioId: number, aplicar: boolean) {
     }
   }, { timeout: 120000 });
   return { cantidad: cambios.length, kg: cambios.reduce((a, c) => a + c.merma, 0) };
+}
+
+/**
+ * FB-230: cierra o reabre ingresos. Cerrado: no se edita ni se anula, no entra en el recálculo de mermas ni en el
+ * cambio de precios de servicios. Auditado.
+ */
+export async function cerrarIngresos(ids: number[], cerrar: boolean, usuarioId: number) {
+  const lista = [...new Set(ids)].filter((x) => Number.isInteger(x) && x > 0);
+  if (!lista.length) return 0;
+  return prisma.$transaction(async (tx) => {
+    const ingresos = await tx.ingresoPlanta.findMany({ where: { id: { in: lista }, anulado: false, cerrado: !cerrar }, select: { id: true } });
+    for (const i of ingresos) {
+      await tx.ingresoPlanta.update({ where: { id: i.id }, data: { cerrado: cerrar, cerradoEn: cerrar ? new Date() : null } });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, antes: { cerrado: !cerrar }, despues: { cerrado: cerrar } }, tx);
+    }
+    return ingresos.length;
+  });
 }
