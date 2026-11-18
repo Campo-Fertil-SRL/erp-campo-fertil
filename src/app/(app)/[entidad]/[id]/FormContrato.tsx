@@ -44,8 +44,9 @@ export function FormContrato({ accion, inicial, razones, editando, cancelarHref 
           </select>
         </label>
         {campo("hectareas", "Hectáreas", { inputMode: "decimal", placeholder: "Vacío: todo el campo" })}
-        {sel("forma", "Forma *", [{ valor: "MONTO_HA", etiqueta: "Monto por ha" }, { valor: "GRANO_HA", etiqueta: "Grano por ha (quintales)" }, { valor: "CARNE_HA", etiqueta: "Kilos de carne por ha" }], "Seleccionar…", setForma)}
-        {campo("valorHa", "Valor por ha (por campaña) *", { inputMode: "decimal" })}
+        {sel("forma", "Forma *", [{ valor: "MONTO_HA", etiqueta: "Monto por ha" }, { valor: "GRANO_HA", etiqueta: "Grano por ha (quintales)" }, { valor: "CARNE_HA", etiqueta: "Kilos de carne por ha" }, { valor: "PCT_COSECHA", etiqueta: "% de cosecha" }], "Seleccionar…", setForma)}
+        {campo("valorHa", forma === "PCT_COSECHA" ? "% acordado de la cosecha *" : "Valor por ha (por campaña) *", { inputMode: "decimal" })}
+        {forma === "PCT_COSECHA" && <p className="text-xs text-gray-600 sm:col-span-2">Se paga: rendimiento del campo (t/ha) × ha contratadas × % acordado × precio del cereal (el cargado en la cosecha o, si no tiene, la pizarra). Los pagos se cargan en pesos.</p>}
         {forma === "MONTO_HA" && sel("moneda", "Moneda *", [{ valor: "ARS", etiqueta: "Pesos" }, { valor: "USD", etiqueta: "Dólares (USD)" }], "Seleccionar…")}
         {forma === "GRANO_HA" && sel("grano", "Grano *", [{ valor: "SOJA", etiqueta: "Soja" }, { valor: "MAIZ", etiqueta: "Maíz" }, { valor: "TRIGO", etiqueta: "Trigo" }, { valor: "GIRASOL", etiqueta: "Girasol" }, { valor: "SORGO", etiqueta: "Sorgo" }], "Seleccionar…")}
         {campo("referencia", "Contrato / referencia", { maxLength: 120 })}

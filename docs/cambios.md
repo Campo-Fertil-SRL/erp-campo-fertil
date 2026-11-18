@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.59.5 — Contratos a «% de cosecha» (2026-11-18)
+- **Nueva forma de pago del contrato: «% de cosecha»** (FB-219). Se carga el % acordado. El costo de la campaña es **rendimiento del campo (t/ha) × ha contratadas × % acordado × precio del cereal**: el rendimiento sale de las cosechas de la campaña en ese campo (toneladas / ha sembradas, de cada cultivo; con varios cultivos, cada uno según sus hectáreas) y el precio es el cargado en la cosecha o, si no tiene, la pizarra del grano. Mientras no haya cosecha el costo queda en 0 con la aclaración. Los pagos de estos contratos se cargan en pesos y se descuentan de ese total.
+- También se puede importar en la planilla de campos con la forma «% de cosecha».
+
 ## v0.59.4 — Viajes pendientes aparte y Rto / CTG en la liquidación (2026-11-18)
 - **Apartado «Viajes pendientes de completar»** (FB-217): en el Tablero de transporte, un recuadro propio con todos los viajes en curso a los que les falta algún dato (también los de fleteros): fecha, viaje (y patente), chofer o fletero, origen, destino, qué falta y el botón «Completar». En la tabla de camiones queda solo la marca «Pendiente de completar», que lleva al apartado.
 - **Rto / CTG en la liquidación** (FB-218): columna nueva en la pantalla de la liquidación y en su PDF.

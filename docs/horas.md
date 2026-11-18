@@ -349,6 +349,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-17 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.59.3: FB-216 botón Recalcular |
 | 2026-11-17 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.59.3 |
 | 2026-11-18 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.59.4: FB-217 pendientes aparte y FB-218 Rto/CTG en liquidación |
+| 2026-11-18 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.59.5: FB-219 contratos a % de cosecha |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
