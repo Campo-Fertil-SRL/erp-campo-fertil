@@ -13,6 +13,7 @@ export const TIPOS_COTIZACION = {
   TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
   GIRASOL: { etiqueta: "Girasol (pizarra Rosario)", unidad: "$ por tonelada" },
   SORGO: { etiqueta: "Sorgo (pizarra Rosario)", unidad: "$ por tonelada" },
+  CARNE_DIA: { etiqueta: "Índice novillo del día (MAG)", unidad: "$ por kg" }, // FB-224: el de cada día de remate (referencia)
   CARNE: { etiqueta: "Índice novillo (MAG, del mes)", unidad: "$ por kg" }, // FB-191: se guarda con fecha del último día del mes
 } as const;
 export type TipoCotizacion = keyof typeof TIPOS_COTIZACION;
@@ -297,18 +298,34 @@ async function bajar(url: string, tipo: "json" | "texto", extra: Record<string, 
 
 
 /**
+ * FB-224: el índice de cada día de la tabla del MAG (fecha, cabezas, importe, índice). Los días sin índice («- *»,
+ * «Falta Cerrar») no se toman.
+ */
+export function interpretarNovilloDias(html: string): { fecha: Date; valor: Decimal }[] {
+  const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  const filas: { fecha: Date; valor: Decimal }[] = [];
+  for (const m of texto.matchAll(/(\d{1,2})\/(\d{1,2})\/(\d{4}) [\d.]+ [\d.]+,\d{2} (\d{1,3}(?:\.\d{3})*,\d{3})\b/g)) {
+    const valor = new Decimal(m[4].replace(/\./g, "").replace(",", "."));
+    if (valor.gt(0) && valor.lt(1e6)) filas.push({ fecha: new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])), valor });
+  }
+  return filas;
+}
+
+/**
  * FB-222: el MAG muestra de entrada solo el día de hoy; su formulario deja pedir un período (txtFechaIni / txtFechaFin,
  * dd/mm/aaaa, por POST). Se pide el mes entero (el actual, hasta hoy) y se toma el índice de «Totales», con fecha del
  * último día de ese mes.
  */
-export async function traerNovilloMes(anio: number, mes: number, hoy = new Date()): Promise<{ fecha: Date; valor: Decimal }> {
+export async function traerNovilloMes(anio: number, mes: number, hoy = new Date()): Promise<{ fecha: Date; valor: Decimal; dias: { fecha: Date; valor: Decimal }[] }> {
   const p2 = (n: number) => String(n).padStart(2, "0");
   const fin = new Date(Date.UTC(anio, mes, 0));
   const hasta = fin.getTime() > dia(hoy).getTime() ? dia(hoy) : fin;
   const cuerpo = new URLSearchParams({ ID: "", CP: "", FLASH: "", USUARIO: "SIN IDENTIFICAR", OPCIONMENU: "", OPCIONSUBMENU: "",
     txtFechaIni: `01/${p2(mes)}/${anio}`, txtFechaFin: `${p2(hasta.getUTCDate())}/${p2(mes)}/${anio}` });
-  const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto", {}, cuerpo)));
-  return { fecha: fin, valor: k.valor };
+  const html = String(await bajar(FUENTE_NOVILLO, "texto", {}, cuerpo));
+  const dias = interpretarNovilloDias(html); // FB-224: el día a día
+  const k = interpretarIndiceNovillo(html); // el del mes: «Totales» (promedio ponderado por cabezas)
+  return { fecha: fin, valor: k.valor, dias };
 }
 
 /** FB-222: índice novillo de cada mes del rango (también el actual, parcial). Devuelve lo nuevo y los meses sin dato. */
@@ -319,7 +336,11 @@ export async function traerNovilloRango(desde: Date, hasta: Date, hoy = new Date
   const r = await Promise.allSettled(meses.map(([a, m]) => traerNovilloMes(a, m, hoy)));
   for (const [i, x] of r.entries()) {
     const nombre = `${String(meses[i][1]).padStart(2, "0")}/${meses[i][0]}`;
-    if (x.status === "fulfilled") { nuevos += await guardar("CARNE", [x.value], "MAG"); textos.push(`${nombre}: ${x.value.valor.toString()}`); }
+    if (x.status === "fulfilled") {
+      nuevos += await guardar("CARNE", [x.value], "MAG");
+      if (x.value.dias.length) await guardar("CARNE_DIA", x.value.dias, "MAG");
+      textos.push(`${nombre}: ${x.value.valor.toString()} (promedio de ${x.value.dias.length} día(s))`);
+    }
     else errores.push(`${nombre}: ${(x.reason as Error)?.message ?? x.reason}`);
   }
   return { meses: meses.length, nuevos, textos, errores };

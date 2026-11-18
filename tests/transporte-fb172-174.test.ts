@@ -203,3 +203,14 @@ describe("FB-223: pizarra de días anteriores (consulta de la Bolsa)", () => {
     expect(fuentePizarraHistorica("SOJA", new Date("2026-10-30T00:00:00Z"), new Date("2026-10-31T00:00:00Z"))).toContain("product=13&type=any&date_start=2026-10-30&date_end=2026-10-31");
   });
 });
+
+describe("FB-224: índice novillo día a día y el del mes («Totales»)", () => {
+  it("toma cada día con índice (no «- *» ni «Falta Cerrar») y el promedio de Totales", async () => {
+    const { interpretarNovilloDias } = await import("@/lib/cotizaciones");
+    const f = (d: string, c: string, i: string, ind: string) => `<tr><td>${d}</td><td>${c}</td><td>${i}</td><td>${ind}</td><td></td></tr>`;
+    const html = `<table>${f("Vi 06/11/2026", "4.792", "7.424.923.150,00", "4.230,476")}${f("Mi 11/11/2026", "3.120", "4.521.124.300,00", "- *")}${f("Ma 17/11/2026", "10.286", "16.201.900.250,00", "4.125,865")}${f("Mi 18/11/2026", "3.985", "4.298.343.300,00", "Falta Cerrar")}
+      <tr><td>Totales</td><td>53.980</td><td>84.894.886.150,00</td><td>4.196,422</td></tr></table>`;
+    expect(interpretarNovilloDias(html).map((x) => [x.fecha.toISOString().slice(0, 10), x.valor.toString()])).toEqual([["2026-11-06", "4230.476"], ["2026-11-17", "4125.865"]]);
+    expect(interpretarIndiceNovillo(html).valor.toString()).toBe("4196.422");
+  });
+});
