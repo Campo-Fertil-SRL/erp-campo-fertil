@@ -192,3 +192,14 @@ describe("FB-222: índice novillo de un mes pedido al formulario del MAG", () =>
     expect(pedidos[1]).toContain("txtFechaFin=18%2F11%2F2026");
   });
 });
+
+describe("FB-223: pizarra de días anteriores (consulta de la Bolsa)", () => {
+  it("lee los datos del gráfico de la página (fecha y $/t) y arma la consulta de cada cereal", async () => {
+    const { interpretarPizarraHistorica, fuentePizarraHistorica } = await import("@/lib/cotizaciones");
+    const html = `<script>{"x":1,"app_prices":{"show_usd":null,"plot":{"type":"pizarra","precision":"day","average":null,"data":[{"x":"2026-10-30","y":312500,"y_usd":204.92},{"x":"2026-10-29","y":null}],"days":2}},"language":"es"}</script>`;
+    const r = interpretarPizarraHistorica(html);
+    expect(r.map((f) => [f.fecha.toISOString().slice(0, 10), f.valor.toString()])).toEqual([["2026-10-30", "312500"]]);
+    expect(() => interpretarPizarraHistorica("<html>sin datos</html>")).toThrow(/precios/);
+    expect(fuentePizarraHistorica("SOJA", new Date("2026-10-30T00:00:00Z"), new Date("2026-10-31T00:00:00Z"))).toContain("product=13&type=any&date_start=2026-10-30&date_end=2026-10-31");
+  });
+});

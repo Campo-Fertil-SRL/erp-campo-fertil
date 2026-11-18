@@ -123,6 +123,39 @@ export function valuar(
 
 export const FUENTE_DOLAR = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
 export const FUENTE_PIZARRA = "https://www.cac.bcr.com.ar/es/precios-de-pizarra";
+/** FB-223: consulta de precios de días anteriores de la Cámara Arbitral (BCR): un cereal por consulta. */
+export const PRODUCTO_BCR: Record<Grano, number> = { TRIGO: 8, MAIZ: 3, GIRASOL: 9, SOJA: 13, SORGO: 6 };
+const isoDia = (f: Date) => f.toISOString().slice(0, 10);
+export const fuentePizarraHistorica = (g: Grano, desde: Date, hasta: Date) =>
+  `${FUENTE_PIZARRA}/consultas?product=${PRODUCTO_BCR[g]}&type=any&date_start=${isoDia(desde)}&date_end=${isoDia(hasta)}&year=&month=&period=day&op=Filtrar`;
+
+/**
+ * FB-223: la consulta trae los precios en los datos del gráfico de la página («app_prices» → «plot» → «data»: una
+ * fila por día con «x» = fecha AAAA-MM-DD e «y» = $ por tonelada; pizarra o, si ese día no se fijó, el estimativo).
+ */
+export function interpretarPizarraHistorica(html: string): { fecha: Date; valor: Decimal }[] {
+  const i = html.indexOf('"app_prices"');
+  if (i < 0) throw new Error("no se encontraron los precios en la consulta de la Bolsa");
+  const m = /"data":(\[[^\]]*\])/.exec(html.slice(i, i + 20000));
+  if (!m) throw new Error("no se encontraron los precios en la consulta de la Bolsa");
+  const filas = JSON.parse(m[1]) as { x?: string; y?: number | string | null }[];
+  return filas.filter((f) => f.x && /^\d{4}-\d{2}-\d{2}$/.test(f.x) && f.y !== null && f.y !== undefined && Number(f.y) > 0)
+    .map((f) => ({ fecha: new Date(`${f.x}T00:00:00Z`), valor: new Decimal(String(f.y)) }));
+}
+
+/** FB-223: pizarra de cada cereal en un rango de fechas (una consulta por cereal). */
+export async function traerPizarraRango(desde: Date, hasta: Date): Promise<{ nuevos: number; textos: string[]; errores: string[] }> {
+  let nuevos = 0; const textos: string[] = [], errores: string[] = [];
+  const r = await Promise.allSettled(GRANOS.map(async (g) => {
+    const filas = interpretarPizarraHistorica(String(await bajar(fuentePizarraHistorica(g, desde, hasta), "texto")));
+    return { g, n: filas.length ? await guardar(g, filas, "BCR") : 0, dias: filas.length };
+  }));
+  r.forEach((x, k) => {
+    if (x.status === "fulfilled") { nuevos += x.value.n; textos.push(`${NOMBRE_GRANO[x.value.g]} ${x.value.dias} día(s)`); }
+    else errores.push(`${NOMBRE_GRANO[GRANOS[k]]}: ${(x.reason as Error)?.message ?? x.reason}`);
+  });
+  return { nuevos, textos, errores };
+}
 export const FUENTE_DIVISA = "https://www.bna.com.ar/Personas";
 /** FB-191: Índice Novillo del Mercado Agroganadero (Cañuelas). Se toma el del mes (fila «Totales»). */
 export const FUENTE_NOVILLO = "https://www.mercadoagroganadero.com.ar/dll/hacienda2.dll/haciinfo000013";
