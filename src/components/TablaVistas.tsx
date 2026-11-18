@@ -48,6 +48,20 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
   const [panel, setPanel] = useState<"columnas" | "guardar" | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const cargado = useRef(false);
+  // FB-229: renglones elegidos con Ctrl + clic (Cmd + clic en Mac): abajo, la suma de cada columna numérica
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setSel(new Set()); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
+  const clicFila = (e: React.MouseEvent, id: string) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    if ((e.target as HTMLElement).closest("a, button, input, select, label")) return; // Ctrl + clic en un enlace lo sigue abriendo aparte
+    e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  };
 
   // Sin vista elegida: se recuerda en este navegador cómo la dejó el usuario (no reemplaza a las vistas guardadas)
   useEffect(() => {
@@ -154,16 +168,35 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
             </thead>
             <tbody>
               {ordenadas.map((f) => (
-                <tr key={f.id} className={f.clase}>
+                <tr key={f.id} className={`${f.clase ?? ""} ${sel.has(String(f.id)) ? "!bg-marca-100" : ""}`} aria-selected={sel.has(String(f.id))} onClick={(e) => clicFila(e, String(f.id))}>
                   {visibles.map((c) => <td key={c.clave} className={`${c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""} ${c.clase ?? ""}`}>{f.celdas[c.clave]?.v ?? "—"}</td>)}
                 </tr>
               ))}
             </tbody>
-            {totales && <tfoot className="sticky bottom-0 bg-white"><tr className="border-t-2 font-semibold">{visibles.map((c) => <td key={c.clave} className={c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""}>{totales[c.clave] ?? ""}</td>)}</tr></tfoot>}
+            {(totales || sel.size > 0) && (
+              <tfoot className="sticky bottom-0 bg-white">
+                {totales && <tr className="border-t-2 font-semibold">{visibles.map((c) => <td key={c.clave} className={c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""}>{totales[c.clave] ?? ""}</td>)}</tr>}
+                {sel.size > 0 && (() => {
+                  const elegidas = ordenadas.filter((f) => sel.has(String(f.id)));
+                  return (
+                    <tr className="border-t-2 bg-marca-100 font-semibold">
+                      {visibles.map((c, i) => {
+                        if (i === 0) return <td key={c.clave} className="whitespace-nowrap">Seleccionados: {elegidas.length} <button type="button" className="ml-1 text-xs font-normal text-marca-700 underline" onClick={() => setSel(new Set())}>limpiar</button></td>;
+                        if (!c.numerica) return <td key={c.clave}></td>;
+                        const nums = elegidas.map((f) => f.celdas[c.clave]?.o).filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+                        const suma = nums.reduce((a, x) => a + x, 0);
+                        return <td key={c.clave} className="whitespace-nowrap text-right tabular-nums">{nums.length ? suma.toLocaleString("es-AR", { maximumFractionDigits: 2 }) : ""}</td>;
+                      })}
+                    </tr>
+                  );
+                })()}
+              </tfoot>
+            )}
           </table>
         </div>
       )}
       {pie && <div className="border-t border-gray-100 px-3 py-2 text-xs text-gray-500">{pie}</div>}
+      {filas.length > 1 && <div className="border-t border-gray-100 px-3 py-1.5 text-xs text-gray-400">Ctrl + clic en los renglones para sumarlos (abajo de la tabla). Esc para limpiar.</div>}
     </div>
   );
 }

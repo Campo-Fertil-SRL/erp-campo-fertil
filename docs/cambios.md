@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.60.0 — Sumar renglones elegidos con Ctrl + clic (2026-11-18)
+- **Ctrl + clic para sumar** (FB-229): en todas las tablas con «Columnas» (Ingresos y Egresos de planta, Viajes, Adelantos, Liquidaciones, maestros, etc.), Ctrl + clic (Cmd + clic en Mac) sobre los renglones los marca y abajo de la tabla aparece «Seleccionados: N» con la suma de cada columna numérica (ej. kg sin merma, merma y kg con merma de los ingresos elegidos). Otro Ctrl + clic lo desmarca; Esc o «limpiar» borra todo. Ctrl + clic sobre un enlace lo sigue abriendo en otra pestaña.
+
 ## v0.59.9 — Viajes pendientes de ingresar a planta (2026-11-18)
 - **Viajes pendientes de ingresar** (FB-228): en Planta → Ingresos, un recuadro con cuántos viajes marcados «Ingreso en planta» todavía no tienen su ingreso. Al abrirlo, la lista (fecha, viaje y patente, cereal, origen, chofer o fletero, CTG) con el botón «Cargar ingreso», que abre el ingreso con los datos del viaje.
 
