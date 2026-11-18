@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.59.9 — Viajes pendientes de ingresar a planta (2026-11-18)
+- **Viajes pendientes de ingresar** (FB-228): en Planta → Ingresos, un recuadro con cuántos viajes marcados «Ingreso en planta» todavía no tienen su ingreso. Al abrirlo, la lista (fecha, viaje y patente, cereal, origen, chofer o fletero, CTG) con el botón «Cargar ingreso», que abre el ingreso con los datos del viaje.
+
 ## v0.59.8 — CTG al cambiar de viaje en el ingreso (2026-11-18)
 - **Al cambiar de viaje se actualizan sus datos** (FB-227): en el ingreso a planta, si se elige un viaje y después se cambia por otro, el CTG, los kilos, la localidad y la fecha que había traído el primero se reemplazan por los del nuevo (antes quedaban los del primero). Lo escrito a mano no se toca.
 

@@ -9,6 +9,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { nombreEstadoServicio, OPERACIONES } from "@/lib/planta/calculos";
 import { completarMermas, numeroIngreso } from "@/lib/planta/servicio";
 import { completarMermasAccion } from "./acciones";
+import { numeroViaje } from "@/lib/viajes/calculos";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
@@ -67,6 +68,12 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
   const sel = (name: string, ops: { valor: string; etiqueta: string }[], ancho = "w-auto") => (
     <select name={name} defaultValue={sp[name] ?? ""} className={`input ${ancho}`}><option value="">Todos</option>{ops.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
   );
+  // FB-228: viajes marcados «Ingreso en planta» que todavía no tienen su ingreso
+  const sinIngresar = await prisma.viaje.findMany({
+    where: { vaAPlanta: true, estado: { not: "CANCELADO" }, ingresoPlanta: null },
+    include: { producto: { select: { nombre: true } }, origen: { select: { nombre: true } }, chofer: { select: { apellido: true, nombre: true } }, transportista: { select: { razonSocial: true } }, camion: { select: { patente: true, interno: true } } },
+    orderBy: [{ fecha: "asc" }, { numero: "asc" }], take: 300,
+  });
   const [ingresos, cereales, productores] = await Promise.all([
     prisma.ingresoPlanta.findMany({ where, include: { producto: true, productor: true, silo: true, viaje: { select: { numero: true } }, campo: { select: { nombre: true } }, lote: { select: { nombre: true } }, campania: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
@@ -106,6 +113,30 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
           { clave: "anulados", etiqueta: "Ver anulados", nodo: <label className="flex items-center gap-1 py-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label> },
         ]} />
       </div>
+      {/* FB-228: viajes pendientes de ingresar */}
+      {sinIngresar.length > 0 && (
+        <details className="tarjeta mb-4 border-amber-300 bg-amber-50 p-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-amber-900">{sinIngresar.length} viaje(s) pendiente(s) de ingresar a planta <span className="font-normal text-amber-800">(marcados «Ingreso en planta» y todavía sin su ingreso) — ver</span></summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="tabla text-sm">
+              <thead><tr><th>Fecha</th><th>Viaje</th><th>Cereal</th><th>Origen</th><th>Chofer / fletero</th><th>CTG / remito</th>{tienePermiso(u, "planta.crear") && <th></th>}</tr></thead>
+              <tbody>
+                {sinIngresar.map((x) => (
+                  <tr key={x.id}>
+                    <td className="whitespace-nowrap">{fecha(x.fecha)}</td>
+                    <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${x.id}`}>{numeroViaje(x.numero)}</Link>{x.camion && <span className="block text-xs text-gray-500">{x.camion.patente ?? x.camion.interno}</span>}</td>
+                    <td>{x.producto?.nombre ?? "—"}</td>
+                    <td>{x.origen.nombre}</td>
+                    <td>{x.chofer ? `${x.chofer.apellido}, ${x.chofer.nombre}` : x.transportista?.razonSocial ?? "—"}</td>
+                    <td>{x.cartaPorte ?? "—"}</td>
+                    {tienePermiso(u, "planta.crear") && <td><Link href={`/planta/nuevo?viaje=${x.id}`} className="btn-secundario !py-1 text-xs">Cargar ingreso</Link></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Kpi titulo="Ingresos" valor={validos.length} detalle={`${aPlanta.length} a planta · ${validos.length - aPlanta.length} directo`} />
         <Kpi titulo="Kg con merma a planta" valor={num(suma((i) => (i.directo ? 0 : i.kgConMerma)))} detalle={`${num(suma((i) => (i.directo ? 0 : i.mermaKg)))} kg de merma`} />
