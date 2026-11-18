@@ -9,6 +9,28 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { nombreEstadoServicio, OPERACIONES } from "@/lib/planta/calculos";
 import { completarMermas, numeroIngreso } from "@/lib/planta/servicio";
 import { completarMermasAccion } from "./acciones";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
+
+// FB-226: columnas del listado; las ocultas se agregan desde «Columnas» (se ordena por cualquiera y se guardan vistas)
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "numero", titulo: "N°", fija: true }, { clave: "fecha", titulo: "Fecha" }, { clave: "cereal", titulo: "Cereal" }, { clave: "productor", titulo: "Productor" },
+  { clave: "operacion", titulo: "De quién" }, { clave: "cp", titulo: "CP / CTG" }, { clave: "silo", titulo: "Silo" },
+  { clave: "kgDeclarado", titulo: "Kg decl.", numerica: true }, { clave: "kgSinMerma", titulo: "Kg s/merma", numerica: true }, { clave: "merma", titulo: "Merma", numerica: true },
+  { clave: "kgConMerma", titulo: "Kg c/merma", numerica: true }, { clave: "humedad", titulo: "Hum. %", numerica: true }, { clave: "puntos", titulo: "Puntos", numerica: true },
+  { clave: "servicios", titulo: "Servicios", numerica: true }, { clave: "estado", titulo: "Estado" },
+  { clave: "romaneo", titulo: "Romaneo", oculta: true }, { clave: "fechaCp", titulo: "Fecha CP", oculta: true }, { clave: "localidad", titulo: "Localidad", oculta: true },
+  { clave: "campo", titulo: "Campo", oculta: true }, { clave: "lote", titulo: "Lote", oculta: true }, { clave: "campania", titulo: "Campaña", oculta: true },
+  { clave: "viaje", titulo: "Viaje", oculta: true }, { clave: "transporte", titulo: "Transporte / chofer", oculta: true }, { clave: "patente", titulo: "Patente", oculta: true },
+  { clave: "directo", titulo: "Directo", oculta: true }, { clave: "kgConMermaDeclarado", titulo: "Kg c/merma decl.", numerica: true, oculta: true },
+  { clave: "mermaDeclarada", titulo: "Merma decl.", numerica: true, oculta: true }, { clave: "humedadFinal", titulo: "Se dejó en %", numerica: true, oculta: true },
+  { clave: "ph", titulo: "PH", numerica: true, oculta: true }, { clave: "factor", titulo: "Factor", numerica: true, oculta: true },
+  { clave: "usdParitaria", titulo: "Paritaria U$D", numerica: true, oculta: true }, { clave: "usdSecado", titulo: "Secado U$D", numerica: true, oculta: true },
+  { clave: "usdFumigacion", titulo: "Fumigación U$D", numerica: true, oculta: true }, { clave: "usdInhibidor", titulo: "Inhibidor U$D", numerica: true, oculta: true },
+  { clave: "totalUsd", titulo: "Total U$D", numerica: true, oculta: true }, { clave: "tipoCambio", titulo: "Dólar", numerica: true, oculta: true },
+  { clave: "factura", titulo: "Factura", oculta: true }, { clave: "observaciones", titulo: "Observaciones", oculta: true },
+];
 
 export const metadata = { title: "Planta · Ingresos" };
 const COLOR_OP: Record<string, string> = { PROPIO: "green", ACOPIO: "blue", COMPRA: "amber", CANJE: "purple" };
@@ -23,6 +45,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
     campo: ["campo"], lote: ["lote"], campania: ["campania"], silo: ["silo"], directo: ["directo"],
   }, ["fecha", "cereal", "productor", "operacion", "anulados"]);
   const sp = f.sp;
+  const vistas = await vistasPantalla(u, "planta", sp, "/planta"); // FB-226
   const ve = (k: string) => f.elegidos.includes(k);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : ini();
   const hasta = /^\d{4}-\d{2}-\d{2}$/.test(sp.hasta ?? "") ? sp.hasta! : new Date().toISOString().slice(0, 10);
@@ -45,7 +68,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
     <select name={name} defaultValue={sp[name] ?? ""} className={`input ${ancho}`}><option value="">Todos</option>{ops.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
   );
   const [ingresos, cereales, productores] = await Promise.all([
-    prisma.ingresoPlanta.findMany({ where, include: { producto: true, productor: true, silo: true, viaje: { select: { numero: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
+    prisma.ingresoPlanta.findMany({ where, include: { producto: true, productor: true, silo: true, viaje: { select: { numero: true } }, campo: { select: { nombre: true } }, lote: { select: { nombre: true } }, campania: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { ingresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
   ]);
@@ -89,34 +112,40 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
         <Kpi titulo="Kg declarados" valor={num(suma((i) => i.kgDeclarado ?? 0))} detalle={`Medido sin merma: ${num(suma((i) => i.kgSinMerma))}`} />
         <Kpi titulo="Servicios (final)" valor={pesos(suma((i) => Number(i.totalServicios)))} detalle={`U$D ${num(suma((i) => Number(i.totalUsd)).toFixed(2))}`} />
       </div>
-      <div className="tarjeta overflow-x-auto p-0">
-        {ingresos.length === 0 ? <div className="p-4"><Vacio>No hay ingresos con esos filtros.</Vacio></div> : (
-          <table className="tabla text-sm">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cereal</th><th>Productor</th><th>De quién</th><th>CP / CTG</th><th>Silo</th><th className="text-right">Kg decl.</th><th className="text-right">Kg s/merma</th><th className="text-right">Merma</th><th className="text-right">Kg c/merma</th><th className="text-right">Hum. %</th><th className="text-right">Puntos</th><th className="text-right">Servicios</th><th>Estado</th></tr></thead>
-            <tbody>
-              {ingresos.map((i) => (
-                <tr key={i.id} className={i.anulado ? "opacity-50 line-through" : ""}>
-                  <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/planta/${i.id}`}>{numeroIngreso(i.numero)}</Link></td>
-                  <td className="whitespace-nowrap">{fecha(i.fecha)}</td>
-                  <td>{i.producto.nombre}</td>
-                  <td>{i.productor.razonSocial}</td>
-                  <td><Insignia color={COLOR_OP[i.operacion]}>{OPERACIONES.find(([k]) => k === i.operacion)?.[1].split(" (")[0]}</Insignia>{i.directo && <span className="ml-1 text-xs text-gray-600">directo</span>}</td>
-                  <td className="text-xs">{[i.cartaPorte, i.ctg].filter(Boolean).join(" · ") || "—"}{i.viaje && <div className="text-gray-500">V-{String(i.viaje.numero).padStart(5, "0")}</div>}</td>
-                  <td>{i.silo?.nombre ?? "—"}</td>
-                  <td className="text-right">{i.kgDeclarado != null ? num(i.kgDeclarado) : "—"}</td>
-                  <td className="text-right">{num(i.kgSinMerma)}</td>
-                  <td className="text-right">{num(i.mermaKg)}</td>
-                  <td className="text-right font-medium">{num(i.kgConMerma)}</td>
-                  <td className="text-right">{i.humedad ? num(i.humedad.toString()) : "—"}</td>
-                  <td className="text-right">{i.puntos ? num(i.puntos.toString()) : "—"}</td>
-                  <td className="text-right">{Number(i.totalServicios) ? pesos(i.totalServicios) : "—"}</td>
-                  <td className="text-xs">{Number(i.totalUsd) ? nombreEstadoServicio(i.estadoServicios) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        columnas={COLUMNAS}
+        vacio={<Vacio>No hay ingresos con esos filtros.</Vacio>}
+        filas={ingresos.map((i) => {
+          const n = (x: { toString(): string } | null | undefined) => (x == null ? cel("—", null) : cel(num(x.toString()), Number(x.toString())));
+          const usd = (x: { toString(): string }) => (Number(x) ? cel(num(Number(x).toFixed(2)), Number(x)) : cel("—", null));
+          return {
+            id: i.id, clase: i.anulado ? "opacity-50 line-through" : undefined,
+            celdas: {
+              numero: cel(<Link className="whitespace-nowrap text-marca-700 hover:underline" href={`/planta/${i.id}`}>{numeroIngreso(i.numero)}</Link>, i.numero),
+              fecha: cel(<span className="whitespace-nowrap">{fecha(i.fecha)}</span>, i.fecha),
+              cereal: cel(i.producto.nombre), productor: cel(i.productor.razonSocial),
+              operacion: cel(<><Insignia color={COLOR_OP[i.operacion]}>{OPERACIONES.find(([k]) => k === i.operacion)?.[1].split(" (")[0]}</Insignia>{i.directo && <span className="ml-1 text-xs text-gray-600">directo</span>}</>, i.operacion),
+              cp: cel(<span className="text-xs">{[i.cartaPorte, i.ctg].filter(Boolean).join(" · ") || "—"}{i.viaje && <span className="block text-gray-500">V-{String(i.viaje.numero).padStart(5, "0")}</span>}</span>, [i.cartaPorte, i.ctg].filter(Boolean).join(" ") || null),
+              silo: cel(i.silo?.nombre ?? "—", i.silo?.nombre ?? null),
+              kgDeclarado: n(i.kgDeclarado), kgSinMerma: n(i.kgSinMerma), merma: n(i.mermaKg),
+              kgConMerma: cel(<span className="font-medium">{num(i.kgConMerma)}</span>, i.kgConMerma),
+              humedad: n(i.humedad), puntos: n(i.puntos),
+              servicios: Number(i.totalServicios) ? cel(pesos(i.totalServicios), Number(i.totalServicios)) : cel("—", null),
+              estado: cel(<span className="text-xs">{Number(i.totalUsd) ? nombreEstadoServicio(i.estadoServicios) : "—"}</span>, Number(i.totalUsd) ? nombreEstadoServicio(i.estadoServicios) : null),
+              romaneo: cel(i.romaneo ?? "—", i.romaneo), fechaCp: i.fechaCartaPorte ? cel(fecha(i.fechaCartaPorte), i.fechaCartaPorte) : cel("—", null),
+              localidad: cel(i.localidad ?? "—", i.localidad), campo: cel(i.campo?.nombre ?? i.campoTexto ?? "—", i.campo?.nombre ?? i.campoTexto),
+              lote: cel(i.lote?.nombre ?? "—", i.lote?.nombre ?? null), campania: cel(i.campania?.nombre ?? "—", i.campania?.nombre ?? null),
+              viaje: i.viaje ? cel(`V-${String(i.viaje.numero).padStart(5, "0")}`, i.viaje.numero) : cel("—", null),
+              transporte: cel([i.transporte, i.chofer].filter(Boolean).join(" · ") || "—", [i.transporte, i.chofer].filter(Boolean).join(" ") || null), patente: cel(i.patente ?? "—", i.patente),
+              directo: cel(i.directo ? "Sí" : "No"), kgConMermaDeclarado: n(i.kgConMermaDeclarado), mermaDeclarada: n(i.mermaDeclarada),
+              humedadFinal: n(i.humedadFinal), ph: n(i.ph), factor: n(i.factor),
+              usdParitaria: usd(i.usdParitaria), usdSecado: usd(i.usdSecado), usdFumigacion: usd(i.usdFumigacion), usdInhibidor: usd(i.usdInhibidor), totalUsd: usd(i.totalUsd),
+              tipoCambio: n(i.tipoCambio), factura: cel(i.numeroFactura ?? "—", i.numeroFactura), observaciones: cel(i.observaciones ?? "", i.observaciones),
+            },
+          };
+        })}
+      />
     </>
   );
 }
