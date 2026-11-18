@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.59.7 — Columnas en Ingresos a planta (2026-11-18)
+- **Columnas y orden en Ingresos a planta** (FB-226): la tabla tiene «Columnas» (agregar, sacar y mover, como en Viajes), orden tocando el título de cualquier columna y vistas guardadas. Columnas que se pueden agregar: romaneo, fecha de la CP, localidad, campo, lote, campaña, viaje, transporte / chofer, patente, directo, kg con merma y merma declarados, humedad a la que se dejó, PH, factor, cada servicio en U$D, total U$D, dólar, factura y observaciones.
+
 ## v0.59.6 — Pizarra e índice novillo de fechas anteriores (2026-11-18)
 - **Pizarra de días anteriores** (FB-223): «Traer cotizaciones de días anteriores» trae la pizarra de soja, maíz, trigo, girasol y sorgo de cada día del rango, desde la consulta de la Cámara Arbitral de la Bolsa de Rosario (si un día no hubo pizarra, el precio estimativo). Lo cargado a mano no se pisa.
 - **Índice novillo día a día** (FB-224): además del índice del mes (la fila «Totales» del MAG: el promedio del mes ponderado por cabezas, ej. 4.196,422), se guarda el índice de cada día de remate (columna nueva «Índice novillo del día» en Cotizaciones; los días sin índice, «- *» o «Falta cerrar», no se toman). Los contratos en carne se valúan con el del mes.
