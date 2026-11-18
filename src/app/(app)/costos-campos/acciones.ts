@@ -8,7 +8,7 @@ import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
 import { guardarContrato, quitarContrato } from "@/lib/agro/contratos";
-import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaRango } from "@/lib/cotizaciones";
+import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaRango, traerNovilloRango } from "@/lib/cotizaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -91,10 +91,12 @@ export async function traerDivisaAccion(_p: EstadoRapido, f: FormData): Promise<
     if (!/^\d{4}-\d{2}-\d{2}$/.test(hasta) || hasta < desde) return { mensaje: "La fecha «hasta» tiene que ser posterior", errores: { hasta: "Inválida" } };
     if ((dia(hasta).getTime() - dia(desde).getTime()) / 86400000 > 180) return { mensaje: "Elegí un rango de hasta 6 meses", errores: { desde: "Rango muy largo" } };
     // FB-200: además del divisa del rango, todo lo demás (dólar oficial con su historial, pizarra, índice novillo)
-    const [r, todo] = await Promise.all([traerDivisaRango(dia(desde), dia(hasta)), actualizarCotizaciones(true)]);
+    // FB-222: también el índice novillo de cada mes del rango
+    const [r, todo, nov] = await Promise.all([traerDivisaRango(dia(desde), dia(hasta)), actualizarCotizaciones(true), traerNovilloRango(dia(desde), dia(hasta))]);
     revalidatePath("/cotizaciones");
     const divisa = !r.dias ? "ya estaban todos los días" : r.errores.length === r.dias ? `no se pudo traer (${r.errores[0]})` : `${r.nuevos} día(s) nuevos de ${r.dias}${r.errores.length ? ` · sin cotización o sin respuesta: ${r.errores.length}` : ""}`;
-    const res = todo ? ` · Dólar oficial: ${todo.dolar} · Pizarra: ${todo.pizarra} · Índice novillo: ${todo.carne ?? "—"}` : "";
-    return { ok: r.errores.length < r.dias || !r.dias, mensaje: `Dólar divisa: ${divisa}${res}.` };
+    const novillo = [...nov.textos, ...nov.errores].join(" · ") || "—";
+    const res = todo ? ` · Dólar oficial: ${todo.dolar} · Pizarra: ${todo.pizarra} (solo el día: la de días anteriores se carga a mano)` : "";
+    return { ok: r.errores.length < r.dias || !r.dias, mensaje: `Dólar divisa: ${divisa}${res} · Índice novillo por mes: ${novillo}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }

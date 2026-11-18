@@ -141,6 +141,7 @@ export function interpretarIndiceNovillo(html: string): { fecha: Date; valor: De
   if (i < 0) throw new Error("no se encontró la fila «Totales» del índice novillo");
   const tramo = texto.slice(i, i + 300);
   const m = /\b\d{1,3}(?:\.\d{3})*,\d{3}\b/.exec(tramo); // el índice tiene 3 decimales (el importe, 2)
+  if (!m && /\bNAN\b/i.test(tramo.slice(0, 80))) throw new Error("todavía sin índice en ese período (el mercado no cerró)");
   if (!m) throw new Error("no se encontró el índice del mes en «Totales»");
   const valor = new Decimal(m[0].replace(/\./g, "").replace(",", "."));
   if (valor.lte(0) || valor.gt(1e6)) throw new Error("índice novillo fuera de rango");
@@ -247,10 +248,10 @@ async function guardar(tipo: string, filas: { fecha: Date; valor: Decimal }[], f
   return nuevos;
 }
 
-async function bajar(url: string, tipo: "json" | "texto", extra: Record<string, string> = {}) {
+async function bajar(url: string, tipo: "json" | "texto", extra: Record<string, string> = {}, cuerpo?: URLSearchParams) {
   let r: Response;
   try {
-    r = await fetch(url, { signal: AbortSignal.timeout(12000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9", ...extra }, cache: "no-store" });
+    r = await fetch(url, { ...(cuerpo ? { method: "POST", body: cuerpo } : {}), signal: AbortSignal.timeout(12000), headers: { ...(cuerpo ? { "Content-Type": "application/x-www-form-urlencoded" } : {}), "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 (ERP Campo Fertil)", Accept: tipo === "json" ? "application/json" : "text/html,application/xhtml+xml", "Accept-Language": "es-AR,es;q=0.9", ...extra }, cache: "no-store" });
   } catch (e) {
     // FB-195: el motivo real (sin respuesta, certificado, nombre del sitio…) para poder corregirlo
     const causa = (e as { cause?: { code?: string; message?: string } }).cause;
@@ -261,6 +262,35 @@ async function bajar(url: string, tipo: "json" | "texto", extra: Record<string, 
   return tipo === "json" ? r.json() : r.text();
 }
 
+
+/**
+ * FB-222: el MAG muestra de entrada solo el día de hoy; su formulario deja pedir un período (txtFechaIni / txtFechaFin,
+ * dd/mm/aaaa, por POST). Se pide el mes entero (el actual, hasta hoy) y se toma el índice de «Totales», con fecha del
+ * último día de ese mes.
+ */
+export async function traerNovilloMes(anio: number, mes: number, hoy = new Date()): Promise<{ fecha: Date; valor: Decimal }> {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const fin = new Date(Date.UTC(anio, mes, 0));
+  const hasta = fin.getTime() > dia(hoy).getTime() ? dia(hoy) : fin;
+  const cuerpo = new URLSearchParams({ ID: "", CP: "", FLASH: "", USUARIO: "SIN IDENTIFICAR", OPCIONMENU: "", OPCIONSUBMENU: "",
+    txtFechaIni: `01/${p2(mes)}/${anio}`, txtFechaFin: `${p2(hasta.getUTCDate())}/${p2(mes)}/${anio}` });
+  const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto", {}, cuerpo)));
+  return { fecha: fin, valor: k.valor };
+}
+
+/** FB-222: índice novillo de cada mes del rango (también el actual, parcial). Devuelve lo nuevo y los meses sin dato. */
+export async function traerNovilloRango(desde: Date, hasta: Date, hoy = new Date()): Promise<{ meses: number; nuevos: number; textos: string[]; errores: string[] }> {
+  const meses: [number, number][] = [];
+  for (let a = desde.getUTCFullYear(), m = desde.getUTCMonth() + 1; (a < hasta.getUTCFullYear() || (a === hasta.getUTCFullYear() && m <= hasta.getUTCMonth() + 1)) && meses.length < 24; m === 12 ? (a++, m = 1) : m++) meses.push([a, m]);
+  let nuevos = 0; const textos: string[] = [], errores: string[] = [];
+  const r = await Promise.allSettled(meses.map(([a, m]) => traerNovilloMes(a, m, hoy)));
+  for (const [i, x] of r.entries()) {
+    const nombre = `${String(meses[i][1]).padStart(2, "0")}/${meses[i][0]}`;
+    if (x.status === "fulfilled") { nuevos += await guardar("CARNE", [x.value], "MAG"); textos.push(`${nombre}: ${x.value.valor.toString()}`); }
+    else errores.push(`${nombre}: ${(x.reason as Error)?.message ?? x.reason}`);
+  }
+  return { meses: meses.length, nuevos, textos, errores };
+}
 
 /**
  * FB-198: dólar divisa de un rango de fechas (días hábiles; los que ya están no se vuelven a pedir), de a 6 consultas
@@ -297,10 +327,11 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
   // FB-195: todas las fuentes a la vez (antes una detrás de otra: si alguna no respondía, tardaba más de un minuto y
   // la pantalla no mostraba nada). Cada una informa su resultado aunque las demás fallen.
   const novillo = async () => {
+    // FB-222: el mes anterior (cerrado) y el actual (parcial), pidiendo cada mes al formulario del MAG
     try {
-      const k = interpretarIndiceNovillo(String(await bajar(FUENTE_NOVILLO, "texto")));
-      const n = await guardar("CARNE", [k], "MAG");
-      res.carne = `OK ${fmt(k.fecha)}: ${k.valor.toString()}${n ? "" : " (ya estaba)"}`;
+      const h = new Date();
+      const r = await traerNovilloRango(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 1, 1)), h, h);
+      res.carne = r.textos.length ? `OK ${r.textos.join(" · ")}${r.errores.length ? ` · ${r.errores.join(" · ")}` : ""}` : error(new Error(r.errores.join(" · ")));
     } catch (e) { res.carne = error(e); }
   };
   const dolar = async () => {

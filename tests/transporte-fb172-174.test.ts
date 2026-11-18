@@ -127,6 +127,8 @@ describe("FB-173: dólar divisa BNA e historial de precios de planta", () => {
     const r = interpretarIndiceNovillo(html);
     expect([r.fecha.toISOString().slice(0, 10), r.valor.toString()]).toEqual(["2026-10-31", "4186.564"]);
     expect(() => interpretarIndiceNovillo("<p>sin tabla 01/10/2026</p>")).toThrow(/Totales/);
+    // FB-222: el día de hoy sin cerrar trae «NAN» en Totales
+    expect(() => interpretarIndiceNovillo("<tr><td>Mi 18/11/2026</td><td>3.985</td><td>3.725.162.600,00</td><td>Falta Cerrar</td></tr><tr><td>Totales</td><td>3.985</td><td>3.725.162.600,00</td><td>NAN</td></tr>")).toThrow(/no cerró/);
     // Un pago de noviembre se valúa con el índice de octubre (mensual: no exige uno del mismo día)
     const t = new TablaCotizaciones([{ tipo: "CARNE", fecha: r.fecha, valor: r.valor }]);
     expect(t.exacta("CARNE", "2026-11-20")).toMatchObject({ valor: r.valor });
@@ -169,5 +171,24 @@ describe("FB-174: km del GPS sin viaje", () => {
     const p2 = await prepararImportacionKm([["Mes", "Camión", "Km"], ["09/2026", "AB121CD", "760"]]);
     expect((await confirmarImportacionKm(p2.filas, actor)).ok).toBe(true);
     expect(await prisma.kmDiarioEquipo.count()).toBe(0);
+  });
+});
+
+describe("FB-222: índice novillo de un mes pedido al formulario del MAG", () => {
+  it("pide del 1 al último día del mes (el actual, hasta hoy) por POST y guarda con fecha de fin de mes", async () => {
+    const { traerNovilloMes } = await import("@/lib/cotizaciones");
+    const original = globalThis.fetch;
+    const pedidos: string[] = [];
+    globalThis.fetch = (async (_u: string, o: RequestInit) => {
+      pedidos.push(String(o.body));
+      return new Response("<tr><td>Vi 30/10/2026</td><td>3.791</td><td>6.159.036.000,00</td><td>4.151,250</td></tr><tr><td>Totales</td><td>80.045</td><td>131.340.085.900,00</td><td>4.186,564</td></tr>", { status: 200 });
+    }) as typeof fetch;
+    try {
+      const r = await traerNovilloMes(2026, 10, new Date("2026-11-18T12:00:00Z"));
+      expect([r.fecha.toISOString().slice(0, 10), r.valor.toString()]).toEqual(["2026-10-31", "4186.564"]);
+      await traerNovilloMes(2026, 11, new Date("2026-11-18T12:00:00Z"));
+    } finally { globalThis.fetch = original; }
+    expect(pedidos[0]).toContain("txtFechaIni=01%2F10%2F2026"); expect(pedidos[0]).toContain("txtFechaFin=31%2F10%2F2026");
+    expect(pedidos[1]).toContain("txtFechaFin=18%2F11%2F2026");
   });
 });
