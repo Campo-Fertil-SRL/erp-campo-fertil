@@ -7,6 +7,7 @@ import { NIVELES, obtenerAlertas } from "@/lib/alertas";
 import { indicadoresAgro, indicadoresFinanzas, indicadoresTransporte, serieMensual, variacion } from "@/lib/tablero";
 import { reposicion } from "@/lib/compras/ordenes";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
+import { FranjaCotizaciones } from "@/components/FranjaCotizaciones";
 import { COLOR_COSTOS, COLOR_INGRESOS, GraficoLineas, GraficoResultado } from "@/components/Graficos";
 
 export const metadata = { title: "Dashboard" };
@@ -48,6 +49,7 @@ export default async function Dashboard() {
         <Link href="/alertas" className="btn-secundario">Alertas ({alertas.length}{criticas ? ` · ${criticas} importantes` : ""})</Link>
         {puede("reportes.ver") && <Link href="/reportes" className="btn-secundario">Reportes</Link>}
       </Encabezado>
+      <FranjaCotizaciones />
 
       {mes && mesAnt && serie && (
         <>
