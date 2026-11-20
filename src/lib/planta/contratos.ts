@@ -208,12 +208,12 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
       orderBy: [{ fecha: "asc" }, { id: "asc" }],
     }),
     prisma.contratoCereal.findMany({ where: { anulado: false }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
-    prisma.productoCarga.findMany({ where: { esCereal: true }, select: { id: true, nombre: true } }),
+    prisma.productoCarga.findMany({ select: { id: true, nombre: true, esCereal: true } }),
     cargarTabla(),
   ]);
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
   const productoDe = (c: (typeof cosechas)[number]) =>
-    c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
+    c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => p.esCereal && norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
   const prodPorId = new Map(productos.map((p) => [p.id, p]));
   // Tramos de cada contrato: toneladas con precio fijado (en $) y el resto «a fijar» (null: va a cotización)
   const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null }[] }[]>();
