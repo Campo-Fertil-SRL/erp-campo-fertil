@@ -4,19 +4,21 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { Encabezado, Vacio } from "@/components/ui";
 import { FormRapido } from "@/components/FormRapido";
-import { TIPOS_COTIZACION, actualizarCotizaciones, ultimaActualizacion, type TipoCotizacion } from "@/lib/cotizaciones";
+import { TIPOS_COTIZACION, actualizarCotizaciones, tiposPrecioManual, ultimaActualizacion, type TipoCotizacion } from "@/lib/cotizaciones";
 import { fecha, fechaHora, num } from "@/lib/formato";
 import { cargarCotizacionAccion, traerCotizacionesAccion, traerDivisaAccion } from "../costos-campos/acciones";
 
 export const metadata = { title: "Cotizaciones" };
 
-const TIPOS = Object.keys(TIPOS_COTIZACION) as TipoCotizacion[];
+const FIJOS = (Object.keys(TIPOS_COTIZACION) as TipoCotizacion[]).map((t) => ({ tipo: t as string, etiqueta: TIPOS_COTIZACION[t].etiqueta, unidad: TIPOS_COTIZACION[t].unidad }));
 
 export default async function Cotizaciones({ searchParams }: { searchParams: Promise<{ traidas?: string }> }) {
   const u = await requerirPermisoPagina("campos.ver");
   const sp = await searchParams;
   after(() => actualizarCotizaciones().catch(() => null));
   const puede = tienePermiso(u, "campos.editar");
+  // FB-231: además de las fijas, el precio manual de cada cereal sin pizarra (colza, arroz…)
+  const TIPOS = [...FIJOS, ...(await tiposPrecioManual())];
   const [ultima, filas] = await Promise.all([
     ultimaActualizacion(),
     prisma.cotizacion.findMany({ orderBy: { fecha: "desc" }, take: 60 * TIPOS.length }),
@@ -52,7 +54,7 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
         <div className="tarjeta mb-5 p-4">
           <p className="mb-2 text-sm font-medium text-marca-800">Cargar o corregir una cotización</p>
           <FormRapido accion={cargarCotizacionAccion} boton="Guardar" campos={[
-            { nombre: "tipo", etiqueta: "Cotización", tipo: "opcion", requerido: true, opciones: TIPOS.map((t) => ({ valor: t, etiqueta: `${TIPOS_COTIZACION[t].etiqueta} (${TIPOS_COTIZACION[t].unidad})` })), ancho: "w-72" },
+            { nombre: "tipo", etiqueta: "Cotización", tipo: "opcion", requerido: true, opciones: TIPOS.map((t) => ({ valor: t.tipo, etiqueta: `${t.etiqueta} (${t.unidad})` })), ancho: "w-72" },
             { nombre: "fecha", etiqueta: "Fecha", tipo: "fecha", requerido: true, valor: hoy, ancho: "w-40" },
             { nombre: "valor", etiqueta: "Valor ($)", tipo: "numero", requerido: true, ancho: "w-36" },
           ]} />
@@ -61,12 +63,12 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
       {!fechas.length ? <Vacio>Todavía no hay cotizaciones. {puede ? "Tocá «Traer de internet ahora» o cargalas a mano." : ""}</Vacio> : (
         <div className="tarjeta overflow-x-auto p-0">
           <table className="tabla">
-            <thead><tr><th>Fecha</th>{TIPOS.map((t) => <th key={t} className="text-right">{TIPOS_COTIZACION[t].etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-xs font-normal normal-case text-gray-500">{TIPOS_COTIZACION[t].unidad}</span></th>)}</tr></thead>
+            <thead><tr><th>Fecha</th>{TIPOS.map((t) => <th key={t.tipo} className="text-right">{t.etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-xs font-normal normal-case text-gray-500">{t.unidad}</span></th>)}</tr></thead>
             <tbody>
               {fechas.map((k) => (
                 <tr key={k}>
                   <td className="whitespace-nowrap">{fecha(new Date(k))}</td>
-                  {TIPOS.map((t) => { const c = porFecha.get(k)!.get(t); return <td key={t} className="text-right tabular-nums">{c ? <>{num(c.valor.toString())}{c.fuente === "MANUAL" && <span title="Cargada a mano" className="ml-1 text-xs text-acento-700">✎</span>}</> : <span className="text-gray-300">—</span>}</td>; })}
+                  {TIPOS.map(({ tipo: t }) => { const c = porFecha.get(k)!.get(t); return <td key={t} className="text-right tabular-nums">{c ? <>{num(c.valor.toString())}{c.fuente === "MANUAL" && <span title="Cargada a mano" className="ml-1 text-xs text-acento-700">✎</span>}</> : <span className="text-gray-300">—</span>}</td>; })}
                 </tr>
               ))}
             </tbody>

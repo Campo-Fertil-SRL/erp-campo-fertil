@@ -8,7 +8,7 @@ import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { anularPagoArrendamiento, registrarPagoArrendamiento } from "@/lib/agro/arrendamiento";
 import { guardarContrato, quitarContrato } from "@/lib/agro/contratos";
-import { actualizarCotizaciones, dia, esTipoCotizacion, traerDivisaRango, traerNovilloRango, traerPizarraRango } from "@/lib/cotizaciones";
+import { actualizarCotizaciones, dia, esTipoCotizacion, esTipoPrecioManual, traerDivisaRango, traerNovilloRango, traerPizarraRango } from "@/lib/cotizaciones";
 import type { EstadoRapido } from "@/components/FormRapido";
 
 const t = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -68,7 +68,8 @@ export async function cargarCotizacionAccion(_p: EstadoRapido, f: FormData): Pro
   try {
     const u = await requerirPermiso("campos.editar");
     const tipo = t(f, "tipo"), fecha = t(f, "fecha"), valor = parsearNumero(t(f, "valor"));
-    if (!esTipoCotizacion(tipo)) return { mensaje: "Elegí qué cotización es", errores: { tipo: "Obligatorio" } };
+    // FB-231: también el precio manual de un cereal sin pizarra
+    if (!esTipoCotizacion(tipo) && !(esTipoPrecioManual(tipo) && (await prisma.productoCarga.count({ where: { id: Number(tipo.slice(7)) } })))) return { mensaje: "Elegí qué cotización es", errores: { tipo: "Obligatorio" } };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { mensaje: "Fecha inválida", errores: { fecha: "Obligatoria" } };
     if (!valor || valor === "NaN" || !new Decimal(valor).gt(0)) return { mensaje: "Valor inválido", errores: { valor: "Mayor a cero" } };
     const f0 = dia(fecha);

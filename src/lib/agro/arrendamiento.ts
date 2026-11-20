@@ -12,7 +12,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
-import { cargarTabla, dia, valuar, enMoneda, GRANOS, NOMBRE_GRANO, type TablaCotizaciones, type Grano } from "../cotizaciones";
+import { cargarTabla, dia, valuar, enMoneda, granoDe, GRANOS, NOMBRE_GRANO, tipoPrecioManual, type TablaCotizaciones, type Grano } from "../cotizaciones";
 import { limitesCiclo } from "./ocupacion";
 import { cicloDe } from "./tableroSiembra";
 import { resultadoDeSiembra } from "./resultados";
@@ -82,13 +82,9 @@ export type FilaContrato = ContratoDatos & { id: number; uso: string; razonSocia
  * FB-219: producción del campo en la campaña, por cultivo, para los contratos a «% de cosecha»: toneladas cosechadas,
  * hectáreas sembradas, grano (para la pizarra) y el precio por tonelada cargado en las cosechas (si lo tienen).
  */
-export interface ProduccionCultivo { cultivo: string; grano: Grano | null; tn: Decimal; ha: Decimal; precioTn: Decimal | null }
+export interface ProduccionCultivo { cultivo: string; grano: Grano | null; tn: Decimal; ha: Decimal; precioTn: Decimal | null; productoId?: number | null }
 
-/** Grano de la pizarra que corresponde a un cultivo o producto (por el nombre: «Soja 1ra» → soja). */
-export function granoDe(nombre: string): Grano | null {
-  const n = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
-  return GRANOS.find((g) => n.startsWith(g)) ?? null;
-}
+export { granoDe } from "../cotizaciones";
 
 /**
  * FB-219: costo de un contrato a «% de cosecha» = rendimiento del campo (t/ha de cada cultivo) × ha contratadas × %
@@ -104,8 +100,10 @@ export function costoPctCosecha(pct: Decimal, haBase: Decimal, produccion: Produ
     // rendimiento × ha del contrato que le tocan a este cultivo × %
     const t = p.tn.div(p.ha).mul(haBase).mul(p.ha.div(haTotal)).mul(pct).div(100);
     let precio = p.precioTn;
+    // FB-231: sin precio en la cosecha ni pizarra, el precio manual del cereal cargado en Cotizaciones
+    if (!precio && !p.grano && p.productoId) precio = tabla.al(tipoPrecioManual(p.productoId), fecha)?.valor ?? null;
     if (!precio) {
-      if (!p.grano) return { ars, tn, error: `Falta el precio de la cosecha de ${p.cultivo} (cargalo en Cosechas)` };
+      if (!p.grano) return { ars, tn, error: `Falta el precio de ${p.cultivo}: cargalo en Cotizaciones (precio manual) o en la cosecha` };
       const v = valuar({ forma: "GRANO_HA", cantidad: 10, grano: p.grano }, fecha, tabla, false); // 10 qq = 1 t
       if ("error" in v) return { ars, tn, error: v.error };
       precio = v.importeArs;
@@ -331,7 +329,7 @@ async function cargarCampos(ciclo: string, campoId?: number, inclusoInactivo = f
     include: {
       lotes: {
         where: { activo: true }, orderBy: { nombre: "asc" },
-        include: { siembras: { where: { activo: true }, include: { cultivo: { include: { productoCarga: { select: { nombre: true } } } }, campania: true, cosechas: { where: { activo: true }, select: { toneladas: true, precioTn: true } } } }, usosGanaderos: { where: { activo: true } } },
+        include: { siembras: { where: { activo: true }, include: { cultivo: { include: { productoCarga: { select: { id: true, nombre: true } } } }, campania: true, cosechas: { where: { activo: true }, select: { toneladas: true, precioTn: true } } } }, usosGanaderos: { where: { activo: true } } },
       },
       contratos: { where: { activo: true }, orderBy: { id: "asc" }, include: { razonSocial: { select: { nombre: true } } } },
       pagosArrendamiento: { where: { ciclo, anulado: false }, orderBy: { fecha: "asc" } },
@@ -357,13 +355,13 @@ function calcularCampo(campo: CampoCompleto, ciclo: string, tabla: TablaCotizaci
   // FB-219: producción de la campaña por cultivo (para los contratos a «% de cosecha»)
   const prod = new Map<string, ProduccionCultivo & { valor: Decimal; tnConPrecio: Decimal }>();
   for (const l of campo.lotes) for (const s of l.siembras.filter((x) => cicloDe(x.campania) === ciclo)) {
-    const x = prod.get(s.cultivo.nombre) ?? { cultivo: s.cultivo.nombre, grano: granoDe(s.cultivo.productoCarga?.nombre ?? s.cultivo.nombre), tn: new Decimal(0), ha: new Decimal(0), precioTn: null, valor: new Decimal(0), tnConPrecio: new Decimal(0) };
+    const x = prod.get(s.cultivo.nombre) ?? { cultivo: s.cultivo.nombre, grano: granoDe(s.cultivo.productoCarga?.nombre ?? s.cultivo.nombre), productoId: s.cultivo.productoCarga?.id ?? null, tn: new Decimal(0), ha: new Decimal(0), precioTn: null, valor: new Decimal(0), tnConPrecio: new Decimal(0) };
     x.ha = x.ha.add(d(s.superficieSembrada));
     for (const c of s.cosechas) { x.tn = x.tn.add(d(c.toneladas)); if (c.precioTn) { x.valor = x.valor.add(d(c.toneladas).mul(d(c.precioTn))); x.tnConPrecio = x.tnConPrecio.add(d(c.toneladas)); } }
     prod.set(s.cultivo.nombre, x);
   }
   // Precio por tonelada: el promedio de las cosechas con precio (si todas lo tienen); si no, la pizarra
-  const produccion = [...prod.values()].map((x) => ({ cultivo: x.cultivo, grano: x.grano, tn: x.tn, ha: x.ha, precioTn: x.tnConPrecio.gt(0) && x.tnConPrecio.eq(x.tn) ? x.valor.div(x.tn) : null }));
+  const produccion = [...prod.values()].map((x) => ({ cultivo: x.cultivo, grano: x.grano, productoId: x.productoId, tn: x.tn, ha: x.ha, precioTn: x.tnConPrecio.gt(0) && x.tnConPrecio.eq(x.tn) ? x.valor.div(x.tn) : null }));
   const costo = costoCampania(campo, contratos, haLotes, campo.pagosArrendamiento, ciclo, tabla, hoy, produccion);
   const lotes = campo.lotes.map((l) => ({
     loteId: l.id, lote: l.nombre, superficie: l.superficie === null ? null : d(l.superficie),
