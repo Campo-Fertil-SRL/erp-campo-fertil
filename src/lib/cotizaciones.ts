@@ -22,6 +22,23 @@ export type Grano = (typeof GRANOS)[number];
 export const NOMBRE_GRANO: Record<Grano, string> = { SOJA: "Soja", MAIZ: "Maíz", TRIGO: "Trigo", GIRASOL: "Girasol", SORGO: "Sorgo" };
 export const esTipoCotizacion = (t: string): t is TipoCotizacion => t in TIPOS_COTIZACION;
 
+/**
+ * FB-231: precio manual por tonelada de los cereales sin pizarra (colza, arroz…): una cotización por cereal
+ * («PRECIO_<id del producto>»), que se carga a mano en Cotizaciones por fecha.
+ */
+export const tipoPrecioManual = (productoId: number) => `PRECIO_${productoId}`;
+export const esTipoPrecioManual = (t: string) => /^PRECIO_\d+$/.test(t);
+/** Grano de la pizarra que corresponde a un cultivo o producto (por el nombre: «Soja 1ra» → soja). */
+export function granoDe(nombre: string): Grano | null {
+  const n = nombre.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+  return GRANOS.find((g) => n.startsWith(g)) ?? null;
+}
+/** Cereales (marcados «Es cereal») que no tienen pizarra: cada uno con su cotización de precio manual. */
+export async function tiposPrecioManual(): Promise<{ tipo: string; productoId: number; etiqueta: string; unidad: string }[]> {
+  const cs = await prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
+  return cs.filter((c) => !granoDe(c.nombre)).map((c) => ({ tipo: tipoPrecioManual(c.id), productoId: c.id, etiqueta: `${c.nombre} (precio manual)`, unidad: "$ por tonelada" }));
+}
+
 /** Días máximos hacia atrás para aceptar una cotización al registrar un movimiento (más que un fin de semana largo). */
 export const MAX_DIAS_ATRAS = 10;
 const DIA = 86400000;

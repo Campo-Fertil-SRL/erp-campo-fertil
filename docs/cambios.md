@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.60.2 — Precio manual de los cereales sin pizarra (2026-11-20)
+- **Precio manual por cereal en Cotizaciones** (FB-231): cada cereal marcado «Es cereal» que no tiene pizarra en Rosario (colza, arroz…) tiene su columna «<cereal> (precio manual)» ($ por tonelada) en Configuración → Cotizaciones, y se carga por fecha en «Cargar a mano». En los contratos a «% de cosecha», si la cosecha de ese cereal no tiene precio propio, se valoriza con ese precio (el último cargado hasta la fecha de valuación).
+
 ## v0.60.1 — Cerrar ingresos a planta (2026-11-18)
 - **Cerrar ingresos** (FB-230): en Planta → Ingresos se tildan ingresos y «🔒 Cerrar los tildados» (o desde la ficha, «Cerrar ingreso»). Un ingreso cerrado no se puede modificar ni anular, no entra en «Recalcular» ni en «Calcular mermas» (así no vuelve a aparecer el aviso por ellos) y no se le cambian los precios de servicios. Se ve en la columna «Cerrado» y en la ficha (que queda solo para ver). «Reabrir» lo vuelve a habilitar. Auditado.
 
