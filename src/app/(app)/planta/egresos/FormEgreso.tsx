@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
 import type { OpcionesEgreso } from "@/lib/planta/egresos";
-import type { EstadoEgreso } from "./acciones";
+import { buscarViajeCtgAccion, type EstadoEgreso } from "./acciones";
 
 const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
 const kg = (x: number) => x.toLocaleString("es-AR");
@@ -20,6 +20,23 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   const [v, setV] = useState<Record<string, string>>(inicial);
   const err = estado?.errores ?? {};
   const set = (k: string, x: string) => setV((p) => ({ ...p, [k]: x }));
+  // FB-236: al cargar el CTG o la carta de porte, trae los datos del viaje con ese número. Completa lo vacío y lo que
+  // había traído un viaje anterior (si se cambia el número); lo escrito a mano no se toca.
+  const traidos = useRef<Record<string, string>>({});
+  const [avisoViaje, setAvisoViaje] = useState<string | null>(null);
+  const buscarViaje = async (texto: string) => {
+    if (!texto.trim()) return;
+    const r = await buscarViajeCtgAccion(texto).catch(() => null);
+    if (!r) { setAvisoViaje(`No hay un viaje con el CTG / remito ${texto.trim()}`); return; }
+    const antes = traidos.current;
+    setV((p) => {
+      const q = { ...p };
+      for (const [k, x] of Object.entries(r.valores)) if (!q[k] || q[k] === antes[k] || (k === "fecha" && !antes.fecha && q[k] === inicial.fecha)) q[k] = x;
+      return q;
+    });
+    traidos.current = r.valores;
+    setAvisoViaje(`Datos traídos del viaje ${r.viaje} (salida, llegada, transporte, destino…). Revisalos.`);
+  };
   const titular = o.titulares.find((t) => t.valor === v.titularId);
   const acopioDe = titular && !titular.interno ? titular.valor : "";
   // Stock disponible de ese cereal y dueño en cada silo (al editar, se suma lo que ya tenía este egreso)
@@ -33,9 +50,9 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   const ivaFlete = neto !== null ? Math.round(neto * iva) / 100 : null;
   const dif = n(v.kgAplicados) !== null && n(v.kgDescargados) !== null ? n(v.kgAplicados)! - n(v.kgDescargados)! : null;
 
-  const Campo = ({ k, label, tipo = "text", ph, modo, ancho }: { k: string; label: string; tipo?: string; ph?: string; modo?: "decimal" | "numeric"; ancho?: string }) => (
+  const Campo = ({ k, label, tipo = "text", ph, modo, ancho, alSalir }: { k: string; label: string; tipo?: string; ph?: string; modo?: "decimal" | "numeric"; ancho?: string; alSalir?: (x: string) => void }) => (
     <label className={`block ${ancho ?? ""}`}><span className="etiqueta">{label}</span>
-      <input name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
+      <input name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => set(k, e.target.value)} onBlur={alSalir ? (e) => alSalir(e.target.value) : undefined} className={`input ${err[k] ? "!border-red-400" : ""}`} />
       {err[k] && <span className="mt-1 block text-xs text-red-700">{err[k]}</span>}
     </label>
   );
@@ -54,9 +71,10 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         </label>
         <div className="lg:col-span-2"><Combo id="titularId" name="titularId" label="De quién es el cereal (titular de la carta de porte)" opciones={o.titulares} valor={v.titularId ?? ""} onChange={(x) => set("titularId", x)} requerido error={err.titularId} /></div>
         {Campo({ k: "romaneo", label: "N° de romaneo" })}
-        {Campo({ k: "cartaPorte", label: "Carta de porte" })}
-        {Campo({ k: "ctg", label: "CTG" })}
+        {Campo({ k: "cartaPorte", label: "Carta de porte / remito", alSalir: buscarViaje })}
+        {Campo({ k: "ctg", label: "CTG (trae los datos del viaje)", alSalir: buscarViaje })}
         {Campo({ k: "contrato", label: "Contrato" })}
+        {avisoViaje && <p className={`text-sm lg:col-span-4 ${avisoViaje.startsWith("No hay") ? "text-amber-700" : "text-green-800"}`}>{avisoViaje}</p>}
         <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={directo} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no pasó por la planta (no descuenta stock)</label>
       </fieldset>
 

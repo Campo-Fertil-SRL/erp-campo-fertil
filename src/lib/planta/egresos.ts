@@ -174,3 +174,34 @@ export async function opcionesEgreso() {
   };
 }
 export type OpcionesEgreso = Awaited<ReturnType<typeof opcionesEgreso>>;
+
+const normCtg = (s: string) => s.toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
+/**
+ * FB-236: datos del viaje con ese CTG / remito (carta de porte del viaje), para completar el egreso: fecha, cereal, de
+ * quién es, kilos de salida y de llegada, transporte, chofer, patente, destino y km. Null si no hay ninguno.
+ */
+export async function datosViajePorCtg(texto: string): Promise<{ viaje: string; valores: Record<string, string> } | null> {
+  const t = normCtg(texto ?? "");
+  if (t.length < 3) return null;
+  const cand = await prisma.viaje.findMany({
+    where: { estado: { not: "CANCELADO" }, cartaPorte: { contains: t.replace(/\D/g, "").slice(-3) || t, mode: "insensitive" } },
+    include: { destino: true, chofer: true, camion: true, acoplado: true, transportista: true, producto: true },
+    orderBy: { fecha: "desc" }, take: 500,
+  });
+  const v = cand.find((x) => normCtg(x.cartaPorte ?? "") === t);
+  if (!v) return null;
+  const interno = v.mercaderiaPropia ? await prisma.cliente.findFirst({ where: { interno: true, activo: true }, orderBy: { id: "asc" } }) : null;
+  const kg = (x: { toString(): string } | null) => (x == null ? "" : String(Math.round(Number(x.toString()) * 1000)));
+  const valores: Record<string, string> = {
+    fecha: v.fecha.toISOString().slice(0, 10),
+    productoId: v.producto?.esCereal ? String(v.productoId) : "",
+    titularId: interno ? String(interno.id) : "", // solo si es mercadería propia: el cliente del flete no siempre es el dueño del cereal
+    kgNetos: kg(v.toneladas), kgDescargados: kg(v.toneladasDestino),
+    transporte: v.tipoTransporte === "CONTRATADO" ? (v.transportista?.razonSocial ?? "") : "Propio",
+    chofer: v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "",
+    patente: [v.camion?.patente, v.acoplado?.patente].filter(Boolean).join(" / "),
+    destino: v.destino.nombre, localidad: v.destino.localidad ?? "",
+    km: v.kmReales != null ? String(v.kmReales) : v.kmEstimados != null ? String(v.kmEstimados) : "",
+  };
+  return { viaje: `V-${String(v.numero).padStart(5, "0")}`, valores: Object.fromEntries(Object.entries(valores).filter(([, x]) => x !== "")) };
+}
