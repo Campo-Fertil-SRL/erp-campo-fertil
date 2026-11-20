@@ -361,6 +361,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-18 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.60.1: FB-230 cerrar ingresos |
 | 2026-11-18 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.59.4 a v0.60.1 |
 | 2026-11-20 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.60.2: FB-231 precio manual de cereales sin pizarra |
+| 2026-11-20 | — | — | 5 h 30 m | Interactivo | Desarrollo | 10 | v0.61.0: FB-232 contratos de venta de cereal y valorización de la cosecha, FB-233 a FB-244 (total en ingresos, fechas de cultivos, silos con stock, CTG del viaje en el egreso, cotizaciones en el inicio, CI optimizado y verificación local, parte diario de hacienda con categorías, usuarios sin mail, informe por campo, rentabilidad de flota plegable con movimiento interno y gráficos, se quita Resultado de camiones) |
+| 2026-11-20 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.60.2 y v0.61.0 (merge PR #67 y #68) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
