@@ -3,7 +3,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { fecha, num } from "@/lib/formato";
-import { CATEGORIAS_HACIENDA, CON_CATEGORIA, ayerAr, camposGanaderosEn, camposSinParte, diaUtc, hoyAr, textoDetalle, type Detalle } from "@/lib/agro/partesHacienda";
+import { CATEGORIAS_HACIENDA, CON_CATEGORIA, ayerAr, camposGanaderosEn, camposSinParte, diaUtc, historialPartes, hoyAr, textoDetalle, type Detalle } from "@/lib/agro/partesHacienda";
 
 export const metadata = { title: "Ganadería · Partes diarios de hacienda" };
 const dIso = (s: string | undefined) => (/^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? s! : null);
@@ -24,6 +24,8 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
   // FB-242: solo los partes de los campos con ganado en el período
   const ganaderos = new Set(campos.map((c) => c.id));
   const partes = todos.filter((p) => ganaderos.has(p.campoId));
+  const historial = await historialPartes(partes.map((p) => p.id)); // FB-246: correcciones de cada parte
+  const hora = (f: Date) => f.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const usuarios = new Map((await prisma.usuario.findMany({ where: { id: { in: [...new Set(partes.map((p) => p.usuarioId).filter((x): x is number => !!x))] } }, select: { id: true, nombre: true } })).map((x) => [x.id, x.nombre]));
   // FB-242: informe por campo (solo los que tienen ganado), con el detalle por categoría sumado en el período
   const dias = Math.round((diaUtc(hasta).getTime() - diaUtc(desde).getTime()) / 86400000) + 1;
@@ -82,7 +84,7 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
       <div className="tarjeta overflow-x-auto p-0">
         {partes.length === 0 ? <div className="p-4"><Vacio>No hay partes en esas fechas.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th>Campo</th><th className="text-right">Nacidos</th><th className="text-right">Muertos</th><th className="text-right">Enfermos</th><th className="text-right">Faltan</th><th className="text-right">Vacunados</th><th>Otra cosa</th><th>Mandó</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Campo</th><th className="text-right">Nacidos</th><th className="text-right">Muertos</th><th className="text-right">Enfermos</th><th className="text-right">Faltan</th><th className="text-right">Vacunados</th><th>Otra cosa</th><th>Mandó</th><th>Cambios</th></tr></thead>
             <tbody>{partes.map((p) => {
               const bien = !p.nacidos && !p.muertos && !p.enfermos && !p.faltantes && !p.vacunados;
               // FB-240: con el detalle por categoría debajo (ej. «2 vaca · 1 ternero»)
@@ -93,7 +95,24 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
                   <td><Link className="text-marca-700 hover:underline" href={`/ganaderia/partes?campo=${p.campoId}&desde=${desde}&hasta=${hasta}`}>{p.campo.nombre}</Link></td>
                   {c(p.nacidos)}{c(p.muertos, true, "muertos")}{c(p.enfermos, true, "enfermos")}{c(p.faltantes, true, "faltantes")}{c(p.vacunados, false, "vacunados")}
                   <td className="text-xs">{bien && !p.observaciones ? <span className="text-green-700">👍 Todo bien</span> : p.observaciones ?? ""}</td>
-                  <td className="text-xs text-gray-600">{(p.usuarioId && usuarios.get(p.usuarioId)) ?? "—"}</td>
+                  <td className="text-xs text-gray-600">{(p.usuarioId && usuarios.get(p.usuarioId)) ?? "—"}<span className="block text-gray-500">{hora(p.creadoEn)}</span></td>
+                  <td className="text-xs">{(() => {
+                    const h = historial.get(p.id);
+                    if (!h?.length) return <span className="text-gray-400">—</span>;
+                    return (
+                      <details>
+                        <summary className="cursor-pointer whitespace-nowrap font-medium text-amber-700">✏️ Corregido {h.length === 1 ? "1 vez" : `${h.length} veces`}</summary>
+                        <ul className="mt-1 space-y-1">
+                          {h.map((c, i) => (
+                            <li key={i} className="rounded bg-amber-50 p-1.5">
+                              <span className="font-medium">{hora(c.fecha)} · {c.usuario}</span>
+                              <ul className="ml-3 list-disc">{c.cambios.map((x, j) => <li key={j}>{x}</li>)}</ul>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    );
+                  })()}</td>
                 </tr>
               );
             })}</tbody>

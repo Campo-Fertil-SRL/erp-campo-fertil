@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.61.2 — Qué se cambió en un parte de hacienda (2026-11-20)
+- **Correcciones del parte** (FB-246): en Ganadería → Partes diarios de hacienda, columna «Cambios»: si el parte se volvió a mandar, aparece «✏️ Corregido N veces» y al tocarlo se ve cada corrección con la fecha y hora, quién la hizo y qué cambió (ej. «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”»). También se ve la hora en que se mandó el parte.
+
 ## v0.61.0 — Contratos de venta de cereal (2026-11-20)
 - **Contratos de venta** (FB-232): nuevo Planta → Contratos de venta. Cada contrato tiene número, fecha, cereal, comprador, quién vende (razón social), toneladas pactadas, plazo de entrega, destino, corredor y observaciones.
 - **Las entregas se aplican solas**: cada egreso propio (de Campo Fértil, también los directos) se aplica al contrato más viejo de su cereal que tenga saldo; si lo completa, el resto pasa al siguiente (un egreso puede quedar repartido entre dos contratos). Lo que no entra en ningún contrato queda «sin contrato». Se cuentan los kg aplicados en destino; si todavía no están, los descargados; si no, los netos. Anular un contrato pasa sus entregas al siguiente.

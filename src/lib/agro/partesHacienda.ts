@@ -71,3 +71,39 @@ export const camposGanaderosEn = (desde: string, hasta: string) =>
     where: { activo: true, lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(hasta) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(desde) } }] } } } } },
     orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } },
   });
+
+// ───────── FB-246: qué se cambió al corregir un parte ─────────
+const NOMBRE_CANT: Record<Cantidad, string> = { nacidos: "Nacieron", muertos: "Murieron", enfermos: "Enfermos", faltantes: "Faltan", vacunados: "Vacunados" };
+type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null; observaciones?: string | null };
+
+/** Diferencias entre dos versiones de un parte, en palabras: «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”». */
+export function cambiosParte(antes: FotoParte, despues: FotoParte): string[] {
+  const r: string[] = [];
+  if ((antes.nacidos ?? 0) !== (despues.nacidos ?? 0)) r.push(`${NOMBRE_CANT.nacidos}: ${antes.nacidos ?? 0} → ${despues.nacidos ?? 0}`);
+  for (const k of CON_CATEGORIA) {
+    const a = antes.detalle?.[k] ?? {}, d = despues.detalle?.[k] ?? {};
+    const porCat = CATEGORIAS_HACIENDA.filter((c) => (a[c] ?? 0) !== (d[c] ?? 0));
+    // Partes viejos sin detalle por categoría: se compara el total
+    if (!antes.detalle && (antes[k] ?? 0) !== (despues[k] ?? 0)) { r.push(`${NOMBRE_CANT[k]}: ${antes[k] ?? 0} → ${despues[k] ?? 0}`); continue; }
+    for (const c of porCat) r.push(`${NOMBRE_CANT[k]} · ${c.toLowerCase()}: ${a[c] ?? 0} → ${d[c] ?? 0}`);
+  }
+  const oa = antes.observaciones?.trim() || "", od = despues.observaciones?.trim() || "";
+  if (oa !== od) r.push(`Otra cosa: “${oa || "—"}” → “${od || "—"}”`);
+  return r;
+}
+
+/** Correcciones de cada parte (las veces que se volvió a mandar), con quién, cuándo y qué cambió. */
+export async function historialPartes(ids: number[]) {
+  if (!ids.length) return new Map<number, { fecha: Date; usuario: string; cambios: string[] }[]>();
+  const regs = await prisma.auditoria.findMany({
+    where: { modulo: "partes_hacienda", operacion: "EDITAR", registroId: { in: ids.map(String) } },
+    orderBy: { fecha: "asc" }, select: { fecha: true, registroId: true, antes: true, despues: true, usuario: { select: { nombre: true } } },
+  });
+  const m = new Map<number, { fecha: Date; usuario: string; cambios: string[] }[]>();
+  for (const x of regs) {
+    const cambios = cambiosParte((x.antes ?? {}) as FotoParte, (x.despues ?? {}) as FotoParte);
+    const id = Number(x.registroId);
+    m.set(id, [...(m.get(id) ?? []), { fecha: x.fecha, usuario: x.usuario?.nombre ?? "—", cambios: cambios.length ? cambios : ["Lo volvió a mandar sin cambios"] }]);
+  }
+  return m;
+}
