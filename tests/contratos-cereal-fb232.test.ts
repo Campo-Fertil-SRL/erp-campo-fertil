@@ -87,3 +87,40 @@ describe("FB-232: contratos de venta de cereal", () => {
     expect(await prisma.auditoria.count({ where: { modulo: "planta" } })).toBeGreaterThan(0);
   });
 });
+
+describe("FB-232 etapa 2: valorización de la cosecha con los contratos", () => {
+  it("las cosechas llenan los contratos del más viejo al más nuevo; a fijar y sin contrato van a la cotización; lo manual no se toca", async () => {
+    const { valorizarCosechas } = await import("@/lib/planta/contratos");
+    const camp = await prisma.campania.create({ data: { nombre: "2026/27" } });
+    const campo = await prisma.campo.create({ data: { nombre: "La Quinta" } });
+    const lote = await prisma.lote.create({ data: { nombre: "L1", campoId: campo.id } });
+    const cultivo = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: { productoCargaId: c.soja }, create: { nombre: "Soja", productoCargaId: c.soja } });
+    const s = await prisma.siembra.create({ data: { nombre: "Soja L1", campaniaId: camp.id, loteId: lote.id, cultivoId: cultivo.id, superficieSembrada: "100" } });
+    const cos = (fecha: string, tn: string, precioTn?: string) => prisma.cosecha.create({ data: { siembraId: s.id, fecha: new Date(fecha), toneladas: tn, ...(precioTn ? { precioTn, ingreso: String(Number(tn) * Number(precioTn)) } : {}) } });
+    const a = await contrato("A", "2026-09-01", "30");
+    await contrato("B", "2026-09-05", "20");
+    await agregarFijacion(a, { fecha: "2026-10-01", toneladas: "30", precio: "300", moneda: "USD" }, actor);
+    await prisma.cotizacion.createMany({ data: [
+      { tipo: "DOLAR", fecha: new Date("2026-10-01"), valor: 1000, fuente: "MANUAL" },
+      { tipo: "SOJA", fecha: new Date("2026-11-01"), valor: 400000, fuente: "MANUAL" },
+      { tipo: "SOJA", fecha: new Date("2026-11-10"), valor: 420000, fuente: "MANUAL" },
+    ] });
+    const manual = await cos("2026-11-01", "10", "999");
+    const c1 = await cos("2026-11-02", "20");
+    const c2 = await cos("2026-11-11", "40");
+    const r = await valorizarCosechas();
+    expect(r).toEqual({ cambiadas: 2, sinCotizacion: 0 });
+    const v = async (id: number) => { const x = await prisma.cosecha.findUniqueOrThrow({ where: { id } }); return [Number(x.precioTn), Number(x.ingreso), x.precioOrigen]; };
+    expect(await v(manual.id)).toEqual([999, 9990, null]); // a mano: no se toca ni ocupa contrato
+    expect(await v(c1.id)).toEqual([300000, 6000000, "CONTRATO"]); // 20 t de A a US$300 × $1000
+    // c2: 10 t de A ($300.000) + 20 t de B a fijar + 10 t sin contrato, a la cotización del 10/11 ($420.000)
+    expect(await v(c2.id)).toEqual([390000, 15600000, "CONTRATO"]);
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { id: c2.id } })).precioDetalle).toBe("10 t contrato A + 20 t contrato B (a fijar, cotización) + 10 t sin contrato (cotización)");
+    // Otra vez: no cambia nada
+    expect((await valorizarCosechas()).cambiadas).toBe(0);
+    // Anular A: todo pasa a B y a cotización
+    await anularContratoCereal(a, "x", actor);
+    await valorizarCosechas();
+    expect(await v(c1.id)).toEqual([400000, 8000000, "CONTRATO"]);
+  });
+});

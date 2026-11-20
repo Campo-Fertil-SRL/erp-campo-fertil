@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { revalorizarCosechas } from "@/lib/planta/contratos";
 import { requerirPermiso } from "@/lib/auth";
 import { anularIngreso, cerrarIngresos, completarMermas, sincronizarCosechas, guardarIngreso, type EntradaIngreso, cambiarPreciosServicios } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
@@ -19,6 +20,7 @@ export async function guardarIngresoAccion(id: number | null, _p: EstadoIngreso,
     if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
     nuevoId = r.id;
   } catch (e) { return { mensaje: (e as Error).message, valores }; }
+  await revalorizarCosechas(); // FB-232
   revalidatePath("/planta");
   redirect(`/planta/${nuevoId}?ok=${id ? "editado" : "creado"}`);
 }
@@ -27,6 +29,7 @@ export async function anularIngresoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("planta.anular");
   const r = await anularIngreso(id, String(f.get("motivo") ?? ""), u.id);
   if (!r.ok) redirect(`/planta/${id}?error=${encodeURIComponent(r.error)}`);
+  await revalorizarCosechas(); // FB-232
   revalidatePath("/planta");
   redirect(`/planta/${id}?ok=anulado`);
 }
@@ -88,6 +91,7 @@ export async function completarMermasAccion() {
 export async function traerCosechasAccion() {
   await requerirPermiso("cosechas.editar");
   const r = await sincronizarCosechas();
+  await revalorizarCosechas(); // FB-232
   revalidatePath("/cosechas");
   const msg = `Cosechas desde ingresos a planta: ${r.con}.${r.faltan.length ? ` Sin cosecha (${r.faltan.length}): ${r.faltan.join(" · ")}` : ""}`;
   redirect(`/cosechas?ok=${encodeURIComponent(msg)}`);

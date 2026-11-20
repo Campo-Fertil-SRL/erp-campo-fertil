@@ -3,7 +3,8 @@ import { Decimal } from "decimal.js";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
-import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
+import { revalorizarAccion } from "./acciones";
 import { fecha, pesosEnteros, tn } from "@/lib/formato";
 import { asignarEntregas, resumenContratos } from "@/lib/planta/contratos";
 
@@ -34,8 +35,11 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
     <>
       <Encabezado titulo="Planta · Contratos de venta" subtitulo="Cada egreso propio se aplica solo al contrato más viejo de su cereal que tenga saldo; lo que sobra queda sin contrato">
         <Link href="/planta/egresos" className="btn-secundario">Egresos</Link>
+        {tienePermiso(u, "planta.editar") && <form action={revalorizarAccion}><button className="btn-secundario" title="La cosecha se valoriza sola al cambiar contratos, ingresos o cotizaciones; esto lo fuerza ahora">↻ Valorizar la cosecha</button></form>}
         {tienePermiso(u, "planta.crear") && <Link href="/planta/contratos/nuevo" className="btn-primario">+ Nuevo contrato</Link>}
       </Encabezado>
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      <p className="mb-3 text-sm text-gray-600">La cosecha propia se valoriza con estos contratos: del más viejo al más nuevo, cada tonelada toma el precio fijado del contrato; lo que está a fijar o no tiene contrato, la cotización del cereal del día de la cosecha. Las cosechas con precio cargado a mano quedan con ese precio.</p>
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
         <label className="flex flex-col"><span className="text-xs text-gray-500">Cereal</span><select name="cereal" defaultValue={sp.cereal ?? ""} className="input w-auto"><option value="">Todos</option>{cereales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
         <label className="flex flex-col"><span className="text-xs text-gray-500">Estado</span><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option>{Object.entries(ESTADO).map(([k, e]) => <option key={k} value={k}>{e}</option>)}</select></label>

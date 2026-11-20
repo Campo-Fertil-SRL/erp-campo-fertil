@@ -192,3 +192,82 @@ export async function opcionesContrato() {
   };
 }
 export type OpcionesContrato = Awaited<ReturnType<typeof opcionesContrato>>;
+
+/**
+ * FB-232 (etapa 2): valoriza la cosecha propia con los contratos de venta. Por cereal, las cosechas (por fecha) van
+ * llenando los contratos del más viejo al más nuevo: cada tonelada toma el precio del contrato (lo fijado, en el orden de
+ * las fijaciones; en dólares, con el dólar del día de la fijación) y lo que el contrato todavía no fijó, o lo que no
+ * entra en ningún contrato, se valoriza con la cotización del cereal del día de la cosecha (pizarra o precio manual).
+ * Las cosechas con precio cargado a mano no se tocan (ni ocupan lugar en los contratos). Devuelve cuántas cambió.
+ */
+export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotizacion: number }> {
+  const [cosechas, contratos, productos, tabla] = await Promise.all([
+    prisma.cosecha.findMany({
+      where: { activo: true, siembra: { activo: true }, OR: [{ precioTn: null }, { precioOrigen: { not: null } }] },
+      select: { id: true, fecha: true, toneladas: true, precioTn: true, ingreso: true, precioOrigen: true, precioDetalle: true, ingresoPlanta: { select: { productoId: true } }, siembra: { select: { cultivo: { select: { nombre: true, productoCargaId: true } } } } },
+      orderBy: [{ fecha: "asc" }, { id: "asc" }],
+    }),
+    prisma.contratoCereal.findMany({ where: { anulado: false }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.productoCarga.findMany({ where: { esCereal: true }, select: { id: true, nombre: true } }),
+    cargarTabla(),
+  ]);
+  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  const productoDe = (c: (typeof cosechas)[number]) =>
+    c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
+  const prodPorId = new Map(productos.map((p) => [p.id, p]));
+  // Tramos de cada contrato: toneladas con precio fijado (en $) y el resto «a fijar» (null: va a cotización)
+  const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null }[] }[]>();
+  for (const k of contratos) {
+    const ts: { tn: Decimal; ars: Decimal | null }[] = [];
+    let fijado = new Decimal(0);
+    for (const f of k.fijaciones) {
+      const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? tabla.ultima("DOLAR")?.valor ?? null;
+      ts.push({ tn: d(f.toneladas), ars: f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null });
+      fijado = fijado.add(d(f.toneladas));
+    }
+    if (d(k.toneladas).gt(fijado)) ts.push({ tn: d(k.toneladas).sub(fijado), ars: null });
+    const l = tramos.get(k.productoId) ?? [];
+    l.push({ numero: k.numero, tramos: ts });
+    tramos.set(k.productoId, l);
+  }
+  const fmt = (v: Decimal) => v.toDecimalPlaces(2).toString().replace(".", ",");
+  let cambiadas = 0, sinCotizacion = 0;
+  for (const c of cosechas) {
+    const pid = productoDe(c);
+    const tnC = d(c.toneladas);
+    const prod = pid ? prodPorId.get(pid) : undefined;
+    const cot = prod ? (tabla.al(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id), c.fecha)?.valor ?? tabla.ultima(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id))?.valor ?? null) : null;
+    let resto = tnC, valor = new Decimal(0), sinPrecio = false, deContrato = false;
+    const partes: string[] = [];
+    for (const k of (pid ? tramos.get(pid) : undefined) ?? []) {
+      for (const t of k.tramos) {
+        if (resto.lte(0)) break;
+        const toma = Decimal.min(resto, t.tn);
+        if (toma.lte(0)) continue;
+        const precio = t.ars ?? cot;
+        if (precio) valor = valor.add(toma.mul(precio)); else sinPrecio = true;
+        partes.push(`${fmt(toma)} t contrato ${k.numero}${t.ars ? "" : " (a fijar, cotización)"}`);
+        deContrato = true;
+        t.tn = t.tn.sub(toma); resto = resto.sub(toma);
+      }
+      if (resto.lte(0)) break;
+    }
+    if (resto.gt(0)) { if (cot) valor = valor.add(resto.mul(cot)); else sinPrecio = true; partes.push(`${fmt(resto)} t sin contrato (cotización)`); }
+    let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
+    if (sinPrecio || tnC.lte(0)) {
+      if (sinPrecio) sinCotizacion++;
+      datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${prod?.nombre ?? "este cereal"} para valorizarla` : null };
+    } else {
+      const precio = r2(valor.div(tnC));
+      datos = { precioTn: precio.toString(), ingreso: r2(tnC.mul(precio)).toString(), precioOrigen: deContrato ? "CONTRATO" : "COTIZACION", precioDetalle: partes.join(" + ") };
+    }
+    const igual = (c.precioTn?.toString() ?? null) === datos.precioTn && c.ingreso.toString() === datos.ingreso && c.precioOrigen === datos.precioOrigen && c.precioDetalle === datos.precioDetalle;
+    if (!igual) { await prisma.cosecha.update({ where: { id: c.id }, data: datos }); cambiadas++; }
+  }
+  return { cambiadas, sinCotizacion };
+}
+
+/** Vuelve a valorizar las cosechas sin frenar lo que se estaba haciendo si algo falla. */
+export async function revalorizarCosechas() {
+  try { return await valorizarCosechas(); } catch (e) { console.error("valorizarCosechas", e); return null; }
+}

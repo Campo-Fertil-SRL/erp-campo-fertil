@@ -983,6 +983,9 @@ model Cosecha {
   destino       String?
   precioTn      Decimal? @map("precio_tn") @db.Decimal(14, 2)
   ingreso       Decimal  @default(0) @db.Decimal(14, 2) // toneladas × precio (calculado)
+  /// FB-232: de dónde sale el precio: null = cargado a mano (o sin precio); CONTRATO / COTIZACION = valorizado solo
+  precioOrigen  String?  @map("precio_origen")
+  precioDetalle String?  @map("precio_detalle") // cómo se valorizó (contratos y cotización)
   observaciones String?
   activo        Boolean  @default(true)
   esDemo        Boolean  @default(false) @map("es_demo")

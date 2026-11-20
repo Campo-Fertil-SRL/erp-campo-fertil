@@ -1,6 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { revalorizarCosechas } from "@/lib/planta/contratos";
 import { requerirPermiso, ErrorPermiso } from "@/lib/auth";
 import { obtenerEntidad, permisoDe } from "@/lib/entidades/catalogo";
 import { crear, actualizar, cambiarActivo } from "@/lib/entidades/servicio";
@@ -25,15 +26,19 @@ export async function guardarEntidad(slug: string, id: number | null, _prev: Est
   }
   const r = id ? await actualizar(def, id, valores, usuario.id) : await crear(def, valores, usuario.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
+  if (VALORIZAN.includes(slug)) await revalorizarCosechas(); // FB-232: el precio de la cosecha depende de esto
   revalidatePath(`/${slug}`);
   redirect(`/${slug}/${r.id}?ok=${id ? "editado" : "creado"}`);
 }
+
+const VALORIZAN = ["cosechas", "siembras", "cultivos", "productos-carga"];
 
 export async function cambiarActivoEntidad(slug: string, id: number, activo: boolean) {
   const def = obtenerEntidad(slug);
   if (!def) throw new Error("Módulo inexistente");
   const u = await requerirPermiso(permisoDe(def, "anular"));
   await cambiarActivo(def, id, activo, u.id);
+  if (VALORIZAN.includes(slug)) await revalorizarCosechas();
   revalidatePath(`/${slug}`);
   redirect(`/${slug}/${id}?ok=${activo ? "activado" : "desactivado"}`);
 }
