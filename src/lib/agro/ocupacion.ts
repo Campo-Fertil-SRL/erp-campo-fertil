@@ -5,7 +5,7 @@ import { prisma } from "../db";
 import { fecha as fmt, num } from "../formato";
 import { auditar } from "../auditoria";
 
-export interface Intervalo { ha: number; ini: Date; fin: Date | null; etiqueta: string }
+export interface Intervalo { ha: number; ini: Date; fin: Date | null; etiqueta: string; /** Cultivo sin fechas propias (ocupa toda la campaña «por las dudas»). */ sinFecha?: boolean; ganado?: boolean }
 const DIA = 86400000;
 const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d));
 
@@ -25,13 +25,13 @@ type SiembraParaIntervalo = {
  * Período en que una siembra ocupa el lote. Desde: fecha de siembra (o inicio de la campaña/ciclo).
  * Hasta (exclusivo): la fecha en que libera el lote; si está cosechada, la última cosecha; si no, el fin de la campaña/ciclo.
  */
-export function intervaloSiembra(s: SiembraParaIntervalo): { ini: Date; fin: Date | null } {
+export function intervaloSiembra(s: SiembraParaIntervalo): { ini: Date; fin: Date | null; sinFecha: boolean } {
   const ciclo = limitesCiclo(s.campania.ciclo ?? s.campania.nombre);
   const ini = s.fechaSiembra ?? s.campania.fechaInicio ?? ciclo?.ini ?? new Date(0);
   const ultimaCosecha = s.cosechas?.length ? new Date(Math.max(...s.cosechas.map((c) => c.fecha.getTime()))) : null;
   const terminada = ["COSECHADA", "CERRADA"].includes(s.estado);
   const fin = s.fechaFin ?? (terminada && ultimaCosecha ? ultimaCosecha : null) ?? s.campania.fechaFin ?? ciclo?.fin ?? null;
-  return { ini, fin: fin && fin <= ini ? new Date(ini.getTime() + DIA) : fin };
+  return { ini, fin: fin && fin <= ini ? new Date(ini.getTime() + DIA) : fin, sinFecha: !s.fechaSiembra && !s.fechaFin && !ultimaCosecha };
 }
 
 const activo = (i: { ini: Date; fin: Date | null }, t: Date) => i.ini <= t && (i.fin === null || t < i.fin);
@@ -58,7 +58,7 @@ export async function intervalosLote(loteId: number, excluir: { siembraId?: numb
   ]);
   return [
     ...siembras.map((s) => ({ ha: Number(s.superficieSembrada), ...intervaloSiembra(s), etiqueta: `${s.cultivo.nombre} ${num(s.superficieSembrada)} ha` })),
-    ...usos.map((u) => ({ ha: Number(u.hectareas), ini: u.desde, fin: u.hasta, etiqueta: `Ganado ${num(u.hectareas)} ha` })),
+    ...usos.map((u) => ({ ha: Number(u.hectareas), ini: u.desde, fin: u.hasta, etiqueta: `Ganado ${num(u.hectareas)} ha`, ganado: true })),
   ];
 }
 
@@ -71,7 +71,11 @@ export async function validarOcupacion(loteId: number, nuevo: Intervalo, excluir
   if (!lote || lote.superficie === null) return null;
   const sup = Number(lote.superficie);
   if (nuevo.ha > sup + 1e-9) return `No puede superar la superficie del lote (${num(sup)} ha)`;
-  const pico = picoOcupacion([...(await intervalosLote(loteId, excluir)), nuevo], { desde: nuevo.ini, hasta: nuevo.fin });
+  // Un cultivo sin fechas no se sabe cuándo ocupa el lote dentro de su campaña: no frena a los cultivos con fechas ni
+  // lo frenan ellos (si no, colza y soja de primera de la misma campaña no se podrían fechar nunca: cada una choca con
+  // la otra «sin fecha»). Los sin fechas sí se controlan entre ellos, y el ganado (que tiene sus fechas) siempre.
+  const otros = (await intervalosLote(loteId, excluir)).filter((i) => i.ganado || !!i.sinFecha === !!nuevo.sinFecha);
+  const pico = picoOcupacion([...otros, nuevo], { desde: nuevo.ini, hasta: nuevo.fin });
   if (pico.ha > sup + 1e-9) {
     const otros = pico.detalle.filter((i) => i !== nuevo).map((i) => i.etiqueta).join(" + ");
     return `El ${fmt(pico.fecha)} el lote tendría ${num(pico.ha)} ha ocupadas (${otros} + ${nuevo.etiqueta}) y tiene ${num(sup)} ha: en ese momento quedan ${num(Math.max(0, sup - (pico.ha - nuevo.ha)))} ha libres. Si lo anterior termina antes, cargá la fecha en que libera el lote (fin del ganado o de la cosecha) o ajustá las hectáreas.`;

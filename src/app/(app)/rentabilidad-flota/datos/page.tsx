@@ -66,7 +66,7 @@ export default async function DatosRentabilidadFlota() {
 
       <section className="tarjeta mb-5 p-4" id="depreciacion">
         <h2 className={h2}>Depreciación de equipos (al {etiquetaMes(mesIsoDe(hoy))})</h2>
-        <p className="mb-3 text-sm text-gray-600">Lineal: (valor de adquisición − residual) ÷ vida útil en meses, desde el mes de incorporación; deja de depreciar al terminar la vida útil o después del mes de baja. Se carga en la ficha de cada tractor o acoplado (sección «Depreciación y baja»). Si un tractor no tiene estos datos, se usa la amortización mensual cargada a mano en <Link className="text-marca-700 hover:underline" href="/resultado-camiones">Resultado de camiones</Link> (nunca las dos).</p>
+        <p className="mb-3 text-sm text-gray-600">Lineal: (valor de adquisición − residual) ÷ vida útil en meses, desde el mes de incorporación; deja de depreciar al terminar la vida útil o después del mes de baja. Se carga en la ficha de cada tractor o acoplado (sección «Depreciación y baja»). Si un tractor no tiene estos datos, se usa la amortización mensual cargada a mano en <Link className="text-marca-700 hover:underline" href="/gastos-flota/nuevo#amortizaciones">Gastos de flota → Gasto a mano (Amortizaciones)</Link> (nunca las dos).</p>
         <div className="overflow-x-auto">
           <table className="tabla text-sm">
             <thead><tr><th>Equipo</th><th>Incorporación</th><th className="text-right">Adquisición</th><th className="text-right">Residual</th><th className="text-right">Vida útil</th><th className="text-right">Cuota mensual</th><th className="text-right">Meses</th><th className="text-right">Acumulada</th><th className="text-right">Valor neto</th><th>Situación</th></tr></thead>

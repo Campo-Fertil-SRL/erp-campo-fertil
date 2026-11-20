@@ -159,6 +159,15 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
         datos={vistas}
         columnas={puedeCerrar ? [{ clave: "sel", titulo: "", fija: true }, ...COLUMNAS] : COLUMNAS}
         vacio={<Vacio>No hay ingresos con esos filtros.</Vacio>}
+        totales={validos.length ? {
+          // Fila de totales abajo de la tabla (sin los anulados)
+          numero: `Total (${validos.length})`,
+          kgDeclarado: num(suma((i) => i.kgDeclarado ?? 0)), kgSinMerma: num(suma((i) => i.kgSinMerma)), merma: num(suma((i) => i.mermaKg)), kgConMerma: num(suma((i) => i.kgConMerma)),
+          kgConMermaDeclarado: num(suma((i) => i.kgConMermaDeclarado ?? 0)), mermaDeclarada: num(suma((i) => i.mermaDeclarada ?? 0)),
+          servicios: pesos(suma((i) => Number(i.totalServicios))),
+          usdParitaria: num(suma((i) => Number(i.usdParitaria)).toFixed(2)), usdSecado: num(suma((i) => Number(i.usdSecado)).toFixed(2)), usdFumigacion: num(suma((i) => Number(i.usdFumigacion)).toFixed(2)),
+          usdInhibidor: num(suma((i) => Number(i.usdInhibidor)).toFixed(2)), totalUsd: num(suma((i) => Number(i.totalUsd)).toFixed(2)),
+        } : undefined}
         filas={ingresos.map((i) => {
           const n = (x: { toString(): string } | null | undefined) => (x == null ? cel("—", null) : cel(num(x.toString()), Number(x.toString())));
           const usd = (x: { toString(): string }) => (Number(x) ? cel(num(Number(x).toFixed(2)), Number(x)) : cel("—", null));

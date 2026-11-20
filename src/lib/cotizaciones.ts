@@ -451,6 +451,8 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     create: { clave: CLAVE_ULTIMA, nombre: "Última actualización de cotizaciones", valor: escribirResultado(res), descripcion: "Se completa sola al traer el dólar y la pizarra (FB-080)" },
     update: { valor: escribirResultado(res) },
   });
+  // FB-232: con las cotizaciones nuevas, la cosecha sin contrato (o a fijar) se vuelve a valorizar
+  await import("./planta/contratos").then((m) => m.revalorizarCosechas());
   return res;
 }
 

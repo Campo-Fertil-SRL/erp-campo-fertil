@@ -14,7 +14,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // El divisa del Banco Nación no tiene historial: si un día nadie lo trae, ese día falta.
   after(() => actualizarCotizaciones().catch(() => null));
   // "Mis viajes" es la vista del chofer: no se muestra a quien ya gestiona todos los viajes.
-  const visible = (permiso: string | string[]) => tienePermiso(u, permiso) && !(permiso === "chofer_app.ver" && tienePermiso(u, "viajes.ver"));
+  // FB-239: lo mismo con «Parte de hacienda», la vista del encargado de campo: no para quien ve todos los partes.
+  const visible = (permiso: string | string[]) => tienePermiso(u, permiso) && !(permiso === "chofer_app.ver" && tienePermiso(u, "viajes.ver")) && !(permiso === "partes_hacienda.crear" && tienePermiso(u, "partes_hacienda.ver"));
   const grupos = NAVEGACION.map((g) => ({ ...g, items: g.items.filter((i) => visible(i.permiso)) })).filter((g) => g.items.length);
   return (
     <div className="min-h-screen">

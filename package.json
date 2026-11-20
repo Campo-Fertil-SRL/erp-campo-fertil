@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.60.2",
+  "version": "0.61.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "verificar": "bash scripts/verificar.sh",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:generate": "prisma generate",

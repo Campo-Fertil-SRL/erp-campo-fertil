@@ -129,3 +129,29 @@ export function GraficoResultado({ titulo, meses, valores }: { titulo: string; m
     </figure>
   );
 }
+
+/**
+ * FB-243: barras horizontales con el nombre y el importe escritos (composición de un total: en qué se va la plata).
+ * Un solo color; el porcentaje del total al lado de cada barra.
+ */
+export function GraficoBarras({ titulo, items, color = COLOR_COSTOS }: { titulo: string; items: { nombre: string; valor: number }[]; color?: string }) {
+  const lista = items.filter((i) => i.valor > 0).sort((a, b) => b.valor - a.valor);
+  const max = Math.max(1, ...lista.map((i) => i.valor));
+  const total = lista.reduce((a, i) => a + i.valor, 0);
+  return (
+    <figure>
+      <figcaption className="mb-3 text-sm font-semibold text-gray-800">{titulo}</figcaption>
+      {!lista.length ? <p className="text-sm text-gray-500">Sin datos.</p> : (
+        <ul className="space-y-2">
+          {lista.map((i) => (
+            <li key={i.nombre} className="grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-2 text-xs" title={`${i.nombre}: ${pesosLargo(i.valor)}`}>
+              <span className="truncate text-gray-700">{i.nombre}</span>
+              <span className="h-3 rounded-r" style={{ width: `${Math.max(1, (i.valor / max) * 100)}%`, background: color }} />
+              <span className="whitespace-nowrap tabular-nums text-gray-800">{pesosCorto(i.valor)} <span className="text-gray-500">· {Math.round((i.valor / total) * 100)} %</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </figure>
+  );
+}

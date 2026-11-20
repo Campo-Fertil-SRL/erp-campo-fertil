@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { revalorizarCosechas } from "@/lib/planta/contratos";
 import { redirect } from "next/navigation";
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/db";
@@ -58,6 +59,7 @@ export async function anularPagoArrendamientoAccion(id: number, campoId: number)
 export async function traerCotizacionesAccion() {
   await requerirPermiso("campos.editar");
   await actualizarCotizaciones(true);
+  await revalorizarCosechas(); // FB-232
   revalidatePath("/cotizaciones");
   revalidatePath("/costos-campos");
   redirect("/cotizaciones?traidas=1"); // FB-195: que se vea que terminó y qué trajo
@@ -77,6 +79,7 @@ export async function cargarCotizacionAccion(_p: EstadoRapido, f: FormData): Pro
     const antes = await prisma.cotizacion.findUnique({ where: { tipo_fecha: { tipo, fecha: f0 } } });
     const c = await prisma.cotizacion.upsert({ where: { tipo_fecha: { tipo, fecha: f0 } }, create: { tipo, fecha: f0, valor, fuente: "MANUAL", usuarioId: u.id }, update: { valor, fuente: "MANUAL", usuarioId: u.id } });
     await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "cotizaciones", registroId: c.id, antes, despues: c });
+    await revalorizarCosechas(); // FB-232
     revalidatePath("/cotizaciones");
     revalidatePath("/costos-campos");
     return { ok: true, mensaje: "Cotización guardada." };
@@ -95,6 +98,7 @@ export async function traerDivisaAccion(_p: EstadoRapido, f: FormData): Promise<
     // FB-222: también el índice novillo de cada mes del rango
     // FB-223: y la pizarra de cada cereal de cada día del rango (consulta de la Bolsa)
     const [r, todo, nov, piz] = await Promise.all([traerDivisaRango(dia(desde), dia(hasta)), actualizarCotizaciones(true), traerNovilloRango(dia(desde), dia(hasta)), traerPizarraRango(dia(desde), dia(hasta))]);
+    await revalorizarCosechas(); // FB-232
     revalidatePath("/cotizaciones");
     const divisa = !r.dias ? "ya estaban todos los días" : r.errores.length === r.dias ? `no se pudo traer (${r.errores[0]})` : `${r.nuevos} día(s) nuevos de ${r.dias}${r.errores.length ? ` · sin cotización o sin respuesta: ${r.errores.length}` : ""}`;
     const novillo = [...nov.textos, ...nov.errores].join(" · ") || "—";

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { fecha, num, pesos } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
+import { asignarEntregas } from "@/lib/planta/contratos";
 
 export const metadata = { title: "Planta · Egresos" };
 const ini = () => new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10); // últimos 60 días
@@ -33,11 +34,14 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
     ...(sp.cereal && /^\d+$/.test(sp.cereal) ? { productoId: Number(sp.cereal) } : {}), ...(sp.titular && /^\d+$/.test(sp.titular) ? { titularId: Number(sp.titular) } : {}),
     ...(sp.anulados === "1" ? {} : { anulado: false }),
   };
-  const [egresos, cereales, titulares] = await Promise.all([
+  const [egresos, cereales, titulares, asig, contratos] = await Promise.all([
     prisma.egresoPlanta.findMany({ where, include: { producto: true, titular: true, silos: { include: { silo: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { egresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
+    asignarEntregas(), // FB-232: a qué contrato de venta se aplicó cada egreso propio
+    prisma.contratoCereal.findMany({ where: { anulado: false }, select: { id: true, numero: true } }),
   ]);
+  const nroContrato = new Map(contratos.map((c) => [c.id, c.numero]));
   const validos = egresos.filter((e) => !e.anulado);
   const suma = (f: (e: (typeof validos)[number]) => number) => validos.reduce((a, e) => a + f(e), 0);
   return (
@@ -68,7 +72,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
       <div className="tarjeta overflow-x-auto p-0">
         {egresos.length === 0 ? <div className="p-4"><Vacio>No hay egresos con esos filtros.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cereal</th><th>De quién</th><th>CP / CTG</th><th>Silo(s)</th><th>Transporte / chofer</th><th>Destino</th><th className="text-right">Kg netos</th><th className="text-right">Desc. destino</th><th className="text-right">Aplicados</th><th className="text-right">Flete</th><th>Factura</th></tr></thead>
+            <thead><tr><th>N°</th><th>Fecha</th><th>Cereal</th><th>De quién</th><th>CP / CTG</th><th>Silo(s)</th><th>Transporte / chofer</th><th>Destino</th><th>Contrato de venta</th><th className="text-right">Kg netos</th><th className="text-right">Desc. destino</th><th className="text-right">Aplicados</th><th className="text-right">Flete</th><th>Factura</th></tr></thead>
             <tbody>
               {egresos.map((e) => (
                 <tr key={e.id} className={e.anulado ? "opacity-50 line-through" : ""}>
@@ -80,6 +84,11 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
                   <td className="text-xs">{e.directo ? "directo" : e.silos.map((z) => `${z.silo.nombre}${e.silos.length > 1 ? ` (${num(z.kg)})` : ""}`).join(", ")}</td>
                   <td className="text-xs">{[e.transporte, e.chofer].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="text-xs">{e.destino ?? "—"}</td>
+                  <td className="text-xs">{(() => {
+                    const partes = asig.porEgreso.get(e.id);
+                    if (!partes) return e.contrato ?? "—";
+                    return partes.map((p, i) => p.contratoId ? <Link key={i} href={`/planta/contratos/${p.contratoId}`} className="mr-1 text-marca-700 hover:underline">{nroContrato.get(p.contratoId)}{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</Link> : <span key={i} className="mr-1 text-amber-700">sin contrato{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</span>);
+                  })()}</td>
                   <td className="text-right font-medium">{num(e.kgNetos)}</td>
                   <td className="text-right">{e.kgDescargados != null ? num(e.kgDescargados) : "—"}</td>
                   <td className="text-right">{e.kgAplicados != null ? num(e.kgAplicados) : "—"}</td>

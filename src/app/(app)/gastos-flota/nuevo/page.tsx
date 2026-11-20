@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { Encabezado } from "@/components/ui";
 import { FormGastoFlota } from "./FormGastoFlota";
 import { categoriasGastoFlota } from "@/lib/flota/categoriasGasto";
+import { Estimados } from "../Estimados";
 
 export const metadata = { title: "Nuevo gasto de flota" };
 
@@ -28,13 +29,15 @@ export default async function NuevoGastoFlota() {
   ];
   return (
     <>
-      <Encabezado titulo="Nuevo gasto" volver="/gastos-flota" />
+      <Encabezado titulo="Nuevo gasto" subtitulo="Gasto a mano; más abajo, las amortizaciones y el service estimado por km" volver="/gastos-flota" />
       <FormGastoFlota
         equipos={opciones}
         proveedores={proveedores.map((p) => ({ id: p.id, nombre: p.razonSocial }))}
         categorias={categorias.map((c) => ({ codigo: c.codigo, nombre: c.nombre }))}
         hoy={new Date().toISOString().slice(0, 10)}
       />
+      {/* FB-244: antes estaban en «Resultado de camiones» */}
+      <Estimados puedeEditar />
     </>
   );
 }

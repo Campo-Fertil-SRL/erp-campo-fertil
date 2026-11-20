@@ -17,7 +17,7 @@ export async function guardarKmAccion(_p: EstadoRapido, f: FormData): Promise<Es
     const km = t(f, "km") ? parsearNumero(t(f, "km")) : null;
     const r = await guardarKmMensual({ equipoId, mes: t(f, "mes"), km, observaciones: t(f, "observaciones") }, u.id);
     revalidatePath("/km-equipos");
-    revalidatePath("/resultado-camiones");
+    revalidatePath("/rentabilidad-flota");
     const mes = t(f, "mes").split("-").reverse().join("/");
     return { ok: true, mensaje: r.quitado ? `Se quitaron los km de ${r.camion} en ${mes}.` : `Km de ${r.camion} en ${mes} guardados.` };
   } catch (e) { return { mensaje: (e as Error).message }; }

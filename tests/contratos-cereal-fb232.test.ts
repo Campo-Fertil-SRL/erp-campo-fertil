@@ -1,0 +1,126 @@
+// FB-232: contratos de venta de cereal: las entregas propias se aplican solas del contrato más viejo al más nuevo,
+// pactado vs. entregado, fijaciones de precio (antes o después de entregar) y valor de lo entregado.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
+import { agregarFijacion, anularContratoCereal, asignarEntregas, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { limpiar, adminId } from "./helpers";
+
+let actor = 0;
+const c = {} as Record<string, number>;
+beforeEach(async () => {
+  await limpiar();
+  actor = await adminId();
+  c.soja = (await prisma.productoCarga.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } })).id;
+  c.maiz = (await prisma.productoCarga.upsert({ where: { nombre: "Maíz" }, update: {}, create: { nombre: "Maíz" } })).id;
+  c.cf = (await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } })).id;
+  c.wag = (await prisma.cliente.create({ data: { razonSocial: "Wagner" } })).id;
+  c.cargill = (await prisma.cliente.create({ data: { razonSocial: "Cargill" } })).id;
+});
+
+const contrato = async (numero: string, fecha: string, toneladas: string, productoId = c.soja) => {
+  const r = await guardarContratoCereal({ numero, fecha, compradorId: String(c.cargill), productoId: String(productoId), toneladas }, null, actor);
+  if (!r.ok) throw new Error(JSON.stringify(r.errores));
+  return r.id;
+};
+const egreso = async (fecha: string, kg: string, o: Partial<EntradaEgreso> = {}) => {
+  const r = await guardarEgreso({ fecha, productoId: String(c.soja), titularId: String(c.cf), kgNetos: kg, directo: "1", silos: {}, ...o }, null, actor);
+  if (!r.ok) throw new Error(JSON.stringify(r.errores));
+  return r.id;
+};
+const t = (v: { toString(): string }) => Number(v.toString());
+
+describe("FB-232: contratos de venta de cereal", () => {
+  it("aplica las entregas propias del contrato más viejo al más nuevo y reparte un egreso entre dos", async () => {
+    const nuevo = await contrato("B-2", "2026-10-15", "50");
+    const viejo = await contrato("A-1", "2026-10-01", "40");
+    await egreso("2026-11-01", "30000");
+    const e2 = await egreso("2026-11-02", "30000");
+    await egreso("2026-11-03", "40000");
+    await egreso("2026-11-04", "25000", { titularId: String(c.wag) }); // de un tercero: no cuenta
+    await egreso("2026-11-05", "5000", { productoId: String(c.maiz) }); // otro cereal: no cuenta
+    const { porEgreso } = await asignarEntregas();
+    expect(porEgreso.get(e2)!.map((p) => [p.contratoId, t(p.tn)])).toEqual([[viejo, 10], [nuevo, 20]]);
+    const r = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, [t(x.entregado), t(x.saldo), x.estado]]));
+    expect(r).toEqual({ "A-1": [40, 0, "CUMPLIDO"], "B-2": [50, 0, "CUMPLIDO"] });
+    // Lo que sobra queda sin contrato
+    const ultimo = [...porEgreso.values()].flat().filter((p) => p.contratoId === null);
+    expect(ultimo.map((p) => t(p.tn))).toEqual([10, 5]); // 10 t de soja y las 5 t de maíz (sin contratos)
+  });
+
+  it("cuenta los kg aplicados en destino (o descargados) antes que los netos; anular pasa las entregas al siguiente", async () => {
+    const a = await contrato("A", "2026-10-01", "100");
+    const b = await contrato("B", "2026-10-02", "100");
+    await egreso("2026-11-01", "30000", { kgDescargados: "29500", kgAplicados: "29000" });
+    await egreso("2026-11-02", "30000", { kgDescargados: "29800" });
+    let r = await resumenContratos();
+    expect(t(r[0].entregado)).toBe(58.8);
+    expect(await anularContratoCereal(a, "mal cargado", actor)).toEqual({ ok: true });
+    r = await resumenContratos({ incluirAnulados: true });
+    expect(r.map((x) => [x.id, t(x.entregado), x.estado])).toEqual([[a, 0, "ANULADO"], [b, 58.8, "VIGENTE"]]);
+  });
+
+  it("fijaciones: antes o después de entregar, sin pasar lo pactado; valor de lo entregado con lo fijado y estimado con la cotización", async () => {
+    const id = await contrato("F", "2026-10-01", "100");
+    await prisma.cotizacion.createMany({ data: [{ tipo: "DOLAR", fecha: new Date("2026-10-20"), valor: 1000, fuente: "MANUAL" }, { tipo: "SOJA", fecha: new Date("2026-10-20"), valor: 400000, fuente: "MANUAL" }] });
+    expect(await agregarFijacion(id, { fecha: "2026-10-20", toneladas: "40", precio: "300", moneda: "USD" }, actor)).toEqual({ ok: true });
+    expect(await agregarFijacion(id, { fecha: "2026-10-21", toneladas: "70", precio: "300", moneda: "USD" }, actor)).toMatchObject({ ok: false, errores: { toneladas: expect.stringMatching(/Quedan 60/) } });
+    expect(await agregarFijacion(id, { fecha: "2026-10-21", toneladas: "10", precio: "320000", moneda: "ARS" }, actor)).toEqual({ ok: true });
+    await egreso("2026-11-01", "60000");
+    const [r] = await resumenContratos({ id });
+    expect([t(r.fijado), t(r.sinFijar), t(r.entregado), t(r.saldo)]).toEqual([50, 50, 60, 40]);
+    expect(t(r.precioUsd!)).toBe(304); // (40×300 + 10×320) / 50
+    // 40 t × US$300 × $1000 + 10 t × $320.000 = $15.200.000 fijado; 10 t sin fijar × $400.000 = $4.000.000 estimado
+    expect([t(r.valorEntregadoArs), t(r.valorEstimadoArs)]).toEqual([15200000, 4000000]);
+    // No se puede bajar lo pactado por debajo de lo fijado
+    expect(await guardarContratoCereal({ numero: "F", fecha: "2026-10-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "45" }, id, actor)).toMatchObject({ ok: false, errores: { toneladas: expect.any(String) } });
+    const f = await prisma.fijacionContrato.findFirstOrThrow({ where: { contratoId: id, moneda: "ARS" } });
+    expect(await quitarFijacion(f.id, actor)).toBe(id);
+    expect(t((await resumenContratos({ id }))[0].fijado)).toBe(40);
+  });
+
+  it("valida los datos y marca vencido el contrato con saldo después del plazo", async () => {
+    expect(await guardarContratoCereal({ numero: "", fecha: "x", toneladas: "-3" }, null, actor)).toMatchObject({ ok: false, errores: { numero: expect.any(String), fecha: expect.any(String), compradorId: expect.any(String), productoId: expect.any(String), toneladas: expect.any(String) } });
+    const r = await guardarContratoCereal({ numero: "V", fecha: "2026-09-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "10", entregaHasta: "2026-10-31" }, null, actor);
+    expect(r.ok).toBe(true);
+    expect((await resumenContratos({}, new Date("2026-11-20")))[0].estado).toBe("VENCIDO");
+    expect(await prisma.auditoria.count({ where: { modulo: "planta" } })).toBeGreaterThan(0);
+  });
+});
+
+describe("FB-232 etapa 2: valorización de la cosecha con los contratos", () => {
+  it("las cosechas llenan los contratos del más viejo al más nuevo; a fijar y sin contrato van a la cotización; lo manual no se toca", async () => {
+    const { valorizarCosechas } = await import("@/lib/planta/contratos");
+    const camp = await prisma.campania.create({ data: { nombre: "2026/27" } });
+    const campo = await prisma.campo.create({ data: { nombre: "La Quinta" } });
+    const lote = await prisma.lote.create({ data: { nombre: "L1", campoId: campo.id } });
+    const cultivo = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: { productoCargaId: c.soja }, create: { nombre: "Soja", productoCargaId: c.soja } });
+    const s = await prisma.siembra.create({ data: { nombre: "Soja L1", campaniaId: camp.id, loteId: lote.id, cultivoId: cultivo.id, superficieSembrada: "100" } });
+    const cos = (fecha: string, tn: string, precioTn?: string) => prisma.cosecha.create({ data: { siembraId: s.id, fecha: new Date(fecha), toneladas: tn, ...(precioTn ? { precioTn, ingreso: String(Number(tn) * Number(precioTn)) } : {}) } });
+    const a = await contrato("A", "2026-09-01", "30");
+    await contrato("B", "2026-09-05", "20");
+    await agregarFijacion(a, { fecha: "2026-10-01", toneladas: "30", precio: "300", moneda: "USD" }, actor);
+    await prisma.cotizacion.createMany({ data: [
+      { tipo: "DOLAR", fecha: new Date("2026-10-01"), valor: 1000, fuente: "MANUAL" },
+      { tipo: "SOJA", fecha: new Date("2026-11-01"), valor: 400000, fuente: "MANUAL" },
+      { tipo: "SOJA", fecha: new Date("2026-11-10"), valor: 420000, fuente: "MANUAL" },
+    ] });
+    const manual = await cos("2026-11-01", "10", "999");
+    const c1 = await cos("2026-11-02", "20");
+    const c2 = await cos("2026-11-11", "40");
+    const r = await valorizarCosechas();
+    expect(r).toEqual({ cambiadas: 2, sinCotizacion: 0 });
+    const v = async (id: number) => { const x = await prisma.cosecha.findUniqueOrThrow({ where: { id } }); return [Number(x.precioTn), Number(x.ingreso), x.precioOrigen]; };
+    expect(await v(manual.id)).toEqual([999, 9990, null]); // a mano: no se toca ni ocupa contrato
+    expect(await v(c1.id)).toEqual([300000, 6000000, "CONTRATO"]); // 20 t de A a US$300 × $1000
+    // c2: 10 t de A ($300.000) + 20 t de B a fijar + 10 t sin contrato, a la cotización del 10/11 ($420.000)
+    expect(await v(c2.id)).toEqual([390000, 15600000, "CONTRATO"]);
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { id: c2.id } })).precioDetalle).toBe("10 t contrato A + 20 t contrato B (a fijar, cotización) + 10 t sin contrato (cotización)");
+    // Otra vez: no cambia nada
+    expect((await valorizarCosechas()).cambiadas).toBe(0);
+    // Anular A: todo pasa a B y a cotización
+    await anularContratoCereal(a, "x", actor);
+    await valorizarCosechas();
+    expect(await v(c1.id)).toEqual([400000, 8000000, "CONTRATO"]);
+  });
+});

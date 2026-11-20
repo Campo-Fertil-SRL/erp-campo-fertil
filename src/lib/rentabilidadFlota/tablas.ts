@@ -61,7 +61,7 @@ export function tablaEstado(c: Consulta, d: Datos): ResultadoReporte & { general
   }
   const notas = [
     "EBIT = ingresos − costos variables − costos fijos − depreciación. Sin resultados financieros.",
-    "Ingresos devengados: viajes finalizados (o ya facturados/liquidados) por su fecha; los viajes internos no son ingreso.",
+    "Ingresos devengados: viajes finalizados (o ya facturados/liquidados) por su fecha; los viajes de clientes internos (Campo Fértil, etc.) y los movimientos internos van en «Movimiento interno», a su tarifa.",
     ...(filtraPorViaje(c.f) ? ["Con filtro de chofer, cliente, tipo de viaje o zona se muestran solo los importes de esos viajes (los costos fijos y la depreciación no son de un viaje)."] : []),
     ...(c.nivel === "conjunto" ? ["Conjunto: los importes de cada viaje van al conjunto con que se hizo; los del equipo que no son de un viaje se reparten entre sus conjuntos del mes según los días de asociación."] : []),
   ];

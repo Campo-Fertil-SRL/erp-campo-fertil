@@ -52,7 +52,7 @@ function registrarFalloIp(ip: string | null | undefined) {
 export const reiniciarLimiteIp = () => fallosIp.clear();
 
 export async function iniciarSesion(email: string, password: string, meta: { ip?: string | null; userAgent?: string | null } = {}): Promise<ResultadoLogin> {
-  const errorGenerico = { ok: false as const, error: "Email o contraseña incorrectos" };
+  const errorGenerico = { ok: false as const, error: "Usuario o contraseña incorrectos" };
   const minIp = ipBloqueada(meta.ip);
   if (minIp) return { ok: false, error: `Demasiados intentos fallidos desde esta conexión. Probá de nuevo en ${minIp} min.` };
   const usuario = await prisma.usuario.findUnique({ where: { email: email.trim().toLowerCase() } });

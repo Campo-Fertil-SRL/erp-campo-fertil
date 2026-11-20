@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularEgreso, guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
+import { anularEgreso, datosViajePorCtg, guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
 
 export type EstadoEgreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
@@ -29,4 +29,10 @@ export async function anularEgresoAccion(id: number, f: FormData) {
   revalidatePath("/planta/egresos");
   revalidatePath("/planta/stock");
   redirect(`/planta/egresos/${id}?ok=anulado`);
+}
+
+/** FB-236: busca el viaje con ese CTG / remito para completar el egreso. */
+export async function buscarViajeCtgAccion(texto: string) {
+  await requerirPermiso("planta.ver");
+  return datosViajePorCtg(texto);
 }

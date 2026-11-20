@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { Decimal } from "decimal.js";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { tienePermiso } from "@/lib/auth-core";
+import { prisma } from "@/lib/db";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
+import { revalorizarAccion } from "./acciones";
+import { fecha, pesosEnteros, tn } from "@/lib/formato";
+import { asignarEntregas, resumenContratos } from "@/lib/planta/contratos";
+
+export const metadata = { title: "Planta · Contratos de venta" };
+const COLOR = { VIGENTE: "blue", CUMPLIDO: "green", VENCIDO: "amber", ANULADO: "red" } as const;
+const ESTADO = { VIGENTE: "Vigente", CUMPLIDO: "Cumplido", VENCIDO: "Vencido con saldo", ANULADO: "Anulado" } as const;
+const usd = (v: Decimal | null) => (v ? `US$ ${v.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : "—");
+
+/** FB-232: contratos de venta de cereal, con lo pactado, lo entregado (asignado solo, del más viejo al más nuevo) y lo fijado. */
+export default async function ContratosCereal({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const u = await requerirPermisoPagina("planta.ver");
+  const sp = await searchParams;
+  const productoId = sp.cereal && /^\d+$/.test(sp.cereal) ? Number(sp.cereal) : undefined;
+  const [contratos, asig, cereales] = await Promise.all([
+    resumenContratos({ productoId, incluirAnulados: sp.anulados === "1" }),
+    asignarEntregas(productoId),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+  ]);
+  const lista = sp.estado ? contratos.filter((c) => c.estado === sp.estado) : contratos;
+  // Lo entregado (propio) que no entra en ningún contrato, por cereal
+  const egresos = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, producto: { select: { nombre: true } } } });
+  const cerealDe = new Map(egresos.map((e) => [e.id, e.producto.nombre]));
+  const porCereal = new Map<string, { pactado: Decimal; entregado: Decimal; saldo: Decimal; fijado: Decimal; sinContrato: Decimal }>();
+  const fila = (k: string) => { if (!porCereal.has(k)) porCereal.set(k, { pactado: new Decimal(0), entregado: new Decimal(0), saldo: new Decimal(0), fijado: new Decimal(0), sinContrato: new Decimal(0) }); return porCereal.get(k)!; };
+  for (const c of contratos.filter((x) => x.estado !== "ANULADO")) { const f = fila(c.cereal); f.pactado = f.pactado.add(c.pactado); f.entregado = f.entregado.add(c.entregado); f.saldo = f.saldo.add(c.saldo); f.fijado = f.fijado.add(c.fijado); }
+  for (const [id, partes] of asig.porEgreso) for (const p of partes) if (p.contratoId === null) { const f = fila(cerealDe.get(id) ?? "?"); f.sinContrato = f.sinContrato.add(p.tn); }
+  return (
+    <>
+      <Encabezado titulo="Planta · Contratos de venta" subtitulo="Cada egreso propio se aplica solo al contrato más viejo de su cereal que tenga saldo; lo que sobra queda sin contrato">
+        <Link href="/planta/egresos" className="btn-secundario">Egresos</Link>
+        {tienePermiso(u, "planta.editar") && <form action={revalorizarAccion}><button className="btn-secundario" title="La cosecha se valoriza sola al cambiar contratos, ingresos o cotizaciones; esto lo fuerza ahora">↻ Valorizar la cosecha</button></form>}
+        {tienePermiso(u, "planta.crear") && <Link href="/planta/contratos/nuevo" className="btn-primario">+ Nuevo contrato</Link>}
+      </Encabezado>
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      <p className="mb-3 text-sm text-gray-600">La cosecha propia se valoriza con estos contratos: del más viejo al más nuevo, cada tonelada toma el precio fijado del contrato; lo que está a fijar o no tiene contrato, la cotización del cereal del día de la cosecha. Las cosechas con precio cargado a mano quedan con ese precio.</p>
+      <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
+        <label className="flex flex-col"><span className="text-xs text-gray-500">Cereal</span><select name="cereal" defaultValue={sp.cereal ?? ""} className="input w-auto"><option value="">Todos</option>{cereales.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+        <label className="flex flex-col"><span className="text-xs text-gray-500">Estado</span><select name="estado" defaultValue={sp.estado ?? ""} className="input w-auto"><option value="">Todos</option>{Object.entries(ESTADO).map(([k, e]) => <option key={k} value={k}>{e}</option>)}</select></label>
+        <label className="flex items-center gap-1 py-2 text-sm"><input type="checkbox" name="anulados" value="1" defaultChecked={sp.anulados === "1"} /> Ver anulados</label>
+        <button className="btn-secundario">Filtrar</button>
+      </form>
+      {porCereal.size > 0 && (
+        <div className="tarjeta mb-4 overflow-x-auto p-0">
+          <table className="tabla text-sm">
+            <thead><tr><th>Cereal</th><th className="text-right">Pactado (t)</th><th className="text-right">Entregado (t)</th><th className="text-right">Saldo a entregar (t)</th><th className="text-right">Fijado (t)</th><th className="text-right">Entregado sin contrato (t)</th></tr></thead>
+            <tbody>{[...porCereal].sort(([a], [b]) => a.localeCompare(b)).map(([k, f]) => (
+              <tr key={k}><td className="font-medium">{k}</td><td className="text-right">{tn(f.pactado)}</td><td className="text-right">{tn(f.entregado)}</td><td className="text-right font-medium">{tn(f.saldo)}</td><td className="text-right">{tn(f.fijado)}</td><td className={`text-right ${f.sinContrato.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.sinContrato)}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <div className="tarjeta overflow-x-auto p-0">
+        {lista.length === 0 ? <div className="p-4"><Vacio>No hay contratos{productoId || sp.estado ? " con esos filtros" : " cargados todavía"}.</Vacio></div> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>N°</th><th>Fecha</th><th>Cereal</th><th>Comprador</th><th>Vendedor</th><th className="text-right">Pactado</th><th className="text-right">Entregado</th><th className="text-right">Saldo</th><th className="text-right">Fijado</th><th className="text-right">Precio US$/t</th><th className="text-right">Valor entregado</th><th>Entrega hasta</th><th>Estado</th></tr></thead>
+            <tbody>
+              {lista.map((c) => (
+                <tr key={c.id} className={c.estado === "ANULADO" ? "opacity-50 line-through" : ""}>
+                  <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/planta/contratos/${c.id}`}>{c.numero}</Link></td>
+                  <td className="whitespace-nowrap">{fecha(c.fecha)}</td>
+                  <td>{c.cereal}</td>
+                  <td>{c.comprador}</td>
+                  <td className="text-xs">{c.razonSocial ?? "—"}</td>
+                  <td className="text-right">{tn(c.pactado)}</td>
+                  <td className="text-right">{tn(c.entregado)}</td>
+                  <td className="text-right font-medium">{tn(c.saldo)}</td>
+                  <td className="text-right">{c.fijado.gt(0) ? tn(c.fijado) : <span className="text-gray-500">A fijar</span>}</td>
+                  <td className="text-right">{usd(c.precioUsd)}</td>
+                  <td className="text-right" title={c.valorEstimadoArs.gt(0) ? `Incluye ${pesosEnteros(c.valorEstimadoArs)} estimado con la cotización de hoy (lo entregado sin fijar)` : undefined}>
+                    {c.valorEntregadoArs.add(c.valorEstimadoArs).gt(0) ? pesosEnteros(c.valorEntregadoArs.add(c.valorEstimadoArs)) : "—"}{c.valorEstimadoArs.gt(0) && <span className="text-amber-700"> *</span>}
+                  </td>
+                  <td className="whitespace-nowrap">{c.entregaHasta ? fecha(c.entregaHasta) : "—"}</td>
+                  <td><Insignia color={COLOR[c.estado]}>{ESTADO[c.estado]}</Insignia></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-gray-600">* Parte de lo entregado todavía no tiene precio fijado: se estima con la cotización de hoy del cereal (pizarra o precio manual).</p>
+    </>
+  );
+}

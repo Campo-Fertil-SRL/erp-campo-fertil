@@ -1,7 +1,7 @@
 // FB-184: egresos de planta: de quién es el cereal, de qué silo(s) sale, stock (ingresos − egresos) y flete.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { anularEgreso, calcularFlete, guardarEgreso, stockConEgresos, type EntradaEgreso } from "@/lib/planta/egresos";
+import { anularEgreso, calcularFlete, datosViajePorCtg, guardarEgreso, stockConEgresos, type EntradaEgreso } from "@/lib/planta/egresos";
 import { guardarIngreso } from "@/lib/planta/servicio";
 import { limpiar, adminId } from "./helpers";
 
@@ -64,5 +64,16 @@ describe("FB-184: egresos de planta", () => {
     const x = await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: r.id }, include: { silos: true } });
     expect([x.netoFlete?.toString(), x.totalFlete?.toString(), x.factor?.toString(), x.silos.map((s) => [s.siloId, s.kg])]).toEqual(["299668.32", "362598.67", "90", [[c.s2, 35000]]]);
     expect(await prisma.auditoria.count({ where: { modulo: "planta", operacion: "EDITAR" } })).toBe(1);
+  });
+});
+
+describe("FB-236: el egreso trae los datos del viaje por su CTG / remito", () => {
+  it("busca sin importar guiones, espacios ni ceros adelante; propio → titular Campo Fértil", async () => {
+    await prisma.productoCarga.update({ where: { id: c.soja }, data: { esCereal: true } });
+    const dest = await prisma.lugar.create({ data: { nombre: "Terminal 6", localidad: "Timbúes" } });
+    await prisma.viaje.create({ data: { fecha: new Date("2026-11-12"), clienteId: c.wag, origenId: dest.id, destinoId: dest.id, productoId: c.soja, toneladas: "30.12", toneladasDestino: "29.98", cartaPorte: "010-2034-5678", mercaderiaPropia: true, kmReales: 320 } });
+    const r = await datosViajePorCtg("10 2034 5678");
+    expect(r?.valores).toMatchObject({ fecha: "2026-11-12", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "30120", kgDescargados: "29980", destino: "Terminal 6", localidad: "Timbúes", km: "320", transporte: "Propio" });
+    expect(await datosViajePorCtg("999")).toBeNull();
   });
 });

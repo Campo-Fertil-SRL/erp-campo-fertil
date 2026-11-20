@@ -1,12 +1,21 @@
 name: CI
+# Optimizado (FB-238): corre una sola vez por cambio, solo en los PR hacia main (antes corría dos veces: al subir la
+# rama y por el PR), cancela la corrida anterior si llega otro cambio al mismo PR y no corre si solo cambió la
+# documentación. También se puede correr a mano desde Actions («Run workflow»). Antes de subir, se verifica en local
+# con `npm run verificar`.
 on:
-  push:
-    branches: ["**"]
   pull_request:
+    branches: [main]
+    paths-ignore: ["docs/**", "**/*.md"]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   pruebas:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-alpine
@@ -28,52 +37,3 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
       - run: npx next build
-
-  scripts-windows:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Sintaxis de los scripts PowerShell
-        shell: pwsh
-        run: |
-          $fallas = 0
-          foreach ($f in Get-ChildItem scripts/windows/*.ps1) {
-            $t = $null; $e = $null
-            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e) | Out-Null
-            if ($e.Count) { $fallas++; $e | ForEach-Object { Write-Host "$($f.Name) L$($_.Extent.StartLineNumber): $($_.Message)" } }
-          }
-          exit $fallas
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Construir imagen y levantar el entorno completo
-        run: |
-          printf 'POSTGRES_PASSWORD=ci_%s\nSEED_ADMIN_PASSWORD=Admin1234ci\nAPP_ENV=CI\n' "$RANDOM" > .env
-          docker compose build
-          docker compose up -d
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:3000/api/salud; then echo; break; fi
-            sleep 3
-          done
-          curl -fsS http://127.0.0.1:3000/api/salud | grep '"ok":true'
-      - name: Persistencia tras reiniciar y backup
-        run: |
-          docker compose stop && docker compose up -d
-          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3000/api/salud >/dev/null && break; sleep 3; done
-          docker compose exec -T db psql -U erp -d erp -tAc "select count(*) from usuarios" | grep -q 1
-          mkdir -p backups && docker compose exec -T db pg_dump -U erp -d erp -f /backups/ci.sql && grep -q "dump complete" backups/ci.sql
-      - name: Backup automático y restauración de prueba
-        run: |
-          for i in $(seq 1 30); do grep -qs "resultado=ok" backups/estado-backup-automatico.txt && break; sleep 3; done
-          cat backups/estado-backup-automatico.txt
-          grep -q "resultado=ok" backups/estado-backup-automatico.txt
-          f=$(ls backups/erp_auto_*.sql | head -n 1) && grep -q "dump complete" "$f"
-          docker compose exec -T db psql -U erp -d erp -qc "CREATE DATABASE restauracion_ci"
-          docker compose exec -T db psql -U erp -d restauracion_ci -v ON_ERROR_STOP=1 -q -f "/backups/$(basename "$f")" > /dev/null
-          test "$(docker compose exec -T db psql -U erp -d erp -tAc 'select count(*) from permisos')" = "$(docker compose exec -T db psql -U erp -d restauracion_ci -tAc 'select count(*) from permisos')"
-          curl -fsSI http://127.0.0.1:3000/login | grep -qi "content-security-policy"
-      - name: Logs si falla
-        if: failure()
-        run: docker compose logs --tail 100

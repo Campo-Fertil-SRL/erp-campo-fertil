@@ -7,6 +7,7 @@ import { NIVELES, obtenerAlertas } from "@/lib/alertas";
 import { indicadoresAgro, indicadoresFinanzas, indicadoresTransporte, serieMensual, variacion } from "@/lib/tablero";
 import { reposicion } from "@/lib/compras/ordenes";
 import { Encabezado, Insignia, Kpi } from "@/components/ui";
+import { FranjaCotizaciones } from "@/components/FranjaCotizaciones";
 import { COLOR_COSTOS, COLOR_INGRESOS, GraficoLineas, GraficoResultado } from "@/components/Graficos";
 
 export const metadata = { title: "Dashboard" };
@@ -27,7 +28,7 @@ const Seccion = ({ titulo, children, href }: { titulo: string; children: React.R
 
 export default async function Dashboard() {
   const u = await requerirUsuario();
-  if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : "/sin-acceso");
+  if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : tienePermiso(u, "partes_hacienda.crear") ? "/parte" : "/sin-acceso");
   const puede = (p: string | string[]) => tienePermiso(u, p);
   const verRent = puede("rentabilidad.ver"), verFin = puede(["cuentas_corrientes.ver", "tesoreria.ver"]), verTr = puede(["viajes.ver", "unidades.ver", "camiones.ver"]), verAgro = puede("rendimientos.ver");
   const [serie, tr, fin, agro, alertas, ocs, aComprar] = await Promise.all([
@@ -48,6 +49,7 @@ export default async function Dashboard() {
         <Link href="/alertas" className="btn-secundario">Alertas ({alertas.length}{criticas ? ` · ${criticas} importantes` : ""})</Link>
         {puede("reportes.ver") && <Link href="/reportes" className="btn-secundario">Reportes</Link>}
       </Encabezado>
+      <FranjaCotizaciones />
 
       {mes && mesAnt && serie && (
         <>

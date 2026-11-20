@@ -5,6 +5,7 @@ export interface GrupoNav { titulo: string; items: ItemNav[] }
 export const NAVEGACION: GrupoNav[] = [
   { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }, { href: "/alertas", etiqueta: "Alertas", permiso: "dashboard.ver" }, { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver" }] },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
+  { titulo: "Mi campo", items: [{ href: "/parte", etiqueta: "Parte de hacienda", permiso: "partes_hacienda.crear" }] },
   {
     titulo: "Transporte",
     items: [
@@ -20,6 +21,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/planta", etiqueta: "Ingresos", permiso: "planta.ver" },
       { href: "/planta/egresos", etiqueta: "Egresos", permiso: "planta.ver" },
+      { href: "/planta/contratos", etiqueta: "Contratos de venta", permiso: "planta.ver" },
       { href: "/planta/stock", etiqueta: "Stock de cereal", permiso: "planta.ver" },
       { href: "/planta/servicios", etiqueta: "Servicios a productores", permiso: "planta.ver" },
       { href: "/silos-planta", etiqueta: "Silos", permiso: "planta.ver" },
@@ -54,7 +56,10 @@ export const NAVEGACION: GrupoNav[] = [
   {
     // La llevan personas distintas que la agricultura (FB-078): menú y permiso propios
     titulo: "Ganadería",
-    items: [{ href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" }],
+    items: [
+      { href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" },
+      { href: "/ganaderia/partes", etiqueta: "Partes diarios de hacienda", permiso: "partes_hacienda.ver" },
+    ],
   },
   {
     titulo: "Compras y stock",
@@ -96,7 +101,6 @@ export const NAVEGACION: GrupoNav[] = [
     titulo: "Costos",
     items: [
       { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
-      { href: "/resultado-camiones", etiqueta: "Resultado de camiones", permiso: "rentabilidad.ver" },
       { href: "/rentabilidad-flota", etiqueta: "Rentabilidad de flota", permiso: "rentabilidad_flota.ver" }, // FB-161
       { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
       { href: "/resultado-agricola", etiqueta: "Estado de resultados agrícola", permiso: "campos.ver" },

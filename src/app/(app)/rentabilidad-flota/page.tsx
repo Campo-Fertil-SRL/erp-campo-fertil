@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { Encabezado } from "@/components/ui";
-import { GraficoLineas, GraficoResultado } from "@/components/Graficos";
+import { COLOR_COSTOS, COLOR_INGRESOS, GraficoBarras, GraficoLineas, GraficoResultado } from "@/components/Graficos";
 import { textoCelda, esNumerica } from "@/lib/reportes/celdas";
 import { LINEAS_RF, SECCIONES } from "@/lib/rentabilidadFlota/calculos";
 import { estadoPorNivel } from "@/lib/rentabilidadFlota/agregados";
@@ -11,6 +11,7 @@ import { datosConsulta, ETIQUETA_TIPO, etiquetaMes, leerConsulta, paramsConsulta
 import { tablaComparativo, tablaEstado, tablaEvolucion, tablaViajes, TITULO_VISTA } from "@/lib/rentabilidadFlota/tablas";
 import { TablaReporte } from "../reportes/[id]/TablaReporte";
 import { FilaRF } from "./FilaRF";
+import { PlegablesRF, SeccionRF } from "./Plegables";
 
 export const metadata = { title: "Rentabilidad de flota" };
 
@@ -94,27 +95,64 @@ export default async function RentabilidadFlota({ searchParams }: { searchParams
     const t = tablaEstado(c, d);
     const meses = d.meses.map((m) => m.mes);
     const titulo = c.nivel === "flota" || !c.fila ? "Toda la flota" : d.nombreFila(c.fila);
+    const ncol = t.columnas.length;
+    const fila = (f: (typeof t.filas)[number], i: number) => {
+      const etiqueta = String(f[0]);
+      const clave = CLAVE_LINEA.get(etiqueta.trim());
+      const destacada = /^[A-D]\. |^RESULTADO|^INDICADORES|después de generales/.test(etiqueta);
+      const total = /^Total /.test(etiqueta);
+      const celdas = f.map((v, j) => j === 0
+        ? <td key={j} className={`sticky left-0 z-10 whitespace-pre bg-white ${destacada ? "font-semibold text-marca-900" : total ? "font-medium" : "text-gray-700"}`}>{etiqueta}</td>
+        : <td key={j} data-mes={j <= meses.length ? meses[j - 1] : "total"} className={`whitespace-nowrap text-right tabular-nums ${typeof v === "number" && v < 0 ? "text-red-700" : ""} ${destacada || total ? "font-semibold" : ""}`}>{v === null ? "" : textoCelda(v, esNumerica(t.columnas[j]) ? t.columnas[j] : { titulo: "" })}</td>);
+      return clave ? <FilaRF key={i} qs={qs} linea={clave} nombre={etiqueta.trim()}>{celdas}</FilaRF> : <tr key={i} className={destacada ? "border-t-2 border-marca-200" : total ? "bg-gray-50" : ""}>{celdas}</tr>;
+    };
+    // FB-243: cada concepto (A–D) se contrae para ver solo su total; el resto (resultado, indicadores) va aparte
+    const bloques: React.ReactNode[] = [];
+    const secciones: string[] = [];
+    for (let i = 0; i < t.filas.length; i++) {
+      const et = String(t.filas[i][0]);
+      if (/^[A-D]\. /.test(et)) {
+        let j = i + 1;
+        while (j < t.filas.length && !/^Total /.test(String(t.filas[j][0]))) j++;
+        const id = et.slice(0, 1);
+        secciones.push(id);
+        bloques.push(<SeccionRF key={i} id={id} etiqueta={et} columnas={ncol} total={j < t.filas.length ? fila(t.filas[j], j) : null}>{t.filas.slice(i + 1, j).map((f, k) => fila(f, i + 1 + k))}</SeccionRF>);
+        i = j;
+      } else bloques.push(<tbody key={i}>{fila(t.filas[i], i)}</tbody>);
+    }
+    // FB-243: gráficos (ingresos y costos por mes, resultado por mes, en qué se va la plata y de dónde viene)
+    const fila_ = (re: RegExp) => t.filas.find((f) => re.test(String(f[0])));
+    const valoresMes = (f: (typeof t.filas)[number] | undefined) => meses.map((_, j) => (typeof f?.[j + 1] === "number" ? (f[j + 1] as number) : 0));
+    const ing = valoresMes(fila_(/^Total ingresos/));
+    const costos = meses.map((_, j) => [/^Total costos variables/, /^Total costos fijos/, /^Total depreciación/].reduce((a, re) => a + valoresMes(fila_(re))[j], 0));
+    const ebit = valoresMes(fila_(/^RESULTADO OPERATIVO/));
+    const composicion = (sec: RegExp) => {
+      const i = t.filas.findIndex((f) => sec.test(String(f[0])));
+      const r: { nombre: string; valor: number }[] = [];
+      for (let j = i + 1; i >= 0 && j < t.filas.length && !/^Total /.test(String(t.filas[j][0])); j++) { const v = t.filas[j][ncol - 1]; if (typeof v === "number") r.push({ nombre: String(t.filas[j][0]).trim(), valor: v }); }
+      return r;
+    };
+    const etMeses = meses.map(etiquetaMes);
     return (
       <>
         <h2 className="mb-2 font-titulo text-lg font-semibold uppercase tracking-wide text-marca-900">{titulo}</h2>
-        <div className="tarjeta mb-3 overflow-x-auto p-0">
-          <table className="tabla">
-            <thead><tr>{t.columnas.map((col, j) => <th key={j} className={`${j === 0 ? "sticky left-0 z-10 bg-white" : "text-right"}`}>{col.titulo}</th>)}</tr></thead>
-            <tbody>
-              {t.filas.map((f, i) => {
-                const etiqueta = String(f[0]);
-                const clave = CLAVE_LINEA.get(etiqueta.trim());
-                const destacada = /^[A-D]\. |^RESULTADO|^INDICADORES|después de generales/.test(etiqueta);
-                const total = /^Total /.test(etiqueta);
-                const celdas = f.map((v, j) => j === 0
-                  ? <td key={j} className={`sticky left-0 z-10 whitespace-pre bg-white ${destacada ? "font-semibold text-marca-900" : total ? "font-medium" : "text-gray-700"}`}>{etiqueta}</td>
-                  : <td key={j} data-mes={j <= meses.length ? meses[j - 1] : "total"} className={`whitespace-nowrap text-right tabular-nums ${typeof v === "number" && v < 0 ? "text-red-700" : ""} ${destacada || total ? "font-semibold" : ""}`}>{v === null ? "" : textoCelda(v, esNumerica(t.columnas[j]) ? t.columnas[j] : { titulo: "" })}</td>);
-                return clave ? <FilaRF key={i} qs={qs} linea={clave} nombre={etiqueta.trim()}>{celdas}</FilaRF> : <tr key={i} className={destacada ? "border-t-2 border-marca-200" : ""}>{celdas}</tr>;
-              })}
-            </tbody>
-          </table>
-        </div>
-        <p className="mb-6 text-xs text-gray-500">Tocá el importe de un mes para ver cada movimiento que lo compone (o el nombre del renglón: todo el período). {t.notas?.join(" ")}</p>
+        {meses.length > 0 && (
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <div className="tarjeta p-4"><GraficoLineas titulo="Ingresos y costos por mes" meses={etMeses} series={[{ nombre: "Ingresos", color: COLOR_INGRESOS, valores: ing }, { nombre: "Costos (variables + fijos + depreciación)", color: COLOR_COSTOS, valores: costos }]} /></div>
+            <div className="tarjeta p-4"><GraficoResultado titulo="Resultado operativo (EBIT) por mes" meses={etMeses} valores={ebit} /></div>
+            <div className="tarjeta p-4"><GraficoBarras titulo="De dónde vienen los ingresos (todo el período)" items={composicion(/^A\. /)} color={COLOR_INGRESOS} /></div>
+            <div className="tarjeta p-4"><GraficoBarras titulo="En qué se van los costos (todo el período)" items={[...composicion(/^B\. /), ...composicion(/^C\. /), ...composicion(/^D\. /)]} /></div>
+          </div>
+        )}
+        <PlegablesRF secciones={secciones}>
+          <div className="tarjeta mb-3 overflow-x-auto p-0">
+            <table className="tabla">
+              <thead><tr>{t.columnas.map((col, j) => <th key={j} className={`${j === 0 ? "sticky left-0 z-10 bg-white" : "text-right"}`}>{col.titulo}</th>)}</tr></thead>
+              {bloques}
+            </table>
+          </div>
+        </PlegablesRF>
+        <p className="mb-6 text-xs text-gray-500">Tocá el título de un concepto para contraerlo y ver solo su total. Tocá el importe de un mes para ver cada movimiento que lo compone (o el nombre del renglón: todo el período). {t.notas?.join(" ")}</p>
       </>
     );
   }

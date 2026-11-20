@@ -22,7 +22,7 @@ export function ImportadorGastos() {
       <div className="tarjeta space-y-2 p-4 text-sm">
         <p className="text-lg font-semibold text-green-700">Importación terminada</p>
         <p>{r.gastos} gasto(s) cargados por {pesos(r.total)}.</p>
-        <div className="flex flex-wrap gap-2 pt-2"><Link href="/resultado-camiones" className="btn-primario">Ver estado de resultados</Link><Link href="/gastos-flota" className="btn-secundario">Ver gastos de flota</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
+        <div className="flex flex-wrap gap-2 pt-2"><Link href="/rentabilidad-flota" className="btn-primario">Ver rentabilidad de flota</Link><Link href="/gastos-flota" className="btn-secundario">Ver gastos de flota</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
       </div>
     );
   }

@@ -30,7 +30,7 @@ export async function confirmarKmAccion(_p: EstadoKm, f: FormData): Promise<Esta
     if (!r.ok) return { error: "No se guardó nada: hay filas con errores.", errores: r.errores };
     await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: "km_equipos", despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, ...r.r } });
     revalidatePath("/km-equipos");
-    revalidatePath("/resultado-camiones");
+    revalidatePath("/rentabilidad-flota");
     return { resultado: r.r };
   } catch (e) {
     return { error: (e as Error).message };

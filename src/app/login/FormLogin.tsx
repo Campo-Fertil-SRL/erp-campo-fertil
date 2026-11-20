@@ -7,8 +7,8 @@ export function FormLogin() {
   return (
     <form action={accion} className="space-y-4">
       <div>
-        <label className="etiqueta" htmlFor="email">Email</label>
-        <input id="email" name="email" type="email" autoComplete="username" required className="input" defaultValue={estado?.email} />
+        <label className="etiqueta" htmlFor="email">Email o usuario</label>
+        <input id="email" name="email" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" required className="input" defaultValue={estado?.email} />
       </div>
       <div>
         <label className="etiqueta" htmlFor="password">Contraseña</label>
