@@ -5,16 +5,19 @@ import { MODULOS, ORDEN_MODULOS, permisoHabilitado } from "./permisos-catalogo";
 
 export type Errores = Record<string, string>;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** FB-241: quien no tiene mail (encargados de campo, choferes) entra con un nombre de usuario: letras sin acentos, números, punto o guion (ej. «ramon», «ramon.gomez», su DNI). */
+const USUARIO_RE = /^[a-z0-9][a-z0-9._-]{2,39}$/;
+export const esUsuarioValido = (s: string) => EMAIL_RE.test(s) || USUARIO_RE.test(s);
 
 export async function crearUsuario(d: { nombre: string; email: string; rolId: number; password: string }, actorId: number) {
   const errores: Errores = {};
   const email = d.email.trim().toLowerCase();
   if (!d.nombre.trim()) errores.nombre = "Obligatorio";
-  if (!EMAIL_RE.test(email)) errores.email = "Email inválido";
+  if (!esUsuarioValido(email)) errores.email = "Escribí un email o un nombre de usuario (sin espacios ni acentos, al menos 3 letras o números)";
   const pw = passwordSegura(d.password);
   if (pw) errores.password = pw;
   if (!(await prisma.rol.findUnique({ where: { id: d.rolId } }))) errores.rolId = "Rol inválido";
-  if (!errores.email && (await prisma.usuario.findUnique({ where: { email } }))) errores.email = "Ya existe un usuario con ese email";
+  if (!errores.email && (await prisma.usuario.findUnique({ where: { email } }))) errores.email = "Ya existe un usuario con ese email o nombre de usuario";
   if (Object.keys(errores).length) return { ok: false as const, errores };
   const u = await prisma.usuario.create({ data: { nombre: d.nombre.trim(), email, rolId: d.rolId, passwordHash: await hashPassword(d.password) } });
   await auditar({ usuarioId: actorId, operacion: "CREAR", modulo: "usuarios", registroId: u.id, despues: { nombre: u.nombre, email, rolId: d.rolId } });

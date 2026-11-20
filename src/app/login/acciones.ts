@@ -7,7 +7,7 @@ import { COOKIE_SESION } from "@/lib/auth";
 export async function login(_prev: { error?: string; email?: string } | undefined, form: FormData) {
   const email = String(form.get("email") ?? "");
   const password = String(form.get("password") ?? "");
-  if (!email || !password) return { error: "Completá email y contraseña", email };
+  if (!email || !password) return { error: "Completá el email o usuario y la contraseña", email };
   const h = await headers();
   const r = await iniciarSesion(email, password, {
     ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,

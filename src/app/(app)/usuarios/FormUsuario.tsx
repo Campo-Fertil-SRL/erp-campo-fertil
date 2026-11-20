@@ -20,7 +20,7 @@ export function FormUsuario({ accion, roles, valores }: Props) {
       {e?.mensaje && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{e.mensaje}</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div><label className="etiqueta">Nombre *</label><input name="nombre" defaultValue={v?.nombre} className="input" required /><Err k="nombre" /></div>
-        <div><label className="etiqueta">Email *</label><input name="email" type="email" defaultValue={v?.email} className="input" disabled={edicion} required /><Err k="email" /></div>
+        <div><label className="etiqueta">Email o nombre de usuario *</label><input name="email" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="ej. ramon (si no tiene mail)" defaultValue={v?.email} className="input" disabled={edicion} required /><Err k="email" /></div>
         <div>
           <label className="etiqueta">Rol *</label>
           <select name="rolId" defaultValue={v?.rolId || ""} className="input" required>

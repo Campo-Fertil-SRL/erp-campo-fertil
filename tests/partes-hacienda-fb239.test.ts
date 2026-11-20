@@ -4,7 +4,9 @@ import { prisma } from "@/lib/db";
 import { ayerAr, camposSinParte, guardarParte, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
 import { obtenerAlertas } from "@/lib/alertas";
 import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
-import { limpiar } from "./helpers";
+import { limpiar, adminId } from "./helpers";
+import { crearUsuario } from "@/lib/usuarios";
+import { iniciarSesion } from "@/lib/auth-core";
 
 // 20/11/2026 a las 10 de la mañana en Argentina (13 h UTC); a las 23 h de Argentina ya es 21/11 en UTC
 const AHORA = new Date("2026-11-20T13:00:00Z");
@@ -60,5 +62,17 @@ describe("FB-239: parte diario de hacienda", () => {
     expect([p.muertos, p.enfermos, p.faltantes, p.vacunados]).toEqual([3, 0, 0, 45]);
     expect(p.detalle).toEqual({ muertos: { VACA: 2, TERNERO: 1 }, vacunados: { "TORITO TEJ": 15, VAQUILLITA: 30 } });
     expect([textoDetalle(p.detalle, "muertos"), textoDetalle(p.detalle, "vacunados"), textoDetalle(p.detalle, "faltantes")]).toEqual(["2 vaca · 1 ternero", "30 vaquillita · 15 torito tej", ""]);
+  });
+
+  it("FB-241: el encargado sin mail entra con un nombre de usuario", async () => {
+    const rol = await prisma.rol.findUniqueOrThrow({ where: { codigo: "ENCARGADO_CAMPO" } });
+    const admin = await adminId();
+    expect(await crearUsuario({ nombre: "Juan Pérez", email: " Juan.Perez ", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: true });
+    expect(await crearUsuario({ nombre: "Doc", email: "30111222", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: true }); // con su DNI
+    expect(await crearUsuario({ nombre: "Mal", email: "juan pérez", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: false, errores: { email: expect.any(String) } });
+    expect(await crearUsuario({ nombre: "Corto", email: "jp", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: false });
+    expect(await crearUsuario({ nombre: "Repetido", email: "juan.perez", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: false, errores: { email: expect.stringMatching(/Ya existe/) } });
+    const r = await iniciarSesion("JUAN.PEREZ", "campo2026", { ip: "10.9.9.9", userAgent: "test" });
+    expect(r.ok).toBe(true);
   });
 });
