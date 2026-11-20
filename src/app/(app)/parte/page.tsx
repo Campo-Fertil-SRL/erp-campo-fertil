@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { ayerAr, camposDelEncargado, diaUtc, hoyAr } from "@/lib/agro/partesHacienda";
+import { ayerAr, camposDelEncargado, diaUtc, hoyAr, type Detalle } from "@/lib/agro/partesHacienda";
 import { FormParte } from "./FormParte";
 
 export const metadata = { title: "Parte de hacienda" };
@@ -51,7 +51,7 @@ export default async function ParteHacienda({ searchParams }: { searchParams: Pr
       </div>
       {fecha === hoy && faltaAyer && <Link href={`/parte?campo=${campo.id}&fecha=${ayer}`} className="block rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-center text-lg font-semibold">⚠️ AYER NO MANDASTE · tocá acá</Link>}
       {actual && <p className="rounded-2xl bg-green-50 p-2 text-center text-lg font-semibold text-green-800">✅ Ya mandaste este día. Podés corregirlo.</p>}
-      <FormParte key={`${campo.id}-${fecha}`} campoId={campo.id} fecha={fecha} inicial={{ nacidos: actual?.nacidos ?? 0, muertos: actual?.muertos ?? 0, enfermos: actual?.enfermos ?? 0, faltantes: actual?.faltantes ?? 0, observaciones: actual?.observaciones ?? "" }} />
+      <FormParte key={`${campo.id}-${fecha}`} campoId={campo.id} fecha={fecha} inicial={{ nacidos: actual?.nacidos ?? 0, detalle: (actual?.detalle ?? {}) as Detalle, observaciones: actual?.observaciones ?? "" }} />
     </div>
   );
 }

@@ -10,7 +10,8 @@ export async function mandarParteAccion(_p: EstadoParte, f: FormData): Promise<E
   try {
     const u = await requerirPermiso("partes_hacienda.crear");
     const v = (k: string) => String(f.get(k) ?? "");
-    const r = await guardarParte({ campoId: Number(v("campoId")), fecha: v("fecha"), nacidos: v("nacidos"), muertos: v("muertos"), enfermos: v("enfermos"), faltantes: v("faltantes"), observaciones: v("observaciones") }, u.id);
+    const categorias = Object.fromEntries([...f.entries()].filter(([k]) => k.includes("__")).map(([k, x]) => [k, String(x)]));
+    const r = await guardarParte({ campoId: Number(v("campoId")), fecha: v("fecha"), nacidos: v("nacidos"), observaciones: v("observaciones"), categorias }, u.id);
     if (!r.ok) return { error: r.error };
   } catch (e) { return { error: (e as Error).message }; }
   revalidatePath("/parte");

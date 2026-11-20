@@ -3,7 +3,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { fecha, num } from "@/lib/formato";
-import { ayerAr, camposSinParte, diaUtc, hoyAr } from "@/lib/agro/partesHacienda";
+import { ayerAr, camposSinParte, diaUtc, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
 
 export const metadata = { title: "Ganadería · Partes diarios de hacienda" };
 const dIso = (s: string | undefined) => (/^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? s! : null);
@@ -22,10 +22,10 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
     camposSinParte(hoy), camposSinParte(ayer),
   ]);
   const usuarios = new Map((await prisma.usuario.findMany({ where: { id: { in: [...new Set(partes.map((p) => p.usuarioId).filter((x): x is number => !!x))] } }, select: { id: true, nombre: true } })).map((x) => [x.id, x.nombre]));
-  const suma = (k: "nacidos" | "muertos" | "enfermos" | "faltantes") => partes.reduce((a, p) => a + p[k], 0);
+  const suma = (k: "nacidos" | "muertos" | "enfermos" | "faltantes" | "vacunados") => partes.reduce((a, p) => a + p[k], 0);
   return (
     <>
-      <Encabezado titulo="Ganadería · Partes diarios de hacienda" subtitulo="Lo que mandan los encargados de campo desde el celular: animales nacidos, muertos, enfermos y faltantes de cada día" volver="/ganaderia" />
+      <Encabezado titulo="Ganadería · Partes diarios de hacienda" subtitulo="Lo que mandan los encargados de campo desde el celular: animales nacidos, muertos, enfermos, faltantes y vacunados de cada día (por categoría)" volver="/ganaderia" />
       {campos.length === 0 && <div className="tarjeta mb-4 p-4 text-sm">Todavía no hay campos con encargado. Creá el usuario con el rol <b>Encargado de campo</b> (Configuración → Usuarios) y elegilo en la ficha del campo, en «Encargado de campo».</div>}
       {(faltanAyer.length > 0 || faltanHoy.length > 0) && (
         <div className="tarjeta mb-4 border-amber-300 bg-amber-50 p-3 text-sm">
@@ -39,24 +39,26 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
         <label className="flex flex-col"><span className="text-xs text-gray-500">Campo</span><select name="campo" defaultValue={sp.campo ?? ""} className="input w-auto"><option value="">Todos</option>{campos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
         <button className="btn-secundario">Filtrar</button>
       </form>
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-5">
         <Kpi titulo="Nacidos" valor={num(suma("nacidos"))} />
         <Kpi titulo="Muertos" valor={num(suma("muertos"))} />
         <Kpi titulo="Enfermos (suma de los partes)" valor={num(suma("enfermos"))} />
         <Kpi titulo="Faltantes (suma de los partes)" valor={num(suma("faltantes"))} />
+        <Kpi titulo="Vacunados" valor={num(suma("vacunados"))} />
       </div>
       <div className="tarjeta overflow-x-auto p-0">
         {partes.length === 0 ? <div className="p-4"><Vacio>No hay partes en esas fechas.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th>Campo</th><th className="text-right">Nacidos</th><th className="text-right">Muertos</th><th className="text-right">Enfermos</th><th className="text-right">Faltan</th><th>Otra cosa</th><th>Mandó</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Campo</th><th className="text-right">Nacidos</th><th className="text-right">Muertos</th><th className="text-right">Enfermos</th><th className="text-right">Faltan</th><th className="text-right">Vacunados</th><th>Otra cosa</th><th>Mandó</th></tr></thead>
             <tbody>{partes.map((p) => {
-              const bien = !p.nacidos && !p.muertos && !p.enfermos && !p.faltantes;
-              const c = (v: number, rojo = false) => <td className={`text-right tabular-nums ${v ? (rojo ? "font-semibold text-red-700" : "font-semibold") : "text-gray-400"}`}>{v || "0"}</td>;
+              const bien = !p.nacidos && !p.muertos && !p.enfermos && !p.faltantes && !p.vacunados;
+              // FB-240: con el detalle por categoría debajo (ej. «2 vaca · 1 ternero»)
+              const c = (v: number, rojo = false, k?: "muertos" | "enfermos" | "faltantes" | "vacunados") => <td className={`text-right tabular-nums ${v ? (rojo ? "font-semibold text-red-700" : "font-semibold") : "text-gray-400"}`}>{v || "0"}{k && v > 0 && <span className="block whitespace-nowrap text-xs font-normal text-gray-600">{textoDetalle(p.detalle, k)}</span>}</td>;
               return (
                 <tr key={p.id}>
                   <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
                   <td><Link className="text-marca-700 hover:underline" href={`/ganaderia/partes?campo=${p.campoId}&desde=${desde}&hasta=${hasta}`}>{p.campo.nombre}</Link></td>
-                  {c(p.nacidos)}{c(p.muertos, true)}{c(p.enfermos, true)}{c(p.faltantes, true)}
+                  {c(p.nacidos)}{c(p.muertos, true, "muertos")}{c(p.enfermos, true, "enfermos")}{c(p.faltantes, true, "faltantes")}{c(p.vacunados, false, "vacunados")}
                   <td className="text-xs">{bien && !p.observaciones ? <span className="text-green-700">👍 Todo bien</span> : p.observaciones ?? ""}</td>
                   <td className="text-xs text-gray-600">{(p.usuarioId && usuarios.get(p.usuarioId)) ?? "—"}</td>
                 </tr>

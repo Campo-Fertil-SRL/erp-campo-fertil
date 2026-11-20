@@ -2479,6 +2479,10 @@ model ParteHacienda {
   muertos       Int      @default(0)
   enfermos      Int      @default(0)
   faltantes     Int      @default(0)
+  vacunados     Int      @default(0) // FB-240
+  /// FB-240: por categoría (VACA, TORO, TERNERO, TERNERA, NOVILLO) de muertos, enfermos, faltantes y vacunados:
+  /// { "muertos": { "VACA": 1 }, ... }. Los totales de arriba son la suma.
+  detalle       Json?
   observaciones String?
   usuarioId     Int?     @map("usuario_id")
   creadoEn      DateTime @default(now()) @map("creado_en")

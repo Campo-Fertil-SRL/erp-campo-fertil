@@ -1,7 +1,7 @@
 // FB-239: parte diario de hacienda del encargado de campo y aviso si un día no lo mandó.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ayerAr, camposSinParte, guardarParte, hoyAr } from "@/lib/agro/partesHacienda";
+import { ayerAr, camposSinParte, guardarParte, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
 import { obtenerAlertas } from "@/lib/alertas";
 import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
 import { limpiar } from "./helpers";
@@ -25,14 +25,14 @@ describe("FB-239: parte diario de hacienda", () => {
   });
 
   it("solo el encargado de ese campo, hoy o ayer; si lo vuelve a mandar se corrige (uno por día)", async () => {
-    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", muertos: "1" }, enc, AHORA)).toEqual({ ok: true });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", categorias: { "muertos__VACA": "1" } }, enc, AHORA)).toEqual({ ok: true });
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "4", observaciones: "Se cortó el alambre" }, enc, AHORA)).toEqual({ ok: true });
     const p = await prisma.parteHacienda.findMany();
     expect(p.map((x) => [x.nacidos, x.muertos, x.enfermos, x.faltantes, x.observaciones])).toEqual([[4, 0, 0, 0, "Se cortó el alambre"]]);
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, enc, AHORA)).toEqual({ ok: true }); // ayer: todo bien
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-17" }, enc, AHORA)).toMatchObject({ ok: false });
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20" }, otro, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
-    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", muertos: "-2" }, enc, AHORA)).toMatchObject({ ok: false });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", categorias: { "muertos__TORO": "-2" } }, enc, AHORA)).toMatchObject({ ok: false });
     expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(3);
   });
 
@@ -51,5 +51,14 @@ describe("FB-239: parte diario de hacienda", () => {
     expect(permisosInicialesDeRol("ENCARGADO_CAMPO")).toEqual(["partes_hacienda.crear"]);
     const adm = permisosInicialesDeRol("ADMINISTRACION");
     expect([adm.includes("partes_hacienda.ver"), adm.includes("partes_hacienda.crear")]).toEqual([true, false]);
+  });
+
+  it("FB-240: muertos, enfermos, faltantes y vacunados por categoría; el total es la suma", async () => {
+    const r = await guardarParte({ campoId: campo, fecha: "2026-11-20", categorias: { "muertos__VACA": "2", "muertos__TERNERO": "1", "vacunados__TORITO TEJ": "15", "vacunados__VAQUILLITA": "30", "enfermos__NOVILLITO": "0" } }, enc, AHORA);
+    expect(r).toEqual({ ok: true });
+    const p = await prisma.parteHacienda.findFirstOrThrow();
+    expect([p.muertos, p.enfermos, p.faltantes, p.vacunados]).toEqual([3, 0, 0, 45]);
+    expect(p.detalle).toEqual({ muertos: { VACA: 2, TERNERO: 1 }, vacunados: { "TORITO TEJ": 15, VAQUILLITA: 30 } });
+    expect([textoDetalle(p.detalle, "muertos"), textoDetalle(p.detalle, "vacunados"), textoDetalle(p.detalle, "faltantes")]).toEqual(["2 vaca · 1 ternero", "30 vaquillita · 15 torito tej", ""]);
   });
 });
