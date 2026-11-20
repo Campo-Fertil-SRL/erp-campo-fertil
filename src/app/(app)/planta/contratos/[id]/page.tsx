@@ -1,0 +1,105 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina } from "@/lib/auth";
+import { tienePermiso } from "@/lib/auth-core";
+import { prisma } from "@/lib/db";
+import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
+import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
+import { numeroEgreso } from "@/lib/planta/egresos";
+import { resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacionAccion, anularContratoAccion, quitarFijacionAccion } from "../acciones";
+
+const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada." };
+const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"] } as const;
+
+export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+  const u = await requerirPermisoPagina("planta.ver");
+  const id = Number((await params).id);
+  const sp = await searchParams;
+  const [c] = Number.isInteger(id) ? await resumenContratos({ id }) : [];
+  if (!c) notFound();
+  const [x, egresos] = await Promise.all([
+    prisma.contratoCereal.findUnique({ where: { id }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
+    prisma.egresoPlanta.findMany({ where: { id: { in: c.entregas.map((e) => e.egresoId) } }, select: { id: true, destino: true, ctg: true, cartaPorte: true, titular: { select: { razonSocial: true } } } }),
+  ]);
+  const eg = new Map(egresos.map((e) => [e.id, e]));
+  const anulado = c.estado === "ANULADO";
+  const puede = !anulado && tienePermiso(u, "planta.editar");
+  const hoy = new Date().toISOString().slice(0, 10);
+  return (
+    <>
+      <Encabezado titulo={`Contrato ${c.numero}`} subtitulo={`${fecha(c.fecha)} · ${c.cereal} · ${c.comprador}${c.razonSocial ? ` · vende ${c.razonSocial}` : ""}`} volver="/planta/contratos">
+        <span className="self-center"><Insignia color={ESTADO[c.estado][0]}>{ESTADO[c.estado][1]}</Insignia></span>
+        {puede && <Link href={`/planta/contratos/${c.id}/editar`} className="btn-secundario">Editar</Link>}
+      </Encabezado>
+      {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
+      {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas pasan al contrato siguiente.</Aviso>}
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
+        <Kpi titulo="Entregado" valor={`${tn(c.entregado)} t`} detalle={`${c.entregas.length} entrega(s)`} />
+        <Kpi titulo="Saldo a entregar" valor={`${tn(c.saldo)} t`} />
+        <Kpi titulo="Fijado" valor={`${tn(c.fijado)} t`} detalle={c.sinFijar.gt(0) ? `${tn(c.sinFijar)} t a fijar` : "Todo fijado"} />
+        <Kpi titulo="Valor de lo entregado" valor={pesosEnteros(c.valorEntregadoArs.add(c.valorEstimadoArs))}
+          detalle={c.faltaCotizacion ? "Falta la cotización del cereal para estimar lo sin fijar" : c.valorEstimadoArs.gt(0) ? `${pesosEnteros(c.valorEstimadoArs)} estimado (sin fijar, cotización de hoy)` : undefined} />
+      </div>
+      {(x?.destino || x?.corredor || x?.observaciones) && <p className="mb-4 text-sm text-gray-700">{[x?.destino && `Destino: ${x.destino}`, x?.corredor && `Corredor: ${x.corredor}`, x?.observaciones].filter(Boolean).join(" · ")}</p>}
+
+      <h2 className="mb-2 font-semibold">Fijaciones de precio</h2>
+      <div className="tarjeta mb-4 overflow-x-auto p-0">
+        {!x?.fijaciones.length ? <div className="p-4"><Vacio>A fijar: todavía no tiene precio.</Vacio></div> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Fecha</th><th className="text-right">Toneladas</th><th className="text-right">Precio por t</th><th>Observaciones</th>{puede && <th />}</tr></thead>
+            <tbody>{x.fijaciones.map((f) => (
+              <tr key={f.id}>
+                <td>{fecha(f.fecha)}</td><td className="text-right">{tn(f.toneladas)}</td>
+                <td className="text-right">{f.moneda === "USD" ? `US$ ${Number(f.precio).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(f.precio)}</td>
+                <td className="text-xs">{f.observaciones ?? ""}</td>
+                {puede && <td className="text-right"><form action={quitarFijacionAccion.bind(null, f.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form></td>}
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </div>
+      {puede && c.sinFijar.gt(0) && (
+        <form action={agregarFijacionAccion.bind(null, c.id)} className="tarjeta mb-6 flex flex-wrap items-end gap-2 p-4">
+          <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
+          <label className="block"><span className="etiqueta">Toneladas (quedan {tn(c.sinFijar)})</span><input name="toneladas" inputMode="decimal" className="input w-36" required /></label>
+          <label className="block"><span className="etiqueta">Precio por tonelada</span><input name="precio" inputMode="decimal" className="input w-36" required /></label>
+          <label className="block"><span className="etiqueta">Moneda</span><select name="moneda" className="input w-auto"><option value="USD">Dólares</option><option value="ARS">Pesos</option></select></label>
+          <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
+          <button className="btn-primario">Fijar precio</button>
+        </form>
+      )}
+
+      <h2 className="mb-2 font-semibold">Entregas aplicadas a este contrato</h2>
+      <div className="tarjeta overflow-x-auto p-0">
+        {c.entregas.length === 0 ? <div className="p-4"><Vacio>Todavía no hay egresos de {c.cereal} aplicados a este contrato.</Vacio></div> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th></tr></thead>
+            <tbody>{c.entregas.map((e, i) => {
+              const z = eg.get(e.egresoId);
+              return (
+                <tr key={`${e.egresoId}-${i}`}>
+                  <td><Link className="text-marca-700 hover:underline" href={`/planta/egresos/${e.egresoId}`}>{numeroEgreso(e.numero)}</Link></td>
+                  <td>{fecha(e.fecha)}</td><td>{z?.titular.razonSocial ?? "—"}</td>
+                  <td className="text-xs">{[z?.cartaPorte, z?.ctg].filter(Boolean).join(" · ") || "—"}</td>
+                  <td className="text-xs">{z?.destino ?? "—"}</td>
+                  <td className="text-right font-medium">{tn(e.tn)}</td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-gray-600">Se cuentan los kg aplicados en destino; si todavía no están, los descargados; si no, los netos que salieron de planta.</p>
+
+      {!anulado && tienePermiso(u, "planta.anular") && (
+        <form action={anularContratoAccion.bind(null, c.id)} className="tarjeta mt-6 flex flex-wrap items-end gap-2 p-4">
+          <label className="block flex-1"><span className="etiqueta">Anular el contrato (sus entregas pasan al contrato siguiente)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
+          <button className="btn-peligro">Anular</button>
+        </form>
+      )}
+    </>
+  );
+}

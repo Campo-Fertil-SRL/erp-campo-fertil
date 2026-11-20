@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.61.0 — Contratos de venta de cereal (2026-11-20)
+- **Contratos de venta** (FB-232): nuevo Planta → Contratos de venta. Cada contrato tiene número, fecha, cereal, comprador, quién vende (razón social), toneladas pactadas, plazo de entrega, destino, corredor y observaciones.
+- **Las entregas se aplican solas**: cada egreso propio (de Campo Fértil, también los directos) se aplica al contrato más viejo de su cereal que tenga saldo; si lo completa, el resto pasa al siguiente (un egreso puede quedar repartido entre dos contratos). Lo que no entra en ningún contrato queda «sin contrato». Se cuentan los kg aplicados en destino; si todavía no están, los descargados; si no, los netos. Anular un contrato pasa sus entregas al siguiente.
+- **Pactado vs. entregado**: por contrato y por cereal (pactado, entregado, saldo a entregar, fijado y entregado sin contrato), con estado Vigente, Cumplido o Vencido con saldo.
+- **Precio a fijar**: en la ficha del contrato se agregan fijaciones (fecha, toneladas, precio por tonelada en dólares o pesos), antes o después de entregar, sin pasar lo pactado. Lo entregado se valoriza con lo fijado y lo entregado sin fijar se estima con la cotización de hoy del cereal (pizarra o precio manual).
+- En Egresos, columna «Contrato de venta» (y en la ficha del egreso) con el contrato al que se aplicó.
+- **Total abajo en Ingresos a planta**: fila de totales al pie de la tabla (kg declarados, sin merma, merma, con merma, servicios y los importes en U$D), sin contar los anulados.
+
 ## v0.60.2 — Precio manual de los cereales sin pizarra (2026-11-20)
 - **Precio manual por cereal en Cotizaciones** (FB-231): cada cereal marcado «Es cereal» que no tiene pizarra en Rosario (colza, arroz…) tiene su columna «<cereal> (precio manual)» ($ por tonelada) en Configuración → Cotizaciones, y se carga por fecha en «Cargar a mano». En los contratos a «% de cosecha», si la cosecha de ese cereal no tiene precio propio, se valoriza con ese precio (el último cargado hasta la fecha de valuación).
 

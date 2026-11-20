@@ -148,10 +148,11 @@ model Cliente {
   tarifas              Tarifa[]
   reglasComisionChofer ReglaComisionChofer[]
 
-  ingresosPlanta IngresoPlanta[] // FB-160: productor de los ingresos a planta
-  egresosPlanta  EgresoPlanta[] // FB-184: titular de los egresos de planta
-  preciosPlanta  PrecioServicioPlanta[]
-  ingresosFlota  IngresoFlota[] // FB-161
+  ingresosPlanta  IngresoPlanta[] // FB-160: productor de los ingresos a planta
+  egresosPlanta   EgresoPlanta[] // FB-184: titular de los egresos de planta
+  contratosCereal ContratoCereal[] // FB-232: comprador
+  preciosPlanta   PrecioServicioPlanta[]
+  ingresosFlota   IngresoFlota[] // FB-161
 
   @@map("clientes")
 }
@@ -601,6 +602,7 @@ model ProductoCarga {
   mermaManipuleo       Decimal?              @map("merma_manipuleo") @db.Decimal(6, 3)
   mermaZaranda         Decimal?              @map("merma_zaranda") @db.Decimal(6, 3)
   tablaMermaHumedad    MermaHumedad[]
+  contratosCereal      ContratoCereal[] // FB-232
   revisar              Boolean               @default(false) // creado rápido desde un viaje: falta completar la ficha
   activo               Boolean               @default(true)
   viajes               Viaje[]
@@ -2332,6 +2334,7 @@ model RazonSocial {
   creadoEn       DateTime @default(now()) @map("creado_en")
 
   contratos       ContratoArrendamiento[]
+  contratosCereal ContratoCereal[]
   gastosAgricolas GastoAgricola[]
   gastosAgroCiclo GastoAgroCiclo[]
 
@@ -2408,4 +2411,51 @@ model EgresoPlantaSilo {
 
   @@unique([egresoId, siloId])
   @@map("egresos_planta_silos")
+}
+
+/// FB-232: contrato de venta de cereal. Las entregas (egresos de planta propios de ese cereal, también los «directo»)
+/// se aplican solas del contrato más viejo al más nuevo. El precio se fija antes o después de entregar, todo junto o
+/// por partes (fijaciones).
+model ContratoCereal {
+  id              Int                @id @default(autoincrement())
+  numero          String // N° o referencia del contrato
+  fecha           DateTime           @db.Date
+  compradorId     Int                @map("comprador_id")
+  comprador       Cliente            @relation(fields: [compradorId], references: [id])
+  productoId      Int                @map("producto_id")
+  producto        ProductoCarga      @relation(fields: [productoId], references: [id])
+  razonSocialId   Int?               @map("razon_social_id")
+  razonSocial     RazonSocial?       @relation(fields: [razonSocialId], references: [id])
+  toneladas       Decimal            @db.Decimal(12, 3)
+  entregaDesde    DateTime?          @map("entrega_desde") @db.Date
+  entregaHasta    DateTime?          @map("entrega_hasta") @db.Date
+  destino         String?
+  corredor        String?
+  observaciones   String?
+  anulado         Boolean            @default(false)
+  motivoAnulacion String?            @map("motivo_anulacion")
+  usuarioId       Int?               @map("usuario_id")
+  creadoEn        DateTime           @default(now()) @map("creado_en")
+  actualizadoEn   DateTime           @updatedAt @map("actualizado_en")
+  fijaciones      FijacionContrato[]
+
+  @@index([productoId, fecha])
+  @@map("contratos_cereal")
+}
+
+/// FB-232: fijación de precio de un contrato de cereal (toneladas a un precio por tonelada, en pesos o dólares).
+model FijacionContrato {
+  id            Int            @id @default(autoincrement())
+  contratoId    Int            @map("contrato_id")
+  contrato      ContratoCereal @relation(fields: [contratoId], references: [id], onDelete: Cascade)
+  fecha         DateTime       @db.Date
+  toneladas     Decimal        @db.Decimal(12, 3)
+  precio        Decimal        @db.Decimal(14, 2) // por tonelada
+  moneda        String         @default("USD") // USD | ARS
+  observaciones String?
+  usuarioId     Int?           @map("usuario_id")
+  creadoEn      DateTime       @default(now()) @map("creado_en")
+
+  @@index([contratoId])
+  @@map("fijaciones_contrato")
 }
