@@ -1,7 +1,7 @@
 // FB-239: parte diario de hacienda del encargado de campo y aviso si un día no lo mandó.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ayerAr, camposSinParte, guardarParte, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
+import { ayerAr, camposDelEncargado, camposGanaderosEn, camposSinParte, guardarParte, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
 import { obtenerAlertas } from "@/lib/alertas";
 import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
 import { limpiar, adminId } from "./helpers";
@@ -17,6 +17,8 @@ beforeEach(async () => {
   enc = (await prisma.usuario.create({ data: { nombre: "Ramón", email: "ramon@x.local", passwordHash: "x", rolId: rol.id } })).id;
   otro = (await prisma.usuario.create({ data: { nombre: "Otro", email: "otro@x.local", passwordHash: "x", rolId: rol.id } })).id;
   campo = (await prisma.campo.create({ data: { nombre: "La Esperanza", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+  const lote = await prisma.lote.create({ data: { campoId: campo, nombre: "Potrero 1" } });
+  await prisma.usoGanadero.create({ data: { loteId: lote.id, hectareas: "50", desde: new Date("2026-01-01") } });
 });
 
 describe("FB-239: parte diario de hacienda", () => {
@@ -74,5 +76,18 @@ describe("FB-239: parte diario de hacienda", () => {
     expect(await crearUsuario({ nombre: "Repetido", email: "juan.perez", rolId: rol.id, password: "campo2026" }, admin)).toMatchObject({ ok: false, errores: { email: expect.stringMatching(/Ya existe/) } });
     const r = await iniciarSesion("JUAN.PEREZ", "campo2026", { ip: "10.9.9.9", userAgent: "test" });
     expect(r.ok).toBe(true);
+  });
+
+  it("FB-242: solo los campos con ganado aparecen (parte, informe y alertas)", async () => {
+    const agricola = (await prisma.campo.create({ data: { nombre: "El Trigal", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+    const termino = (await prisma.campo.create({ data: { nombre: "Ya sin ganado", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+    const l = await prisma.lote.create({ data: { campoId: termino, nombre: "1" } });
+    await prisma.usoGanadero.create({ data: { loteId: l.id, hectareas: "10", desde: new Date("2026-01-01"), hasta: new Date("2026-10-31") } });
+    expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false });
+    expect((await camposSinParte("2026-11-19")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    // En el informe de octubre todavía aparece el que tuvo ganado hasta el 31/10
+    expect((await camposGanaderosEn("2026-10-01", "2026-10-31")).map((c) => c.nombre)).toEqual(["La Esperanza", "Ya sin ganado"]);
+    expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
   });
 });

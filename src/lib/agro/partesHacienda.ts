@@ -10,9 +10,17 @@ export const hoyAr = (ahora = new Date()) => ahora.toLocaleDateString("en-CA", {
 export const diaUtc = (s: string) => new Date(`${s}T00:00:00Z`);
 export const ayerAr = (ahora = new Date()) => { const d = diaUtc(hoyAr(ahora)); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
-/** Campos de los que este usuario manda el parte. */
-export const camposDelEncargado = (usuarioId: number) =>
-  prisma.campo.findMany({ where: { encargadoId: usuarioId, activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
+/**
+ * FB-242: solo los campos con parte ganadera (algún lote con ganado vigente a esa fecha: ganado cargado, no anulado,
+ * que empezó y todavía no terminó). Los demás no aparecen en el parte, en el informe ni en las alertas.
+ */
+export const conGanado = (dia: string) => ({
+  lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(dia) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(dia) } }] } } } },
+});
+
+/** Campos de los que este usuario manda el parte (los suyos que tienen ganado hoy). */
+export const camposDelEncargado = (usuarioId: number, ahora = new Date()) =>
+  prisma.campo.findMany({ where: { encargadoId: usuarioId, activo: true, ...conGanado(hoyAr(ahora)) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
 
 export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string> }
 
@@ -22,7 +30,7 @@ export interface EntradaParte { campoId: number; fecha: string; nacidos?: string
  */
 export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
   if (![hoyAr(ahora), ayerAr(ahora)].includes(x.fecha)) return { ok: false, error: "Solo se puede mandar el parte de hoy o de ayer" };
-  const campo = await prisma.campo.findFirst({ where: { id: x.campoId, encargadoId: usuarioId, activo: true } });
+  const campo = await prisma.campo.findFirst({ where: { id: x.campoId, encargadoId: usuarioId, activo: true, ...conGanado(x.fecha) } });
   if (!campo) return { ok: false, error: "Ese campo no está a tu cargo" };
   const num = (v: string | undefined) => { const t = (v ?? "").trim() || "0"; return /^\d{1,4}$/.test(t) ? Number(t) : null; };
   const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0 };
@@ -51,8 +59,15 @@ export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = n
 export async function camposSinParte(dia: string) {
   const fecha = diaUtc(dia);
   return prisma.campo.findMany({
-    where: { activo: true, encargadoId: { not: null }, creadoEn: { lt: new Date(fecha.getTime() + 86400000) }, partesHacienda: { none: { fecha } } },
+    where: { activo: true, encargadoId: { not: null }, creadoEn: { lt: new Date(fecha.getTime() + 86400000) }, partesHacienda: { none: { fecha } }, ...conGanado(dia) },
     orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } },
   });
 }
 
+
+/** FB-242: campos con ganado en algún momento del período (para el informe por campo). */
+export const camposGanaderosEn = (desde: string, hasta: string) =>
+  prisma.campo.findMany({
+    where: { activo: true, lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(hasta) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(desde) } }] } } } } },
+    orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } },
+  });
