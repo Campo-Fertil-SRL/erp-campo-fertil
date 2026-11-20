@@ -30,7 +30,7 @@ export async function confirmarGastosAccion(_p: EstadoGastos, f: FormData): Prom
     if (!r.ok) return { error: "No se guardó nada: hay filas con errores.", errores: r.errores };
     await auditar({ usuarioId: u.id, operacion: "IMPORTAR", modulo: "gastos_flota", despues: { archivo: String(f.get("archivo") ?? ""), filas: filas.length, ...r.r } });
     revalidatePath("/gastos-flota");
-    revalidatePath("/resultado-camiones");
+    revalidatePath("/rentabilidad-flota");
     return { resultado: r.r };
   } catch (e) {
     return { error: (e as Error).message };

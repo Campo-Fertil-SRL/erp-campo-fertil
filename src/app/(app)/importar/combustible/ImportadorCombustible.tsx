@@ -22,7 +22,7 @@ export function ImportadorCombustible() {
       <div className="tarjeta space-y-2 p-4 text-sm">
         <p className="text-lg font-semibold text-green-700">Importación terminada</p>
         <p>{r.cargas} carga(s) · {num(r.litros)} litros · {pesos(r.importe)}{r.proveedoresNuevos ? ` · ${r.proveedoresNuevos} proveedor(es) nuevo(s)` : ""}.</p>
-        <div className="flex flex-wrap gap-2 pt-2"><Link href="/flota/combustible" className="btn-primario">Ver combustible</Link><Link href="/resultado-camiones" className="btn-secundario">Ver estado de resultados</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
+        <div className="flex flex-wrap gap-2 pt-2"><Link href="/flota/combustible" className="btn-primario">Ver combustible</Link><Link href="/rentabilidad-flota" className="btn-secundario">Ver rentabilidad de flota</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
       </div>
     );
   }

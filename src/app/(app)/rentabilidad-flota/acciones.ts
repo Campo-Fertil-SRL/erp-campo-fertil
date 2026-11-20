@@ -19,7 +19,7 @@ function enlace(i: { origen: string; origenId: number | null; viajeId: number | 
   if (i.origen === "gasto_flota" && i.origenId) return `/gastos-flota/${i.origenId}`;
   if (i.origen === "ingreso_flota" && i.origenId) return `/ingresos-flota/${i.origenId}`;
   if (i.origen === "gasto_compartido") return "/rentabilidad-flota/datos#compartidos";
-  if ((i.origen === "depreciacion" || i.origen === "amortizacion") && i.equipoId) return i.origen === "amortizacion" ? "/resultado-camiones" : `/${cat.get(i.equipoId) === "ACOPLADO" ? "acoplados" : "camiones"}/${i.equipoId}`;
+  if ((i.origen === "depreciacion" || i.origen === "amortizacion") && i.equipoId) return i.origen === "amortizacion" ? "/gastos-flota/nuevo#amortizaciones" : `/${cat.get(i.equipoId) === "ACOPLADO" ? "acoplados" : "camiones"}/${i.equipoId}`;
   if (i.origen === "combustible") return "/flota/combustible";
   if (i.origen === "mantenimiento") return "/flota/mantenimiento";
   if (i.origen === "cubierta") return "/flota/cubiertas";

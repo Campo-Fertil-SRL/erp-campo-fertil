@@ -20,7 +20,7 @@ export function ImportadorKm() {
       <div className="tarjeta space-y-2 p-4 text-sm">
         <p className="text-lg font-semibold text-green-700">Importación terminada</p>
         <p>{r.nuevos} mes(es) cargados{r.reemplazados ? ` y ${r.reemplazados} reemplazados` : ""} · {km(r.km)} km en total.</p>
-        <div className="flex flex-wrap gap-2 pt-2"><Link href="/km-equipos" className="btn-primario">Ver km por mes</Link><Link href="/resultado-camiones" className="btn-secundario">Ver estado de resultados</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
+        <div className="flex flex-wrap gap-2 pt-2"><Link href="/km-equipos" className="btn-primario">Ver km por mes</Link><Link href="/rentabilidad-flota" className="btn-secundario">Ver rentabilidad de flota</Link><a href="" className="btn-secundario">Importar otro archivo</a></div>
       </div>
     );
   }

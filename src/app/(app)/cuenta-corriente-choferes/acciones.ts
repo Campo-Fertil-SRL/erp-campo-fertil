@@ -32,7 +32,7 @@ export async function imputacionAjusteAccion(choferId: number, ajusteId: number,
   let msg = "Ajuste clasificado.";
   try { await cambiarImputacionAjuste(ajusteId, String(f.get("imputacion") ?? "") || null, u.id); } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
-  revalidatePath("/resultado-camiones");
+  revalidatePath("/rentabilidad-flota");
   volver(choferId, msg, f.get("ver") ? undefined : "ajuste", String(f.get("ver") ?? ""));
 }
 
@@ -111,7 +111,7 @@ export async function clasificarAjustesAccion(f: FormData) {
     msg = n === 1 ? "1 ajuste clasificado." : `${n} ajustes clasificados.`;
   } catch (e) { msg = `Error: ${(e as Error).message}`; }
   revalidatePath("/cuenta-corriente-choferes");
-  revalidatePath("/resultado-camiones");
+  revalidatePath("/rentabilidad-flota");
   const destino = volverA.startsWith("/cuenta-corriente-choferes") || volverA.startsWith("/ajustes-choferes") ? volverA.replace(/[?&]ok=[^&]*/, "") : "/ajustes-choferes";
   redirect(`${destino}${destino.includes("?") ? "&" : "?"}ok=${encodeURIComponent(msg)}`);
 }
