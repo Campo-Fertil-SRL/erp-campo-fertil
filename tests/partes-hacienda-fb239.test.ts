@@ -79,15 +79,24 @@ describe("FB-239: parte diario de hacienda", () => {
   });
 
   it("FB-242: solo los campos con ganado aparecen (parte, informe y alertas)", async () => {
-    const agricola = (await prisma.campo.create({ data: { nombre: "El Trigal", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
-    const termino = (await prisma.campo.create({ data: { nombre: "Ya sin ganado", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+    const agricola = (await prisma.campo.create({ data: { nombre: "El Trigal", creadoEn: new Date("2026-01-01") } })).id; // sin ganado ni encargado
+    const termino = (await prisma.campo.create({ data: { nombre: "Ya sin ganado", creadoEn: new Date("2026-01-01") } })).id;
     const l = await prisma.lote.create({ data: { campoId: termino, nombre: "1" } });
     await prisma.usoGanadero.create({ data: { loteId: l.id, hectareas: "10", desde: new Date("2026-01-01"), hasta: new Date("2026-10-31") } });
     expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: otro } }); // ajeno: no lo puede cargar
     expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false });
+    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: null } });
     expect((await camposSinParte("2026-11-19")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
     // En el informe de octubre todavía aparece el que tuvo ganado hasta el 31/10
     expect((await camposGanaderosEn("2026-10-01", "2026-10-31")).map((c) => c.nombre)).toEqual(["La Esperanza", "Ya sin ganado"]);
     expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+  });
+
+  it("FB-245: con encargado asignado le aparece aunque el campo no tenga ganado cargado", async () => {
+    const sinGanado = (await prisma.campo.create({ data: { nombre: "Don Pedro", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+    expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["Don Pedro", "La Esperanza"]);
+    expect(await guardarParte({ campoId: sinGanado, fecha: "2026-11-20", nacidos: "1" }, enc, AHORA)).toEqual({ ok: true });
+    expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["Don Pedro", "La Esperanza"]);
   });
 });

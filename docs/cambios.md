@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.61.1 — Encargado de campo: le aparecen sus campos (2026-11-20)
+- **Campos del encargado** (FB-245): un campo con encargado asignado le aparece al encargado para mandar el parte aunque no tenga el ganado cargado en «Lotes con ganadería» (antes no le aparecía). También entra en el informe por campo y en las alertas. Los campos sin encargado siguen apareciendo solo si tienen ganado cargado.
+
 ## v0.61.0 — Contratos de venta de cereal (2026-11-20)
 - **Contratos de venta** (FB-232): nuevo Planta → Contratos de venta. Cada contrato tiene número, fecha, cereal, comprador, quién vende (razón social), toneladas pactadas, plazo de entrega, destino, corredor y observaciones.
 - **Las entregas se aplican solas**: cada egreso propio (de Campo Fértil, también los directos) se aplica al contrato más viejo de su cereal que tenga saldo; si lo completa, el resto pasa al siguiente (un egreso puede quedar repartido entre dos contratos). Lo que no entra en ningún contrato queda «sin contrato». Se cuentan los kg aplicados en destino; si todavía no están, los descargados; si no, los netos. Anular un contrato pasa sus entregas al siguiente.
