@@ -25,6 +25,7 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   // Stock disponible de ese cereal y dueño en cada silo (al editar, se suma lo que ya tenía este egreso)
   const disponible = (siloId: string) => o.stock.filter((s) => s.productoId === v.productoId && s.siloId === siloId && s.acopioDe === acopioDe).reduce((a, s) => a + s.kg, 0) + (propios[siloId] ?? 0);
   const directo = v.directo === "1";
+  const conStock = v.productoId && v.titularId ? o.silos.filter((s) => disponible(s.valor) > 0 || (n(v[`silo_${s.valor}`]) ?? 0) > 0) : [];
   const sumaSilos = o.silos.reduce((a, s) => a + (n(v[`silo_${s.valor}`]) ?? 0), 0);
   const netos = n(v.kgNetos);
   const toneladas = (n(v.kgDescargados) ?? netos ?? 0) / 1000;
@@ -68,8 +69,11 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         {!directo && (
           <div className="sm:col-span-2 lg:col-span-4">
             <p className="etiqueta">De qué silo sale (kg de cada uno) *</p>
+            {/* Solo los silos con stock de ese cereal y dueño (o que ya tienen kg cargados en este egreso) */}
+            {!(v.productoId && v.titularId) && <p className="text-sm text-gray-600">Elegí el cereal y de quién es para ver los silos con stock.</p>}
+            {v.productoId && v.titularId && !conStock.length && <p className="text-sm text-red-700">No hay stock de ese cereal y dueño en ningún silo.</p>}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {o.silos.map((s) => {
+              {conStock.map((s) => {
                 const disp = v.productoId && v.titularId ? disponible(s.valor) : null;
                 return (
                   <label key={s.valor} className="block rounded-md border border-gray-200 p-2">
