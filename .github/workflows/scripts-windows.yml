@@ -1,0 +1,27 @@
+name: Scripts Windows
+# Solo cuando cambian los scripts de Windows (FB-238)
+on:
+  pull_request:
+    branches: [main]
+    paths: ["scripts/windows/**"]
+  workflow_dispatch:
+concurrency:
+  group: win-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaxis de los scripts PowerShell
+        shell: pwsh
+        run: |
+          $fallas = 0
+          foreach ($f in Get-ChildItem scripts/windows/*.ps1) {
+            $t = $null; $e = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e) | Out-Null
+            if ($e.Count) { $fallas++; $e | ForEach-Object { Write-Host "$($f.Name) L$($_.Extent.StartLineNumber): $($_.Message)" } }
+          }
+          exit $fallas

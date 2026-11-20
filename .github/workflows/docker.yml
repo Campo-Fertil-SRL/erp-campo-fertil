@@ -1,0 +1,47 @@
+name: Docker
+# La prueba más larga (imagen completa, reinicio, backup y restauración): solo cuando cambia algo de la instalación
+# (FB-238): Dockerfile, docker compose, scripts del servidor y de la base, migraciones o dependencias.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["Dockerfile", "docker-compose*.yml", ".dockerignore", "scripts/vps/**", "scripts/db/**", "prisma/migrations/**", "package-lock.json"]
+  workflow_dispatch:
+concurrency:
+  group: docker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir imagen y levantar el entorno completo
+        run: |
+          printf 'POSTGRES_PASSWORD=ci_%s\nSEED_ADMIN_PASSWORD=Admin1234ci\nAPP_ENV=CI\n' "$RANDOM" > .env
+          docker compose build
+          docker compose up -d
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/salud; then echo; break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:3000/api/salud | grep '"ok":true'
+      - name: Persistencia tras reiniciar y backup
+        run: |
+          docker compose stop && docker compose up -d
+          for i in $(seq 1 40); do curl -fsS http://127.0.0.1:3000/api/salud >/dev/null && break; sleep 3; done
+          docker compose exec -T db psql -U erp -d erp -tAc "select count(*) from usuarios" | grep -q 1
+          mkdir -p backups && docker compose exec -T db pg_dump -U erp -d erp -f /backups/ci.sql && grep -q "dump complete" backups/ci.sql
+      - name: Backup automático y restauración de prueba
+        run: |
+          for i in $(seq 1 30); do grep -qs "resultado=ok" backups/estado-backup-automatico.txt && break; sleep 3; done
+          cat backups/estado-backup-automatico.txt
+          grep -q "resultado=ok" backups/estado-backup-automatico.txt
+          f=$(ls backups/erp_auto_*.sql | head -n 1) && grep -q "dump complete" "$f"
+          docker compose exec -T db psql -U erp -d erp -qc "CREATE DATABASE restauracion_ci"
+          docker compose exec -T db psql -U erp -d restauracion_ci -v ON_ERROR_STOP=1 -q -f "/backups/$(basename "$f")" > /dev/null
+          test "$(docker compose exec -T db psql -U erp -d erp -tAc 'select count(*) from permisos')" = "$(docker compose exec -T db psql -U erp -d restauracion_ci -tAc 'select count(*) from permisos')"
+          curl -fsSI http://127.0.0.1:3000/login | grep -qi "content-security-policy"
+      - name: Logs si falla
+        if: failure()
+        run: docker compose logs --tail 100
