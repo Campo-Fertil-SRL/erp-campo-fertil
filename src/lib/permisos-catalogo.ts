@@ -39,6 +39,8 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "rendimientos", nombre: "Rendimientos y resultados", grupo: "Agricultura", acciones: ["ver", "exportar"] },
   { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
   { codigo: "ganaderia", nombre: "Ganadería (lotes con ganado y su costo)", grupo: "Ganadería", acciones: ["ver", "editar", "exportar"] },
+  // FB-239: «crear» = el encargado manda su parte desde el celular; «ver» = ver los partes de todos los campos
+  { codigo: "partes_hacienda", nombre: "Parte diario de hacienda (encargado de campo)", grupo: "Ganadería", acciones: ["ver", "crear"] },
   { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "repuestos", nombre: "Repuestos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "articulos", nombre: "Artículos (todos: insumos, repuestos, cubiertas, otros)", grupo: "Stock", acciones: ABM },
@@ -112,6 +114,7 @@ export const ROLES_BASE: { codigo: string; nombre: string; descripcion: string }
   { codigo: "LOGISTICA", nombre: "Logística", descripcion: "Viajes, flota y choferes" },
   { codigo: "MANTENIMIENTO", nombre: "Mantenimiento", descripcion: "Equipos, mantenimiento, cubiertas y repuestos" },
   { codigo: "CHOFER", nombre: "Chofer", descripcion: "Interfaz simplificada: solo sus viajes" },
+  { codigo: "ENCARGADO_CAMPO", nombre: "Encargado de campo", descripcion: "Interfaz simplificada: solo manda el parte diario de hacienda de su campo" },
   { codigo: "CONSULTA", nombre: "Consulta", descripcion: "Solo lectura y exportación" },
 ];
 
@@ -128,7 +131,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ADMINISTRADOR":
       return todos;
     case "ADMINISTRACION":
-      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app."));
+      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear");
     case "CAMPO":
       return [
         "dashboard.ver",
@@ -163,6 +166,8 @@ export function permisosInicialesDeRol(codigo: string): string[] {
       ];
     case "CHOFER":
       return ["chofer_app.ver", "chofer_app.editar"];
+    case "ENCARGADO_CAMPO":
+      return ["partes_hacienda.crear"];
     case "CONSULTA":
       return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles.") && !p.startsWith("chofer_app."));
     default:

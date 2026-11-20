@@ -39,6 +39,7 @@ model Usuario {
   vistasPreferidas VistaPreferida[]
   preferencias     PreferenciaUsuario[]
   movimientosStock MovimientoStock[]
+  camposEncargado  Campo[]                 @relation("CampoEncargado")
 
   @@map("usuarios")
 }
@@ -196,32 +197,36 @@ model Proveedor {
 // ───────────────────────── Agro ─────────────────────────
 
 model Campo {
-  id                   Int       @id @default(autoincrement())
-  nombre               String    @unique
+  id                   Int             @id @default(autoincrement())
+  nombre               String          @unique
   ubicacion            String?
   propietario          String?
-  superficieTotal      Decimal?  @map("superficie_total") @db.Decimal(12, 2) // puede faltar (importación con datos incompletos: se calcula con los lotes)
-  superficieProductiva Decimal?  @map("superficie_productiva") @db.Decimal(12, 2)
-  tenencia             String    @default("PROPIO") // PROPIO | ALQUILADO
+  superficieTotal      Decimal?        @map("superficie_total") @db.Decimal(12, 2) // puede faltar (importación con datos incompletos: se calcula con los lotes)
+  superficieProductiva Decimal?        @map("superficie_productiva") @db.Decimal(12, 2)
+  tenencia             String          @default("PROPIO") // PROPIO | ALQUILADO
   contrato             String?
-  inicioContrato       DateTime? @map("inicio_contrato") @db.Date
-  vencimientoContrato  DateTime? @map("vencimiento_contrato") @db.Date
-  alquilerMonto        Decimal?  @map("alquiler_monto") @db.Decimal(14, 2)
-  alquilerModalidad    String?   @map("alquiler_modalidad") // LEGADO (antes de FB-080): reemplazado por arrendamiento*
+  inicioContrato       DateTime?       @map("inicio_contrato") @db.Date
+  vencimientoContrato  DateTime?       @map("vencimiento_contrato") @db.Date
+  alquilerMonto        Decimal?        @map("alquiler_monto") @db.Decimal(14, 2)
+  alquilerModalidad    String?         @map("alquiler_modalidad") // LEGADO (antes de FB-080): reemplazado por arrendamiento*
   // Arrendamiento (FB-080). LEGADO desde FB-178: el arrendamiento está en contratos (ContratoArrendamiento); estos
   // datos se pasaron a un contrato «campo entero» al migrar y ya no se usan para calcular.
-  arrendamientoForma   String?   @map("arrendamiento_forma") // MONTO_HA | GRANO_HA | CARNE_HA
-  arrendamientoMoneda  String?   @map("arrendamiento_moneda") // ARS | USD (solo MONTO_HA)
-  arrendamientoValorHa Decimal?  @map("arrendamiento_valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
-  arrendamientoGrano   String?   @map("arrendamiento_grano") // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (solo GRANO_HA)
-  agronomoId           Int?      @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
-  agronomo             Agronomo? @relation(fields: [agronomoId], references: [id])
-  revisar              Boolean   @default(false) // cargado con datos incompletos (importación): completar la ficha
+  arrendamientoForma   String?         @map("arrendamiento_forma") // MONTO_HA | GRANO_HA | CARNE_HA
+  arrendamientoMoneda  String?         @map("arrendamiento_moneda") // ARS | USD (solo MONTO_HA)
+  arrendamientoValorHa Decimal?        @map("arrendamiento_valor_ha") @db.Decimal(16, 4) // monto, quintales o kg de carne por ha y por campaña
+  arrendamientoGrano   String?         @map("arrendamiento_grano") // SOJA | MAIZ | TRIGO | GIRASOL | SORGO (solo GRANO_HA)
+  agronomoId           Int?            @map("agronomo_id") // ingeniero agrónomo a cargo (su comisión se calcula tras la cosecha)
+  agronomo             Agronomo?       @relation(fields: [agronomoId], references: [id])
+  /// FB-239: encargado de campo que manda el parte diario de hacienda (usuario con el rol «Encargado de campo»)
+  encargadoId          Int?            @map("encargado_id")
+  encargado            Usuario?        @relation("CampoEncargado", fields: [encargadoId], references: [id])
+  partesHacienda       ParteHacienda[]
+  revisar              Boolean         @default(false) // cargado con datos incompletos (importación): completar la ficha
   observaciones        String?
-  activo               Boolean   @default(true)
-  esDemo               Boolean   @default(false) @map("es_demo")
-  creadoEn             DateTime  @default(now()) @map("creado_en")
-  actualizadoEn        DateTime  @updatedAt @map("actualizado_en")
+  activo               Boolean         @default(true)
+  esDemo               Boolean         @default(false) @map("es_demo")
+  creadoEn             DateTime        @default(now()) @map("creado_en")
+  actualizadoEn        DateTime        @updatedAt @map("actualizado_en")
 
   lotes              Lote[]
   gastos             GastoAgricola[]
@@ -2461,4 +2466,25 @@ model FijacionContrato {
 
   @@index([contratoId])
   @@map("fijaciones_contrato")
+}
+
+/// FB-239: parte diario de hacienda que manda el encargado de campo desde el celular (uno por campo y por día;
+/// se puede corregir). Cantidades de animales: nacidos, muertos, enfermos y faltantes ese día.
+model ParteHacienda {
+  id            Int      @id @default(autoincrement())
+  fecha         DateTime @db.Date
+  campoId       Int      @map("campo_id")
+  campo         Campo    @relation(fields: [campoId], references: [id])
+  nacidos       Int      @default(0)
+  muertos       Int      @default(0)
+  enfermos      Int      @default(0)
+  faltantes     Int      @default(0)
+  observaciones String?
+  usuarioId     Int?     @map("usuario_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@unique([campoId, fecha])
+  @@index([fecha])
+  @@map("partes_hacienda")
 }

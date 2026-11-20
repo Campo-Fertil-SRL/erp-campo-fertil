@@ -15,6 +15,7 @@ import { pendientesVenta } from "./finanzas/ventas";
 import { pendientesCompra } from "./finanzas/proveedores";
 import { nombreComprobante } from "./finanzas/calculos";
 import { estadoBackups } from "./backups";
+import { ayerAr, camposSinParte } from "./agro/partesHacienda";
 
 export type NivelAlerta = "critica" | "alta" | "media" | "info";
 export const NIVELES: Record<NivelAlerta, { nombre: string; color: string; orden: number }> = {
@@ -37,6 +38,7 @@ export const CATEGORIAS = {
   DATOS: { nombre: "Fichas para completar", permiso: ["clientes.ver", "lugares.ver", "camiones.ver", "campos.ver"] },
   SISTEMA: { nombre: "Sistema y backups", permiso: "configuracion.ver" },
   LOTES: { nombre: "Uso de los lotes", permiso: ["siembras.ver", "campos.ver"] },
+  HACIENDA: { nombre: "Partes de hacienda", permiso: "partes_hacienda.ver" },
 } as const;
 export type CategoriaAlerta = keyof typeof CATEGORIAS;
 
@@ -196,6 +198,12 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
     const b = await estadoBackups();
     if (!b.disponible) return;
     for (const p of b.problemas) lista.push({ categoria: "SISTEMA", nivel: p.nivel, texto: `Backups: ${p.texto}`, href: "/configuracion/backups" });
+  });
+
+  // FB-239: campos con encargado que ayer no mandaron el parte de hacienda
+  if (puede("HACIENDA")) agregar(async () => {
+    const ayer = ayerAr();
+    for (const c of await camposSinParte(ayer)) lista.push({ categoria: "HACIENDA", nivel: "media", texto: `${c.nombre}: ${c.encargado?.nombre ?? "el encargado"} no mandó el parte de hacienda de ayer (${ayer.split("-").reverse().join("/")})`, href: `/ganaderia/partes?campo=${c.id}` });
   });
 
   await Promise.all(tareas);

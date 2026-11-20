@@ -73,7 +73,7 @@ describe("FB-076: secciones habilitadas por usuario", () => {
 
 describe("FB-078: Ganadería separada", () => {
   it("tiene su grupo de menú y su permiso; muestra los lotes con ganado y su costo del campo", async () => {
-    expect(NAVEGACION.find((g) => g.titulo === "Ganadería")?.items.map((i) => i.permiso)).toEqual(["ganaderia.ver"]);
+    expect(NAVEGACION.find((g) => g.titulo === "Ganadería")?.items.map((i) => i.permiso)).toEqual(["ganaderia.ver", "partes_hacienda.ver"]) // FB-239: + partes diarios de hacienda;
     const campo = await prisma.campo.create({ data: { nombre: "El Ombú", superficieTotal: "200", tenencia: "PROPIO" } });
     await prisma.contratoArrendamiento.create({ data: { campoId: campo.id, forma: "MONTO_HA", moneda: "ARS", valorHa: "1000" } }); // FB-178: el arrendamiento es un contrato
     const l1 = await prisma.lote.create({ data: { campoId: campo.id, nombre: "1", superficie: "100" } });

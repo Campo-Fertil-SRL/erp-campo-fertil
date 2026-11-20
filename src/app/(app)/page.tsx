@@ -28,7 +28,7 @@ const Seccion = ({ titulo, children, href }: { titulo: string; children: React.R
 
 export default async function Dashboard() {
   const u = await requerirUsuario();
-  if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : "/sin-acceso");
+  if (!tienePermiso(u, "dashboard.ver")) redirect(tienePermiso(u, "chofer_app.ver") ? "/chofer" : tienePermiso(u, "partes_hacienda.crear") ? "/parte" : "/sin-acceso");
   const puede = (p: string | string[]) => tienePermiso(u, p);
   const verRent = puede("rentabilidad.ver"), verFin = puede(["cuentas_corrientes.ver", "tesoreria.ver"]), verTr = puede(["viajes.ver", "unidades.ver", "camiones.ver"]), verAgro = puede("rendimientos.ver");
   const [serie, tr, fin, agro, alertas, ocs, aComprar] = await Promise.all([

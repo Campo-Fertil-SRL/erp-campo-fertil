@@ -5,6 +5,7 @@ export interface GrupoNav { titulo: string; items: ItemNav[] }
 export const NAVEGACION: GrupoNav[] = [
   { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }, { href: "/alertas", etiqueta: "Alertas", permiso: "dashboard.ver" }, { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver" }] },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
+  { titulo: "Mi campo", items: [{ href: "/parte", etiqueta: "Parte de hacienda", permiso: "partes_hacienda.crear" }] },
   {
     titulo: "Transporte",
     items: [
@@ -55,7 +56,10 @@ export const NAVEGACION: GrupoNav[] = [
   {
     // La llevan personas distintas que la agricultura (FB-078): menú y permiso propios
     titulo: "Ganadería",
-    items: [{ href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" }],
+    items: [
+      { href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" },
+      { href: "/ganaderia/partes", etiqueta: "Partes diarios de hacienda", permiso: "partes_hacienda.ver" },
+    ],
   },
   {
     titulo: "Compras y stock",

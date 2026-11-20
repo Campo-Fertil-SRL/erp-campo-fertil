@@ -1,0 +1,55 @@
+// FB-239: parte diario de hacienda del encargado de campo y aviso si un día no lo mandó.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { ayerAr, camposSinParte, guardarParte, hoyAr } from "@/lib/agro/partesHacienda";
+import { obtenerAlertas } from "@/lib/alertas";
+import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
+import { limpiar } from "./helpers";
+
+// 20/11/2026 a las 10 de la mañana en Argentina (13 h UTC); a las 23 h de Argentina ya es 21/11 en UTC
+const AHORA = new Date("2026-11-20T13:00:00Z");
+let enc = 0, otro = 0, campo = 0;
+beforeEach(async () => {
+  await limpiar();
+  const rol = await prisma.rol.findUniqueOrThrow({ where: { codigo: "ENCARGADO_CAMPO" } });
+  enc = (await prisma.usuario.create({ data: { nombre: "Ramón", email: "ramon@x.local", passwordHash: "x", rolId: rol.id } })).id;
+  otro = (await prisma.usuario.create({ data: { nombre: "Otro", email: "otro@x.local", passwordHash: "x", rolId: rol.id } })).id;
+  campo = (await prisma.campo.create({ data: { nombre: "La Esperanza", encargadoId: enc, creadoEn: new Date("2026-01-01") } })).id;
+});
+
+describe("FB-239: parte diario de hacienda", () => {
+  it("el día es el de Argentina", () => {
+    expect(hoyAr(AHORA)).toBe("2026-11-20");
+    expect(hoyAr(new Date("2026-11-21T02:00:00Z"))).toBe("2026-11-20"); // 23 h del 20 en Argentina
+    expect(ayerAr(AHORA)).toBe("2026-11-19");
+  });
+
+  it("solo el encargado de ese campo, hoy o ayer; si lo vuelve a mandar se corrige (uno por día)", async () => {
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", muertos: "1" }, enc, AHORA)).toEqual({ ok: true });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "4", observaciones: "Se cortó el alambre" }, enc, AHORA)).toEqual({ ok: true });
+    const p = await prisma.parteHacienda.findMany();
+    expect(p.map((x) => [x.nacidos, x.muertos, x.enfermos, x.faltantes, x.observaciones])).toEqual([[4, 0, 0, 0, "Se cortó el alambre"]]);
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, enc, AHORA)).toEqual({ ok: true }); // ayer: todo bien
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-17" }, enc, AHORA)).toMatchObject({ ok: false });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20" }, otro, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", muertos: "-2" }, enc, AHORA)).toMatchObject({ ok: false });
+    expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(3);
+  });
+
+  it("avisa los campos con encargado que no mandaron el parte de un día", async () => {
+    await prisma.campo.create({ data: { nombre: "Sin encargado" } });
+    expect((await camposSinParte("2026-11-19")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    await guardarParte({ campoId: campo, fecha: "2026-11-19" }, enc, AHORA);
+    expect(await camposSinParte("2026-11-19")).toEqual([]);
+    // En Alertas, con el permiso de ver los partes (con la fecha real de hoy)
+    await prisma.parteHacienda.deleteMany();
+    const alertas = await obtenerAlertas({ permisos: ["partes_hacienda.ver"] });
+    expect(alertas.filter((a) => a.categoria === "HACIENDA").map((a) => a.texto)).toEqual([expect.stringMatching(/La Esperanza: Ramón no mandó el parte de hacienda de ayer/)]);
+  });
+
+  it("el rol Encargado de campo solo manda el parte; Administración ve los partes pero no manda", () => {
+    expect(permisosInicialesDeRol("ENCARGADO_CAMPO")).toEqual(["partes_hacienda.crear"]);
+    const adm = permisosInicialesDeRol("ADMINISTRACION");
+    expect([adm.includes("partes_hacienda.ver"), adm.includes("partes_hacienda.crear")]).toEqual([true, false]);
+  });
+});
