@@ -16,6 +16,8 @@ export const SECCIONES: Record<Seccion | "G", string> = {
 export const LINEAS_RF = [
   ["fletes", "A", "Fletes"],
   ["retornos", "A", "Retornos"],
+  // FB-243: los viajes de los clientes internos (Campo Fértil, Jorge…) y los movimientos internos, a su tarifa
+  ["movimientoInterno", "A", "Movimiento interno"],
   ["serviciosAdicionales", "A", "Servicios adicionales"],
   ["otrosIngresos", "A", "Otros ingresos"],
   ["combustible", "B", "Combustible"],

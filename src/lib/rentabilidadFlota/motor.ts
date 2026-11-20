@@ -96,12 +96,13 @@ export async function mesFlotaEnVivo(mes: string): Promise<MesFlota> {
     const tipo: TipoViaje = interno ? "INTERNO" : esRetorno ? "RETORNO" : "IDA";
     const meta = { viajeId: v.id, camionId: v.camionId, acopladoId: v.acopladoId, choferId: v.choferId, clienteId: v.clienteId, zonaId: v.destino.zonaId, tipoViaje: tipo, fecha: iso(v.fecha) };
     const desc = `${nv(v.numero)} · ${v.cliente.razonSocial} · ${v.origen.nombre} → ${v.destino.nombre}`;
-    const lineaIng: LineaRF = esRetorno ? "retornos" : "fletes";
-    if (!interno) {
+    // FB-243: lo interno también es ingreso de la flota (a su tarifa), en su propio renglón «Movimiento interno»
+    const lineaIng: LineaRF = interno ? "movimientoInterno" : esRetorno ? "retornos" : "fletes";
+    {
       const total = dec(v.importe);
       const acop = v.acopladoId && pctAcop.gt(0) ? total.mul(pctAcop).div(100).toDecimalPlaces(2) : cero();
-      add({ ...meta, linea: lineaIng, equipoId: v.camionId!, importe: total.sub(acop).toString(), concepto: `Flete ${desc}`, origen: "viaje", origenId: v.id, reparto: acop.gt(0) ? `${Decimal.sub(100, pctAcop).toString()} % del flete (resto al acoplado)` : null });
-      if (acop.gt(0)) add({ ...meta, linea: lineaIng, equipoId: v.acopladoId!, importe: acop.toString(), concepto: `Flete ${desc}`, origen: "viaje", origenId: v.id, reparto: `${pctAcop.toString()} % del flete al acoplado` });
+      add({ ...meta, linea: lineaIng, equipoId: v.camionId!, importe: total.sub(acop).toString(), concepto: `${interno ? "Movimiento interno" : "Flete"} ${desc}`, origen: "viaje", origenId: v.id, reparto: acop.gt(0) ? `${Decimal.sub(100, pctAcop).toString()} % del flete (resto al acoplado)` : null });
+      if (acop.gt(0)) add({ ...meta, linea: lineaIng, equipoId: v.acopladoId!, importe: acop.toString(), concepto: `${interno ? "Movimiento interno" : "Flete"} ${desc}`, origen: "viaje", origenId: v.id, reparto: `${pctAcop.toString()} % del flete al acoplado` });
     }
     add({ ...meta, linea: "comisiones", equipoId: v.camionId!, importe: dec(v.comisionImporte).toString(), concepto: `Comisión ${desc} · ${nch(v.chofer) ?? "sin chofer"}`, origen: "viaje", origenId: v.id });
     for (const g of v.gastos) add({ ...meta, linea: lineaGastoViaje(g.tipo, esRetorno), equipoId: v.camionId!, importe: dec(g.importe).toString(), concepto: `Gasto ${g.tipo.toLowerCase().replace("_", " ")} ${nv(v.numero)}${g.descripcion ? ` · ${g.descripcion}` : ""}`, origen: "gasto_viaje", origenId: g.id, fecha: iso(g.fecha) ?? meta.fecha });
@@ -115,7 +116,7 @@ export async function mesFlotaEnVivo(mes: string): Promise<MesFlota> {
       cliente: v.cliente.razonSocial, chofer: nch(v.chofer), origen: v.origen.nombre, destino: v.destino.nombre, zonaId: v.destino.zonaId, tipo,
       idaId: v.viajeIdaId, retorno: ret?.estado ?? null, retornoId: retDevengado?.id ?? null,
       km: k.total, kmCargados: k.cargados, kmVacios: k.vacios, kmVacioRegreso: ret?.kmVacioRegreso ?? 0,
-      ingreso: interno ? "0" : dec(v.importe).toString(), comision: dec(v.comisionImporte).toString(),
+      ingreso: dec(v.importe).toString(), comision: dec(v.comisionImporte).toString(),
       peajes: suma(["PEAJE"]).toString(), viaticos: suma(["VIATICO"]).toString(), otros: suma(["PEAJE", "VIATICO"], false).toString(),
       combustibleImputado: v.cargasCombustible.reduce((a, c) => a.add(dec(c.importe)), cero()).toString(), costoKmCombustible: "0",
     });

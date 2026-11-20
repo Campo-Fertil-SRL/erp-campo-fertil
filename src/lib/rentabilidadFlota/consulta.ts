@@ -56,7 +56,7 @@ export async function datosConsulta(c: Consulta) {
   return { meses, equipos, cat, nombreEq, nombreFila };
 }
 
-export const ETIQUETA_TIPO: Record<TipoViaje, string> = { IDA: "Ida (flete)", RETORNO: "Retorno", INTERNO: "Interno (no facturable)" };
+export const ETIQUETA_TIPO: Record<TipoViaje, string> = { IDA: "Ida (flete)", RETORNO: "Retorno", INTERNO: "Interno (movimiento interno)" };
 export { NOMBRE_RETORNO };
 const NOMBRE_MES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
 export const etiquetaMes = (m: string) => `${NOMBRE_MES[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;

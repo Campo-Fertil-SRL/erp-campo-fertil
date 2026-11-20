@@ -262,4 +262,14 @@ describe("FB-161: estado de resultados de la flota con datos controlados", () =>
     const items = meses.flatMap((m) => m.items.filter((i) => i.equipoId !== null));
     expect(str(resumir(sumarLineas(items)).ebit)).toBe("1100000");
   });
+
+  it("FB-243: los viajes de clientes internos y los movimientos internos son ingreso en «Movimiento interno», a su tarifa", async () => {
+    const cf = (await prisma.cliente.create({ data: { razonSocial: "Campo Fértil SRL", interno: true } })).id;
+    const base = { origenId: c.o, destinoId: c.dst, estado: "FINALIZADO", camionId: c.c3, choferId: c.ch, fecha: d("2026-08-12") };
+    await prisma.viaje.create({ data: { ...base, clienteId: cf, importe: "400000" } as never });
+    await prisma.viaje.create({ data: { ...base, clienteId: c.cli, movimientoInterno: true, importe: "100000" } as never });
+    const e = estadoPorNivel(await periodoFlota("2026-08", "2026-08"), "camion", await cat());
+    const f = e.filas.find((x) => x.clave === String(c.c3))!;
+    expect([str(f.lineas.movimientoInterno), str(f.lineas.fletes), str(f.resumen.ingresos)]).toEqual(["500000", "0", "500000"]);
+  });
 });
