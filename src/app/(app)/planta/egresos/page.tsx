@@ -8,6 +8,20 @@ import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { fecha, num, pesos } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { asignarEntregas } from "@/lib/planta/contratos";
+import { TablaVistas } from "@/components/TablaVistas";
+import { vistasPantalla } from "@/lib/vistas";
+import { cel, type ColumnaTV } from "@/lib/tabla";
+
+// FB-257: columnas del listado (se tildan renglones para sumarlos; columnas, orden y vistas como en Ingresos)
+const COLUMNAS: ColumnaTV[] = [
+  { clave: "numero", titulo: "N°", fija: true }, { clave: "fecha", titulo: "Fecha" }, { clave: "cereal", titulo: "Cereal" }, { clave: "titular", titulo: "De quién" },
+  { clave: "cp", titulo: "CP / CTG" }, { clave: "silo", titulo: "Silo(s)" }, { clave: "transporte", titulo: "Transporte / chofer" }, { clave: "destino", titulo: "Destino" },
+  { clave: "comprador", titulo: "Se entrega a", oculta: true }, { clave: "contrato", titulo: "Contrato de venta" },
+  { clave: "kgNetos", titulo: "Kg netos", numerica: true }, { clave: "kgDescargados", titulo: "Desc. destino", numerica: true }, { clave: "kgAplicados", titulo: "Aplicados", numerica: true },
+  { clave: "flete", titulo: "Flete", numerica: true }, { clave: "factura", titulo: "Factura" },
+  { clave: "romaneo", titulo: "Romaneo", oculta: true }, { clave: "patente", titulo: "Patente", oculta: true }, { clave: "kgDeclarados", titulo: "Kg declarados", numerica: true, oculta: true },
+  { clave: "humedad", titulo: "Humedad %", numerica: true, oculta: true }, { clave: "observaciones", titulo: "Observaciones", oculta: true },
+];
 
 export const metadata = { title: "Planta · Egresos" };
 const ini = () => new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10); // últimos 60 días
@@ -21,6 +35,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
     destino: ["destino"], transporte: ["transporte"], contrato: ["contrato"], directo: ["directo"], sinDescarga: ["sinDescarga"],
   }, ["fecha", "cereal", "titular", "anulados"]);
   const sp = f.sp;
+  const vistas = await vistasPantalla(u, "planta-egresos", sp, "/planta/egresos"); // FB-257
   const ve = (k: string) => f.elegidos.includes(k);
   const contiene = (k: string) => (sp[k]?.trim() ? { contains: sp[k]!.trim(), mode: "insensitive" as const } : undefined);
   const desde = /^\d{4}-\d{2}-\d{2}$/.test(sp.desde ?? "") ? sp.desde! : ini();
@@ -35,7 +50,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
     ...(sp.anulados === "1" ? {} : { anulado: false }),
   };
   const [egresos, cereales, titulares, asig, contratos] = await Promise.all([
-    prisma.egresoPlanta.findMany({ where, include: { producto: true, titular: true, silos: { include: { silo: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
+    prisma.egresoPlanta.findMany({ where, include: { producto: true, titular: true, comprador: { select: { razonSocial: true } }, silos: { include: { silo: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 1000 }),
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" } }),
     prisma.cliente.findMany({ where: { egresosPlanta: { some: {} } }, orderBy: { razonSocial: "asc" } }),
     asignarEntregas(), // FB-232: a qué contrato de venta se aplicó cada egreso propio
@@ -69,37 +84,45 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
         <Kpi titulo="Kg descargados en destino" valor={num(suma((e) => e.kgDescargados ?? 0))} detalle={`${validos.filter((e) => e.kgDescargados === null).length} sin cargar`} />
         <Kpi titulo="Flete (total con IVA)" valor={pesos(suma((e) => Number(e.totalFlete ?? 0)))} />
       </div>
-      <div className="tarjeta overflow-x-auto p-0">
-        {egresos.length === 0 ? <div className="p-4"><Vacio>No hay egresos con esos filtros.</Vacio></div> : (
-          <table className="tabla text-sm">
-            <thead><tr><th>N°</th><th>Fecha</th><th>Cereal</th><th>De quién</th><th>CP / CTG</th><th>Silo(s)</th><th>Transporte / chofer</th><th>Destino</th><th>Contrato de venta</th><th className="text-right">Kg netos</th><th className="text-right">Desc. destino</th><th className="text-right">Aplicados</th><th className="text-right">Flete</th><th>Factura</th></tr></thead>
-            <tbody>
-              {egresos.map((e) => (
-                <tr key={e.id} className={e.anulado ? "opacity-50 line-through" : ""}>
-                  <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/planta/egresos/${e.id}`}>{numeroEgreso(e.numero)}</Link></td>
-                  <td className="whitespace-nowrap">{fecha(e.fecha)}</td>
-                  <td>{e.producto.nombre}</td>
-                  <td>{e.titular.razonSocial}</td>
-                  <td className="text-xs">{[e.cartaPorte, e.ctg].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="text-xs">{e.directo ? "directo" : e.silos.map((z) => `${z.silo.nombre}${e.silos.length > 1 ? ` (${num(z.kg)})` : ""}`).join(", ")}</td>
-                  <td className="text-xs">{[e.transporte, e.chofer].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="text-xs">{e.destino ?? "—"}</td>
-                  <td className="text-xs">{(() => {
-                    const partes = asig.porEgreso.get(e.id);
-                    if (!partes) return e.contrato ?? "—";
-                    return partes.map((p, i) => p.contratoId ? <Link key={i} href={`/planta/contratos/${p.contratoId}`} className="mr-1 text-marca-700 hover:underline">{nroContrato.get(p.contratoId)}{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</Link> : <span key={i} className="mr-1 text-amber-700">sin contrato{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</span>);
-                  })()}</td>
-                  <td className="text-right font-medium">{num(e.kgNetos)}</td>
-                  <td className="text-right">{e.kgDescargados != null ? num(e.kgDescargados) : "—"}</td>
-                  <td className="text-right">{e.kgAplicados != null ? num(e.kgAplicados) : "—"}</td>
-                  <td className="text-right">{e.totalFlete != null ? pesos(e.totalFlete) : "—"}</td>
-                  <td className="text-xs">{e.facturaFlete ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      <TablaVistas
+        datos={vistas}
+        tildar
+        columnas={COLUMNAS}
+        vacio={<div className="p-4"><Vacio>No hay egresos con esos filtros.</Vacio></div>}
+        totales={validos.length ? {
+          numero: `Total (${validos.length})`,
+          kgNetos: num(suma((e) => e.kgNetos)), kgDescargados: num(suma((e) => e.kgDescargados ?? 0)), kgAplicados: num(suma((e) => e.kgAplicados ?? 0)),
+          kgDeclarados: num(suma((e) => e.kgDeclarados ?? 0)), flete: pesos(suma((e) => Number(e.totalFlete ?? 0))),
+        } : undefined}
+        filas={egresos.map((e) => {
+          const n = (x: number | null | undefined) => (x == null ? cel("—", null) : cel(num(x), x));
+          const partes = asig.porEgreso.get(e.id);
+          const contrato = !partes ? (e.contrato ?? "—") : partes.map((p, i) => p.contratoId
+            ? <Link key={i} href={`/planta/contratos/${p.contratoId}`} className="mr-1 text-marca-700 hover:underline">{nroContrato.get(p.contratoId)}{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</Link>
+            : <span key={i} className="mr-1 text-amber-700">sin contrato{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</span>);
+          const textoContrato = partes ? partes.map((p) => (p.contratoId ? nroContrato.get(p.contratoId) : "sin contrato")).join(" ") : e.contrato;
+          return {
+            id: e.id, clase: e.anulado ? "opacity-50 line-through" : undefined,
+            celdas: {
+              numero: cel(<Link className="whitespace-nowrap text-marca-700 hover:underline" href={`/planta/egresos/${e.id}`}>{numeroEgreso(e.numero)}</Link>, e.numero),
+              fecha: cel(<span className="whitespace-nowrap">{fecha(e.fecha)}</span>, e.fecha),
+              cereal: cel(e.producto.nombre), titular: cel(e.titular.razonSocial),
+              cp: cel(<span className="text-xs">{[e.cartaPorte, e.ctg].filter(Boolean).join(" · ") || "—"}</span>, [e.cartaPorte, e.ctg].filter(Boolean).join(" ") || null),
+              silo: cel(<span className="text-xs">{e.directo ? "directo" : e.silos.map((z) => `${z.silo.nombre}${e.silos.length > 1 ? ` (${num(z.kg)})` : ""}`).join(", ")}</span>, e.directo ? "directo" : e.silos.map((z) => z.silo.nombre).join(", ")),
+              transporte: cel(<span className="text-xs">{[e.transporte, e.chofer].filter(Boolean).join(" · ") || "—"}</span>, [e.transporte, e.chofer].filter(Boolean).join(" ") || null),
+              destino: cel(<span className="text-xs">{e.destino ?? "—"}</span>, e.destino),
+              comprador: cel(e.comprador?.razonSocial ?? "—", e.comprador?.razonSocial ?? null),
+              contrato: cel(<span className="text-xs">{contrato}</span>, textoContrato ?? null),
+              kgNetos: cel(<span className="font-medium">{num(e.kgNetos)}</span>, e.kgNetos), kgDescargados: n(e.kgDescargados), kgAplicados: n(e.kgAplicados),
+              flete: e.totalFlete != null ? cel(pesos(e.totalFlete), Number(e.totalFlete)) : cel("—", null),
+              factura: cel(<span className="text-xs">{e.facturaFlete ?? "—"}</span>, e.facturaFlete),
+              romaneo: cel(e.romaneo ?? "—", e.romaneo), patente: cel(e.patente ?? "—", e.patente), kgDeclarados: n(e.kgDeclarados),
+              humedad: e.humedad != null ? cel(num(e.humedad.toString()), Number(e.humedad)) : cel("—", null),
+              observaciones: cel(e.observaciones ?? "", e.observaciones),
+            },
+          };
+        })}
+      />
     </>
   );
 }

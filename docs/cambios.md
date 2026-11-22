@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.62.2 — Egresos: tildar renglones y sumar (2026-11-22)
+- **Tildar y sumar** (FB-257): la tabla de Planta → Egresos tiene una casilla en cada renglón (y una arriba para tildar todos); abajo aparece «Seleccionados: N» con la suma de kg netos, descargados, aplicados, declarados y flete. Además, como en Ingresos: «Columnas» (agregar: se entrega a, romaneo, patente, kg declarados, humedad, observaciones), orden por cualquier columna, vistas guardadas y fila de totales.
+
 ## v0.62.1 — Entregas aplicadas a cada fijación (2026-11-22)
 - **Rentabilidad de flota más corta** (FB-255): se sacaron de los indicadores «Viajes sin retorno», «Retornos cargados / parciales / vacíos», «Días disponibles», «Días trabajando», «Días parados» (y sus motivos) y «Disponible sin viaje». Quedan km, ingreso/costo/resultado por km, % km cargados y vacíos, litros cada 100 km, costo de mantenimiento por km y viajes.
 - **Egreso: a quién se entrega y contratos pendientes** (FB-256): campo nuevo «Se le entrega a (comprador)». «Contrato de venta» es una lista con los contratos **pendientes de cumplir** de ese cereal (y del comprador, si se eligió), con lo que les **falta entregar**; al elegir el contrato se completa el comprador. Al guardar, si las toneladas del egreso pasan lo que le queda al contrato, pregunta **a qué contrato van las que sobran** (o que se apliquen solas); queda anotado en el egreso.
