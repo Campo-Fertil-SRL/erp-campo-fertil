@@ -91,6 +91,10 @@ export interface ResumenContrato {
   /** Valor de lo entregado: lo fijado a su precio y lo sin fijar a la cotización de hoy (estimado). */
   valorEntregadoArs: Decimal; valorEstimadoArs: Decimal; faltaCotizacion: boolean;
   entregaHasta: Date | null; estado: "VIGENTE" | "CUMPLIDO" | "VENCIDO" | "ANULADO"; entregas: EntregaAsignada[];
+  /** FB-252: a qué fijación (precio) se aplicó cada entrega, en orden: la primera entrega a la primera fijación y así */
+  aplicacion: { egresoId: number; indice: number; partes: { tn: Decimal; fijacionId: number | null; precio: Decimal | null; moneda: string | null; importe: Decimal | null }[] }[];
+  /** FB-252: de cada fijación, cuánto ya se entregó y cuánto falta */
+  porFijacion: Map<number, { entregado: Decimal; falta: Decimal }>;
 }
 
 export async function resumenContratos(filtro: { productoId?: number; id?: number; incluirAnulados?: boolean } = {}, hoy = new Date()): Promise<ResumenContrato[]> {
@@ -112,7 +116,7 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
       const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? null;
       const ars = f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null;
       const usd = f.moneda === "USD" ? d(f.precio) : dolar ? d(f.precio).div(dolar) : null;
-      return { tn: d(f.toneladas), ars, usd };
+      return { id: f.id, tn: d(f.toneladas), ars, usd, precio: d(f.precio), moneda: f.moneda };
     });
     const fijado = fijs.reduce((a, f) => a.add(f.tn), new Decimal(0));
     const prom = (k: "ars" | "usd") => (fijado.gt(0) && fijs.every((f) => f[k]) ? fijs.reduce((a, f) => a.add(f[k]!.mul(f.tn)), new Decimal(0)).div(fijado) : null);
@@ -121,6 +125,22 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
     for (const f of fijs) { if (resto.lte(0)) break; const t = Decimal.min(resto, f.tn); if (f.ars) valor = valor.add(t.mul(f.ars)); resto = resto.sub(t); }
     const cot = resto.gt(0) ? cotizacionCereal(tabla, c.producto, hoy) : null;
     const estimado = resto.gt(0) && cot ? resto.mul(cot) : new Decimal(0);
+    // FB-252: cada entrega (en orden) a la fijación que le toca; cuando una fijación se completa, sigue la siguiente
+    const cupo = fijs.map((f) => ({ ...f, queda: f.tn }));
+    let k = 0;
+    const aplicacion = entregas.map((x, indice) => {
+      let r = x.tn;
+      const partes: ResumenContrato["aplicacion"][number]["partes"] = [];
+      while (r.gt(0) && k < cupo.length) {
+        const f = cupo[k];
+        const t = Decimal.min(r, f.queda);
+        if (t.gt(0)) { partes.push({ tn: t, fijacionId: f.id, precio: f.precio, moneda: f.moneda, importe: r2(t.mul(f.precio)) }); f.queda = f.queda.sub(t); r = r.sub(t); }
+        if (f.queda.lte(0)) k++;
+      }
+      if (r.gt(0)) partes.push({ tn: r, fijacionId: null, precio: null, moneda: null, importe: null });
+      return { egresoId: x.egresoId, indice, partes };
+    });
+    const porFijacion = new Map(cupo.map((f) => [f.id, { entregado: f.tn.sub(f.queda), falta: f.queda }]));
     const saldo = Decimal.max(pactado.sub(entregado), 0);
     const estado = c.anulado ? "ANULADO" : saldo.lte(0) ? "CUMPLIDO" : c.entregaHasta && c.entregaHasta.getTime() < hoy.getTime() ? "VENCIDO" : "VIGENTE";
     return {
@@ -128,7 +148,7 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
       pactado, entregado, saldo, fijado, sinFijar: Decimal.max(pactado.sub(fijado), 0),
       precioUsd: prom("usd") && r2(prom("usd")!), precioArs: prom("ars") && r2(prom("ars")!),
       valorEntregadoArs: r2(valor), valorEstimadoArs: r2(estimado), faltaCotizacion: resto.gt(0) && !cot,
-      entregaHasta: c.entregaHasta, estado, entregas,
+      entregaHasta: c.entregaHasta, estado, entregas, aplicacion, porFijacion,
     };
   });
 }

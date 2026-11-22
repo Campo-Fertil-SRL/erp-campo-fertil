@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Decimal } from "decimal.js";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
@@ -23,6 +24,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
     prisma.egresoPlanta.findMany({ where: { id: { in: c.entregas.map((e) => e.egresoId) } }, select: { id: true, destino: true, ctg: true, cartaPorte: true, titular: { select: { razonSocial: true } } } }),
   ]);
   const eg = new Map(egresos.map((e) => [e.id, e]));
+  const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
   const fijo = !!x?.precioFijo; // FB-249: precio fijo: se cambia editando el contrato
@@ -50,11 +52,14 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       <div className="tarjeta mb-4 overflow-x-auto p-0">
         {!x?.fijaciones.length ? <div className="p-4"><Vacio>A fijar: todavía no tiene precio.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th className="text-right">Toneladas</th><th className="text-right">Precio por t</th><th>Observaciones</th>{puede && !fijo && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th className="text-right">Toneladas</th><th className="text-right">Precio por t</th><th className="text-right">Entregado</th><th className="text-right">Falta entregar</th><th>Observaciones</th>{puede && !fijo && <th />}</tr></thead>
             <tbody>{x.fijaciones.map((f) => (
               <tr key={f.id}>
                 <td>{fecha(f.fecha)}</td><td className="text-right">{tn(f.toneladas)}</td>
                 <td className="text-right">{f.moneda === "USD" ? `US$ ${Number(f.precio).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(f.precio)}</td>
+                {/* FB-252: cuánto de esta fijación ya se entregó */}
+                <td className="text-right">{tn(c.porFijacion.get(f.id)?.entregado ?? 0)}</td>
+                <td className={`text-right ${c.porFijacion.get(f.id)?.falta.gt(0) ? "font-medium" : "text-gray-400"}`}>{tn(c.porFijacion.get(f.id)?.falta ?? f.toneladas)}</td>
                 <td className="text-xs">{f.observaciones ?? ""}</td>
                 {puede && !fijo && <td className="text-right"><form action={quitarFijacionAccion.bind(null, f.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form></td>}
               </tr>
@@ -78,7 +83,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       <div className="tarjeta overflow-x-auto p-0">
         {c.entregas.length === 0 ? <div className="p-4"><Vacio>Todavía no hay egresos de {c.cereal} aplicados a este contrato.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th></tr></thead>
+            <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th><th>Fijación (precio)</th><th className="text-right">Importe</th></tr></thead>
             <tbody>{c.entregas.map((e, i) => {
               const z = eg.get(e.egresoId);
               return (
@@ -88,6 +93,17 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   <td className="text-xs">{[z?.cartaPorte, z?.ctg].filter(Boolean).join(" · ") || "—"}</td>
                   <td className="text-xs">{z?.destino ?? "—"}</td>
                   <td className="text-right font-medium">{tn(e.tn)}</td>
+                  {/* FB-252: a qué fijación se aplicó (si se completa una, el resto a la siguiente) */}
+                  {(() => {
+                    const ap = c.aplicacion[i]?.partes ?? [];
+                    const precio = (q: { precio: Decimal | null; moneda: string | null }) => (q.precio === null ? null : q.moneda === "USD" ? `US$ ${q.precio.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(q.precio.toString()));
+                    return (
+                      <>
+                        <td className="text-xs">{ap.map((q, j) => <div key={j} className="whitespace-nowrap">{ap.length > 1 && <span className="text-gray-500">{tn(q.tn)} t · </span>}{q.fijacionId ? <>{fechaFij.get(q.fijacionId)} a <b>{precio(q)}</b></> : <span className="text-amber-700">a fijar</span>}</div>)}</td>
+                        <td className="text-right text-xs">{ap.map((q, j) => <div key={j} className="whitespace-nowrap">{q.importe ? (q.moneda === "USD" ? `US$ ${q.importe.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(q.importe.toString())) : "—"}</div>)}</td>
+                      </>
+                    );
+                  })()}
                 </tr>
               );
             })}</tbody>

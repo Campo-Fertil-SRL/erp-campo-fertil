@@ -184,3 +184,24 @@ describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
   });
 });
 
+describe("FB-252: cada entrega se aplica a la fijación que le toca, en orden", () => {
+  it("la primera entrega a la primera fijación; cuando se completa, a la siguiente; lo que pasa, a fijar", async () => {
+    const id = await contrato("901510446", "2026-05-14", "290");
+    for (const [f, tns, p] of [["2026-11-02", "30", "552"], ["2026-11-03", "120", "535"], ["2026-11-05", "37,66", "508"], ["2026-11-06", "11,59", "550"]] as const)
+      expect(await agregarFijacion(id, { fecha: f, toneladas: tns, precio: p, moneda: "USD" }, actor)).toEqual({ ok: true });
+    for (const [f, kg] of [["2026-10-30", "2330"], ["2026-10-30", "29800"], ["2026-10-31", "33830"], ["2026-11-02", "28790"], ["2026-11-02", "30540"]] as const) await egreso(f, kg);
+    const [r] = await resumenContratos({ id });
+    const ap = r.aplicacion.map((a) => a.partes.map((q) => [t(q.tn), q.precio ? t(q.precio) : null]));
+    expect(ap).toEqual([
+      [[2.33, 552]],
+      [[27.67, 552], [2.13, 535]], // 30 t a 552: 2,33 + 27,67; el resto de esa entrega va a la segunda fijación
+      [[33.83, 535]],
+      [[28.79, 535]],
+      [[30.54, 535]],
+    ]);
+    const fs = await prisma.fijacionContrato.findMany({ where: { contratoId: id }, orderBy: { fecha: "asc" } });
+    expect(fs.map((f) => [t(r.porFijacion.get(f.id)!.entregado), t(r.porFijacion.get(f.id)!.falta)])).toEqual([[30, 0], [95.29, 24.71], [0, 37.66], [0, 11.59]]);
+    expect(t(r.aplicacion[1].partes[0].importe!)).toBe(15273.84); // 27,67 t × US$ 552
+  });
+});
+
