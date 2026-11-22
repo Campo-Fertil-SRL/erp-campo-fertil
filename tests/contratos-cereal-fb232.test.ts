@@ -145,3 +145,27 @@ describe("FB-249: precio fijo en el contrato o a fijar", () => {
     expect(await agregarFijacion(r.id, { fecha: "2026-10-05", toneladas: "10", precio: "300", moneda: "USD" }, actor)).toEqual({ ok: true });
   });
 });
+
+describe("FB-250: las entregas se aplican primero a lo fijado", () => {
+  it("primero lo fijado de todos los contratos (viejo → nuevo); después lo a fijar desde el primero con saldo", async () => {
+    // Como en la pantalla: A 26 t todo fijado; B 290 t con 199 fijadas; C 5,87 t fijadas; D 46,45 t fijadas
+    const a = await contrato("A", "2026-05-04", "26");
+    const b = await contrato("B", "2026-05-14", "290");
+    const cc = await contrato("C", "2026-05-20", "5");
+    const dd = await contrato("D", "2026-06-15", "46");
+    await agregarFijacion(a, { fecha: "2026-05-04", toneladas: "26", precio: "510", moneda: "USD" }, actor);
+    await agregarFijacion(b, { fecha: "2026-05-14", toneladas: "199", precio: "533", moneda: "USD" }, actor);
+    await agregarFijacion(cc, { fecha: "2026-05-20", toneladas: "5", precio: "519", moneda: "USD" }, actor);
+    await agregarFijacion(dd, { fecha: "2026-06-15", toneladas: "46", precio: "542", moneda: "USD" }, actor);
+    await egreso("2026-11-01", "30000");
+    for (const [f, kg] of [["2026-11-02", "90000"], ["2026-11-03", "90000"], ["2026-11-04", "70000"]]) await egreso(f, kg); // 250 t más
+    const r = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
+    // 280 t entregadas: fijado A 26 + B 199 + C 5 + D 46 = 276; las 4 que sobran van a lo a fijar de B (el primero con saldo)
+    expect(r).toEqual({ A: 26, B: 203, C: 5, D: 46 });
+    // Sin nada fijado: al primer contrato con saldo y así sucesivamente
+    await prisma.fijacionContrato.deleteMany();
+    const r2 = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
+    expect(r2).toEqual({ A: 26, B: 254, C: 0, D: 0 });
+  });
+});
+
