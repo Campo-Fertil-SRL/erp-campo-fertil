@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.62.1 — Entregas aplicadas a cada fijación (2026-11-22)
+- **Rentabilidad de flota más corta** (FB-255): se sacaron de los indicadores «Viajes sin retorno», «Retornos cargados / parciales / vacíos», «Días disponibles», «Días trabajando», «Días parados» (y sus motivos) y «Disponible sin viaje». Quedan km, ingreso/costo/resultado por km, % km cargados y vacíos, litros cada 100 km, costo de mantenimiento por km y viajes.
 - **Menú: Costos arriba** (FB-254): el grupo Costos (Rentabilidad, Rentabilidad de flota, Resultados agrícolas, Estado de resultados agrícola) pasó arriba de Transporte, después del Dashboard.
 - **Cada entrega con su precio** (FB-252): en la ficha del contrato, las entregas se asocian a las fijaciones en orden: la primera entrega a la primera fijación y, cuando esa se completa, a la siguiente (si una entrega cae entre dos, se ve partida). Columnas nuevas «Fijación (precio)» e «Importe»; lo que pasa de lo fijado figura «a fijar». En la tabla de fijaciones, cuánto de cada una ya se **entregó** y cuánto **falta entregar**.
 

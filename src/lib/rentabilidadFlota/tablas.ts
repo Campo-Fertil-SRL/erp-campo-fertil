@@ -1,7 +1,7 @@
 // Rentabilidad de flota (FB-161): las tablas de cada vista, una sola definición para la pantalla, el Excel y el PDF.
 import { Decimal } from "decimal.js";
 import type { Celda, Columna, ResultadoReporte } from "../reportes/catalogo";
-import { LINEAS_RF, MOTIVOS_PARADA, SECCIONES, type Seccion } from "./calculos";
+import { LINEAS_RF, SECCIONES, type Seccion } from "./calculos";
 import { estadoPorNivel, evolucionMensual, filtraPorViaje, rentabilidadPorViaje } from "./agregados";
 import { etiquetaMes, NOMBRE_RETORNO, type Consulta, type datosConsulta } from "./consulta";
 
@@ -42,16 +42,7 @@ export function tablaEstado(c: Consulta, d: Datos): ResultadoReporte & { general
   ind("Litros cada 100 km", (x) => x.indicadores.litros100);
   ind("Costo de mantenimiento y cubiertas por km", (x) => n(x.indicadores.mantenimientoKm));
   ind("Viajes", (x) => x.ind.viajes);
-  ind("Viajes sin retorno (vacío o sin retorno)", (x) => x.ind.viajesSinRetorno);
-  ind("Retornos cargados / parciales / vacíos", () => null);
-  filas[filas.length - 1] = ["Retornos cargados / parciales / vacíos", ...cols.map((x) => (x.ind ? `${x.ind.retornosCargados} / ${x.ind.retornosParciales} / ${x.ind.retornosVacios}` : null))];
-  if (!filtraPorViaje(c.f) && c.nivel !== "conjunto") {
-    ind("Días disponibles", (x) => x.indicadores.diasDisponibles || null);
-    ind("Días trabajando (con viaje)", (x) => x.indicadores.diasTrabajando);
-    ind("Días parados", (x) => x.indicadores.diasParados || null);
-    for (const [m, t] of MOTIVOS_PARADA) if (m !== "FALTA_ASIGNACION") ind(`    Parado: ${t.toLowerCase()}`, (x) => x.ind.parado[m] || null);
-    ind("Disponible sin viaje (falta de asignación)", (x) => x.indicadores.diasSinAsignacion || null);
-  }
+  // FB-255: se sacaron retornos, días disponibles / trabajando / parados y disponible sin viaje
   // Las filas de porcentajes, km, días y viajes no son pesos: van como texto para que no se formateen como $
   const pesos = new Set(["Ingreso por km", "Costo por km", "Resultado por km", "Costo de mantenimiento y cubiertas por km"]);
   const inicioInd = filas.findIndex((f) => f[0] === "INDICADORES");
