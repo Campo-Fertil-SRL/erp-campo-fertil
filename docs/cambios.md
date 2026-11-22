@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.62.0 — Stock de hacienda por campo (2026-11-22)
+- **Stock de hacienda** (FB-247): nuevo Ganadería → **Stock de hacienda**. Cuántos animales hay en cada campo por categoría (vaca, toro, ternero, ternera, novillo, novillito, vaquillita, vaquilla, torito tej), calculado desde el **stock inicial** (lo carga la oficina) con los partes del encargado (+ nacidos, − muertos, − faltan), las **compras**, **ventas** y **traslados entre campos** (los carga la oficina; se anulan con motivo, no se borran).
+- **El encargado cuenta**: en el parte del celular, botón «🐮🔢 CONTÉ LOS ANIMALES» con cada categoría (arranca con lo que calcula el sistema; los nacidos los suma en ternero o ternera). No hace falta todos los días.
+- **Control**: se compara el total contado con el calculado. Que pasen animales de una categoría a otra está bien (ej. 5 vaquillitas → 3 vaquillitas y 2 vaquillas); si el total no da (ej. 5 vaquillitas y 3 vaquillas), queda en rojo y aparece en **Alertas** hasta que la oficina toca «Ya lo revisé». El conteo pasa a ser la nueva base.
+- **Cómo fue cambiando**: por campo, cada movimiento, parte y conteo con el stock calculado, lo contado y la diferencia. Las correcciones del parte también muestran los cambios del conteo.
+- El aviso de traslado del encargado («🚚 Llevé animales a otro campo») quedó armado pero oculto: se habilita con el parámetro HACIENDA_TRASLADO_ENCARGADO = 1.
+
 ## v0.61.2 — Qué se cambió en un parte de hacienda (2026-11-20)
 - **Correcciones del parte** (FB-246): en Ganadería → Partes diarios de hacienda, columna «Cambios»: si el parte se volvió a mandar, aparece «✏️ Corregido N veces» y al tocarlo se ve cada corrección con la fecha y hora, quién la hizo y qué cambió (ej. «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”»). También se ve la hora en que se mandó el parte.
 

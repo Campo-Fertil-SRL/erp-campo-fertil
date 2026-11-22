@@ -59,6 +59,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/ganaderia", etiqueta: "Lotes con ganadería", permiso: "ganaderia.ver" },
       { href: "/ganaderia/partes", etiqueta: "Partes diarios de hacienda", permiso: "partes_hacienda.ver" },
+      { href: "/ganaderia/stock", etiqueta: "Stock de hacienda", permiso: "partes_hacienda.ver" },
     ],
   },
   {

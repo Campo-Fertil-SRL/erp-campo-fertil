@@ -11,7 +11,7 @@ const FILAS = [
 ] as const;
 type K = (typeof FILAS)[number]["k"];
 
-function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; valor: number; set: (n: number) => void; etiqueta: string; chico?: boolean }) {
+export function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; valor: number; set: (n: number) => void; etiqueta: string; chico?: boolean }) {
   const h = chico ? "h-14 w-14 text-3xl" : "h-16 w-16 text-4xl";
   return (
     <>
@@ -28,12 +28,20 @@ function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; val
  * NACIERON va directo; MURIERON, ENFERMOS, FALTAN y VACUNADOS se tocan y muestran la lista de categorías (VACA, TORO,
  * TERNERO…) con su − y +. Con todo en 0 es «todo bien».
  */
-export function FormParte({ campoId, fecha, inicial }: { campoId: number; fecha: string; inicial: { nacidos: number; detalle: Detalle; observaciones?: string } }) {
+export function FormParte({ campoId, fecha, inicial, stockPrevio, sinClasificar }: {
+  campoId: number; fecha: string; inicial: { nacidos: number; detalle: Detalle; conteo: Record<string, number> | null; observaciones?: string };
+  /** FB-247: lo que el sistema calcula que hay (para proponerlo en el conteo) y los nacidos todavía sin clasificar */
+  stockPrevio: Record<string, number>; sinClasificar: number;
+}) {
   const [estado, enviar, pend] = useActionState<EstadoParte, FormData>(mandarParteAccion, undefined);
   const [nacidos, setNacidos] = useState(inicial.nacidos);
   const [cat, setCat] = useState<Detalle>(inicial.detalle ?? {});
   const [abierta, setAbierta] = useState<K | null>(null);
   const [nota, setNota] = useState(inicial.observaciones ?? "");
+  // FB-247: «conté los animales»: cuántos hay de cada categoría (arranca con lo que calcula el sistema)
+  const [conto, setConto] = useState(!!inicial.conteo);
+  const [conteo, setConteo] = useState<Record<string, number>>(inicial.conteo ?? stockPrevio);
+  const totalConteo = Object.values(conteo).reduce((a, x) => a + (x ?? 0), 0);
   const total = (k: K) => Object.values(cat[k] ?? {}).reduce((a, x) => a + (x ?? 0), 0);
   const setC = (k: K, c: (typeof CATEGORIAS_HACIENDA)[number], v: number) => setCat((p) => ({ ...p, [k]: { ...(p[k] ?? {}), [c]: v } }));
   const todoBien = nacidos === 0 && FILAS.every((f) => total(f.k) === 0);
@@ -86,6 +94,30 @@ export function FormParte({ campoId, fecha, inicial }: { campoId: number; fecha:
           </div>
         );
       })}
+
+      <div className={`rounded-2xl border-2 ${conto ? "border-violet-400 bg-violet-50" : "border-dashed border-violet-300 bg-white"}`}>
+        <input type="hidden" name="conto" value={conto ? "1" : ""} />
+        {!conto ? (
+          <button type="button" onClick={() => setConto(true)} className="flex w-full items-center gap-3 p-4 text-left">
+            <span className="text-5xl" aria-hidden>🐮🔢</span><span className="text-xl font-bold">CONTÉ LOS ANIMALES</span>
+          </button>
+        ) : (
+          <div className="space-y-2 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xl font-bold">🐮🔢 HAY</span>
+              <span className="rounded-xl border-2 border-violet-400 bg-white px-4 py-1 text-3xl font-bold tabular-nums">{totalConteo}</span>
+            </div>
+            {sinClasificar > 0 && <p className="rounded-lg bg-white p-2 text-base">🍼 Hay <b>{sinClasificar}</b> nacidos: sumalos en TERNERO o TERNERA.</p>}
+            {CATEGORIAS_HACIENDA.map((c) => (
+              <div key={c} className="flex items-center gap-2">
+                <span className="w-28 shrink-0 text-lg font-bold leading-tight">{c}</span>
+                <Contador chico nombre={`conteo__${c}`} valor={conteo[c] ?? 0} set={(v) => setConteo((p) => ({ ...p, [c]: v }))} etiqueta={`hay ${c.toLowerCase()}`} />
+              </div>
+            ))}
+            <button type="button" onClick={() => setConto(false)} className="w-full rounded-xl border-2 border-gray-300 bg-white py-3 text-lg font-bold">❌ NO CONTÉ</button>
+          </div>
+        )}
+      </div>
 
       <label className="block rounded-2xl border-2 border-gray-200 bg-white p-3">
         <span className="flex items-center gap-2 text-lg font-bold"><span className="text-3xl" aria-hidden>🗒️</span> OTRA COSA <span className="text-sm font-normal text-gray-500">(si querés, con el 🎤 del teclado)</span></span>

@@ -1,6 +1,7 @@
 // FB-239: parte diario de hacienda del encargado de campo. Uno por campo y por día (si lo vuelve a mandar ese día,
 // se corrige). Lo manda desde el celular con dibujos y botones grandes; el sistema avisa si un día no lo mandó.
 import { prisma } from "../db";
+import { Prisma } from "../../generated/prisma/client";
 import { auditar } from "../auditoria";
 import { CANTIDADES, CATEGORIAS_HACIENDA, CON_CATEGORIA, campoCategoria, type Cantidad, type Detalle } from "./haciendaCategorias";
 export * from "./haciendaCategorias";
@@ -22,7 +23,7 @@ export const conGanado = (dia: string) => ({
 export const camposDelEncargado = (usuarioId: number, ahora = new Date()) =>
   prisma.campo.findMany({ where: { encargadoId: usuarioId, activo: true, ...conGanado(hoyAr(ahora)) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
 
-export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string> }
+export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string>; /** FB-247: si contó, cuántos hay: «conteo__VACA» → "40" */ conteo?: Record<string, string> | null }
 
 /**
  * Guarda (o corrige) el parte de un campo para hoy o ayer. Solo el encargado de ese campo; las cantidades son
@@ -43,13 +44,24 @@ export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = n
     if (v === null) return { ok: false, error: "Revisá los números" };
     if (v > 0) { (detalle[k] ??= {})[c] = v; n[k] += v; }
   }
+  // FB-247: conteo (opcional): cuántos hay de cada categoría
+  let conteo: Record<string, number> | null = null;
+  if (x.conteo) {
+    conteo = {};
+    for (const c of CATEGORIAS_HACIENDA) {
+      const v = num(x.conteo[`conteo__${c}`]);
+      if (v === null) return { ok: false, error: "Revisá los números" };
+      if (v > 0) conteo[c] = v;
+    }
+  }
   const fecha = diaUtc(x.fecha);
   const observaciones = x.observaciones?.trim() ? x.observaciones.trim().slice(0, 1000) : null;
   const antes = await prisma.parteHacienda.findUnique({ where: { campoId_fecha: { campoId: campo.id, fecha } } });
   const g = await prisma.parteHacienda.upsert({
     where: { campoId_fecha: { campoId: campo.id, fecha } },
-    create: { campoId: campo.id, fecha, ...n, detalle, observaciones, usuarioId },
-    update: { ...n, detalle, observaciones, usuarioId },
+    create: { campoId: campo.id, fecha, ...n, detalle, conteo: conteo ?? undefined, observaciones, usuarioId },
+    // Si cambia el conteo, la diferencia se vuelve a revisar
+    update: { ...n, detalle, conteo: conteo ?? Prisma.DbNull, ...(JSON.stringify(conteo) !== JSON.stringify(antes?.conteo ?? null) ? { conteoRevisado: false } : {}), observaciones, usuarioId },
   });
   await auditar({ usuarioId, operacion: antes ? "EDITAR" : "CREAR", modulo: "partes_hacienda", registroId: g.id, antes, despues: g });
   return { ok: true };
@@ -74,7 +86,7 @@ export const camposGanaderosEn = (desde: string, hasta: string) =>
 
 // ───────── FB-246: qué se cambió al corregir un parte ─────────
 const NOMBRE_CANT: Record<Cantidad, string> = { nacidos: "Nacieron", muertos: "Murieron", enfermos: "Enfermos", faltantes: "Faltan", vacunados: "Vacunados" };
-type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null; observaciones?: string | null };
+type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null; conteo?: Record<string, number> | null; observaciones?: string | null };
 
 /** Diferencias entre dos versiones de un parte, en palabras: «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”». */
 export function cambiosParte(antes: FotoParte, despues: FotoParte): string[] {
@@ -86,6 +98,12 @@ export function cambiosParte(antes: FotoParte, despues: FotoParte): string[] {
     // Partes viejos sin detalle por categoría: se compara el total
     if (!antes.detalle && (antes[k] ?? 0) !== (despues[k] ?? 0)) { r.push(`${NOMBRE_CANT[k]}: ${antes[k] ?? 0} → ${despues[k] ?? 0}`); continue; }
     for (const c of porCat) r.push(`${NOMBRE_CANT[k]} · ${c.toLowerCase()}: ${a[c] ?? 0} → ${d[c] ?? 0}`);
+  }
+  // FB-247: el conteo (cuántos hay)
+  if (antes.conteo || despues.conteo) {
+    if (!antes.conteo) r.push("Agregó el conteo (cuántos hay)");
+    else if (!despues.conteo) r.push("Sacó el conteo (cuántos hay)");
+    else for (const c of CATEGORIAS_HACIENDA) if ((antes.conteo[c] ?? 0) !== (despues.conteo[c] ?? 0)) r.push(`Hay · ${c.toLowerCase()}: ${antes.conteo[c] ?? 0} → ${despues.conteo[c] ?? 0}`);
   }
   const oa = antes.observaciones?.trim() || "", od = despues.observaciones?.trim() || "";
   if (oa !== od) r.push(`Otra cosa: “${oa || "—"}” → “${od || "—"}”`);
