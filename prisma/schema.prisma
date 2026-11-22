@@ -2437,6 +2437,8 @@ model ContratoCereal {
   razonSocialId   Int?               @map("razon_social_id")
   razonSocial     RazonSocial?       @relation(fields: [razonSocialId], references: [id])
   toneladas       Decimal            @db.Decimal(12, 3)
+  /// FB-249: precio fijo (se carga en el contrato) o «a fijar» (fijaciones en la ficha)
+  precioFijo      Boolean            @default(false) @map("precio_fijo")
   entregaDesde    DateTime?          @map("entrega_desde") @db.Date
   entregaHasta    DateTime?          @map("entrega_hasta") @db.Date
   destino         String?

@@ -117,7 +117,10 @@ const numDe = (s: string | undefined, k: string, e: Errores, req = false) => {
 };
 const txt = (s: string | undefined, max = 200) => (s?.trim() ? s.trim().slice(0, max) : null);
 
-export interface EntradaContratoCereal { numero?: string; fecha?: string; compradorId?: string; productoId?: string; razonSocialId?: string; toneladas?: string; entregaDesde?: string; entregaHasta?: string; destino?: string; corredor?: string; observaciones?: string }
+export interface EntradaContratoCereal { numero?: string; fecha?: string; compradorId?: string; productoId?: string; razonSocialId?: string; toneladas?: string; entregaDesde?: string; entregaHasta?: string; destino?: string; corredor?: string; observaciones?: string; /** FB-249: "SI" = a fijar; "NO" = precio fijo (precio y moneda) */ aFijar?: string; precio?: string; moneda?: string }
+
+/** FB-249: la fijación que representa el precio fijo del contrato (una sola, por todas las toneladas). */
+export const PRECIO_DEL_CONTRATO = "Precio fijo del contrato";
 
 export async function guardarContratoCereal(x: EntradaContratoCereal, id: number | null, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
@@ -129,6 +132,11 @@ export async function guardarContratoCereal(x: EntradaContratoCereal, id: number
   const toneladas = numDe(x.toneladas, "toneladas", e, true);
   const entregaDesde = fechaDe(x.entregaDesde, "entregaDesde", e), entregaHasta = fechaDe(x.entregaHasta, "entregaHasta", e);
   if (entregaDesde && entregaHasta && entregaHasta < entregaDesde) e.entregaHasta = "Debe ser posterior al inicio";
+  // FB-249: ¿el precio es a fijar? Si no, el precio va en el contrato
+  if (x.aFijar !== "SI" && x.aFijar !== "NO") e.aFijar = "Elegí si el precio es a fijar";
+  const precioFijo = x.aFijar === "NO";
+  const precio = precioFijo ? numDe(x.precio, "precio", e, true) : null;
+  const moneda = x.moneda === "ARS" ? "ARS" : "USD";
   if (Object.keys(e).length) return { ok: false, errores: e };
   return prisma.$transaction(async (tx): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> => {
     const actual = id ? await tx.contratoCereal.findUnique({ where: { id }, include: { fijaciones: true } }) : null;
@@ -137,9 +145,17 @@ export async function guardarContratoCereal(x: EntradaContratoCereal, id: number
     if (!(await tx.cliente.findUnique({ where: { id: compradorId! } }))) return { ok: false as const, errores: { compradorId: "Comprador inválido" } };
     if (!(await tx.productoCarga.findUnique({ where: { id: productoId! } }))) return { ok: false as const, errores: { productoId: "Cereal inválido" } };
     const fijado = (actual?.fijaciones ?? []).reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0));
-    if (fijado.gt(toneladas!)) return { ok: false as const, errores: { toneladas: `Ya hay ${fijado.toString()} t fijadas: no puede ser menos` } };
-    const data = { numero: numero!, fecha: fecha!, compradorId: compradorId!, productoId: productoId!, razonSocialId, toneladas: toneladas!.toString(), entregaDesde, entregaHasta, destino: txt(x.destino), corredor: txt(x.corredor, 120), observaciones: txt(x.observaciones, 1000), usuarioId };
+    // Con precio fijo, las fijaciones se reemplazan por una sola (todas las toneladas al precio del contrato)
+    if (!precioFijo && fijado.gt(toneladas!)) return { ok: false as const, errores: { toneladas: `Ya hay ${fijado.toString()} t fijadas: no puede ser menos` } };
+    const data = { precioFijo, numero: numero!, fecha: fecha!, compradorId: compradorId!, productoId: productoId!, razonSocialId, toneladas: toneladas!.toString(), entregaDesde, entregaHasta, destino: txt(x.destino), corredor: txt(x.corredor, 120), observaciones: txt(x.observaciones, 1000), usuarioId };
     const g = actual ? await tx.contratoCereal.update({ where: { id: actual.id }, data }) : await tx.contratoCereal.create({ data });
+    if (precioFijo) {
+      await tx.fijacionContrato.deleteMany({ where: { contratoId: g.id } });
+      await tx.fijacionContrato.create({ data: { contratoId: g.id, fecha: fecha!, toneladas: toneladas!.toString(), precio: precio!.toString(), moneda, observaciones: PRECIO_DEL_CONTRATO, usuarioId } });
+    } else if (actual?.precioFijo) {
+      // Pasó a «a fijar»: se saca el precio que venía del contrato (las fijaciones se cargan en la ficha)
+      await tx.fijacionContrato.deleteMany({ where: { contratoId: g.id, observaciones: PRECIO_DEL_CONTRATO } });
+    }
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual, despues: { contratoCereal: g } }, tx);
     return { ok: true as const, id: g.id };
   });
@@ -163,6 +179,7 @@ export async function agregarFijacion(contratoId: number, x: { fecha?: string; t
   return prisma.$transaction(async (tx): Promise<{ ok: true } | { ok: false; errores: Errores }> => {
     const c = await tx.contratoCereal.findUnique({ where: { id: contratoId }, include: { fijaciones: true } });
     if (!c || c.anulado) return { ok: false as const, errores: { _: "Contrato inexistente o anulado" } };
+    if (c.precioFijo) return { ok: false as const, errores: { _: "El contrato tiene precio fijo: se cambia editando el contrato" } };
     const ya = c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0));
     if (ya.add(toneladas!).gt(d(c.toneladas))) return { ok: false as const, errores: { toneladas: `Quedan ${d(c.toneladas).sub(ya).toString()} t sin fijar` } };
     const f = await tx.fijacionContrato.create({ data: { contratoId, fecha: fecha!, toneladas: toneladas!.toString(), precio: precio!.toString(), moneda, observaciones: txt(x.observaciones, 500), usuarioId } });
@@ -172,8 +189,8 @@ export async function agregarFijacion(contratoId: number, x: { fecha?: string; t
 }
 
 export async function quitarFijacion(id: number, usuarioId: number) {
-  const f = await prisma.fijacionContrato.findUnique({ where: { id } });
-  if (!f) return null;
+  const f = await prisma.fijacionContrato.findUnique({ where: { id }, include: { contrato: { select: { precioFijo: true } } } });
+  if (!f || f.contrato.precioFijo) return f?.contratoId ?? null; // FB-249: el precio fijo se cambia editando el contrato
   await prisma.fijacionContrato.delete({ where: { id } });
   await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "planta", registroId: f.contratoId, antes: { fijacion: f } });
   return f.contratoId;

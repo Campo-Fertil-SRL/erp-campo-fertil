@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.62.0 — Stock de hacienda por campo (2026-11-22)
+- **Contratos de venta: precio fijo o a fijar** (FB-249): al cargar o editar un contrato se elige «¿El precio es a fijar?». **Sí**: como hasta ahora, el precio se fija después en la ficha (todo junto o por partes). **No**: se carga ahí mismo el precio por tonelada (dólares o pesos) y queda fijo para todas las toneladas; para cambiarlo se edita el contrato. Los contratos ya cargados quedan «a fijar».
 - **Stock de hacienda** (FB-247): nuevo Ganadería → **Stock de hacienda**. Cuántos animales hay en cada campo por categoría (vaca, toro, ternero, ternera, novillo, novillito, vaquillita, vaquilla, torito tej), calculado desde el **stock inicial** (lo carga la oficina) con los partes del encargado (+ nacidos, − muertos, − faltan), las **compras**, **ventas** y **traslados entre campos** (los carga la oficina; se anulan con motivo, no se borran).
 - **El encargado cuenta**: en el parte del celular, botón «🐮🔢 CONTÉ LOS ANIMALES» con cada categoría (arranca con lo que calcula el sistema; los nacidos los suma en ternero o ternera). No hace falta todos los días.
 - **Control**: se compara el total contado con el calculado. Que pasen animales de una categoría a otra está bien (ej. 5 vaquillitas → 3 vaquillitas y 2 vaquillas); si el total no da (ej. 5 vaquillitas y 3 vaquillas), queda en rojo y aparece en **Alertas** hasta que la oficina toca «Ya lo revisé». El conteo pasa a ser la nueva base.
