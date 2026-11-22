@@ -160,16 +160,18 @@ export async function stockConEgresos() {
 
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
-  const [cereales, clientes, silos, stock] = await Promise.all([
+  const [cereales, clientes, silos, stock, contratos] = await Promise.all([
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),
+    prisma.contratoCereal.findMany({ where: { anulado: false }, orderBy: { fecha: "desc" }, select: { numero: true, productoId: true, comprador: { select: { razonSocial: true } } } }), // FB-251
   ]);
   return {
     cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
     titulares: clientes.map((c) => ({ valor: String(c.id), etiqueta: c.razonSocial, interno: c.interno })),
     silos: silos.map((s) => ({ valor: String(s.id), etiqueta: s.nombre })),
+    contratos: contratos.map((c) => ({ numero: c.numero, productoId: String(c.productoId), comprador: c.comprador.razonSocial })),
     stock: stock.map((s) => ({ productoId: String(s.productoId), siloId: s.siloId ? String(s.siloId) : "", acopioDe: s.acopioDe ? String(s.acopioDe) : "", kg: s.kg })),
   };
 }

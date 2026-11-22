@@ -1,6 +1,7 @@
 // FB-232: contratos de venta de cereal.
 // - Las entregas son los egresos de planta PROPIOS (titular: la propia empresa), también los «directo», no anulados.
-//   Se aplican solas a los contratos del mismo cereal (cada egreso, por fecha): FB-250 primero a lo FIJADO de todos los
+//   FB-251: si el egreso tiene cargado el N° de contrato, va a ese contrato. El resto se aplica solo a los contratos del
+//   mismo cereal (cada egreso, por fecha): FB-250 primero a lo FIJADO de todos los
 //   contratos, del más viejo al más nuevo; cuando no queda nada fijado, a lo que está a fijar, desde el primer contrato
 //   con saldo y así sucesivamente.
 //   Un egreso puede repartirse entre dos contratos si completa uno. Lo que sobra queda «sin contrato».
@@ -22,42 +23,57 @@ export const tnEgreso = (e: { kgAplicados: number | null; kgDescargados: number 
 export interface EntregaAsignada { egresoId: number; numero: number; fecha: Date; tn: Decimal; contratoId: number | null }
 
 /** Reparte las entregas propias entre los contratos (del más viejo al más nuevo), por cereal. */
+/** N° de contrato comparable: sin espacios, guiones ni ceros adelante («0901-505215» = «901505215»). */
+const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
+
 export async function asignarEntregas(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
-    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
-    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
   ]);
   const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
   const porEgreso = new Map<number, EntregaAsignada[]>();
   const productos = [...new Set([...contratos.map((c) => c.productoId), ...egresos.map((e) => e.productoId)])];
   for (const p of productos) {
-    // FB-250: primero lo FIJADO de todos los contratos (del más viejo al más nuevo); cuando no queda nada fijado, lo
-    // que está a fijar, desde el primer contrato con saldo y así sucesivamente
+    // Lugar de cada contrato: lo fijado y lo que está a fijar
     const cs = contratos.filter((c) => c.productoId === p).map((c) => {
       const fijado = Decimal.min(d(c.toneladas), c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0)));
-      return { id: c.id, fijado, aFijar: d(c.toneladas).sub(fijado) };
+      return { id: c.id, nro: normNro(c.numero), fijado: { falta: fijado }, aFijar: { falta: d(c.toneladas).sub(fijado) } };
     });
-    const cola = [...cs.map((c) => ({ id: c.id, falta: c.fijado })), ...cs.map((c) => ({ id: c.id, falta: c.aFijar }))].filter((c) => c.falta.gt(0));
-    let i = 0;
-    for (const e of egresos.filter((x) => x.productoId === p)) {
-      let resto = tnEgreso(e);
-      const partes: EntregaAsignada[] = [];
-      while (resto.gt(0) && i < cola.length) {
-        const c = cola[i];
-        const toma = Decimal.min(resto, c.falta);
-        if (toma.gt(0)) {
-          // Un mismo egreso que cae en lo fijado y en lo a fijar del mismo contrato queda en una sola parte
-          const prev = partes.at(-1);
-          if (prev && prev.contratoId === c.id) prev.tn = prev.tn.add(toma);
-          else { const a = { egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: toma, contratoId: c.id }; partes.push(a); porContrato.get(c.id)!.push(a); }
-          c.falta = c.falta.sub(toma); resto = resto.sub(toma);
-        }
-        if (c.falta.lte(0)) i++;
-      }
+    const tomar = (e: (typeof egresos)[number], partes: EntregaAsignada[], resto: Decimal, cId: number, lugar: { falta: Decimal }) => {
+      const toma = Decimal.min(resto, lugar.falta);
+      if (toma.lte(0)) return resto;
+      // Un mismo egreso que cae en lo fijado y en lo a fijar del mismo contrato queda en una sola parte
+      const prev = partes.find((x) => x.contratoId === cId);
+      if (prev) prev.tn = prev.tn.add(toma);
+      else { const a = { egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: toma, contratoId: cId }; partes.push(a); porContrato.get(cId)!.push(a); }
+      lugar.falta = lugar.falta.sub(toma);
+      return resto.sub(toma);
+    };
+    const delCereal = egresos.filter((x) => x.productoId === p);
+    const restos = new Map<number, Decimal>(delCereal.map((e) => [e.id, tnEgreso(e)]));
+    for (const e of delCereal) porEgreso.set(e.id, []);
+    // FB-251: 1) el egreso que tiene cargado el N° de contrato va a ese contrato (primero a lo fijado, después a lo a fijar)
+    for (const e of delCereal) {
+      const c = e.contrato ? cs.find((x) => x.nro && x.nro === normNro(e.contrato)) : undefined;
+      if (!c) continue;
+      let resto = restos.get(e.id)!;
+      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
+      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      restos.set(e.id, resto);
+    }
+    // FB-250: 2) el resto (sin contrato cargado, o lo que sobró), solo y por fecha: primero lo FIJADO de todos los
+    // contratos (del más viejo al más nuevo); cuando no queda nada fijado, lo a fijar desde el primero con saldo
+    const cola = [...cs.map((c) => ({ id: c.id, lugar: c.fijado })), ...cs.map((c) => ({ id: c.id, lugar: c.aFijar }))];
+    for (const e of delCereal) {
+      let resto = restos.get(e.id)!;
+      const partes = porEgreso.get(e.id)!;
+      for (const c of cola) { if (resto.lte(0)) break; resto = tomar(e, partes, resto, c.id, c.lugar); }
       if (resto.gt(0)) partes.push({ egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: resto, contratoId: null });
-      porEgreso.set(e.id, partes);
     }
   }
+  // Las entregas de cada contrato, por fecha
+  for (const l of porContrato.values()) l.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
   return { porContrato, porEgreso };
 }
 

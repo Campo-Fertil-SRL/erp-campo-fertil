@@ -169,3 +169,18 @@ describe("FB-250: las entregas se aplican primero a lo fijado", () => {
   });
 });
 
+describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
+  it("aunque haya contratos más viejos con saldo; si se completa, lo que sobra se aplica solo", async () => {
+    const viejo = await contrato("901505215", "2026-05-04", "26");
+    const nuevo = await contrato("901510446", "2026-05-14", "30");
+    const e1 = await egreso("2026-10-02", "28000", { contrato: "0901-510446" }); // con guiones y cero adelante
+    const e2 = await egreso("2026-10-03", "10000"); // sin contrato: al más viejo
+    const { porEgreso } = await asignarEntregas();
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 28]]);
+    expect(porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[viejo, 10]]);
+    // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto se aplica solo (al viejo)
+    const e3 = await egreso("2026-10-04", "5000", { contrato: "901510446" });
+    expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [viejo, 3]]);
+  });
+});
+

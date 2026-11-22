@@ -47,7 +47,7 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       {x.anulado && <Aviso tipo="info">Anulado: {x.motivoAnulacion}. No descuenta stock.</Aviso>}
       {partes.length > 0 && (
-        <Aviso tipo="info">Contrato de venta: {partes.map((p, i) => <span key={i} className="mr-2">{p.contratoId ? <Link href={`/planta/contratos/${p.contratoId}`} className="font-medium underline">{nros.get(p.contratoId)}</Link> : <b>sin contrato</b>} ({p.tn.toFixed(3).replace(".", ",")} t)</span>)} — se aplica solo, del contrato más viejo al más nuevo.</Aviso>
+        <Aviso tipo="info">Contrato de venta: {partes.map((p, i) => <span key={i} className="mr-2">{p.contratoId ? <Link href={`/planta/contratos/${p.contratoId}`} className="font-medium underline">{nros.get(p.contratoId)}</Link> : <b>sin contrato</b>} ({p.tn.toFixed(3).replace(".", ",")} t)</span>)} — {x.contrato ? "va al contrato cargado en el egreso (si se completa, lo que sobra se aplica solo)" : "sin contrato cargado: se aplica solo, primero a lo fijado"}.</Aviso>
       )}
       {puedeEditar ? <FormEgreso opciones={o} valores={valores} propios={propios} accion={guardarEgresoAccion.bind(null, x.id)} cancelar="/planta/egresos" iva={iva} /> : <Aviso tipo="info">{x.anulado ? "Un egreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
       {!x.anulado && tienePermiso(u, "planta.anular") && (
