@@ -2,6 +2,7 @@
 
 ## v0.62.1 — Entregas aplicadas a cada fijación (2026-11-22)
 - **Rentabilidad de flota más corta** (FB-255): se sacaron de los indicadores «Viajes sin retorno», «Retornos cargados / parciales / vacíos», «Días disponibles», «Días trabajando», «Días parados» (y sus motivos) y «Disponible sin viaje». Quedan km, ingreso/costo/resultado por km, % km cargados y vacíos, litros cada 100 km, costo de mantenimiento por km y viajes.
+- **Egreso: a quién se entrega y contratos pendientes** (FB-256): campo nuevo «Se le entrega a (comprador)». «Contrato de venta» es una lista con los contratos **pendientes de cumplir** de ese cereal (y del comprador, si se eligió), con lo que les **falta entregar**; al elegir el contrato se completa el comprador. Al guardar, si las toneladas del egreso pasan lo que le queda al contrato, pregunta **a qué contrato van las que sobran** (o que se apliquen solas); queda anotado en el egreso.
 - **Menú: Costos arriba** (FB-254): el grupo Costos (Rentabilidad, Rentabilidad de flota, Resultados agrícolas, Estado de resultados agrícola) pasó arriba de Transporte, después del Dashboard.
 - **Cada entrega con su precio** (FB-252): en la ficha del contrato, las entregas se asocian a las fijaciones en orden: la primera entrega a la primera fijación y, cuando esa se completa, a la siguiente (si una entrega cae entre dos, se ve partida). Columnas nuevas «Fijación (precio)» e «Importe»; lo que pasa de lo fijado figura «a fijar». En la tabla de fijaciones, cuánto de cada una ya se **entregó** y cuánto **falta entregar**.
 

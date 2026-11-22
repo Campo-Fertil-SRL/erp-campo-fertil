@@ -149,11 +149,12 @@ model Cliente {
   tarifas              Tarifa[]
   reglasComisionChofer ReglaComisionChofer[]
 
-  ingresosPlanta  IngresoPlanta[] // FB-160: productor de los ingresos a planta
-  egresosPlanta   EgresoPlanta[] // FB-184: titular de los egresos de planta
-  contratosCereal ContratoCereal[] // FB-232: comprador
-  preciosPlanta   PrecioServicioPlanta[]
-  ingresosFlota   IngresoFlota[] // FB-161
+  ingresosPlanta   IngresoPlanta[] // FB-160: productor de los ingresos a planta
+  egresosPlanta    EgresoPlanta[] // FB-184: titular de los egresos de planta
+  contratosCereal  ContratoCereal[] // FB-232: comprador
+  preciosPlanta    PrecioServicioPlanta[]
+  ingresosFlota    IngresoFlota[] // FB-161
+  egresosComprados EgresoPlanta[]         @relation("EgresoComprador")
 
   @@map("clientes")
 }
@@ -2361,7 +2362,12 @@ model EgresoPlanta {
   romaneo            String?
   ctg                String?
   cartaPorte         String?       @map("carta_porte")
-  contrato           String? // por ahora texto (después: apartado de contratos)
+  contrato           String? // N° del contrato de venta (FB-251: si está, el egreso va a ese contrato)
+  /// FB-256: a quién se le entrega (el comprador del contrato)
+  compradorId        Int?          @map("comprador_id")
+  comprador          Cliente?      @relation("EgresoComprador", fields: [compradorId], references: [id])
+  /// FB-256: si el egreso pasa lo que le queda al contrato, a qué contrato va lo que sobra (vacío = se aplica solo)
+  contratoExcedente  String?       @map("contrato_excedente")
   productoId         Int           @map("producto_id")
   producto           ProductoCarga @relation(fields: [productoId], references: [id])
   titularId          Int           @map("titular_id") // dueño del cereal (titular de la carta de porte): Campo Fértil o un tercero

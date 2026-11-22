@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { agregarFijacion, anularContratoCereal, asignarEntregas, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, asignarEntregas, contratosPendientes, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -202,6 +202,22 @@ describe("FB-252: cada entrega se aplica a la fijación que le toca, en orden", 
     const fs = await prisma.fijacionContrato.findMany({ where: { contratoId: id }, orderBy: { fecha: "asc" } });
     expect(fs.map((f) => [t(r.porFijacion.get(f.id)!.entregado), t(r.porFijacion.get(f.id)!.falta)])).toEqual([[30, 0], [95.29, 24.71], [0, 37.66], [0, 11.59]]);
     expect(t(r.aplicacion[1].partes[0].importe!)).toBe(15273.84); // 27,67 t × US$ 552
+  });
+});
+
+describe("FB-256: a quién se entrega y a qué contrato va lo que sobra", () => {
+  it("lo que pasa del contrato va al contrato elegido para el excedente; contratos pendientes con su saldo", async () => {
+    const a = await contrato("A", "2026-05-01", "10");
+    const b = await contrato("B", "2026-05-02", "20");
+    const cc = await contrato("C", "2026-05-03", "20");
+    const e1 = await egreso("2026-10-01", "15000", { contrato: "A", contratoExcedente: "C", compradorId: String(c.cargill) });
+    const { porEgreso } = await asignarEntregas();
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [cc, 5]]);
+    expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e1 } })).compradorId).toBe(c.cargill);
+    // Pendientes: A cumplido no aparece; al editar el egreso, lo suyo vuelve a contar
+    expect((await contratosPendientes()).map((x) => [x.numero, x.saldo])).toEqual([["B", 20], ["C", 15]]);
+    expect((await contratosPendientes(e1)).map((x) => [x.numero, x.saldo])).toEqual([["A", 10], ["B", 20], ["C", 20]]);
+    void b;
   });
 });
 

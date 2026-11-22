@@ -13,7 +13,10 @@ const $ = (x: number) => x.toLocaleString("es-AR", { style: "currency", currency
  * Egreso de planta (FB-184): de quién es el cereal, de qué silo(s) sale, lo de destino (se completa después) y el
  * flete cuando lo paga Campo Fértil (cálculo en vivo; el servidor vuelve a calcular todo al guardar).
  */
-export function FormEgreso({ opciones: o, valores: inicial, propios, accion, cancelar, iva }: {
+export interface ContratoPendiente { numero: string; productoId: string; compradorId: string; comprador: string; saldo: number }
+
+export function FormEgreso({ opciones: o, valores: inicial, propios, accion, cancelar, iva, pendientes = [] }: {
+  /** FB-256: contratos con saldo (lo que les falta entregar) */ pendientes?: ContratoPendiente[];
   opciones: OpcionesEgreso; valores: Record<string, string>; propios: Record<string, number>; accion: (p: EstadoEgreso, f: FormData) => Promise<EstadoEgreso>; cancelar: string; iva: number;
 }) {
   const [estado, enviar, pend] = useActionState(accion, undefined);
@@ -49,6 +52,18 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   const neto = n(v.tarifaFlete) !== null ? Math.round(n(v.tarifaFlete)! * toneladas * 100) / 100 : null;
   const ivaFlete = neto !== null ? Math.round(neto * iva) / 100 : null;
   const dif = n(v.kgAplicados) !== null && n(v.kgDescargados) !== null ? n(v.kgAplicados)! - n(v.kgDescargados)! : null;
+  // FB-256: a quién se entrega y contratos pendientes de ese cereal (y comprador)
+  const norm = (s?: string) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
+  const delCereal = pendientes.filter((c) => !v.productoId || c.productoId === v.productoId);
+  const opcionesContrato = delCereal.filter((c) => !v.compradorId || c.compradorId === v.compradorId);
+  const elegido = pendientes.find((c) => norm(c.numero) === norm(v.contrato));
+  const tnEgreso = (n(v.kgAplicados) ?? n(v.kgDescargados) ?? n(v.kgNetos) ?? 0) / 1000;
+  const sobra = elegido ? Math.round((tnEgreso - elegido.saldo) * 1000) / 1000 : 0;
+  const [preguntar, setPreguntar] = useState(false);
+  // Al editar un egreso que ya tenía contrato, la pregunta ya se respondió (si cambia el contrato, se vuelve a preguntar)
+  const [respondido, setRespondido] = useState(!!inicial.contrato);
+  const tnf = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+  const compradores = o.titulares.filter((t) => !t.interno);
 
   const Campo = ({ k, label, tipo = "text", ph, modo, ancho, alSalir }: { k: string; label: string; tipo?: string; ph?: string; modo?: "decimal" | "numeric"; ancho?: string; alSalir?: (x: string) => void }) => (
     <label className={`block ${ancho ?? ""}`}><span className="etiqueta">{label}</span>
@@ -59,7 +74,26 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   const Dato = ({ t, children }: { t: string; children: React.ReactNode }) => <div><p className="etiqueta">{t}</p><p className="rounded-md bg-gray-50 px-3 py-2 text-sm font-medium">{children}</p></div>;
 
   return (
-    <form action={enviar} className="space-y-4">
+    <form action={enviar} className="space-y-4" onSubmit={(e) => {
+      // FB-256: si las toneladas pasan lo que le queda al contrato, antes de guardar se pregunta a cuál va lo que sobra
+      if (elegido && sobra > 0 && !respondido) { e.preventDefault(); setPreguntar(true); }
+    }}>
+      {preguntar && elegido && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label="Lo que sobra del contrato">
+          <div className="tarjeta w-full max-w-lg space-y-3 p-5">
+            <h2 className="font-semibold">El egreso pasa lo que le queda al contrato</h2>
+            <p className="text-sm">Este egreso tiene <b>{tnf(tnEgreso)} t</b> y al contrato <b>{elegido.numero}</b> le faltan <b>{tnf(elegido.saldo)} t</b>. ¿A qué contrato van las <b>{tnf(sobra)} t</b> que sobran?</p>
+            <div className="space-y-1">
+              {delCereal.filter((c) => c.numero !== elegido.numero).map((c) => (
+                <button key={c.numero} type="button" className="btn-secundario w-full justify-start text-left" onClick={() => { set("contratoExcedente", c.numero); setRespondido(true); setPreguntar(false); }}>{c.numero} · {c.comprador} · faltan {tnf(c.saldo)} t</button>
+              ))}
+              <button type="button" className="btn-secundario w-full justify-start text-left" onClick={() => { set("contratoExcedente", ""); setRespondido(true); setPreguntar(false); }}>Que se aplique solo (primero a lo fijado)</button>
+            </div>
+            <p className="text-xs text-gray-500">Después tocá «Guardar egreso» de nuevo.</p>
+            <button type="button" className="text-sm text-gray-600 underline" onClick={() => setPreguntar(false)}>Volver al egreso</button>
+          </div>
+        </div>
+      )}
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Egreso</legend>
@@ -73,11 +107,19 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         {Campo({ k: "romaneo", label: "N° de romaneo" })}
         {Campo({ k: "cartaPorte", label: "Carta de porte / remito", alSalir: buscarViaje })}
         {Campo({ k: "ctg", label: "CTG (trae los datos del viaje)", alSalir: buscarViaje })}
-        <label className="block"><span className="etiqueta">Contrato de venta (N°)</span>
-          <input name="contrato" list="contratos-cereal" value={v.contrato ?? ""} onChange={(e) => set("contrato", e.target.value)} className="input" placeholder="si lo sabés" />
-          <datalist id="contratos-cereal">{o.contratos.filter((c) => !v.productoId || c.productoId === v.productoId).map((c) => <option key={c.numero} value={c.numero}>{c.comprador}</option>)}</datalist>
-          <span className="mt-1 block text-xs text-gray-500">Con el N°, va a ese contrato; sin él, se aplica solo</span>
+        <div className="lg:col-span-2"><Combo id="compradorId" name="compradorId" label="Se le entrega a (comprador)" opciones={compradores} valor={v.compradorId ?? ""} onChange={(x) => { set("compradorId", x); if (elegido && x && elegido.compradorId !== x) set("contrato", ""); }} error={err.compradorId} /></div>
+        <label className="block lg:col-span-2"><span className="etiqueta">Contrato de venta (pendientes de cumplir)</span>
+          <select name="contrato" value={elegido ? elegido.numero : v.contrato ?? ""} onChange={(e) => { const c = pendientes.find((x) => x.numero === e.target.value); set("contrato", e.target.value); if (c) set("compradorId", c.compradorId); set("contratoExcedente", ""); setRespondido(false); }} className="input">
+            <option value="">Sin contrato (se aplica solo, primero a lo fijado)</option>
+            {opcionesContrato.map((c) => <option key={c.numero} value={c.numero}>{c.numero} · {c.comprador} · faltan {tnf(c.saldo)} t</option>)}
+            {v.contrato && !elegido && <option value={v.contrato}>{v.contrato} (sin saldo o de otro cereal)</option>}
+          </select>
+          {!v.productoId && <span className="mt-1 block text-xs text-gray-500">Elegí el cereal para ver sus contratos</span>}
+          {elegido && sobra > 0 && respondido && (
+            <span className="mt-1 block text-xs text-amber-700">Pasa {tnf(sobra)} t lo que le queda: {v.contratoExcedente ? `van al ${v.contratoExcedente}` : "se aplican solas"}</span>
+          )}
         </label>
+        <input type="hidden" name="contratoExcedente" value={v.contratoExcedente ?? ""} />
         {avisoViaje && <p className={`text-sm lg:col-span-4 ${avisoViaje.startsWith("No hay") ? "text-amber-700" : "text-green-800"}`}>{avisoViaje}</p>}
         <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={directo} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no pasó por la planta (no descuenta stock)</label>
       </fieldset>

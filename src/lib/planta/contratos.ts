@@ -29,7 +29,7 @@ const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replac
 export async function asignarEntregas(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
     prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
-    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, contratoExcedente: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
   ]);
   const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
   const porEgreso = new Map<number, EntregaAsignada[]>();
@@ -54,12 +54,15 @@ export async function asignarEntregas(productoId?: number) {
     const restos = new Map<number, Decimal>(delCereal.map((e) => [e.id, tnEgreso(e)]));
     for (const e of delCereal) porEgreso.set(e.id, []);
     // FB-251: 1) el egreso que tiene cargado el N° de contrato va a ese contrato (primero a lo fijado, después a lo a fijar)
+    //    FB-256: si se pasa, lo que sobra va al contrato elegido para el excedente
+    const buscar = (n: string | null) => (n ? cs.find((x) => x.nro && x.nro === normNro(n)) : undefined);
     for (const e of delCereal) {
-      const c = e.contrato ? cs.find((x) => x.nro && x.nro === normNro(e.contrato)) : undefined;
-      if (!c) continue;
       let resto = restos.get(e.id)!;
-      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
-      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      for (const c of [buscar(e.contrato), buscar(e.contratoExcedente)]) {
+        if (!c || resto.lte(0)) continue;
+        resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
+        resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      }
       restos.set(e.id, resto);
     }
     // FB-250: 2) el resto (sin contrato cargado, o lo que sobró), solo y por fecha: primero lo FIJADO de todos los
@@ -337,4 +340,23 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
 /** Vuelve a valorizar las cosechas sin frenar lo que se estaba haciendo si algo falla. */
 export async function revalorizarCosechas() {
   try { return await valorizarCosechas(); } catch (e) { console.error("valorizarCosechas", e); return null; }
+}
+
+/**
+ * FB-256: contratos pendientes de cumplir (con saldo), con lo que les falta, para elegir en el egreso. Si se está
+ * editando un egreso, lo que ese egreso ya tenía aplicado vuelve a contar como saldo.
+ */
+export async function contratosPendientes(egresoId?: number | null) {
+  const [res, asig, contratos] = await Promise.all([
+    resumenContratos(),
+    egresoId ? asignarEntregas() : Promise.resolve(null),
+    prisma.contratoCereal.findMany({ where: { anulado: false }, select: { id: true, productoId: true, compradorId: true } }),
+  ]);
+  const propio = new Map<number, Decimal>();
+  for (const p of (egresoId && asig?.porEgreso.get(egresoId)) || []) if (p.contratoId) propio.set(p.contratoId, (propio.get(p.contratoId) ?? new Decimal(0)).add(p.tn));
+  const datos = new Map(contratos.map((c) => [c.id, c]));
+  return res
+    .map((c) => ({ c, saldo: c.saldo.add(propio.get(c.id) ?? 0) }))
+    .filter((x) => x.saldo.gt(0) || propio.has(x.c.id))
+    .map(({ c, saldo }) => ({ numero: c.numero, productoId: String(datos.get(c.id)!.productoId), compradorId: String(datos.get(c.id)!.compradorId), comprador: c.comprador, saldo: Number(saldo.toFixed(3)) }));
 }
