@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.62.1 — Entregas aplicadas a cada fijación (2026-11-22)
+- **Rentabilidad de flota más corta** (FB-255): se sacaron de los indicadores «Viajes sin retorno», «Retornos cargados / parciales / vacíos», «Días disponibles», «Días trabajando», «Días parados» (y sus motivos) y «Disponible sin viaje». Quedan km, ingreso/costo/resultado por km, % km cargados y vacíos, litros cada 100 km, costo de mantenimiento por km y viajes.
+- **Egreso: a quién se entrega y contratos pendientes** (FB-256): campo nuevo «Se le entrega a (comprador)». «Contrato de venta» es una lista con los contratos **pendientes de cumplir** de ese cereal (y del comprador, si se eligió), con lo que les **falta entregar**; al elegir el contrato se completa el comprador. Al guardar, si las toneladas del egreso pasan lo que le queda al contrato, pregunta **a qué contrato van las que sobran** (o que se apliquen solas); queda anotado en el egreso.
+- **Menú: Costos arriba** (FB-254): el grupo Costos (Rentabilidad, Rentabilidad de flota, Resultados agrícolas, Estado de resultados agrícola) pasó arriba de Transporte, después del Dashboard.
+- **Cada entrega con su precio** (FB-252): en la ficha del contrato, las entregas se asocian a las fijaciones en orden: la primera entrega a la primera fijación y, cuando esa se completa, a la siguiente (si una entrega cae entre dos, se ve partida). Columnas nuevas «Fijación (precio)» e «Importe»; lo que pasa de lo fijado figura «a fijar». En la tabla de fijaciones, cuánto de cada una ya se **entregó** y cuánto **falta entregar**.
+
 ## v0.62.0 — Stock de hacienda por campo (2026-11-22)
 - **Egreso con N° de contrato** (FB-251): si el egreso tiene cargado el N° de contrato de venta (no importan guiones, espacios ni ceros adelante), va a ese contrato; si se completa, lo que sobra se aplica solo. El campo «Contrato de venta (N°)» del egreso sugiere los contratos de ese cereal. La ficha del egreso dice si fue por el N° cargado o se aplicó solo.
 - **Entregas primero a lo fijado** (FB-250): los kilos entregados (y la cosecha al valorizarla) se aplican primero a las toneladas con precio fijado de todos los contratos, del más viejo al más nuevo; cuando no queda nada fijado, a lo que está a fijar, desde el primer contrato con saldo y así sucesivamente.

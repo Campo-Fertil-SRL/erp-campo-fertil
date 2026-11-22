@@ -29,7 +29,7 @@ const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replac
 export async function asignarEntregas(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
     prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
-    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, contratoExcedente: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
   ]);
   const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
   const porEgreso = new Map<number, EntregaAsignada[]>();
@@ -54,12 +54,15 @@ export async function asignarEntregas(productoId?: number) {
     const restos = new Map<number, Decimal>(delCereal.map((e) => [e.id, tnEgreso(e)]));
     for (const e of delCereal) porEgreso.set(e.id, []);
     // FB-251: 1) el egreso que tiene cargado el N° de contrato va a ese contrato (primero a lo fijado, después a lo a fijar)
+    //    FB-256: si se pasa, lo que sobra va al contrato elegido para el excedente
+    const buscar = (n: string | null) => (n ? cs.find((x) => x.nro && x.nro === normNro(n)) : undefined);
     for (const e of delCereal) {
-      const c = e.contrato ? cs.find((x) => x.nro && x.nro === normNro(e.contrato)) : undefined;
-      if (!c) continue;
       let resto = restos.get(e.id)!;
-      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
-      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      for (const c of [buscar(e.contrato), buscar(e.contratoExcedente)]) {
+        if (!c || resto.lte(0)) continue;
+        resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
+        resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      }
       restos.set(e.id, resto);
     }
     // FB-250: 2) el resto (sin contrato cargado, o lo que sobró), solo y por fecha: primero lo FIJADO de todos los
@@ -91,6 +94,10 @@ export interface ResumenContrato {
   /** Valor de lo entregado: lo fijado a su precio y lo sin fijar a la cotización de hoy (estimado). */
   valorEntregadoArs: Decimal; valorEstimadoArs: Decimal; faltaCotizacion: boolean;
   entregaHasta: Date | null; estado: "VIGENTE" | "CUMPLIDO" | "VENCIDO" | "ANULADO"; entregas: EntregaAsignada[];
+  /** FB-252: a qué fijación (precio) se aplicó cada entrega, en orden: la primera entrega a la primera fijación y así */
+  aplicacion: { egresoId: number; indice: number; partes: { tn: Decimal; fijacionId: number | null; precio: Decimal | null; moneda: string | null; importe: Decimal | null }[] }[];
+  /** FB-252: de cada fijación, cuánto ya se entregó y cuánto falta */
+  porFijacion: Map<number, { entregado: Decimal; falta: Decimal }>;
 }
 
 export async function resumenContratos(filtro: { productoId?: number; id?: number; incluirAnulados?: boolean } = {}, hoy = new Date()): Promise<ResumenContrato[]> {
@@ -112,7 +119,7 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
       const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? null;
       const ars = f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null;
       const usd = f.moneda === "USD" ? d(f.precio) : dolar ? d(f.precio).div(dolar) : null;
-      return { tn: d(f.toneladas), ars, usd };
+      return { id: f.id, tn: d(f.toneladas), ars, usd, precio: d(f.precio), moneda: f.moneda };
     });
     const fijado = fijs.reduce((a, f) => a.add(f.tn), new Decimal(0));
     const prom = (k: "ars" | "usd") => (fijado.gt(0) && fijs.every((f) => f[k]) ? fijs.reduce((a, f) => a.add(f[k]!.mul(f.tn)), new Decimal(0)).div(fijado) : null);
@@ -121,6 +128,22 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
     for (const f of fijs) { if (resto.lte(0)) break; const t = Decimal.min(resto, f.tn); if (f.ars) valor = valor.add(t.mul(f.ars)); resto = resto.sub(t); }
     const cot = resto.gt(0) ? cotizacionCereal(tabla, c.producto, hoy) : null;
     const estimado = resto.gt(0) && cot ? resto.mul(cot) : new Decimal(0);
+    // FB-252: cada entrega (en orden) a la fijación que le toca; cuando una fijación se completa, sigue la siguiente
+    const cupo = fijs.map((f) => ({ ...f, queda: f.tn }));
+    let k = 0;
+    const aplicacion = entregas.map((x, indice) => {
+      let r = x.tn;
+      const partes: ResumenContrato["aplicacion"][number]["partes"] = [];
+      while (r.gt(0) && k < cupo.length) {
+        const f = cupo[k];
+        const t = Decimal.min(r, f.queda);
+        if (t.gt(0)) { partes.push({ tn: t, fijacionId: f.id, precio: f.precio, moneda: f.moneda, importe: r2(t.mul(f.precio)) }); f.queda = f.queda.sub(t); r = r.sub(t); }
+        if (f.queda.lte(0)) k++;
+      }
+      if (r.gt(0)) partes.push({ tn: r, fijacionId: null, precio: null, moneda: null, importe: null });
+      return { egresoId: x.egresoId, indice, partes };
+    });
+    const porFijacion = new Map(cupo.map((f) => [f.id, { entregado: f.tn.sub(f.queda), falta: f.queda }]));
     const saldo = Decimal.max(pactado.sub(entregado), 0);
     const estado = c.anulado ? "ANULADO" : saldo.lte(0) ? "CUMPLIDO" : c.entregaHasta && c.entregaHasta.getTime() < hoy.getTime() ? "VENCIDO" : "VIGENTE";
     return {
@@ -128,7 +151,7 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
       pactado, entregado, saldo, fijado, sinFijar: Decimal.max(pactado.sub(fijado), 0),
       precioUsd: prom("usd") && r2(prom("usd")!), precioArs: prom("ars") && r2(prom("ars")!),
       valorEntregadoArs: r2(valor), valorEstimadoArs: r2(estimado), faltaCotizacion: resto.gt(0) && !cot,
-      entregaHasta: c.entregaHasta, estado, entregas,
+      entregaHasta: c.entregaHasta, estado, entregas, aplicacion, porFijacion,
     };
   });
 }
@@ -317,4 +340,23 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
 /** Vuelve a valorizar las cosechas sin frenar lo que se estaba haciendo si algo falla. */
 export async function revalorizarCosechas() {
   try { return await valorizarCosechas(); } catch (e) { console.error("valorizarCosechas", e); return null; }
+}
+
+/**
+ * FB-256: contratos pendientes de cumplir (con saldo), con lo que les falta, para elegir en el egreso. Si se está
+ * editando un egreso, lo que ese egreso ya tenía aplicado vuelve a contar como saldo.
+ */
+export async function contratosPendientes(egresoId?: number | null) {
+  const [res, asig, contratos] = await Promise.all([
+    resumenContratos(),
+    egresoId ? asignarEntregas() : Promise.resolve(null),
+    prisma.contratoCereal.findMany({ where: { anulado: false }, select: { id: true, productoId: true, compradorId: true } }),
+  ]);
+  const propio = new Map<number, Decimal>();
+  for (const p of (egresoId && asig?.porEgreso.get(egresoId)) || []) if (p.contratoId) propio.set(p.contratoId, (propio.get(p.contratoId) ?? new Decimal(0)).add(p.tn));
+  const datos = new Map(contratos.map((c) => [c.id, c]));
+  return res
+    .map((c) => ({ c, saldo: c.saldo.add(propio.get(c.id) ?? 0) }))
+    .filter((x) => x.saldo.gt(0) || propio.has(x.c.id))
+    .map(({ c, saldo }) => ({ numero: c.numero, productoId: String(datos.get(c.id)!.productoId), compradorId: String(datos.get(c.id)!.compradorId), comprador: c.comprador, saldo: Number(saldo.toFixed(3)) }));
 }

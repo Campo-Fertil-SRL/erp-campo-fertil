@@ -6,6 +6,16 @@ export const NAVEGACION: GrupoNav[] = [
   { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }, { href: "/alertas", etiqueta: "Alertas", permiso: "dashboard.ver" }, { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver" }] },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
   { titulo: "Mi campo", items: [{ href: "/parte", etiqueta: "Parte de hacienda", permiso: "partes_hacienda.crear" }] },
+  // FB-254: Costos arriba de todo (después del Dashboard)
+  {
+    titulo: "Costos",
+    items: [
+      { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
+      { href: "/rentabilidad-flota", etiqueta: "Rentabilidad de flota", permiso: "rentabilidad_flota.ver" }, // FB-161
+      { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
+      { href: "/resultado-agricola", etiqueta: "Estado de resultados agrícola", permiso: "campos.ver" },
+    ],
+  },
   {
     titulo: "Transporte",
     items: [
@@ -96,15 +106,6 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/pagos", etiqueta: "Pagos", permiso: "pagos.ver" },
       { href: "/cuentas-corrientes", etiqueta: "Cuentas corrientes", permiso: "cuentas_corrientes.ver" },
       { href: "/tesoreria", etiqueta: "Caja y bancos", permiso: "tesoreria.ver" },
-    ],
-  },
-  {
-    titulo: "Costos",
-    items: [
-      { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
-      { href: "/rentabilidad-flota", etiqueta: "Rentabilidad de flota", permiso: "rentabilidad_flota.ver" }, // FB-161
-      { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
-      { href: "/resultado-agricola", etiqueta: "Estado de resultados agrícola", permiso: "campos.ver" },
     ],
   },
   {

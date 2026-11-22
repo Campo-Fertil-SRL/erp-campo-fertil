@@ -16,6 +16,8 @@ export const numeroEgreso = (n: number) => `E-${String(n).padStart(5, "0")}`;
 
 export interface EntradaEgreso {
   fecha: string; romaneo?: string; ctg?: string; cartaPorte?: string; contrato?: string;
+  /** FB-256: a quién se entrega (comprador) y a qué contrato va lo que sobra */
+  compradorId?: string; contratoExcedente?: string;
   productoId: string; titularId: string; directo?: string;
   chofer?: string; transporte?: string; patente?: string; destino?: string; localidad?: string; remitenteComercial?: string; cupo?: string; entregador?: string;
   kgNetos: string; kgDeclarados?: string; humedad?: string; ph?: string; observaciones?: string;
@@ -94,9 +96,11 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     if (!(await tx.cliente.findFirst({ where: { id: titularId!, OR: [{ activo: true }, { id: actual?.titularId ?? 0 }] } }))) ref.titularId = "Titular inválido";
     const validos = await tx.siloPlanta.findMany({ where: { id: { in: silos.map((s) => s.siloId) } } });
     if (validos.length !== silos.length) ref.silos = "Silo inválido";
+    const compradorId = x.compradorId && /^\d+$/.test(x.compradorId) ? Number(x.compradorId) : null;
+    if (compradorId && !(await tx.cliente.findUnique({ where: { id: compradorId } }))) ref.compradorId = "Comprador inválido";
     if (Object.keys(ref).length) return { ok: false as const, errores: ref };
     const data = {
-      fecha: fecha!, romaneo: txt(x.romaneo, 40), ctg: txt(x.ctg, 40), cartaPorte: txt(x.cartaPorte, 40), contrato: txt(x.contrato, 80),
+      fecha: fecha!, romaneo: txt(x.romaneo, 40), ctg: txt(x.ctg, 40), cartaPorte: txt(x.cartaPorte, 40), contrato: txt(x.contrato, 80), compradorId, contratoExcedente: x.contrato?.trim() ? txt(x.contratoExcedente, 80) : null,
       productoId: productoId!, titularId: titularId!, directo,
       chofer: txt(x.chofer), transporte: txt(x.transporte), patente: txt(x.patente, 40), destino: txt(x.destino), localidad: txt(x.localidad),
       remitenteComercial: txt(x.remitenteComercial), cupo: txt(x.cupo, 60), entregador: txt(x.entregador),
@@ -160,18 +164,16 @@ export async function stockConEgresos() {
 
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
-  const [cereales, clientes, silos, stock, contratos] = await Promise.all([
+  const [cereales, clientes, silos, stock] = await Promise.all([
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),
-    prisma.contratoCereal.findMany({ where: { anulado: false }, orderBy: { fecha: "desc" }, select: { numero: true, productoId: true, comprador: { select: { razonSocial: true } } } }), // FB-251
   ]);
   return {
     cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
     titulares: clientes.map((c) => ({ valor: String(c.id), etiqueta: c.razonSocial, interno: c.interno })),
     silos: silos.map((s) => ({ valor: String(s.id), etiqueta: s.nombre })),
-    contratos: contratos.map((c) => ({ numero: c.numero, productoId: String(c.productoId), comprador: c.comprador.razonSocial })),
     stock: stock.map((s) => ({ productoId: String(s.productoId), siloId: s.siloId ? String(s.siloId) : "", acopioDe: s.acopioDe ? String(s.acopioDe) : "", kg: s.kg })),
   };
 }

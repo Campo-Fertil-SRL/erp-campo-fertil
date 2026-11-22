@@ -12,6 +12,7 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - La usuaria no es programadora: nada de comandos manuales si los puede ejecutar Claude.
 - **Registrar horas reales** en `docs/horas.md` en cada entrega (FB-001).
 - Feedback → `docs/feedback.md` (ID, tipo, prioridad, estado, solución, versión).
+- **PR solo al publicar** (FB-253): se trabaja en la rama, se verifica en local con `npm run verificar` y se sube la rama; el PR a `main` se abre recién cuando la usuaria dice «publicá», justo antes del merge (las verificaciones de GitHub corren con el PR y cuestan minutos). No abrir PR por cada cambio.
 - Cada entrega: migraciones, pruebas, build, prueba de humo en navegador, despliegue, lista corta
   de qué probar, subir versión (`package.json`) y registrar en `docs/cambios.md`.
 

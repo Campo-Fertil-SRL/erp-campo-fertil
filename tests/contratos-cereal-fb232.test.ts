@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { agregarFijacion, anularContratoCereal, asignarEntregas, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, asignarEntregas, contratosPendientes, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -181,6 +181,43 @@ describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
     // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto se aplica solo (al viejo)
     const e3 = await egreso("2026-10-04", "5000", { contrato: "901510446" });
     expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [viejo, 3]]);
+  });
+});
+
+describe("FB-252: cada entrega se aplica a la fijación que le toca, en orden", () => {
+  it("la primera entrega a la primera fijación; cuando se completa, a la siguiente; lo que pasa, a fijar", async () => {
+    const id = await contrato("901510446", "2026-05-14", "290");
+    for (const [f, tns, p] of [["2026-11-02", "30", "552"], ["2026-11-03", "120", "535"], ["2026-11-05", "37,66", "508"], ["2026-11-06", "11,59", "550"]] as const)
+      expect(await agregarFijacion(id, { fecha: f, toneladas: tns, precio: p, moneda: "USD" }, actor)).toEqual({ ok: true });
+    for (const [f, kg] of [["2026-10-30", "2330"], ["2026-10-30", "29800"], ["2026-10-31", "33830"], ["2026-11-02", "28790"], ["2026-11-02", "30540"]] as const) await egreso(f, kg);
+    const [r] = await resumenContratos({ id });
+    const ap = r.aplicacion.map((a) => a.partes.map((q) => [t(q.tn), q.precio ? t(q.precio) : null]));
+    expect(ap).toEqual([
+      [[2.33, 552]],
+      [[27.67, 552], [2.13, 535]], // 30 t a 552: 2,33 + 27,67; el resto de esa entrega va a la segunda fijación
+      [[33.83, 535]],
+      [[28.79, 535]],
+      [[30.54, 535]],
+    ]);
+    const fs = await prisma.fijacionContrato.findMany({ where: { contratoId: id }, orderBy: { fecha: "asc" } });
+    expect(fs.map((f) => [t(r.porFijacion.get(f.id)!.entregado), t(r.porFijacion.get(f.id)!.falta)])).toEqual([[30, 0], [95.29, 24.71], [0, 37.66], [0, 11.59]]);
+    expect(t(r.aplicacion[1].partes[0].importe!)).toBe(15273.84); // 27,67 t × US$ 552
+  });
+});
+
+describe("FB-256: a quién se entrega y a qué contrato va lo que sobra", () => {
+  it("lo que pasa del contrato va al contrato elegido para el excedente; contratos pendientes con su saldo", async () => {
+    const a = await contrato("A", "2026-05-01", "10");
+    const b = await contrato("B", "2026-05-02", "20");
+    const cc = await contrato("C", "2026-05-03", "20");
+    const e1 = await egreso("2026-10-01", "15000", { contrato: "A", contratoExcedente: "C", compradorId: String(c.cargill) });
+    const { porEgreso } = await asignarEntregas();
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [cc, 5]]);
+    expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e1 } })).compradorId).toBe(c.cargill);
+    // Pendientes: A cumplido no aparece; al editar el egreso, lo suyo vuelve a contar
+    expect((await contratosPendientes()).map((x) => [x.numero, x.saldo])).toEqual([["B", 20], ["C", 15]]);
+    expect((await contratosPendientes(e1)).map((x) => [x.numero, x.saldo])).toEqual([["A", 10], ["B", 20], ["C", 20]]);
+    void b;
   });
 });
 
