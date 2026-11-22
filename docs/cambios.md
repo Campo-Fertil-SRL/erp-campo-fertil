@@ -13,6 +13,8 @@
 
 ## v0.61.2 — Qué se cambió en un parte de hacienda (2026-11-20)
 - **Correcciones del parte** (FB-246): en Ganadería → Partes diarios de hacienda, columna «Cambios»: si el parte se volvió a mandar, aparece «✏️ Corregido N veces» y al tocarlo se ve cada corrección con la fecha y hora, quién la hizo y qué cambió (ej. «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”»). También se ve la hora en que se mandó el parte.
+## v0.61.1 — Encargado de campo: le aparecen sus campos (2026-11-20)
+- **Campos del encargado** (FB-245): un campo con encargado asignado le aparece al encargado para mandar el parte aunque no tenga el ganado cargado en «Lotes con ganadería» (antes no le aparecía). También entra en el informe por campo y en las alertas. Los campos sin encargado siguen apareciendo solo si tienen ganado cargado.
 
 ## v0.61.0 — Contratos de venta de cereal (2026-11-20)
 - **Contratos de venta** (FB-232): nuevo Planta → Contratos de venta. Cada contrato tiene número, fecha, cereal, comprador, quién vende (razón social), toneladas pactadas, plazo de entrega, destino, corredor y observaciones.

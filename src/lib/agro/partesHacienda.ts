@@ -12,11 +12,15 @@ export const diaUtc = (s: string) => new Date(`${s}T00:00:00Z`);
 export const ayerAr = (ahora = new Date()) => { const d = diaUtc(hoyAr(ahora)); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 
 /**
- * FB-242: solo los campos con parte ganadera (algún lote con ganado vigente a esa fecha: ganado cargado, no anulado,
- * que empezó y todavía no terminó). Los demás no aparecen en el parte, en el informe ni en las alertas.
+ * FB-242: solo los campos con parte ganadera: con encargado de campo asignado (FB-245) o con algún lote con ganado
+ * vigente a esa fecha (cargado, no anulado, que empezó y todavía no terminó). Los demás no aparecen en el parte, en el
+ * informe ni en las alertas.
  */
 export const conGanado = (dia: string) => ({
-  lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(dia) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(dia) } }] } } } },
+  OR: [
+    { encargadoId: { not: null } }, // FB-245: si tiene encargado, es ganadero aunque no tenga el ganado cargado
+    { lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(dia) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(dia) } }] } } } } },
+  ],
 });
 
 /** Campos de los que este usuario manda el parte (los suyos que tienen ganado hoy). */
@@ -83,7 +87,7 @@ export async function camposSinParte(dia: string) {
 /** FB-242: campos con ganado en algún momento del período (para el informe por campo). */
 export const camposGanaderosEn = (desde: string, hasta: string) =>
   prisma.campo.findMany({
-    where: { activo: true, lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(hasta) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(desde) } }] } } } } },
+    where: { activo: true, OR: [{ encargadoId: { not: null } }, { lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(hasta) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(desde) } }] } } } } }] },
     orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } },
   });
 
