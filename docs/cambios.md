@@ -5,6 +5,7 @@
 - **El encargado cuenta**: en el parte del celular, botón «🐮🔢 CONTÉ LOS ANIMALES» con cada categoría (arranca con lo que calcula el sistema; los nacidos los suma en ternero o ternera). No hace falta todos los días.
 - **Control**: se compara el total contado con el calculado. Que pasen animales de una categoría a otra está bien (ej. 5 vaquillitas → 3 vaquillitas y 2 vaquillas); si el total no da (ej. 5 vaquillitas y 3 vaquillas), queda en rojo y aparece en **Alertas** hasta que la oficina toca «Ya lo revisé». El conteo pasa a ser la nueva base.
 - **Cómo fue cambiando**: por campo, cada movimiento, parte y conteo con el stock calculado, lo contado y la diferencia. Las correcciones del parte también muestran los cambios del conteo.
+- **Pantalla del encargado en dos pasos** (FB-248): **1) ¿Cuántos hay?** con la lista completa de categorías (arranca con lo que calcula el sistema), siempre. **2) Preguntas con SÍ / NO**: ¿Nacieron? (si es SÍ, ternero / ternera), ¿Murieron?, ¿Hay enfermos? y ¿Vacunaron? (si es SÍ, la lista completa). No se puede mandar hasta contestar todo. **«Faltan» se sacó** (en la oficina solo se ve si hay partes viejos con faltantes). Los nacidos suman a ternero o ternera en el stock.
 - El aviso de traslado del encargado («🚚 Llevé animales a otro campo») quedó armado pero oculto: se habilita con el parámetro HACIENDA_TRASLADO_ENCARGADO = 1.
 
 ## v0.61.2 — Qué se cambió en un parte de hacienda (2026-11-20)

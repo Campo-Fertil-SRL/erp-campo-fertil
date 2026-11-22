@@ -3,7 +3,7 @@
 import { prisma } from "../db";
 import { Prisma } from "../../generated/prisma/client";
 import { auditar } from "../auditoria";
-import { CANTIDADES, CATEGORIAS_HACIENDA, CON_CATEGORIA, campoCategoria, type Cantidad, type Detalle } from "./haciendaCategorias";
+import { CANTIDADES, CATEGORIAS_HACIENDA, CATEGORIAS_NACIDOS, CON_CATEGORIA, campoCategoria, type Cantidad, type Detalle } from "./haciendaCategorias";
 export * from "./haciendaCategorias";
 
 /** Día de hoy en Argentina (aaaa-mm-dd), sin hora. */
@@ -35,14 +35,17 @@ export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = n
   if (!campo) return { ok: false, error: "Ese campo no está a tu cargo" };
   const num = (v: string | undefined) => { const t = (v ?? "").trim() || "0"; return /^\d{1,4}$/.test(t) ? Number(t) : null; };
   const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0 };
-  const nac = num(x.nacidos);
-  if (nac === null) return { ok: false, error: "Revisá los números" };
-  n.nacidos = nac;
   const detalle: Detalle = {};
-  for (const k of CON_CATEGORIA) for (const c of CATEGORIAS_HACIENDA) {
+  for (const k of CON_CATEGORIA) for (const c of k === "nacidos" ? CATEGORIAS_NACIDOS : CATEGORIAS_HACIENDA) {
     const v = num(x.categorias?.[campoCategoria(k, c)]);
     if (v === null) return { ok: false, error: "Revisá los números" };
     if (v > 0) { (detalle[k] ??= {})[c] = v; n[k] += v; }
+  }
+  // Nacidos sin ternero/ternera (forma vieja): el total directo
+  if (!detalle.nacidos) {
+    const nac = num(x.nacidos);
+    if (nac === null) return { ok: false, error: "Revisá los números" };
+    n.nacidos = nac;
   }
   // FB-247: conteo (opcional): cuántos hay de cada categoría
   let conteo: Record<string, number> | null = null;
@@ -91,12 +94,12 @@ type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null;
 /** Diferencias entre dos versiones de un parte, en palabras: «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”». */
 export function cambiosParte(antes: FotoParte, despues: FotoParte): string[] {
   const r: string[] = [];
-  if ((antes.nacidos ?? 0) !== (despues.nacidos ?? 0)) r.push(`${NOMBRE_CANT.nacidos}: ${antes.nacidos ?? 0} → ${despues.nacidos ?? 0}`);
   for (const k of CON_CATEGORIA) {
     const a = antes.detalle?.[k] ?? {}, d = despues.detalle?.[k] ?? {};
     const porCat = CATEGORIAS_HACIENDA.filter((c) => (a[c] ?? 0) !== (d[c] ?? 0));
     // Partes viejos sin detalle por categoría: se compara el total
-    if (!antes.detalle && (antes[k] ?? 0) !== (despues[k] ?? 0)) { r.push(`${NOMBRE_CANT[k]}: ${antes[k] ?? 0} → ${despues[k] ?? 0}`); continue; }
+    // (y los nacidos cargados sin ternero/ternera, de antes de FB-248)
+    if ((!antes.detalle || (k === "nacidos" && !antes.detalle.nacidos && !despues.detalle?.nacidos)) && (antes[k] ?? 0) !== (despues[k] ?? 0)) { r.push(`${NOMBRE_CANT[k]}: ${antes[k] ?? 0} → ${despues[k] ?? 0}`); continue; }
     for (const c of porCat) r.push(`${NOMBRE_CANT[k]} · ${c.toLowerCase()}: ${a[c] ?? 0} → ${d[c] ?? 0}`);
   }
   // FB-247: el conteo (cuántos hay)

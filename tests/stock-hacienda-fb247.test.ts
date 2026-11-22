@@ -65,4 +65,16 @@ describe("FB-247: stock de hacienda", () => {
     expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(otro), campoDestinoId: String(campo), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
     expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: String(otro), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: true });
   });
+
+  it("FB-248: los nacidos se cargan como ternero o ternera y suman a esa categoría", async () => {
+    await guardarMovimiento({ tipo: "STOCK_INICIAL", campoId: String(campo), fecha: "2026-11-20", "cant__VACA": "10" }, admin);
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-21", categorias: { "nacidos__TERNERA": "2", "nacidos__TERNERO": "1", "muertos__VACA": "1" }, conteo: { "conteo__VACA": "9", "conteo__TERNERA": "2", "conteo__TERNERO": "1" } }, enc, dia("2026-11-21"))).toEqual({ ok: true });
+    const p = await prisma.parteHacienda.findFirstOrThrow();
+    expect([p.nacidos, p.muertos, p.detalle]).toEqual([3, 1, { nacidos: { TERNERO: 1, TERNERA: 2 }, muertos: { VACA: 1 } }]);
+    const ev = await evolucionStock(campo, "2026-11-21");
+    expect(ev.pasos.at(-1)).toMatchObject({ contado: 12, esperado: 12, diferencia: 0 });
+    // No acepta nacidos de otra categoría
+    await guardarParte({ campoId: campo, fecha: "2026-11-21", categorias: { "nacidos__TORO": "5" } }, enc, dia("2026-11-21"));
+    expect((await prisma.parteHacienda.findFirstOrThrow()).nacidos).toBe(0);
+  });
 });

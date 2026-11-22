@@ -64,7 +64,8 @@ export async function evolucionStock(campoId: number, hasta = hoyAr()) {
       const det = (p.detalle ?? {}) as Detalle;
       const cambio = p.nacidos - p.muertos - p.faltantes;
       if (!cambio) return null;
-      sumar(stock, { NACIDOS: p.nacidos }, 1);
+      // FB-248: los nacidos con ternero/ternera van a esa categoría; los viejos, sin clasificar
+      if (det.nacidos) sumar(stock, det.nacidos as Record<string, number>, 1); else sumar(stock, { NACIDOS: p.nacidos }, 1);
       for (const k of ["muertos", "faltantes"] as const) {
         if (det[k]) sumar(stock, det[k] as Record<string, number>, -1);
         else if (p[k]) sumar(stock, { NACIDOS: p[k] }, -1); // parte viejo sin categoría
