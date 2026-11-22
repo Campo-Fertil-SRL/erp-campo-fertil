@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 const contrato = async (numero: string, fecha: string, toneladas: string, productoId = c.soja) => {
-  const r = await guardarContratoCereal({ numero, fecha, compradorId: String(c.cargill), productoId: String(productoId), toneladas }, null, actor);
+  const r = await guardarContratoCereal({ numero, fecha, compradorId: String(c.cargill), productoId: String(productoId), toneladas, aFijar: "SI" }, null, actor);
   if (!r.ok) throw new Error(JSON.stringify(r.errores));
   return r.id;
 };
@@ -73,15 +73,15 @@ describe("FB-232: contratos de venta de cereal", () => {
     // 40 t × US$300 × $1000 + 10 t × $320.000 = $15.200.000 fijado; 10 t sin fijar × $400.000 = $4.000.000 estimado
     expect([t(r.valorEntregadoArs), t(r.valorEstimadoArs)]).toEqual([15200000, 4000000]);
     // No se puede bajar lo pactado por debajo de lo fijado
-    expect(await guardarContratoCereal({ numero: "F", fecha: "2026-10-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "45" }, id, actor)).toMatchObject({ ok: false, errores: { toneladas: expect.any(String) } });
+    expect(await guardarContratoCereal({ numero: "F", fecha: "2026-10-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "45", aFijar: "SI" }, id, actor)).toMatchObject({ ok: false, errores: { toneladas: expect.any(String) } });
     const f = await prisma.fijacionContrato.findFirstOrThrow({ where: { contratoId: id, moneda: "ARS" } });
     expect(await quitarFijacion(f.id, actor)).toBe(id);
     expect(t((await resumenContratos({ id }))[0].fijado)).toBe(40);
   });
 
   it("valida los datos y marca vencido el contrato con saldo después del plazo", async () => {
-    expect(await guardarContratoCereal({ numero: "", fecha: "x", toneladas: "-3" }, null, actor)).toMatchObject({ ok: false, errores: { numero: expect.any(String), fecha: expect.any(String), compradorId: expect.any(String), productoId: expect.any(String), toneladas: expect.any(String) } });
-    const r = await guardarContratoCereal({ numero: "V", fecha: "2026-09-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "10", entregaHasta: "2026-10-31" }, null, actor);
+    expect(await guardarContratoCereal({ numero: "", fecha: "x", toneladas: "-3" }, null, actor)).toMatchObject({ ok: false, errores: { numero: expect.any(String), fecha: expect.any(String), compradorId: expect.any(String), productoId: expect.any(String), toneladas: expect.any(String), aFijar: expect.any(String) } });
+    const r = await guardarContratoCereal({ numero: "V", fecha: "2026-09-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "10", entregaHasta: "2026-10-31", aFijar: "SI" }, null, actor);
     expect(r.ok).toBe(true);
     expect((await resumenContratos({}, new Date("2026-11-20")))[0].estado).toBe("VENCIDO");
     expect(await prisma.auditoria.count({ where: { modulo: "planta" } })).toBeGreaterThan(0);
@@ -124,3 +124,63 @@ describe("FB-232 etapa 2: valorización de la cosecha con los contratos", () => 
     expect(await v(c1.id)).toEqual([400000, 8000000, "CONTRATO"]);
   });
 });
+
+describe("FB-249: precio fijo en el contrato o a fijar", () => {
+  it("con precio fijo queda una sola fijación por todas las toneladas; no se fija aparte; pasar a «a fijar» la saca", async () => {
+    const base = { numero: "PF-1", fecha: "2026-10-01", compradorId: String(c.cargill), productoId: String(c.soja), toneladas: "26,09" };
+    expect(await guardarContratoCereal({ ...base, aFijar: "NO" }, null, actor)).toMatchObject({ ok: false, errores: { precio: expect.any(String) } });
+    const r = await guardarContratoCereal({ ...base, aFijar: "NO", precio: "310", moneda: "USD" }, null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    let fs = await prisma.fijacionContrato.findMany({ where: { contratoId: r.id } });
+    expect(fs.map((f) => [t(f.toneladas), t(f.precio), f.moneda])).toEqual([[26.09, 310, "USD"]]);
+    expect(await agregarFijacion(r.id, { fecha: "2026-10-05", toneladas: "1", precio: "300", moneda: "USD" }, actor)).toMatchObject({ ok: false });
+    // Cambia las toneladas y el precio: se actualiza la única fijación
+    await guardarContratoCereal({ ...base, toneladas: "30", aFijar: "NO", precio: "320000", moneda: "ARS" }, r.id, actor);
+    fs = await prisma.fijacionContrato.findMany({ where: { contratoId: r.id } });
+    expect(fs.map((f) => [t(f.toneladas), t(f.precio), f.moneda])).toEqual([[30, 320000, "ARS"]]);
+    expect((await resumenContratos({ id: r.id }))[0].sinFijar.toNumber()).toBe(0);
+    // Pasa a «a fijar»: queda sin precio y se fija en la ficha
+    await guardarContratoCereal({ ...base, toneladas: "30", aFijar: "SI" }, r.id, actor);
+    expect(await prisma.fijacionContrato.count({ where: { contratoId: r.id } })).toBe(0);
+    expect(await agregarFijacion(r.id, { fecha: "2026-10-05", toneladas: "10", precio: "300", moneda: "USD" }, actor)).toEqual({ ok: true });
+  });
+});
+
+describe("FB-250: las entregas se aplican primero a lo fijado", () => {
+  it("primero lo fijado de todos los contratos (viejo → nuevo); después lo a fijar desde el primero con saldo", async () => {
+    // Como en la pantalla: A 26 t todo fijado; B 290 t con 199 fijadas; C 5,87 t fijadas; D 46,45 t fijadas
+    const a = await contrato("A", "2026-05-04", "26");
+    const b = await contrato("B", "2026-05-14", "290");
+    const cc = await contrato("C", "2026-05-20", "5");
+    const dd = await contrato("D", "2026-06-15", "46");
+    await agregarFijacion(a, { fecha: "2026-05-04", toneladas: "26", precio: "510", moneda: "USD" }, actor);
+    await agregarFijacion(b, { fecha: "2026-05-14", toneladas: "199", precio: "533", moneda: "USD" }, actor);
+    await agregarFijacion(cc, { fecha: "2026-05-20", toneladas: "5", precio: "519", moneda: "USD" }, actor);
+    await agregarFijacion(dd, { fecha: "2026-06-15", toneladas: "46", precio: "542", moneda: "USD" }, actor);
+    await egreso("2026-11-01", "30000");
+    for (const [f, kg] of [["2026-11-02", "90000"], ["2026-11-03", "90000"], ["2026-11-04", "70000"]]) await egreso(f, kg); // 250 t más
+    const r = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
+    // 280 t entregadas: fijado A 26 + B 199 + C 5 + D 46 = 276; las 4 que sobran van a lo a fijar de B (el primero con saldo)
+    expect(r).toEqual({ A: 26, B: 203, C: 5, D: 46 });
+    // Sin nada fijado: al primer contrato con saldo y así sucesivamente
+    await prisma.fijacionContrato.deleteMany();
+    const r2 = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
+    expect(r2).toEqual({ A: 26, B: 254, C: 0, D: 0 });
+  });
+});
+
+describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
+  it("aunque haya contratos más viejos con saldo; si se completa, lo que sobra se aplica solo", async () => {
+    const viejo = await contrato("901505215", "2026-05-04", "26");
+    const nuevo = await contrato("901510446", "2026-05-14", "30");
+    const e1 = await egreso("2026-10-02", "28000", { contrato: "0901-510446" }); // con guiones y cero adelante
+    const e2 = await egreso("2026-10-03", "10000"); // sin contrato: al más viejo
+    const { porEgreso } = await asignarEntregas();
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 28]]);
+    expect(porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[viejo, 10]]);
+    // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto se aplica solo (al viejo)
+    const e3 = await egreso("2026-10-04", "5000", { contrato: "901510446" });
+    expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [viejo, 3]]);
+  });
+});
+

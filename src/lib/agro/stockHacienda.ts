@@ -1,0 +1,157 @@
+// FB-247: stock de hacienda por campo y categoría.
+// - Base: el stock inicial (lo carga la oficina) o el último conteo del encargado.
+// - Desde ahí se calcula: + nacidos (sin categoría hasta el próximo conteo), − muertos, − faltantes (por categoría),
+//   + compras, − ventas, ± traslados entre campos (los carga la oficina; el encargado puede avisar el traslado).
+// - Cuando el encargado cuenta, se compara el TOTAL contado con el total calculado: que pasen animales de una
+//   categoría a otra (vaquillita → vaquilla) está bien; si el total no da, queda una diferencia y una alerta hasta que
+//   la oficina la marque como revisada. El conteo pasa a ser la nueva base.
+import { prisma } from "../db";
+import { auditar } from "../auditoria";
+import { CATEGORIAS_HACIENDA, type Detalle } from "./haciendaCategorias";
+import { diaUtc, hoyAr } from "./partesHacienda";
+
+export type Categoria = (typeof CATEGORIAS_HACIENDA)[number];
+/** Cantidades por categoría; «NACIDOS» son los nacidos todavía sin clasificar (hasta el próximo conteo). */
+export type Stock = Partial<Record<Categoria | "NACIDOS", number>>;
+export const TIPOS_MOV = { STOCK_INICIAL: "Stock inicial", COMPRA: "Compra", VENTA: "Venta", TRASLADO: "Traslado a otro campo" } as const;
+export type TipoMov = keyof typeof TIPOS_MOV;
+
+export const totalStock = (s: Stock) => Object.values(s).reduce((a, x) => a + (x ?? 0), 0);
+const sumar = (s: Stock, c: Stock | Record<string, number> | null | undefined, signo: 1 | -1) => {
+  for (const [k, v] of Object.entries(c ?? {})) if (v) (s as Record<string, number>)[k] = ((s as Record<string, number>)[k] ?? 0) + signo * v;
+};
+const fIso = (d: Date) => d.toISOString().slice(0, 10);
+
+export interface PasoStock {
+  fecha: string; que: string; detalle: string; cambio: number | null;
+  /** Stock calculado después del paso */ stock: Stock; total: number;
+  /** Solo en los conteos */ contado?: number; esperado?: number; diferencia?: number; parteId?: number; revisado?: boolean;
+  movimientoId?: number; anulado?: boolean;
+  /** Antes del stock inicial (o del primer conteo) no hay stock calculado */ sinBase?: boolean;
+}
+
+/** Evolución del stock de un campo (cada movimiento, parte y conteo), del más viejo al más nuevo. */
+export async function evolucionStock(campoId: number, hasta = hoyAr()) {
+  const fin = diaUtc(hasta);
+  const [movs, partes] = await Promise.all([
+    prisma.movimientoHacienda.findMany({ where: { OR: [{ campoId }, { campoDestinoId: campoId, tipo: "TRASLADO" }], fecha: { lte: fin } }, include: { campo: { select: { nombre: true } }, campoDestino: { select: { nombre: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.parteHacienda.findMany({ where: { campoId, fecha: { lte: fin } }, orderBy: { fecha: "asc" } }),
+  ]);
+  // Orden dentro del día: stock inicial, movimientos de oficina, parte (nacidos/muertos/faltan) y al final el conteo
+  type Ev = { fecha: Date; orden: number; f: () => PasoStock | null };
+  const evs: Ev[] = [];
+  let stock: Stock = {};
+  let base = false;
+  const paso = (fecha: Date, que: string, detalle: string, cambio: number | null, extra: Partial<PasoStock> = {}): PasoStock => ({ fecha: fIso(fecha), que, detalle, cambio, stock: { ...stock }, total: totalStock(stock), ...(base ? {} : { sinBase: true }), ...extra });
+  const texto = (c: Record<string, number> | null | undefined) => Object.entries(c ?? {}).filter(([, v]) => v).map(([k, v]) => `${v} ${k === "NACIDOS" ? "nacidos" : k.toLowerCase()}`).join(" · ");
+  for (const m of movs) {
+    const cant = m.cantidades as Record<string, number>;
+    const n = Object.values(cant).reduce((a, x) => a + (x || 0), 0);
+    const entra = m.tipo === "TRASLADO" && m.campoDestinoId === campoId && m.campoId !== campoId;
+    evs.push({ fecha: m.fecha, orden: m.tipo === "STOCK_INICIAL" ? 0 : 1, f: () => {
+      const extra = { movimientoId: m.id, anulado: m.anulado };
+      const quien = m.origen === "ENCARGADO" ? " (avisó el encargado)" : "";
+      if (m.anulado) return paso(m.fecha, `${TIPOS_MOV[m.tipo as TipoMov] ?? m.tipo} (anulado)`, `${texto(cant)}${m.motivoAnulacion ? ` — ${m.motivoAnulacion}` : ""}`, 0, extra);
+      if (m.tipo === "STOCK_INICIAL") { stock = {}; base = true; sumar(stock, cant, 1); return paso(m.fecha, "Stock inicial", texto(cant), null, extra); }
+      if (m.tipo === "COMPRA") { sumar(stock, cant, 1); return paso(m.fecha, "Compra", texto(cant), n, extra); }
+      if (m.tipo === "VENTA") { sumar(stock, cant, -1); return paso(m.fecha, "Venta", texto(cant), -n, extra); }
+      if (entra) { sumar(stock, cant, 1); return paso(m.fecha, `Traslado desde ${m.campo.nombre}${quien}`, texto(cant), n, extra); }
+      sumar(stock, cant, -1); return paso(m.fecha, `Traslado a ${m.campoDestino?.nombre ?? "otro campo"}${quien}`, texto(cant), -n, extra);
+    } });
+  }
+  for (const p of partes) {
+    evs.push({ fecha: p.fecha, orden: 2, f: () => {
+      const det = (p.detalle ?? {}) as Detalle;
+      const cambio = p.nacidos - p.muertos - p.faltantes;
+      if (!cambio) return null;
+      // FB-248: los nacidos con ternero/ternera van a esa categoría; los viejos, sin clasificar
+      if (det.nacidos) sumar(stock, det.nacidos as Record<string, number>, 1); else sumar(stock, { NACIDOS: p.nacidos }, 1);
+      for (const k of ["muertos", "faltantes"] as const) {
+        if (det[k]) sumar(stock, det[k] as Record<string, number>, -1);
+        else if (p[k]) sumar(stock, { NACIDOS: p[k] }, -1); // parte viejo sin categoría
+      }
+      const partes = [p.nacidos && `${p.nacidos} nacidos`, p.muertos && `${p.muertos} muertos`, p.faltantes && `${p.faltantes} faltan`].filter(Boolean).join(" · ");
+      return paso(p.fecha, "Parte del encargado", partes, cambio, { parteId: p.id });
+    } });
+    if (p.conteo) evs.push({ fecha: p.fecha, orden: 3, f: () => {
+      const conteo = p.conteo as Record<string, number>;
+      const esperado = totalStock(stock), contado = Object.values(conteo).reduce((a, x) => a + (x || 0), 0);
+      // El primer conteo sin stock inicial no se puede controlar: pasa a ser la base
+      const control = base ? { esperado, diferencia: contado - esperado } : {};
+      stock = {}; sumar(stock, conteo, 1); base = true;
+      return paso(p.fecha, "Conteo del encargado", texto(conteo), null, { contado, ...control, parteId: p.id, revisado: p.conteoRevisado });
+    } });
+  }
+  evs.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.orden - b.orden);
+  const pasos = evs.map((e) => e.f()).filter((x): x is PasoStock => x !== null);
+  return { pasos, stock, total: totalStock(stock), tieneBase: pasos.some((x) => x.que === "Stock inicial" || x.que === "Conteo del encargado") };
+}
+
+/** Stock actual calculado de un campo (por categoría), para proponerlo en el conteo del encargado. */
+export const stockActual = async (campoId: number, hasta = hoyAr()) => (await evolucionStock(campoId, hasta)).stock;
+
+/** Conteos con diferencia sin revisar (para las alertas y el aviso de la pantalla de stock). */
+export async function diferenciasSinRevisar() {
+  const partes = (await prisma.parteHacienda.findMany({ where: { conteoRevisado: false }, select: { campoId: true, conteo: true, campo: { select: { nombre: true } } } })).filter((p) => p.conteo !== null);
+  const r: { campoId: number; campo: string; fecha: string; contado: number; esperado: number; diferencia: number; parteId: number }[] = [];
+  for (const campoId of [...new Set(partes.map((p) => p.campoId))]) {
+    const nombre = partes.find((p) => p.campoId === campoId)!.campo.nombre;
+    for (const x of (await evolucionStock(campoId)).pasos) if (x.diferencia && !x.revisado) r.push({ campoId, campo: nombre, fecha: x.fecha, contado: x.contado!, esperado: x.esperado!, diferencia: x.diferencia, parteId: x.parteId! });
+  }
+  return r;
+}
+
+export async function marcarConteoRevisado(parteId: number, usuarioId: number) {
+  const p = await prisma.parteHacienda.update({ where: { id: parteId }, data: { conteoRevisado: true } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "partes_hacienda", registroId: parteId, despues: { conteoRevisado: true } });
+  return p.campoId;
+}
+
+const leerCantidades = (x: Record<string, string | undefined>) => {
+  const c: Record<string, number> = {};
+  for (const cat of CATEGORIAS_HACIENDA) {
+    const t = (x[`cant__${cat}`] ?? "").trim();
+    if (!t) continue;
+    if (!/^\d{1,5}$/.test(t)) return null;
+    if (Number(t)) c[cat] = Number(t);
+  }
+  return c;
+};
+
+/** Alta de un movimiento de la oficina (stock inicial, compra, venta, traslado) o del encargado (aviso de traslado). */
+export async function guardarMovimiento(x: Record<string, string | undefined>, usuarioId: number, origen: "OFICINA" | "ENCARGADO" = "OFICINA"): Promise<{ ok: true; campoId: number } | { ok: false; error: string }> {
+  const tipo = x.tipo as TipoMov;
+  if (!(tipo in TIPOS_MOV)) return { ok: false, error: "Elegí qué es" };
+  if (origen === "ENCARGADO" && tipo !== "TRASLADO") return { ok: false, error: "Solo se puede avisar un traslado" };
+  const campoId = Number(x.campoId);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha ?? "")) return { ok: false, error: "Elegí la fecha" };
+  if (x.fecha! > hoyAr()) return { ok: false, error: "La fecha no puede ser futura" };
+  const cantidades = leerCantidades(x);
+  if (!cantidades) return { ok: false, error: "Revisá las cantidades (números enteros)" };
+  if (!Object.keys(cantidades).length) return { ok: false, error: "Poné al menos una cantidad" };
+  const campo = await prisma.campo.findFirst({ where: { id: campoId, activo: true, ...(origen === "ENCARGADO" ? { encargadoId: usuarioId } : {}) } });
+  if (!campo) return { ok: false, error: origen === "ENCARGADO" ? "Ese campo no está a tu cargo" : "Elegí el campo" };
+  let campoDestinoId: number | null = null;
+  if (tipo === "TRASLADO") {
+    campoDestinoId = Number(x.campoDestinoId);
+    if (!campoDestinoId || campoDestinoId === campoId || !(await prisma.campo.findFirst({ where: { id: campoDestinoId, activo: true } }))) return { ok: false, error: "Elegí a qué campo van (otro campo)" };
+  }
+  const m = await prisma.movimientoHacienda.create({ data: { campoId, fecha: diaUtc(x.fecha!), tipo, cantidades, campoDestinoId, origen, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId } });
+  await auditar({ usuarioId, operacion: "CREAR", modulo: "partes_hacienda", registroId: `mov-${m.id}`, despues: m });
+  return { ok: true, campoId };
+}
+
+export async function anularMovimiento(id: number, motivo: string, usuarioId: number) {
+  if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo" };
+  const m = await prisma.movimientoHacienda.findUnique({ where: { id } });
+  if (!m || m.anulado) return { ok: false as const, error: "Movimiento inexistente o ya anulado" };
+  const g = await prisma.movimientoHacienda.update({ where: { id }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
+  await auditar({ usuarioId, operacion: "ANULAR", modulo: "partes_hacienda", registroId: `mov-${id}`, antes: m, despues: g });
+  return { ok: true as const, campoId: m.campoId };
+}
+
+/** FB-247: el aviso de traslado del encargado está armado pero oculto hasta habilitarlo (parámetro en 1). */
+export async function trasladoHabilitado() {
+  const p = await prisma.parametro.findUnique({ where: { clave: "HACIENDA_TRASLADO_ENCARGADO" } });
+  return p?.activo === true && p.valor.trim() === "1";
+}

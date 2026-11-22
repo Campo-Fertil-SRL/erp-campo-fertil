@@ -1,8 +1,9 @@
 // FB-239: parte diario de hacienda del encargado de campo. Uno por campo y por día (si lo vuelve a mandar ese día,
 // se corrige). Lo manda desde el celular con dibujos y botones grandes; el sistema avisa si un día no lo mandó.
 import { prisma } from "../db";
+import { Prisma } from "../../generated/prisma/client";
 import { auditar } from "../auditoria";
-import { CANTIDADES, CATEGORIAS_HACIENDA, CON_CATEGORIA, campoCategoria, type Cantidad, type Detalle } from "./haciendaCategorias";
+import { CANTIDADES, CATEGORIAS_HACIENDA, CATEGORIAS_NACIDOS, CON_CATEGORIA, campoCategoria, type Cantidad, type Detalle } from "./haciendaCategorias";
 export * from "./haciendaCategorias";
 
 /** Día de hoy en Argentina (aaaa-mm-dd), sin hora. */
@@ -26,7 +27,7 @@ export const conGanado = (dia: string) => ({
 export const camposDelEncargado = (usuarioId: number, ahora = new Date()) =>
   prisma.campo.findMany({ where: { encargadoId: usuarioId, activo: true, ...conGanado(hoyAr(ahora)) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
 
-export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string> }
+export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string>; /** FB-247: si contó, cuántos hay: «conteo__VACA» → "40" */ conteo?: Record<string, string> | null }
 
 /**
  * Guarda (o corrige) el parte de un campo para hoy o ayer. Solo el encargado de ese campo; las cantidades son
@@ -38,22 +39,36 @@ export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = n
   if (!campo) return { ok: false, error: "Ese campo no está a tu cargo" };
   const num = (v: string | undefined) => { const t = (v ?? "").trim() || "0"; return /^\d{1,4}$/.test(t) ? Number(t) : null; };
   const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0 };
-  const nac = num(x.nacidos);
-  if (nac === null) return { ok: false, error: "Revisá los números" };
-  n.nacidos = nac;
   const detalle: Detalle = {};
-  for (const k of CON_CATEGORIA) for (const c of CATEGORIAS_HACIENDA) {
+  for (const k of CON_CATEGORIA) for (const c of k === "nacidos" ? CATEGORIAS_NACIDOS : CATEGORIAS_HACIENDA) {
     const v = num(x.categorias?.[campoCategoria(k, c)]);
     if (v === null) return { ok: false, error: "Revisá los números" };
     if (v > 0) { (detalle[k] ??= {})[c] = v; n[k] += v; }
+  }
+  // Nacidos sin ternero/ternera (forma vieja): el total directo
+  if (!detalle.nacidos) {
+    const nac = num(x.nacidos);
+    if (nac === null) return { ok: false, error: "Revisá los números" };
+    n.nacidos = nac;
+  }
+  // FB-247: conteo (opcional): cuántos hay de cada categoría
+  let conteo: Record<string, number> | null = null;
+  if (x.conteo) {
+    conteo = {};
+    for (const c of CATEGORIAS_HACIENDA) {
+      const v = num(x.conteo[`conteo__${c}`]);
+      if (v === null) return { ok: false, error: "Revisá los números" };
+      if (v > 0) conteo[c] = v;
+    }
   }
   const fecha = diaUtc(x.fecha);
   const observaciones = x.observaciones?.trim() ? x.observaciones.trim().slice(0, 1000) : null;
   const antes = await prisma.parteHacienda.findUnique({ where: { campoId_fecha: { campoId: campo.id, fecha } } });
   const g = await prisma.parteHacienda.upsert({
     where: { campoId_fecha: { campoId: campo.id, fecha } },
-    create: { campoId: campo.id, fecha, ...n, detalle, observaciones, usuarioId },
-    update: { ...n, detalle, observaciones, usuarioId },
+    create: { campoId: campo.id, fecha, ...n, detalle, conteo: conteo ?? undefined, observaciones, usuarioId },
+    // Si cambia el conteo, la diferencia se vuelve a revisar
+    update: { ...n, detalle, conteo: conteo ?? Prisma.DbNull, ...(JSON.stringify(conteo) !== JSON.stringify(antes?.conteo ?? null) ? { conteoRevisado: false } : {}), observaciones, usuarioId },
   });
   await auditar({ usuarioId, operacion: antes ? "EDITAR" : "CREAR", modulo: "partes_hacienda", registroId: g.id, antes, despues: g });
   return { ok: true };
@@ -75,3 +90,45 @@ export const camposGanaderosEn = (desde: string, hasta: string) =>
     where: { activo: true, OR: [{ encargadoId: { not: null } }, { lotes: { some: { usosGanaderos: { some: { activo: true, desde: { lte: diaUtc(hasta) }, OR: [{ hasta: null }, { hasta: { gte: diaUtc(desde) } }] } } } } }] },
     orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } },
   });
+
+// ───────── FB-246: qué se cambió al corregir un parte ─────────
+const NOMBRE_CANT: Record<Cantidad, string> = { nacidos: "Nacieron", muertos: "Murieron", enfermos: "Enfermos", faltantes: "Faltan", vacunados: "Vacunados" };
+type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null; conteo?: Record<string, number> | null; observaciones?: string | null };
+
+/** Diferencias entre dos versiones de un parte, en palabras: «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”». */
+export function cambiosParte(antes: FotoParte, despues: FotoParte): string[] {
+  const r: string[] = [];
+  for (const k of CON_CATEGORIA) {
+    const a = antes.detalle?.[k] ?? {}, d = despues.detalle?.[k] ?? {};
+    const porCat = CATEGORIAS_HACIENDA.filter((c) => (a[c] ?? 0) !== (d[c] ?? 0));
+    // Partes viejos sin detalle por categoría: se compara el total
+    // (y los nacidos cargados sin ternero/ternera, de antes de FB-248)
+    if ((!antes.detalle || (k === "nacidos" && !antes.detalle.nacidos && !despues.detalle?.nacidos)) && (antes[k] ?? 0) !== (despues[k] ?? 0)) { r.push(`${NOMBRE_CANT[k]}: ${antes[k] ?? 0} → ${despues[k] ?? 0}`); continue; }
+    for (const c of porCat) r.push(`${NOMBRE_CANT[k]} · ${c.toLowerCase()}: ${a[c] ?? 0} → ${d[c] ?? 0}`);
+  }
+  // FB-247: el conteo (cuántos hay)
+  if (antes.conteo || despues.conteo) {
+    if (!antes.conteo) r.push("Agregó el conteo (cuántos hay)");
+    else if (!despues.conteo) r.push("Sacó el conteo (cuántos hay)");
+    else for (const c of CATEGORIAS_HACIENDA) if ((antes.conteo[c] ?? 0) !== (despues.conteo[c] ?? 0)) r.push(`Hay · ${c.toLowerCase()}: ${antes.conteo[c] ?? 0} → ${despues.conteo[c] ?? 0}`);
+  }
+  const oa = antes.observaciones?.trim() || "", od = despues.observaciones?.trim() || "";
+  if (oa !== od) r.push(`Otra cosa: “${oa || "—"}” → “${od || "—"}”`);
+  return r;
+}
+
+/** Correcciones de cada parte (las veces que se volvió a mandar), con quién, cuándo y qué cambió. */
+export async function historialPartes(ids: number[]) {
+  if (!ids.length) return new Map<number, { fecha: Date; usuario: string; cambios: string[] }[]>();
+  const regs = await prisma.auditoria.findMany({
+    where: { modulo: "partes_hacienda", operacion: "EDITAR", registroId: { in: ids.map(String) } },
+    orderBy: { fecha: "asc" }, select: { fecha: true, registroId: true, antes: true, despues: true, usuario: { select: { nombre: true } } },
+  });
+  const m = new Map<number, { fecha: Date; usuario: string; cambios: string[] }[]>();
+  for (const x of regs) {
+    const cambios = cambiosParte((x.antes ?? {}) as FotoParte, (x.despues ?? {}) as FotoParte);
+    const id = Number(x.registroId);
+    m.set(id, [...(m.get(id) ?? []), { fecha: x.fecha, usuario: x.usuario?.nombre ?? "—", cambios: cambios.length ? cambios : ["Lo volvió a mandar sin cambios"] }]);
+  }
+  return m;
+}

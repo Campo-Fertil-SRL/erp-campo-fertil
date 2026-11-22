@@ -38,6 +38,23 @@ export function FormContrato({ opciones: o, valores: inicial, accion, cancelar }
             <option value="">Sin indicar</option>{o.razones.map((x) => <option key={x.valor} value={x.valor}>{x.etiqueta}</option>)}
           </select>
         </label>
+        {/* FB-249: ¿precio a fijar o precio fijo en el contrato? */}
+        <fieldset className="sm:col-span-2 lg:col-span-4">
+          <legend className="etiqueta">¿El precio es a fijar? *</legend>
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="aFijar" value="SI" checked={v.aFijar === "SI"} onChange={() => set("aFijar", "SI")} className="h-4 w-4 accent-marca-600" /> <b>Sí, a fijar</b> (el precio se fija después, en la ficha)</label>
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="aFijar" value="NO" checked={v.aFijar === "NO"} onChange={() => set("aFijar", "NO")} className="h-4 w-4 accent-marca-600" /> <b>No, precio fijo</b> (lo cargo acá)</label>
+            {v.aFijar === "NO" && (
+              <>
+                {Campo({ k: "precio", label: "Precio por tonelada *", modo: "decimal", ancho: "w-44" })}
+                <label className="block"><span className="etiqueta">Moneda</span>
+                  <select name="moneda" value={v.moneda ?? "USD"} onChange={(e) => set("moneda", e.target.value)} className="input w-auto"><option value="USD">Dólares</option><option value="ARS">Pesos</option></select>
+                </label>
+              </>
+            )}
+          </div>
+          {err.aFijar && <span className="mt-1 block text-xs text-red-700">{err.aFijar}</span>}
+        </fieldset>
         {Campo({ k: "entregaDesde", label: "Entrega desde", tipo: "date" })}
         {Campo({ k: "entregaHasta", label: "Entrega hasta", tipo: "date" })}
         {Campo({ k: "destino", label: "Destino / puerto" })}
@@ -46,7 +63,7 @@ export function FormContrato({ opciones: o, valores: inicial, accion, cancelar }
           <textarea name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(e) => set("observaciones", e.target.value)} className="input" />
         </label>
       </fieldset>
-      <p className="text-sm text-gray-600">El precio se fija después, en la ficha del contrato (antes o después de entregar, todo junto o por partes).</p>
+      <p className="text-sm text-gray-600">{v.aFijar === "NO" ? "El precio queda fijo para todas las toneladas del contrato." : "A fijar: el precio se fija después, en la ficha del contrato (antes o después de entregar, todo junto o por partes)."}</p>
       <div className="flex gap-2">
         <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Guardar"}</button>
         <Link href={cancelar} className="btn-secundario">Cancelar</Link>

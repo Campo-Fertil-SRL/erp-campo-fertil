@@ -1,17 +1,18 @@
 "use client";
 import { useActionState, useState } from "react";
-import { CATEGORIAS_HACIENDA, campoCategoria, type Detalle } from "@/lib/agro/haciendaCategorias";
+import { CATEGORIAS_HACIENDA, CATEGORIAS_NACIDOS, campoCategoria, type Detalle } from "@/lib/agro/haciendaCategorias";
 import { mandarParteAccion, type EstadoParte } from "./acciones";
 
-const FILAS = [
-  { k: "muertos", marca: "💀", texto: "MURIERON", color: "border-gray-400 bg-gray-100" },
-  { k: "enfermos", marca: "🤒", texto: "ENFERMOS", color: "border-amber-300 bg-amber-50" },
-  { k: "faltantes", marca: "❓", texto: "FALTAN", color: "border-red-300 bg-red-50" },
-  { k: "vacunados", marca: "💉", texto: "VACUNADOS", color: "border-sky-300 bg-sky-50" },
+// FB-248: después del conteo, una pregunta por renglón con SÍ / NO; si es SÍ se abre la lista para completar.
+const PREGUNTAS = [
+  { k: "nacidos", marca: "🍼", texto: "¿NACIERON?", cats: CATEGORIAS_NACIDOS, color: "border-green-300 bg-green-50" },
+  { k: "muertos", marca: "💀", texto: "¿MURIERON?", cats: CATEGORIAS_HACIENDA, color: "border-gray-400 bg-gray-100" },
+  { k: "enfermos", marca: "🤒", texto: "¿HAY ENFERMOS?", cats: CATEGORIAS_HACIENDA, color: "border-amber-300 bg-amber-50" },
+  { k: "vacunados", marca: "💉", texto: "¿VACUNARON?", cats: CATEGORIAS_HACIENDA, color: "border-sky-300 bg-sky-50" },
 ] as const;
-type K = (typeof FILAS)[number]["k"];
+type K = (typeof PREGUNTAS)[number]["k"];
 
-function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; valor: number; set: (n: number) => void; etiqueta: string; chico?: boolean }) {
+export function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; valor: number; set: (n: number) => void; etiqueta: string; chico?: boolean }) {
   const h = chico ? "h-14 w-14 text-3xl" : "h-16 w-16 text-4xl";
   return (
     <>
@@ -23,20 +24,37 @@ function Contador({ nombre, valor, set, etiqueta, chico }: { nombre: string; val
   );
 }
 
+const Lista = ({ cats, valores, set, prefijo, etiqueta }: { cats: readonly string[]; valores: Record<string, number | undefined>; set: (c: string, v: number) => void; prefijo: string; etiqueta: string }) => (
+  <>
+    {cats.map((c) => (
+      <div key={c} className="flex items-center gap-2">
+        <span className="w-28 shrink-0 text-lg font-bold leading-tight">{c}</span>
+        <Contador chico nombre={campoCategoria(prefijo, c)} valor={valores[c] ?? 0} set={(v) => set(c, v)} etiqueta={`${etiqueta} ${c.toLowerCase()}`} />
+      </div>
+    ))}
+  </>
+);
+
 /**
- * FB-239/240: parte de hacienda para gente que casi no lee: un dibujo y una palabra por renglón y botones grandes.
- * NACIERON va directo; MURIERON, ENFERMOS, FALTAN y VACUNADOS se tocan y muestran la lista de categorías (VACA, TORO,
- * TERNERO…) con su − y +. Con todo en 0 es «todo bien».
+ * FB-239/240/247/248: parte de hacienda para gente que casi no lee. 1) Conteo: cuántos hay de cada categoría (arranca
+ * con lo que calcula el sistema). 2) Preguntas con SÍ / NO: nacieron (ternero / ternera), murieron, enfermos y
+ * vacunados (la lista completa). Hasta contestar todo no se puede mandar.
  */
-export function FormParte({ campoId, fecha, inicial }: { campoId: number; fecha: string; inicial: { nacidos: number; detalle: Detalle; observaciones?: string } }) {
+export function FormParte({ campoId, fecha, inicial, stockPrevio, sinClasificar }: {
+  campoId: number; fecha: string; inicial: { nacidos: number; detalle: Detalle; conteo: Record<string, number> | null; observaciones?: string };
+  stockPrevio: Record<string, number>; sinClasificar: number;
+}) {
   const [estado, enviar, pend] = useActionState<EstadoParte, FormData>(mandarParteAccion, undefined);
-  const [nacidos, setNacidos] = useState(inicial.nacidos);
+  const corrige = !!inicial.conteo || inicial.nacidos > 0 || Object.keys(inicial.detalle ?? {}).length > 0;
+  const [conteo, setConteo] = useState<Record<string, number>>(inicial.conteo ?? stockPrevio);
   const [cat, setCat] = useState<Detalle>(inicial.detalle ?? {});
-  const [abierta, setAbierta] = useState<K | null>(null);
-  const [nota, setNota] = useState(inicial.observaciones ?? "");
   const total = (k: K) => Object.values(cat[k] ?? {}).reduce((a, x) => a + (x ?? 0), 0);
-  const setC = (k: K, c: (typeof CATEGORIAS_HACIENDA)[number], v: number) => setCat((p) => ({ ...p, [k]: { ...(p[k] ?? {}), [c]: v } }));
-  const todoBien = nacidos === 0 && FILAS.every((f) => total(f.k) === 0);
+  // Respuestas SÍ / NO (al corregir, se arranca con lo que ya mandó)
+  const [resp, setResp] = useState<Partial<Record<K, boolean>>>(corrige ? Object.fromEntries(PREGUNTAS.map((p) => [p.k, total(p.k) > 0 || (p.k === "nacidos" && inicial.nacidos > 0)])) : {});
+  const [nota, setNota] = useState(inicial.observaciones ?? "");
+  const totalConteo = Object.values(conteo).reduce((a, x) => a + (x ?? 0), 0);
+  const faltan = PREGUNTAS.filter((p) => resp[p.k] === undefined || (resp[p.k] && total(p.k) === 0));
+  const todoBien = PREGUNTAS.every((p) => resp[p.k] === false);
   if (estado?.ok) {
     return (
       <div className="tarjeta space-y-4 p-6 text-center">
@@ -51,38 +69,37 @@ export function FormParte({ campoId, fecha, inicial }: { campoId: number; fecha:
     <form action={enviar} className="space-y-3">
       <input type="hidden" name="campoId" value={campoId} />
       <input type="hidden" name="fecha" value={fecha} />
+      <input type="hidden" name="conto" value="1" />
       {estado?.error && <div className="rounded-xl border-2 border-red-300 bg-red-50 p-4 text-center text-lg font-semibold text-red-800">⚠️ {estado.error}</div>}
 
-      <div className="flex items-center gap-2 rounded-2xl border-2 border-green-300 bg-green-50 p-3">
-        <div className="w-24 shrink-0 text-center leading-none">
-          <span className="text-5xl" aria-hidden>🐮</span><span className="text-3xl" aria-hidden>🍼</span>
-          <span className="mt-1 block text-sm font-bold tracking-wide">NACIERON</span>
+      {/* 1) Conteo */}
+      <div className="space-y-2 rounded-2xl border-2 border-violet-400 bg-violet-50 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xl font-bold"><span className="mr-1 rounded-full bg-violet-600 px-2.5 py-0.5 text-white">1</span> 🐮🔢 ¿CUÁNTOS HAY?</span>
+          <span className="rounded-xl border-2 border-violet-400 bg-white px-4 py-1 text-3xl font-bold tabular-nums">{totalConteo}</span>
         </div>
-        <Contador nombre="nacidos" valor={nacidos} set={setNacidos} etiqueta="nacieron" />
+        <p className="text-base">Contá todos los que hay hoy (también los que nacieron).</p>
+        {sinClasificar > 0 && <p className="rounded-lg bg-white p-2 text-base">🍼 Hay <b>{sinClasificar}</b> nacidos de antes: sumalos en TERNERO o TERNERA.</p>}
+        <Lista cats={CATEGORIAS_HACIENDA} valores={conteo} set={(c, v) => setConteo((p) => ({ ...p, [c]: v }))} prefijo="conteo" etiqueta="hay" />
       </div>
 
-      {FILAS.map((f) => {
-        const abre = abierta === f.k, t = total(f.k);
+      {/* 2) Preguntas SÍ / NO */}
+      <p className="pt-2 text-xl font-bold"><span className="mr-1 rounded-full bg-marca-700 px-2.5 py-0.5 text-white">2</span> CONTESTÁ:</p>
+      {PREGUNTAS.map((p) => {
+        const si = resp[p.k];
         return (
-          <div key={f.k} className={`rounded-2xl border-2 ${f.color}`}>
-            <button type="button" onClick={() => setAbierta(abre ? null : f.k)} aria-expanded={abre} className="flex w-full items-center gap-3 p-3 text-left">
-              <span className="w-24 shrink-0 text-center leading-none">
-                <span className="text-5xl" aria-hidden>🐮</span><span className="text-3xl" aria-hidden>{f.marca}</span>
-                <span className="mt-1 block text-sm font-bold tracking-wide">{f.texto}</span>
-              </span>
-              <span className={`flex h-16 flex-1 items-center justify-center rounded-xl border-2 bg-white text-4xl font-bold tabular-nums ${t ? "border-gray-500" : "border-gray-300 text-gray-400"}`}>{t}</span>
-              <span className="w-12 shrink-0 text-center text-4xl" aria-hidden>{abre ? "🔼" : "👇"}</span>
-            </button>
-            {/* Las categorías siempre van en el formulario (aunque la lista esté cerrada) */}
-            <div className={abre ? "space-y-2 border-t-2 border-dashed border-gray-300 p-3" : "hidden"}>
-              {CATEGORIAS_HACIENDA.map((c) => (
-                <div key={c} className="flex items-center gap-2">
-                  <span className="w-28 shrink-0 text-lg font-bold leading-tight">{c}</span>
-                  <Contador chico nombre={campoCategoria(f.k, c)} valor={cat[f.k]?.[c] ?? 0} set={(v) => setC(f.k, c, v)} etiqueta={`${f.texto.toLowerCase()} ${c.toLowerCase()}`} />
-                </div>
-              ))}
-              <button type="button" onClick={() => setAbierta(null)} className="w-full rounded-xl border-2 border-gray-300 bg-white py-3 text-xl font-bold">👍 LISTO</button>
+          <div key={p.k} className={`space-y-2 rounded-2xl border-2 p-3 ${p.color}`}>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-xl font-bold"><span className="text-4xl" aria-hidden>🐮{p.marca}</span> {p.texto}</span>
+              <button type="button" onClick={() => setResp((r) => ({ ...r, [p.k]: true }))} aria-pressed={si === true} className={`h-14 w-20 rounded-xl border-2 text-2xl font-bold ${si === true ? "border-marca-700 bg-marca-700 text-white" : "border-gray-400 bg-white"}`}>SÍ</button>
+              <button type="button" onClick={() => { setResp((r) => ({ ...r, [p.k]: false })); setCat((c) => ({ ...c, [p.k]: {} })); }} aria-pressed={si === false} className={`h-14 w-20 rounded-xl border-2 text-2xl font-bold ${si === false ? "border-gray-700 bg-gray-700 text-white" : "border-gray-400 bg-white"}`}>NO</button>
             </div>
+            {si && (
+              <div className="space-y-2 border-t-2 border-dashed border-gray-300 pt-2">
+                <Lista cats={p.cats} valores={cat[p.k] ?? {}} set={(c, v) => setCat((x) => ({ ...x, [p.k]: { ...(x[p.k] ?? {}), [c]: v } }))} prefijo={p.k} etiqueta={p.texto.replace(/[¿?]/g, "").toLowerCase()} />
+                <p className="text-right text-lg font-bold">TOTAL: {total(p.k)}</p>
+              </div>
+            )}
           </div>
         );
       })}
@@ -91,7 +108,8 @@ export function FormParte({ campoId, fecha, inicial }: { campoId: number; fecha:
         <span className="flex items-center gap-2 text-lg font-bold"><span className="text-3xl" aria-hidden>🗒️</span> OTRA COSA <span className="text-sm font-normal text-gray-500">(si querés, con el 🎤 del teclado)</span></span>
         <textarea name="observaciones" rows={2} value={nota} onChange={(e) => setNota(e.target.value)} className="input mt-2 text-lg" />
       </label>
-      <button disabled={pend} className={`w-full rounded-2xl py-5 text-3xl font-bold text-white shadow active:scale-[0.99] ${todoBien ? "bg-green-600" : "bg-marca-700"} disabled:opacity-60`}>
+      {faltan.length > 0 && <p className="rounded-xl bg-amber-50 p-3 text-center text-lg font-semibold text-amber-800">👆 Falta contestar: {faltan.map((p) => p.texto.replace(/[¿?]/g, "")).join(" · ")}</p>}
+      <button disabled={pend || faltan.length > 0} className={`w-full rounded-2xl py-5 text-3xl font-bold text-white shadow active:scale-[0.99] ${todoBien ? "bg-green-600" : "bg-marca-700"} disabled:opacity-50`}>
         {pend ? "⏳" : todoBien ? "👍 TODO BIEN · MANDAR" : "📤 MANDAR"}
       </button>
     </form>

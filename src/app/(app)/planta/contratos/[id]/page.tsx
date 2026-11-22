@@ -25,6 +25,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const eg = new Map(egresos.map((e) => [e.id, e]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
+  const fijo = !!x?.precioFijo; // FB-249: precio fijo: se cambia editando el contrato
   const hoy = new Date().toISOString().slice(0, 10);
   return (
     <>
@@ -45,23 +46,24 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       </div>
       {(x?.destino || x?.corredor || x?.observaciones) && <p className="mb-4 text-sm text-gray-700">{[x?.destino && `Destino: ${x.destino}`, x?.corredor && `Corredor: ${x.corredor}`, x?.observaciones].filter(Boolean).join(" · ")}</p>}
 
-      <h2 className="mb-2 font-semibold">Fijaciones de precio</h2>
+      <h2 className="mb-2 font-semibold">{fijo ? "Precio fijo del contrato" : "Fijaciones de precio (a fijar)"}</h2>
       <div className="tarjeta mb-4 overflow-x-auto p-0">
         {!x?.fijaciones.length ? <div className="p-4"><Vacio>A fijar: todavía no tiene precio.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th className="text-right">Toneladas</th><th className="text-right">Precio por t</th><th>Observaciones</th>{puede && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th className="text-right">Toneladas</th><th className="text-right">Precio por t</th><th>Observaciones</th>{puede && !fijo && <th />}</tr></thead>
             <tbody>{x.fijaciones.map((f) => (
               <tr key={f.id}>
                 <td>{fecha(f.fecha)}</td><td className="text-right">{tn(f.toneladas)}</td>
                 <td className="text-right">{f.moneda === "USD" ? `US$ ${Number(f.precio).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(f.precio)}</td>
                 <td className="text-xs">{f.observaciones ?? ""}</td>
-                {puede && <td className="text-right"><form action={quitarFijacionAccion.bind(null, f.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form></td>}
+                {puede && !fijo && <td className="text-right"><form action={quitarFijacionAccion.bind(null, f.id)}><button className="text-xs text-red-700 hover:underline">Quitar</button></form></td>}
               </tr>
             ))}</tbody>
           </table>
         )}
       </div>
-      {puede && c.sinFijar.gt(0) && (
+      {fijo && <p className="mb-6 text-xs text-gray-600">Para cambiar el precio, editá el contrato.</p>}
+      {puede && !fijo && c.sinFijar.gt(0) && (
         <form action={agregarFijacionAccion.bind(null, c.id)} className="tarjeta mb-6 flex flex-wrap items-end gap-2 p-4">
           <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
           <label className="block"><span className="etiqueta">Toneladas (quedan {tn(c.sinFijar)})</span><input name="toneladas" inputMode="decimal" className="input w-36" required /></label>

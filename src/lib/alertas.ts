@@ -16,6 +16,7 @@ import { pendientesCompra } from "./finanzas/proveedores";
 import { nombreComprobante } from "./finanzas/calculos";
 import { estadoBackups } from "./backups";
 import { ayerAr, camposSinParte } from "./agro/partesHacienda";
+import { diferenciasSinRevisar } from "./agro/stockHacienda";
 
 export type NivelAlerta = "critica" | "alta" | "media" | "info";
 export const NIVELES: Record<NivelAlerta, { nombre: string; color: string; orden: number }> = {
@@ -203,6 +204,8 @@ export async function obtenerAlertas(u: { permisos: string[] }): Promise<Alerta[
   // FB-239: campos con encargado que ayer no mandaron el parte de hacienda
   if (puede("HACIENDA")) agregar(async () => {
     const ayer = ayerAr();
+    // FB-247: conteos del encargado que no dan con el stock calculado (hasta que la oficina los marque como revisados)
+    for (const d of await diferenciasSinRevisar()) lista.push({ categoria: "HACIENDA", nivel: "alta", texto: `${d.campo}: el ${d.fecha.split("-").reverse().join("/")} contaron ${d.contado} animales y tendría que haber ${d.esperado} (${d.diferencia > 0 ? "+" : ""}${d.diferencia}): revisar qué pasó`, href: `/ganaderia/stock?campo=${d.campoId}` });
     for (const c of await camposSinParte(ayer)) lista.push({ categoria: "HACIENDA", nivel: "media", texto: `${c.nombre}: ${c.encargado?.nombre ?? "el encargado"} no mandó el parte de hacienda de ayer (${ayer.split("-").reverse().join("/")})`, href: `/ganaderia/partes?campo=${c.id}` });
   });
 

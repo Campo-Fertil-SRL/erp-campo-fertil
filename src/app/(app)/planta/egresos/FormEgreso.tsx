@@ -73,7 +73,11 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         {Campo({ k: "romaneo", label: "N° de romaneo" })}
         {Campo({ k: "cartaPorte", label: "Carta de porte / remito", alSalir: buscarViaje })}
         {Campo({ k: "ctg", label: "CTG (trae los datos del viaje)", alSalir: buscarViaje })}
-        {Campo({ k: "contrato", label: "Contrato" })}
+        <label className="block"><span className="etiqueta">Contrato de venta (N°)</span>
+          <input name="contrato" list="contratos-cereal" value={v.contrato ?? ""} onChange={(e) => set("contrato", e.target.value)} className="input" placeholder="si lo sabés" />
+          <datalist id="contratos-cereal">{o.contratos.filter((c) => !v.productoId || c.productoId === v.productoId).map((c) => <option key={c.numero} value={c.numero}>{c.comprador}</option>)}</datalist>
+          <span className="mt-1 block text-xs text-gray-500">Con el N°, va a ese contrato; sin él, se aplica solo</span>
+        </label>
         {avisoViaje && <p className={`text-sm lg:col-span-4 ${avisoViaje.startsWith("No hay") ? "text-amber-700" : "text-green-800"}`}>{avisoViaje}</p>}
         <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={directo} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no pasó por la planta (no descuenta stock)</label>
       </fieldset>

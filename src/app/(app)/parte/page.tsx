@@ -3,6 +3,8 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ayerAr, camposDelEncargado, diaUtc, hoyAr, type Detalle } from "@/lib/agro/partesHacienda";
 import { FormParte } from "./FormParte";
+import { FormTraslado } from "./FormTraslado";
+import { stockActual, trasladoHabilitado } from "@/lib/agro/stockHacienda";
 
 export const metadata = { title: "Parte de hacienda" };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -34,6 +36,11 @@ export default async function ParteHacienda({ searchParams }: { searchParams: Pr
     );
   }
   const actual = tiene(campo.id, fecha);
+  // FB-247: lo que el sistema calcula que había hasta el día anterior (se propone en «Conté los animales»)
+  const anterior = new Date(diaUtc(fecha).getTime() - 86400000).toISOString().slice(0, 10);
+  const [previo, traslado] = await Promise.all([stockActual(campo.id, anterior), trasladoHabilitado()]);
+  const { NACIDOS: sinClasificar = 0, ...porCategoria } = previo;
+  const destinos = traslado ? await prisma.campo.findMany({ where: { activo: true, id: { not: campo.id } }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }) : [];
   const faltaAyer = !tiene(campo.id, ayer);
   return (
     <div className="mx-auto max-w-md space-y-3">
@@ -51,7 +58,9 @@ export default async function ParteHacienda({ searchParams }: { searchParams: Pr
       </div>
       {fecha === hoy && faltaAyer && <Link href={`/parte?campo=${campo.id}&fecha=${ayer}`} className="block rounded-2xl border-2 border-amber-300 bg-amber-50 p-3 text-center text-lg font-semibold">⚠️ AYER NO MANDASTE · tocá acá</Link>}
       {actual && <p className="rounded-2xl bg-green-50 p-2 text-center text-lg font-semibold text-green-800">✅ Ya mandaste este día. Podés corregirlo.</p>}
-      <FormParte key={`${campo.id}-${fecha}`} campoId={campo.id} fecha={fecha} inicial={{ nacidos: actual?.nacidos ?? 0, detalle: (actual?.detalle ?? {}) as Detalle, observaciones: actual?.observaciones ?? "" }} />
+      <FormParte key={`${campo.id}-${fecha}`} campoId={campo.id} fecha={fecha} inicial={{ nacidos: actual?.nacidos ?? 0, detalle: (actual?.detalle ?? {}) as Detalle, conteo: (actual?.conteo ?? null) as Record<string, number> | null, observaciones: actual?.observaciones ?? "" }}
+        stockPrevio={Object.fromEntries(Object.entries(porCategoria).filter(([, v]) => (v ?? 0) > 0)) as Record<string, number>} sinClasificar={Math.max(0, sinClasificar)} />
+      {traslado && <FormTraslado key={`t-${campo.id}-${fecha}`} campoId={campo.id} fecha={fecha} destinos={destinos} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 // FB-239: parte diario de hacienda del encargado de campo y aviso si un día no lo mandó.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ayerAr, camposDelEncargado, camposGanaderosEn, camposSinParte, guardarParte, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
+import { ayerAr, cambiosParte, camposDelEncargado, camposGanaderosEn, camposSinParte, guardarParte, historialPartes, hoyAr, textoDetalle } from "@/lib/agro/partesHacienda";
 import { obtenerAlertas } from "@/lib/alertas";
 import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
 import { limpiar, adminId } from "./helpers";
@@ -91,6 +91,20 @@ describe("FB-239: parte diario de hacienda", () => {
     // En el informe de octubre todavía aparece el que tuvo ganado hasta el 31/10
     expect((await camposGanaderosEn("2026-10-01", "2026-10-31")).map((c) => c.nombre)).toEqual(["La Esperanza", "Ya sin ganado"]);
     expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+  });
+
+  it("FB-246: si corrigen el parte, queda qué se cambió, quién y cuándo", async () => {
+    await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "2", categorias: { "muertos__VACA": "1" }, observaciones: "Todo ok" }, enc, AHORA);
+    await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "2", categorias: { "muertos__VACA": "2", "vacunados__TERNERO": "10" }, observaciones: "Todo ok" }, enc, AHORA);
+    await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", categorias: { "muertos__VACA": "2", "vacunados__TERNERO": "10" } }, enc, AHORA);
+    const p = await prisma.parteHacienda.findFirstOrThrow();
+    const h = (await historialPartes([p.id])).get(p.id)!;
+    expect(h.map((x) => [x.usuario, x.cambios])).toEqual([
+      ["Ramón", ["Murieron · vaca: 1 → 2", "Vacunados · ternero: 0 → 10"]],
+      ["Ramón", ["Nacieron: 2 → 3", "Otra cosa: “Todo ok” → “—”"]],
+    ]);
+    // Parte viejo sin detalle por categoría: se compara el total
+    expect(cambiosParte({ muertos: 1 }, { muertos: 3, detalle: { muertos: { VACA: 3 } } })).toEqual(["Murieron: 1 → 3"]);
   });
 
   it("FB-245: con encargado asignado le aparece aunque el campo no tenga ganado cargado", async () => {

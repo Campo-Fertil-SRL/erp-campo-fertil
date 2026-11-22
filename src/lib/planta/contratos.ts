@@ -1,6 +1,9 @@
 // FB-232: contratos de venta de cereal.
 // - Las entregas son los egresos de planta PROPIOS (titular: la propia empresa), también los «directo», no anulados.
-//   Se aplican solas a los contratos del mismo cereal, del contrato más viejo al más nuevo (y cada egreso, por fecha).
+//   FB-251: si el egreso tiene cargado el N° de contrato, va a ese contrato. El resto se aplica solo a los contratos del
+//   mismo cereal (cada egreso, por fecha): FB-250 primero a lo FIJADO de todos los
+//   contratos, del más viejo al más nuevo; cuando no queda nada fijado, a lo que está a fijar, desde el primer contrato
+//   con saldo y así sucesivamente.
 //   Un egreso puede repartirse entre dos contratos si completa uno. Lo que sobra queda «sin contrato».
 // - Cantidad de cada entrega: los kg aplicados en destino; si todavía no están, los descargados; si no, los netos.
 // - El precio se fija con fijaciones (antes o después de entregar, todo junto o por partes, en USD o en pesos).
@@ -20,30 +23,57 @@ export const tnEgreso = (e: { kgAplicados: number | null; kgDescargados: number 
 export interface EntregaAsignada { egresoId: number; numero: number; fecha: Date; tn: Decimal; contratoId: number | null }
 
 /** Reparte las entregas propias entre los contratos (del más viejo al más nuevo), por cereal. */
+/** N° de contrato comparable: sin espacios, guiones ni ceros adelante («0901-505215» = «901505215»). */
+const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
+
 export async function asignarEntregas(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
-    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, productoId: true, toneladas: true } }),
-    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
   ]);
   const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
   const porEgreso = new Map<number, EntregaAsignada[]>();
   const productos = [...new Set([...contratos.map((c) => c.productoId), ...egresos.map((e) => e.productoId)])];
   for (const p of productos) {
-    const cola = contratos.filter((c) => c.productoId === p).map((c) => ({ id: c.id, falta: d(c.toneladas) }));
-    let i = 0;
-    for (const e of egresos.filter((x) => x.productoId === p)) {
-      let resto = tnEgreso(e);
-      const partes: EntregaAsignada[] = [];
-      while (resto.gt(0) && i < cola.length) {
-        const c = cola[i];
-        const toma = Decimal.min(resto, c.falta);
-        if (toma.gt(0)) { const a = { egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: toma, contratoId: c.id }; partes.push(a); porContrato.get(c.id)!.push(a); c.falta = c.falta.sub(toma); resto = resto.sub(toma); }
-        if (c.falta.lte(0)) i++;
-      }
+    // Lugar de cada contrato: lo fijado y lo que está a fijar
+    const cs = contratos.filter((c) => c.productoId === p).map((c) => {
+      const fijado = Decimal.min(d(c.toneladas), c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0)));
+      return { id: c.id, nro: normNro(c.numero), fijado: { falta: fijado }, aFijar: { falta: d(c.toneladas).sub(fijado) } };
+    });
+    const tomar = (e: (typeof egresos)[number], partes: EntregaAsignada[], resto: Decimal, cId: number, lugar: { falta: Decimal }) => {
+      const toma = Decimal.min(resto, lugar.falta);
+      if (toma.lte(0)) return resto;
+      // Un mismo egreso que cae en lo fijado y en lo a fijar del mismo contrato queda en una sola parte
+      const prev = partes.find((x) => x.contratoId === cId);
+      if (prev) prev.tn = prev.tn.add(toma);
+      else { const a = { egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: toma, contratoId: cId }; partes.push(a); porContrato.get(cId)!.push(a); }
+      lugar.falta = lugar.falta.sub(toma);
+      return resto.sub(toma);
+    };
+    const delCereal = egresos.filter((x) => x.productoId === p);
+    const restos = new Map<number, Decimal>(delCereal.map((e) => [e.id, tnEgreso(e)]));
+    for (const e of delCereal) porEgreso.set(e.id, []);
+    // FB-251: 1) el egreso que tiene cargado el N° de contrato va a ese contrato (primero a lo fijado, después a lo a fijar)
+    for (const e of delCereal) {
+      const c = e.contrato ? cs.find((x) => x.nro && x.nro === normNro(e.contrato)) : undefined;
+      if (!c) continue;
+      let resto = restos.get(e.id)!;
+      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.fijado);
+      resto = tomar(e, porEgreso.get(e.id)!, resto, c.id, c.aFijar);
+      restos.set(e.id, resto);
+    }
+    // FB-250: 2) el resto (sin contrato cargado, o lo que sobró), solo y por fecha: primero lo FIJADO de todos los
+    // contratos (del más viejo al más nuevo); cuando no queda nada fijado, lo a fijar desde el primero con saldo
+    const cola = [...cs.map((c) => ({ id: c.id, lugar: c.fijado })), ...cs.map((c) => ({ id: c.id, lugar: c.aFijar }))];
+    for (const e of delCereal) {
+      let resto = restos.get(e.id)!;
+      const partes = porEgreso.get(e.id)!;
+      for (const c of cola) { if (resto.lte(0)) break; resto = tomar(e, partes, resto, c.id, c.lugar); }
       if (resto.gt(0)) partes.push({ egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: resto, contratoId: null });
-      porEgreso.set(e.id, partes);
     }
   }
+  // Las entregas de cada contrato, por fecha
+  for (const l of porContrato.values()) l.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
   return { porContrato, porEgreso };
 }
 
@@ -117,7 +147,10 @@ const numDe = (s: string | undefined, k: string, e: Errores, req = false) => {
 };
 const txt = (s: string | undefined, max = 200) => (s?.trim() ? s.trim().slice(0, max) : null);
 
-export interface EntradaContratoCereal { numero?: string; fecha?: string; compradorId?: string; productoId?: string; razonSocialId?: string; toneladas?: string; entregaDesde?: string; entregaHasta?: string; destino?: string; corredor?: string; observaciones?: string }
+export interface EntradaContratoCereal { numero?: string; fecha?: string; compradorId?: string; productoId?: string; razonSocialId?: string; toneladas?: string; entregaDesde?: string; entregaHasta?: string; destino?: string; corredor?: string; observaciones?: string; /** FB-249: "SI" = a fijar; "NO" = precio fijo (precio y moneda) */ aFijar?: string; precio?: string; moneda?: string }
+
+/** FB-249: la fijación que representa el precio fijo del contrato (una sola, por todas las toneladas). */
+export const PRECIO_DEL_CONTRATO = "Precio fijo del contrato";
 
 export async function guardarContratoCereal(x: EntradaContratoCereal, id: number | null, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
@@ -129,6 +162,11 @@ export async function guardarContratoCereal(x: EntradaContratoCereal, id: number
   const toneladas = numDe(x.toneladas, "toneladas", e, true);
   const entregaDesde = fechaDe(x.entregaDesde, "entregaDesde", e), entregaHasta = fechaDe(x.entregaHasta, "entregaHasta", e);
   if (entregaDesde && entregaHasta && entregaHasta < entregaDesde) e.entregaHasta = "Debe ser posterior al inicio";
+  // FB-249: ¿el precio es a fijar? Si no, el precio va en el contrato
+  if (x.aFijar !== "SI" && x.aFijar !== "NO") e.aFijar = "Elegí si el precio es a fijar";
+  const precioFijo = x.aFijar === "NO";
+  const precio = precioFijo ? numDe(x.precio, "precio", e, true) : null;
+  const moneda = x.moneda === "ARS" ? "ARS" : "USD";
   if (Object.keys(e).length) return { ok: false, errores: e };
   return prisma.$transaction(async (tx): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> => {
     const actual = id ? await tx.contratoCereal.findUnique({ where: { id }, include: { fijaciones: true } }) : null;
@@ -137,9 +175,17 @@ export async function guardarContratoCereal(x: EntradaContratoCereal, id: number
     if (!(await tx.cliente.findUnique({ where: { id: compradorId! } }))) return { ok: false as const, errores: { compradorId: "Comprador inválido" } };
     if (!(await tx.productoCarga.findUnique({ where: { id: productoId! } }))) return { ok: false as const, errores: { productoId: "Cereal inválido" } };
     const fijado = (actual?.fijaciones ?? []).reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0));
-    if (fijado.gt(toneladas!)) return { ok: false as const, errores: { toneladas: `Ya hay ${fijado.toString()} t fijadas: no puede ser menos` } };
-    const data = { numero: numero!, fecha: fecha!, compradorId: compradorId!, productoId: productoId!, razonSocialId, toneladas: toneladas!.toString(), entregaDesde, entregaHasta, destino: txt(x.destino), corredor: txt(x.corredor, 120), observaciones: txt(x.observaciones, 1000), usuarioId };
+    // Con precio fijo, las fijaciones se reemplazan por una sola (todas las toneladas al precio del contrato)
+    if (!precioFijo && fijado.gt(toneladas!)) return { ok: false as const, errores: { toneladas: `Ya hay ${fijado.toString()} t fijadas: no puede ser menos` } };
+    const data = { precioFijo, numero: numero!, fecha: fecha!, compradorId: compradorId!, productoId: productoId!, razonSocialId, toneladas: toneladas!.toString(), entregaDesde, entregaHasta, destino: txt(x.destino), corredor: txt(x.corredor, 120), observaciones: txt(x.observaciones, 1000), usuarioId };
     const g = actual ? await tx.contratoCereal.update({ where: { id: actual.id }, data }) : await tx.contratoCereal.create({ data });
+    if (precioFijo) {
+      await tx.fijacionContrato.deleteMany({ where: { contratoId: g.id } });
+      await tx.fijacionContrato.create({ data: { contratoId: g.id, fecha: fecha!, toneladas: toneladas!.toString(), precio: precio!.toString(), moneda, observaciones: PRECIO_DEL_CONTRATO, usuarioId } });
+    } else if (actual?.precioFijo) {
+      // Pasó a «a fijar»: se saca el precio que venía del contrato (las fijaciones se cargan en la ficha)
+      await tx.fijacionContrato.deleteMany({ where: { contratoId: g.id, observaciones: PRECIO_DEL_CONTRATO } });
+    }
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual, despues: { contratoCereal: g } }, tx);
     return { ok: true as const, id: g.id };
   });
@@ -163,6 +209,7 @@ export async function agregarFijacion(contratoId: number, x: { fecha?: string; t
   return prisma.$transaction(async (tx): Promise<{ ok: true } | { ok: false; errores: Errores }> => {
     const c = await tx.contratoCereal.findUnique({ where: { id: contratoId }, include: { fijaciones: true } });
     if (!c || c.anulado) return { ok: false as const, errores: { _: "Contrato inexistente o anulado" } };
+    if (c.precioFijo) return { ok: false as const, errores: { _: "El contrato tiene precio fijo: se cambia editando el contrato" } };
     const ya = c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0));
     if (ya.add(toneladas!).gt(d(c.toneladas))) return { ok: false as const, errores: { toneladas: `Quedan ${d(c.toneladas).sub(ya).toString()} t sin fijar` } };
     const f = await tx.fijacionContrato.create({ data: { contratoId, fecha: fecha!, toneladas: toneladas!.toString(), precio: precio!.toString(), moneda, observaciones: txt(x.observaciones, 500), usuarioId } });
@@ -172,8 +219,8 @@ export async function agregarFijacion(contratoId: number, x: { fecha?: string; t
 }
 
 export async function quitarFijacion(id: number, usuarioId: number) {
-  const f = await prisma.fijacionContrato.findUnique({ where: { id } });
-  if (!f) return null;
+  const f = await prisma.fijacionContrato.findUnique({ where: { id }, include: { contrato: { select: { precioFijo: true } } } });
+  if (!f || f.contrato.precioFijo) return f?.contratoId ?? null; // FB-249: el precio fijo se cambia editando el contrato
   await prisma.fijacionContrato.delete({ where: { id } });
   await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "planta", registroId: f.contratoId, antes: { fijacion: f } });
   return f.contratoId;
@@ -216,16 +263,17 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => p.esCereal && norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
   const prodPorId = new Map(productos.map((p) => [p.id, p]));
   // Tramos de cada contrato: toneladas con precio fijado (en $) y el resto «a fijar» (null: va a cotización)
-  const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null }[] }[]>();
+  const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] }[]>();
+  // FB-250: la cosecha también llena primero lo fijado de todos los contratos y después lo a fijar, en orden
   for (const k of contratos) {
-    const ts: { tn: Decimal; ars: Decimal | null }[] = [];
+    const ts: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] = [];
     let fijado = new Decimal(0);
     for (const f of k.fijaciones) {
       const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? tabla.ultima("DOLAR")?.valor ?? null;
-      ts.push({ tn: d(f.toneladas), ars: f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null });
+      ts.push({ tn: d(f.toneladas), ars: f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null, fijo: true });
       fijado = fijado.add(d(f.toneladas));
     }
-    if (d(k.toneladas).gt(fijado)) ts.push({ tn: d(k.toneladas).sub(fijado), ars: null });
+    if (d(k.toneladas).gt(fijado)) ts.push({ tn: d(k.toneladas).sub(fijado), ars: null, fijo: false });
     const l = tramos.get(k.productoId) ?? [];
     l.push({ numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
@@ -239,18 +287,17 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     const cot = prod ? (tabla.al(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id), c.fecha)?.valor ?? tabla.ultima(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id))?.valor ?? null) : null;
     let resto = tnC, valor = new Decimal(0), sinPrecio = false, deContrato = false;
     const partes: string[] = [];
-    for (const k of (pid ? tramos.get(pid) : undefined) ?? []) {
-      for (const t of k.tramos) {
-        if (resto.lte(0)) break;
-        const toma = Decimal.min(resto, t.tn);
-        if (toma.lte(0)) continue;
-        const precio = t.ars ?? cot;
-        if (precio) valor = valor.add(toma.mul(precio)); else sinPrecio = true;
-        partes.push(`${fmt(toma)} t contrato ${k.numero}${t.ars ? "" : " (a fijar, cotización)"}`);
-        deContrato = true;
-        t.tn = t.tn.sub(toma); resto = resto.sub(toma);
-      }
+    const ks = (pid ? tramos.get(pid) : undefined) ?? [];
+    const orden = [...ks.flatMap((k) => k.tramos.filter((t) => t.fijo).map((t) => ({ numero: k.numero, t }))), ...ks.flatMap((k) => k.tramos.filter((t) => !t.fijo).map((t) => ({ numero: k.numero, t })))];
+    for (const { numero, t } of orden) {
       if (resto.lte(0)) break;
+      const toma = Decimal.min(resto, t.tn);
+      if (toma.lte(0)) continue;
+      const precio = t.ars ?? cot;
+      if (precio) valor = valor.add(toma.mul(precio)); else sinPrecio = true;
+      partes.push(`${fmt(toma)} t contrato ${numero}${t.fijo ? "" : " (a fijar, cotización)"}`);
+      deContrato = true;
+      t.tn = t.tn.sub(toma); resto = resto.sub(toma);
     }
     if (resto.gt(0)) { if (cot) valor = valor.add(resto.mul(cot)); else sinPrecio = true; partes.push(`${fmt(resto)} t sin contrato (cotización)`); }
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
