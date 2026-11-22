@@ -365,6 +365,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-20 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.60.2 y v0.61.0 (merge PR #67 y #68) |
 | 2026-11-22 | — | — | 3 h 40 m | Interactivo | Desarrollo | 10 | v0.61.1 a v0.62.0: FB-245 campos del encargado, FB-246 correcciones del parte, FB-247 stock de hacienda con control de conteos, FB-248 pantalla del encargado en dos pasos, FB-249 precio fijo en contratos, FB-250 entregas primero a lo fijado, FB-251 egreso con N° de contrato |
 | 2026-11-22 | — | — | 0 h 15 m | Interactivo | Publicación | 10 | Publicación de v0.61.1 y v0.62.0 (merge PR #69 y #70, con combinación de conflictos y verificación) |
+| 2026-11-22 | — | — | 1 h 50 m | Interactivo | Desarrollo | 10 | v0.62.1: FB-252 entregas por fijación, FB-253 PR al publicar, FB-254 Costos arriba en el menú, FB-255 indicadores de flota, FB-256 egreso con comprador, contratos pendientes y excedente |
+| 2026-11-22 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.62.1 (merge PR #71) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
