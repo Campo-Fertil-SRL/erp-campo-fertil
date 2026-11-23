@@ -1055,26 +1055,34 @@ model CategoriaGasto {
 }
 
 model GastoAgricola {
-  id            Int            @id @default(autoincrement())
-  fecha         DateTime       @db.Date
-  campaniaId    Int            @map("campania_id")
-  campania      Campania       @relation(fields: [campaniaId], references: [id])
-  categoriaId   Int            @map("categoria_id")
-  categoria     CategoriaGasto @relation(fields: [categoriaId], references: [id])
-  descripcion   String
-  proveedorId   Int?           @map("proveedor_id")
-  proveedor     Proveedor?     @relation(fields: [proveedorId], references: [id])
-  importe       Decimal        @db.Decimal(14, 2)
-  clase         String // DIRECTO | INDIRECTO | GENERAL
-  metodo        String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
-  campoId       Int?           @map("campo_id") // limita el prorrateo a un campo
-  campo         Campo?         @relation(fields: [campoId], references: [id])
-  razonSocialId Int?           @map("razon_social_id") // FB-179: a qué razón social se imputa (vacío = la predeterminada)
-  razonSocial   RazonSocial?   @relation(fields: [razonSocialId], references: [id])
-  anulado       Boolean        @default(false)
-  usuarioId     Int?           @map("usuario_id")
-  esDemo        Boolean        @default(false) @map("es_demo")
-  creadoEn      DateTime       @default(now()) @map("creado_en")
+  id              Int            @id @default(autoincrement())
+  fecha           DateTime       @db.Date
+  /// FB-275: la campaña es el ciclo (ej. 2026/2027) y se eligen uno o varios cultivos; campania_id queda solo si es una sola
+  campaniaId      Int?           @map("campania_id")
+  campania        Campania?      @relation(fields: [campaniaId], references: [id])
+  ciclo           String?
+  cultivoIds      Json?          @map("cultivo_ids") // [id, ...] de los cultivos entre los que se reparte (vacío: todos)
+  categoriaId     Int            @map("categoria_id")
+  categoria       CategoriaGasto @relation(fields: [categoriaId], references: [id])
+  descripcion     String
+  proveedorId     Int?           @map("proveedor_id")
+  proveedor       Proveedor?     @relation(fields: [proveedorId], references: [id])
+  importe         Decimal        @db.Decimal(14, 2) // en pesos (lo que se reparte)
+  /// FB-274: moneda en que se cargó; si es en dólares, el importe original y la cotización (dólar divisa venta) usada
+  moneda          String         @default("ARS")
+  importeOriginal Decimal?       @map("importe_original") @db.Decimal(14, 2)
+  cotizacion      Decimal?       @db.Decimal(14, 4)
+  importeUsd      Decimal?       @map("importe_usd") @db.Decimal(14, 2)
+  clase           String // DIRECTO | INDIRECTO | GENERAL
+  metodo          String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
+  campoId         Int?           @map("campo_id") // limita el prorrateo a un campo
+  campo           Campo?         @relation(fields: [campoId], references: [id])
+  razonSocialId   Int?           @map("razon_social_id") // FB-179: a qué razón social se imputa (vacío = la predeterminada)
+  razonSocial     RazonSocial?   @relation(fields: [razonSocialId], references: [id])
+  anulado         Boolean        @default(false)
+  usuarioId       Int?           @map("usuario_id")
+  esDemo          Boolean        @default(false) @map("es_demo")
+  creadoEn        DateTime       @default(now()) @map("creado_en")
 
   distribucion GastoDistribucion[]
 

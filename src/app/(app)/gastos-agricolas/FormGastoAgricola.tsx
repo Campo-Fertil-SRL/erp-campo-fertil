@@ -7,32 +7,70 @@ import { pesos, num } from "@/lib/formato";
 import { CampoMonto } from "@/components/CampoMonto";
 
 type Op = { valor: string; etiqueta: string };
-type Siembra = Awaited<ReturnType<typeof siembrasDeCampania>>[number];
+type Datos = Awaited<ReturnType<typeof siembrasDeCampania>>;
+type Siembra = Datos["siembras"][number];
 
-export function FormGastoAgricola({ campanias, campos, categorias, proveedores, campaniaInicial, razones = [] }: { campanias: Op[]; campos: Op[]; categorias: Op[]; proveedores: Op[]; campaniaInicial: string; razones?: Op[] }) {
+export function FormGastoAgricola({ campanias, campos, categorias, proveedores, campaniaInicial, razones = [], divisas = [] }: { campanias: Op[]; campos: Op[]; categorias: Op[]; proveedores: Op[]; campaniaInicial: string; razones?: Op[]; divisas?: { fecha: string; valor: string }[] }) {
   const [estado, enviar, pendiente] = useActionState(guardarGasto, undefined);
   const [campania, setCampania] = useState(campaniaInicial);
   const [campo, setCampo] = useState("");
   const [metodo, setMetodo] = useState("HECTAREAS");
   const [siembras, setSiembras] = useState<Siembra[]>([]);
+  // FB-275: cultivos del ciclo (se tildan entre cuáles se reparte) y razón social sugerida según los campos
+  const [cultivos, setCultivos] = useState<Datos["cultivos"]>([]);
+  const [elegidos, setElegidos] = useState<string[]>([]);
+  const [rs, setRs] = useState(razones[0]?.valor ?? "");
+  const [rsManual, setRsManual] = useState(false);
   const [prev, setPrev] = useState<Awaited<ReturnType<typeof vistaPrevia>> | null>(null);
   const [, iniciar] = useTransition();
   const form = useRef<HTMLFormElement>(null);
+  // FB-274: moneda y cotización (dólar divisa venta del día del gasto, o el último anterior; se puede cambiar)
+  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [moneda, setMoneda] = useState("ARS");
+  const [cot, setCot] = useState<string | null>(null);
+  const divisa = (() => { let r: { fecha: string; valor: string } | null = null; for (const x of divisas) { if (x.fecha <= fecha) r = x; else break; } return r; })();
 
-  useEffect(() => { iniciar(async () => setSiembras(await siembrasDeCampania(campania, campo))); }, [campania, campo]);
+  useEffect(() => {
+    iniciar(async () => {
+      const d = await siembrasDeCampania(campania, elegidos, campo);
+      setSiembras(d.siembras); setCultivos(d.cultivos);
+      if (!rsManual && d.razonSocialId) setRs(String(d.razonSocialId));
+      setTimeout(actualizarPrevia, 0);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campania, campo, elegidos.join(",")]);
   const actualizarPrevia = () => { if (form.current) { const fd = new FormData(form.current); iniciar(async () => setPrev(await vistaPrevia(fd))); } };
 
   return (
     <form ref={form} action={enviar} onChange={() => setTimeout(actualizarPrevia, 0)} className="space-y-5">
       {estado?.error && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.error}</div>}
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
-        <div><label className="etiqueta">Fecha *</label><input type="date" name="fecha" defaultValue={new Date().toISOString().slice(0, 10)} className="input" /></div>
-        <div><label className="etiqueta">Campaña *</label><select name="campaniaId" value={campania} onChange={(e) => setCampania(e.target.value)} className="input">{campanias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
+        <div><label className="etiqueta">Fecha *</label><input type="date" name="fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} className="input" /></div>
+        <div><label className="etiqueta">Campaña *</label><select name="ciclo" value={campania} onChange={(e) => { setCampania(e.target.value); setElegidos([]); }} className="input">{campanias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
+        <div className="sm:col-span-2">
+          <span className="etiqueta">Cultivos entre los que se reparte</span>
+          <div className="flex flex-wrap gap-3 py-1">
+            {cultivos.length === 0 ? <span className="text-sm text-gray-500">No hay cultivos sembrados en esta campaña.</span> : cultivos.map((c) => (
+              <label key={c.id} className="flex items-center gap-1 text-sm"><input type="checkbox" name="cultivoId" value={c.id} checked={elegidos.includes(String(c.id))} onChange={(e) => setElegidos(e.target.checked ? [...elegidos, String(c.id)] : elegidos.filter((x) => x !== String(c.id)))} /> {c.nombre}</label>
+            ))}
+          </div>
+          <p className="text-xs text-gray-500">{elegidos.length ? "Se reparte solo entre los cultivos tildados." : "Sin tildar ninguno: se reparte entre todos los cultivos de la campaña."}</p>
+        </div>
         <div><label className="etiqueta">Categoría *</label><select name="categoriaId" className="input"><option value="">Seleccionar…</option>{categorias.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
         <div className="sm:col-span-2"><label className="etiqueta">Descripción *</label><input name="descripcion" className="input" placeholder="Ej. Alquiler campo El Ombú 2026/2027" /></div>
-        <div><label className="etiqueta">Importe $ *</label><CampoMonto name="importe" className="input" /></div>
+        <div>
+          <label className="etiqueta">Importe *</label>
+          <div className="flex gap-2"><CampoMonto name="importe" className="input" /><select name="moneda" value={moneda} onChange={(e) => setMoneda(e.target.value)} className="input w-24"><option value="ARS">$</option><option value="USD">US$</option></select></div>
+        </div>
+        {moneda === "USD" && (
+          <div>
+            <label className="etiqueta">Cotización (dólar divisa venta)</label>
+            <input name="cotizacion" inputMode="decimal" value={cot ?? divisa?.valor ?? ""} onChange={(e) => setCot(e.target.value)} className="input" />
+            <p className="mt-1 text-xs text-gray-500">{divisa ? `La del ${divisa.fecha.split("-").reverse().join("/")} (día del gasto o el anterior). Se puede cambiar. El reparto se hace en pesos.` : "No hay dólar divisa cargado a esa fecha: cargala a mano."}</p>
+          </div>
+        )}
         <div><label className="etiqueta">Proveedor</label><select name="proveedorId" className="input"><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>
-        {razones.length > 0 && <div><label className="etiqueta">Imputa a (razón social)</label><select name="razonSocialId" className="input" defaultValue={razones[0].valor}>{razones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>}
+        {razones.length > 0 && <div><label className="etiqueta">Imputa a (razón social)</label><select name="razonSocialId" className="input" value={rs} onChange={(e) => { setRs(e.target.value); setRsManual(true); }}>{razones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select><p className="mt-1 text-xs text-gray-500">{rsManual ? "Elegida a mano." : "Según a nombre de quién están los campos. Se puede cambiar."}</p></div>}
         <div><label className="etiqueta">Clase</label><select name="clase" className="input" defaultValue="INDIRECTO"><option value="DIRECTO">Directo</option><option value="INDIRECTO">Indirecto</option><option value="GENERAL">General</option></select></div>
       </fieldset>
       <fieldset className="tarjeta p-4">

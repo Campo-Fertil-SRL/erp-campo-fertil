@@ -216,7 +216,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     prisma.liquidacionContrato.findMany({ where: { anulada: false }, include: { gastos: true, contrato: { select: { numero: true } } }, orderBy: { fecha: "asc" } }),
     prisma.campo.findMany({ where: { id: { in: campoIds } }, select: { id: true, nombre: true, superficieTotal: true, lotes: { where: { activo: true }, select: { superficie: true } } } }),
     // Gastos agrícolas de la campaña que no se repartieron (del todo) a las siembras: quedan a la vista
-    prisma.gastoAgricola.findMany({ where: { anulado: false, campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { categoria: true, distribucion: true, campo: { select: { nombre: true } } } }),
+    prisma.gastoAgricola.findMany({ where: { anulado: false, OR: [{ ciclo }, { ciclo: null, campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }] }, include: { categoria: true, distribucion: true, campo: { select: { nombre: true } } } }),
     // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
     prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } }),
   ]);
@@ -347,7 +347,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
       items.push({ linea: "arrendamiento", ars: u.costo.ars, usd: u.costo.usd, fecha: null, detalle: `${nombre}: ${u.ha.toString()} ha`, ...tag });
       for (const l of s.labores) items.push(...itemsDeLabor(l, nombre, tag, avisos));
       for (const g of s.distribuciones.filter((x) => deRs(x.gasto.razonSocialId)))
-        items.push(item(lineaDeCategoria(g.gasto.categoria.nombre), d(g.importe), g.gasto.fecha, `${g.gasto.categoria.nombre}: ${g.gasto.descripcion} (${nombre})`, tabla, { href: `/gastos-agricolas`, ...tag, ...(d(g.importe).eq(d(g.gasto.importe)) ? {} : { original: d(g.gasto.importe), reparto: `parte de esta siembra (${d(g.porcentaje).toDecimalPlaces(1).toString()} %)` }) }));
+        items.push(conUsd(g.gasto.importeUsd && !d(g.gasto.importe).isZero() ? d(g.gasto.importeUsd).mul(d(g.importe)).div(d(g.gasto.importe)).toDecimalPlaces(2) : null, item(lineaDeCategoria(g.gasto.categoria.nombre), d(g.importe), g.gasto.fecha, `${g.gasto.categoria.nombre}: ${g.gasto.descripcion} (${nombre})`, tabla, { href: `/gastos-agricolas`, ...tag, ...(d(g.importe).eq(d(g.gasto.importe)) ? {} : { original: d(g.gasto.importe), reparto: `parte de esta siembra (${d(g.porcentaje).toDecimalPlaces(1).toString()} %)` }) })));
       for (const k of s.comisiones) items.push(item("comIngenieros", d(k.importe), k.fecha, `${k.beneficiario}: ${d(k.porcentaje).toString()} % sobre ${d(k.baseImporte).toDecimalPlaces(0).toString()} (${nombre})`, tabla, { href: `/comisiones-agricolas`, ...tag }));
       items.push(...(comercializacion.get(s.id) ?? []));
     }

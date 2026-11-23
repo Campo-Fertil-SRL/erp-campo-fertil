@@ -389,6 +389,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-23 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.66.0: FB-271 insumos de la labor por valor/ha o total en pesos o dólares con fecha de compra |
 | 2026-11-23 | — | — | 0 h 55 m | Interactivo | Desarrollo | 10 | v0.66.0: FB-272 labor con insumos de stock o manuales y servicio propio / de tercero; FB-273 pestaña de gastos globales y manuales |
 | 2026-11-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.66.0 (merge PR #78) |
+| 2026-11-23 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.67.0: FB-274 gasto agrícola en pesos o dólares; FB-275 ciclo, varios cultivos y razón social sugerida |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
