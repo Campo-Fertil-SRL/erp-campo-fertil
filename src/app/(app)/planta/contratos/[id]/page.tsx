@@ -13,7 +13,7 @@ import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, c
 const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada." };
 const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"], SALDO_CANCELADO: ["gray", "Saldo cancelado"] } as const;
 
-export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liquidar?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
@@ -91,7 +91,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       )}
 
       {/* FB-261: liquidaciones del comprador con sus gastos */}
-      <h2 className="mb-2 font-semibold">Liquidaciones del comprador (gastos que cobra)</h2>
+      <h2 id="liquidaciones" className="mb-2 scroll-mt-20 font-semibold">Liquidaciones del comprador (gastos que cobra)</h2>
       <div className="tarjeta mb-4 overflow-x-auto p-0">
         {!x?.liquidaciones.length ? <div className="p-4"><Vacio>Todavía no hay liquidaciones del comprador.</Vacio></div> : (
           <table className="tabla text-sm">
@@ -116,7 +116,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         )}
       </div>
       {puede && (
-        <details className="tarjeta mb-6 p-4">
+        <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
           <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
           <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3 space-y-3">
             <div className="flex flex-wrap items-end gap-2">

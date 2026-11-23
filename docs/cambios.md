@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.63.2 — Liquidaciones del comprador en el menú (2026-11-23)
+- **Planta → Liquidaciones del comprador** (FB-265): todas las liquidaciones de todos los contratos en una tabla, con una columna por gasto (secada, zarandeo, comisiones, laboratorio, flete, otros) y el total en pesos (los de dólares con el dólar de la fecha). Filtros por fecha, cereal, comprador y anuladas; tildar y sumar, columnas y vistas guardadas. «+ Cargar liquidación» lleva a la ficha del contrato elegido con el formulario abierto.
+
 ## v0.63.1 — Cotizaciones del inicio por grupo · labor por campo (2026-11-23)
 - **Franja de cotizaciones del inicio** (FB-263): más grande y separada en tres tarjetas: **Dólar** (billete y divisa), **Pizarra Rosario** (solo los cereales con pizarra; los precios cargados a mano ya no se muestran acá) y **Novillo** (índice del mes y del día).
 - **Índice del novillo**: muestra el del **último mes cerrado** (hoy, el del 31/10), no el del mes en curso. El del día sigue igual.
