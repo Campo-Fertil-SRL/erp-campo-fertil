@@ -33,7 +33,7 @@ export async function guardarGastoCicloAccion(_p: EstadoRapido, f: FormData): Pr
     if (razonSocialId && !(await prisma.razonSocial.findFirst({ where: { id: razonSocialId, activo: true } }))) return { mensaje: "Razón social inválida" };
     const g = await prisma.gastoAgroCiclo.create({ data: { ciclo, fecha: new Date(`${fecha}T00:00:00Z`), rubro, campoId, razonSocialId, criterio, descripcion: (descripcion || RUBROS_CICLO[rubro]).slice(0, 300), importe, usuarioId: u.id } });
     await auditar({ usuarioId: u.id, operacion: "CREAR", modulo: "gastos_agricolas", registroId: g.id, despues: { gastoDelCiclo: g } });
-    revalidatePath("/resultado-agricola");
+    revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
     return { ok: true, mensaje: `${RUBROS_CICLO[rubro]} cargado${campoId ? "" : `: ${CRITERIOS_REPARTO[criterio].toLowerCase()}`}${criterio === "MANUAL" ? ". Cargá el % de cada campo con «Reparto»" : ""}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }
@@ -44,7 +44,7 @@ export async function anularGastoCicloAccion(id: number) {
   if (x && (await campaniaCerrada(x.ciclo))) throw new Error(`La campaña ${x.ciclo} está cerrada: reabrila para anular un gasto`);
   const g = await prisma.gastoAgroCiclo.update({ where: { id }, data: { anulado: true } });
   await auditar({ usuarioId: u.id, operacion: "ANULAR", modulo: "gastos_agricolas", registroId: id, antes: { gastoDelCiclo: g } });
-  revalidatePath("/resultado-agricola");
+  revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
 }
 
 /** Precio por ha de un tipo de labor desde una fecha (FB-084): rige hasta que se cargue otro. */
@@ -62,7 +62,7 @@ export async function guardarTarifaAccion(_p: EstadoRapido, f: FormData): Promis
     const antes = await prisma.tarifaLaborHa.findUnique({ where: clave });
     const x = await prisma.tarifaLaborHa.upsert({ where: clave, create: { tipoLaborId, desde: new Date(`${desde}T00:00:00Z`), precioHa: precio, usuarioId: u.id }, update: { precioHa: precio, usuarioId: u.id } });
     await auditar({ usuarioId: u.id, operacion: antes ? "EDITAR" : "CREAR", modulo: "labores", registroId: x.id, antes, despues: { precioPorHa: x } });
-    revalidatePath("/resultado-agricola");
+    revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
     return { ok: true, mensaje: `Precio por ha de ${tipo.nombre} guardado desde el ${desde.split("-").reverse().join("/")}.` };
   } catch (e) { return { mensaje: (e as Error).message }; }
 }
@@ -90,7 +90,7 @@ export async function guardarRepartoAccion(id: number, f: FormData) {
   }
   const g = await prisma.gastoAgroCiclo.update({ where: { id }, data: { criterio, repartoManual: repartoManual ?? Prisma.DbNull } });
   await auditar({ usuarioId: u.id, operacion: "EDITAR", modulo: "gastos_agricolas", registroId: id, antes: { gastoDelCiclo: antes }, despues: { gastoDelCiclo: g, motivo: t(f, "motivo") || null } });
-  revalidatePath("/resultado-agricola");
+  revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
   redirect(`/resultado-agricola?vista=config&ciclo=${encodeURIComponent(antes.ciclo)}&ok=${encodeURIComponent("Reparto guardado")}`);
 }
 
@@ -98,13 +98,13 @@ export async function guardarRepartoAccion(id: number, f: FormData) {
 export async function cerrarCampaniaAccion(ciclo: string, f: FormData) {
   const u = await requerirPermiso("resultado_agricola.configurar");
   const r = await cerrarCampania(ciclo, t(f, "observaciones"), u.id);
-  revalidatePath("/resultado-agricola");
+  revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
   redirect(`/resultado-agricola?vista=config&ciclo=${encodeURIComponent(ciclo)}&${r.ok ? `ok=${encodeURIComponent(`Campaña ${ciclo} cerrada`)}` : `error=${encodeURIComponent(r.error)}`}`);
 }
 
 export async function reabrirCampaniaAccion(ciclo: string, f: FormData) {
   const u = await requerirPermiso("resultado_agricola.configurar");
   const r = await reabrirCampania(ciclo, t(f, "motivo"), u.id);
-  revalidatePath("/resultado-agricola");
+  revalidatePath("/resultado-agricola"); revalidatePath("/labores/gastos");
   redirect(`/resultado-agricola?vista=config&ciclo=${encodeURIComponent(ciclo)}&${r.ok ? `ok=${encodeURIComponent(`Campaña ${ciclo} reabierta`)}` : `error=${encodeURIComponent(r.error)}`}`);
 }

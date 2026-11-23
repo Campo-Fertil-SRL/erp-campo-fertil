@@ -43,8 +43,8 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
           <table className="w-full">
             <tbody>
               <tr><td>Insumos{l.insumosManuales.length && consumos.length ? " (a mano y del stock)" : consumos.length ? " (del stock)" : l.insumosManuales.length ? " (cargados a mano)" : ""}</td><td className="text-right">{pesos(l.costoInsumos)}</td></tr>
-              <tr><td>Servicio / labor</td><td className="text-right">{pesos(l.costoServicio)}</td></tr>
-              {l.precioHa && <tr><td colSpan={2} className="text-xs text-gray-500">{num(Number(l.hectareas))} ha × {l.monedaPrecio === "USD" ? "US$" : "$"} {num(Number(l.precioHa))}/ha · fecha de compra {l.fechaPrecio ? fecha(l.fechaPrecio) : "—"} · dólar divisa $ {num(Number(l.dolarPrecio))}{l.costoServicioUsd ? ` · US$ ${num(Number(l.costoServicioUsd))}` : ""}</td></tr>}
+              <tr><td>Servicio / labor</td><td className="text-right">{!l.contratistaId && Number(l.costoServicio) === 0 ? <span className="text-xs text-amber-700">Propio: pendiente</span> : pesos(l.costoServicio)}</td></tr>
+              {l.precioHa && <tr><td colSpan={2} className="text-xs text-gray-500">{num(Number(l.hectareas))} ha × {l.monedaPrecio === "USD" ? "US$" : "$"} {num(Number(l.precioHa))}/ha · dólar divisa $ {num(Number(l.dolarPrecio))}{l.costoServicioUsd ? ` · US$ ${num(Number(l.costoServicioUsd))}` : ""}</td></tr>}
               <tr className="border-t font-semibold"><td>Total</td><td className="text-right">{pesos(l.costoTotal)}</td></tr>
               <tr className="text-gray-500"><td>Por hectárea</td><td className="text-right">{ha ? pesos(Number(l.costoTotal) / ha) : "—"}</td></tr>
             </tbody>
@@ -56,8 +56,15 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
         {/* FB-268: cargados a mano (no salen del stock) */}
         {l.insumosManuales.length > 0 && (
           <table className="tabla mb-3">
-            <thead><tr><th>Insumo (cargado a mano)</th><th>Tipo</th><th className="text-right">Cantidad</th><th className="text-right">Importe</th></tr></thead>
-            <tbody>{l.insumosManuales.map((m) => <tr key={m.id}><td>{m.descripcion}</td><td>{CATEGORIAS_INSUMO_MANUAL[m.categoria] ?? m.categoria}</td><td className="text-right">{m.cantidad ? `${num(Number(m.cantidad))} ${m.unidad ?? ""}` : "—"}</td><td className="text-right">{pesos(m.importe)}</td></tr>)}</tbody>
+            <thead><tr><th>Insumo (cargado a mano)</th><th>Tipo</th><th className="text-right">Cantidad</th><th>Valor</th><th>Fecha de compra · dólar divisa</th><th className="text-right">US$</th><th className="text-right">Importe</th></tr></thead>
+            <tbody>{l.insumosManuales.map((m) => (
+              <tr key={m.id}>
+                <td>{m.descripcion}</td><td>{CATEGORIAS_INSUMO_MANUAL[m.categoria] ?? m.categoria}</td><td className="text-right">{m.cantidad ? `${num(Number(m.cantidad))} ${m.unidad ?? ""}` : "—"}</td>
+                <td className="whitespace-nowrap">{m.valor ? `${m.moneda === "USD" ? "US$" : "$"} ${num(Number(m.valor))}${m.porHa ? "/ha" : m.cantidad && Math.abs(Number(m.valor) * Number(m.cantidad) - Number(m.moneda === "USD" ? m.importeUsd : m.importe)) < 0.02 ? ` por ${m.unidad || "unidad"}` : " total"}` : "—"}</td>
+                <td className="whitespace-nowrap text-xs">{m.fechaCompra ? fecha(m.fechaCompra) : "—"}{m.dolar ? ` · $ ${num(Number(m.dolar))}` : ""}</td>
+                <td className="text-right">{m.importeUsd ? num(Number(m.importeUsd)) : "—"}</td><td className="text-right">{pesos(m.importe)}</td>
+              </tr>
+            ))}</tbody>
           </table>
         )}
         {consumos.length === 0 ? (l.insumosManuales.length ? null : <p className="text-sm text-gray-500">Sin insumos.</p>) : (

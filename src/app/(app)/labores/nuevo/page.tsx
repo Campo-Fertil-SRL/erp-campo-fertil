@@ -8,7 +8,7 @@ export const metadata = { title: "Nueva labor" };
 
 export default async function NuevaLabor({ searchParams }: { searchParams: Promise<{ siembra?: string }> }) {
   await requerirPermisoPagina("labores.crear");
-  const [campanias, campos, lotes, siembras, tipos, equipos, contratistas, insumos, depositos, stock] = await Promise.all([
+  const [campanias, campos, lotes, siembras, tipos, equipos, contratistas, insumos, depositos, stock, divisas] = await Promise.all([
     prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" }, include: { cultivo: { select: { nombre: true } } } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { lotes: { where: { activo: true }, select: { superficie: true } } } }),
     prisma.lote.findMany({ where: { activo: true }, include: { campo: true }, orderBy: [{ campoId: "asc" }, { nombre: "asc" }] }),
@@ -19,6 +19,8 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
     prisma.articulo.findMany({ where: { activo: true, tipo: "INSUMO_AGRO" }, orderBy: { nombre: "asc" } }),
     prisma.deposito.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.stockArticulo.findMany(),
+    // FB-272: dólar divisa venta de los últimos dos años (para proponer la cotización del día)
+    prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(Date.now() - 730 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
   ]);
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   const sp = await searchParams;
@@ -37,7 +39,8 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
         contratistas={contratistas.map((c) => o(c.id, c.razonSocial))}
         insumos={insumos.map((i) => ({ ...o(i.id, i.nombre), unidad: i.unidad.toLowerCase() }))}
         depositos={depositos.map((d) => o(d.id, d.nombre))}
-        stock={Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, x.cantidad.toString()]))}
+        stock={Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, { cantidad: x.cantidad.toString(), costo: x.costoPromedio.toString() }]))}
+        divisas={divisas.map((x) => ({ fecha: x.fecha.toISOString().slice(0, 10), valor: x.valor.toString() }))}
         inicial={s ? { campaniaId: String(s.campaniaId), campoId: String(s.lote.campoId), loteId: String(s.loteId), siembraId: String(s.id), hectareas: s.superficieSembrada.toString() } : {}}
       />
     </>

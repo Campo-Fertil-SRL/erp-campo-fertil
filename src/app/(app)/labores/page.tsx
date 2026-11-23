@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { GuiaLabores } from "./GuiaLabores";
+import { PestanasLabores } from "./PestanasLabores";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
@@ -38,6 +39,7 @@ export default async function Labores({ searchParams }: { searchParams: Promise<
       <Encabezado titulo="Labores" subtitulo={`${labores.length} labores · ${num(tot._sum.hectareas ?? 0)} ha trabajadas · costo ${pesos(tot._sum.costoTotal ?? 0)} (insumos ${pesos(tot._sum.costoInsumos ?? 0)} + servicios ${pesos(tot._sum.costoServicio ?? 0)})`}>
         {tienePermiso(u, "labores.crear") && <Link href="/labores/nuevo" className="btn-primario">+ Nueva labor</Link>}
       </Encabezado>
+      <PestanasLabores activa="labores" />
       <GuiaLabores abierta={labores.length === 0} />
       <BarraFiltros pantalla="labores" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-4"
         ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
