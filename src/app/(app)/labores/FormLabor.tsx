@@ -42,7 +42,9 @@ export function FormLabor(p: Props) {
         // FB-267: el cultivo es el de la campaña: con lote, la siembra de ese lote se elige sola
         n.siembraId = n.loteId && s.length === 1 ? s[0].valor : "";
         // Se propone la superficie (sembrada, del lote o del campo); si no hay ninguna cargada, se deja lo que estaba
-        const ha = (n.loteId ? s[0]?.superficie || p.lotes.find((l) => l.valor === n.loteId)?.superficie : p.campos.find((c) => c.valor === n.campoId)?.superficie) || "";
+        // FB-269: sin lote, las ha sembradas de ese cultivo (la campaña) en el campo; si no hay siembras, las del campo
+        const sembradas = s.reduce((a, x) => a + (Number(x.superficie) || 0), 0);
+        const ha = (n.loteId ? s[0]?.superficie || p.lotes.find((l) => l.valor === n.loteId)?.superficie : sembradas > 0 ? String(Math.round(sembradas * 100) / 100) : p.campos.find((c) => c.valor === n.campoId)?.superficie) || "";
         if (ha && (!prev.hectareas || k !== "campaniaId")) n.hectareas = ha;
       }
       if (k === "siembraId" && val) { const s = p.siembras.find((x) => x.valor === val); if (s) n.hectareas = s.superficie; }
@@ -111,7 +113,7 @@ export function FormLabor(p: Props) {
           </div>
           )}
           {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se propone la superficie sembrada, del lote o del campo." })}
+          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })}
         </div>
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">

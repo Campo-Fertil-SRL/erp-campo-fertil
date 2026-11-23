@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.64.1 — Labor: hectáreas sembradas del cultivo (2026-11-23)
+- **Hectáreas de la labor** (FB-269): al elegir la campaña y el campo (sin lote), se proponen las **ha sembradas de ese cultivo en ese campo** (la suma de sus lotes sembrados en la campaña), no la superficie total del campo. Con lote, las sembradas de ese lote. Si el campo no tiene siembras en la campaña, la superficie del campo.
+
 ## v0.64.0 — Labor: insumos a mano · campos y cultivo de la campaña (2026-11-23)
 - **Insumos de la labor a mano** (FB-268): en Nueva labor, «Insumos usados (carga manual)»: insumo, tipo (semilla, fertilizante, herbicida / fitosanitario, otro), cantidad, unidad e importe total. **No descuenta nada del stock** ni toca Compras: solo suma al costo de la labor (y al estado de resultados, en la línea de su tipo). El bloque «Insumos del depósito» queda plegado para cuando el stock esté armado. Migración aditiva (tabla nueva).
 - Al cargar una labor, si el lote no tiene superficie cargada ya no se borran las hectáreas propuestas.
