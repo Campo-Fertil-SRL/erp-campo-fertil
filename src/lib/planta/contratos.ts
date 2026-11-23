@@ -23,12 +23,15 @@ export const tnEgreso = (e: { kgAplicados: number | null; kgDescargados: number 
 export interface EntregaAsignada { egresoId: number; numero: number; fecha: Date; tn: Decimal; contratoId: number | null }
 
 /** Reparte las entregas propias entre los contratos (del más viejo al más nuevo), por cereal. */
+/** FB-259: toneladas que cuentan del contrato (lo pactado menos el saldo cancelado). */
+const efectivas = (c: { toneladas: { toString(): string }; toneladasCanceladas?: { toString(): string } | null }) => Decimal.max(d(c.toneladas).sub(d(c.toneladasCanceladas ?? 0)), 0);
+
 /** N° de contrato comparable: sin espacios, guiones ni ceros adelante («0901-505215» = «901505215»). */
 const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
 
 export async function asignarEntregas(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
-    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, fijaciones: { select: { toneladas: true } } } }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, toneladasCanceladas: true, fijaciones: { select: { toneladas: true } } } }),
     prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, contratoExcedente: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
   ]);
   const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
@@ -37,8 +40,8 @@ export async function asignarEntregas(productoId?: number) {
   for (const p of productos) {
     // Lugar de cada contrato: lo fijado y lo que está a fijar
     const cs = contratos.filter((c) => c.productoId === p).map((c) => {
-      const fijado = Decimal.min(d(c.toneladas), c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0)));
-      return { id: c.id, nro: normNro(c.numero), fijado: { falta: fijado }, aFijar: { falta: d(c.toneladas).sub(fijado) } };
+      const fijado = Decimal.min(efectivas(c), c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0)));
+      return { id: c.id, nro: normNro(c.numero), fijado: { falta: fijado }, aFijar: { falta: efectivas(c).sub(fijado) } };
     });
     const tomar = (e: (typeof egresos)[number], partes: EntregaAsignada[], resto: Decimal, cId: number, lugar: { falta: Decimal }) => {
       const toma = Decimal.min(resto, lugar.falta);
@@ -93,7 +96,9 @@ export interface ResumenContrato {
   precioUsd: Decimal | null; precioArs: Decimal | null;
   /** Valor de lo entregado: lo fijado a su precio y lo sin fijar a la cotización de hoy (estimado). */
   valorEntregadoArs: Decimal; valorEstimadoArs: Decimal; faltaCotizacion: boolean;
-  entregaHasta: Date | null; estado: "VIGENTE" | "CUMPLIDO" | "VENCIDO" | "ANULADO"; entregas: EntregaAsignada[];
+  entregaHasta: Date | null; estado: "VIGENTE" | "CUMPLIDO" | "VENCIDO" | "ANULADO" | "SALDO_CANCELADO"; entregas: EntregaAsignada[];
+  /** FB-259: lo pactado originalmente y el saldo cancelado (pactado ya descuenta lo cancelado) */
+  pactadoOriginal: Decimal; cancelado: Decimal; fechaCancelacion: Date | null; motivoCancelacion: string | null;
   /** FB-252: a qué fijación (precio) se aplicó cada entrega, en orden: la primera entrega a la primera fijación y así */
   aplicacion: { egresoId: number; indice: number; partes: { tn: Decimal; fijacionId: number | null; precio: Decimal | null; moneda: string | null; importe: Decimal | null }[] }[];
   /** FB-252: de cada fijación, cuánto ya se entregó y cuánto falta */
@@ -112,7 +117,7 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
   ]);
   return contratos.map((c) => {
     const entregas = asig.porContrato.get(c.id) ?? [];
-    const pactado = d(c.toneladas);
+    const pactado = efectivas(c);
     const entregado = entregas.reduce((a, x) => a.add(x.tn), new Decimal(0));
     // Cada fijación en pesos y en dólares (con el dólar de su fecha)
     const fijs = c.fijaciones.map((f) => {
@@ -145,13 +150,15 @@ export async function resumenContratos(filtro: { productoId?: number; id?: numbe
     });
     const porFijacion = new Map(cupo.map((f) => [f.id, { entregado: f.tn.sub(f.queda), falta: f.queda }]));
     const saldo = Decimal.max(pactado.sub(entregado), 0);
-    const estado = c.anulado ? "ANULADO" : saldo.lte(0) ? "CUMPLIDO" : c.entregaHasta && c.entregaHasta.getTime() < hoy.getTime() ? "VENCIDO" : "VIGENTE";
+    const cancelado = d(c.toneladasCanceladas ?? 0);
+    const estado = c.anulado ? "ANULADO" : cancelado.gt(0) ? "SALDO_CANCELADO" : saldo.lte(0) ? "CUMPLIDO" : c.entregaHasta && c.entregaHasta.getTime() < hoy.getTime() ? "VENCIDO" : "VIGENTE";
     return {
       id: c.id, numero: c.numero, fecha: c.fecha, comprador: c.comprador.razonSocial, cereal: c.producto.nombre, razonSocial: c.razonSocial?.nombre ?? null,
       pactado, entregado, saldo, fijado, sinFijar: Decimal.max(pactado.sub(fijado), 0),
       precioUsd: prom("usd") && r2(prom("usd")!), precioArs: prom("ars") && r2(prom("ars")!),
       valorEntregadoArs: r2(valor), valorEstimadoArs: r2(estimado), faltaCotizacion: resto.gt(0) && !cot,
       entregaHasta: c.entregaHasta, estado, entregas, aplicacion, porFijacion,
+      pactadoOriginal: d(c.toneladas), cancelado, fechaCancelacion: c.fechaCancelacion, motivoCancelacion: c.motivoCancelacion,
     };
   });
 }
@@ -234,7 +241,7 @@ export async function agregarFijacion(contratoId: number, x: { fecha?: string; t
     if (!c || c.anulado) return { ok: false as const, errores: { _: "Contrato inexistente o anulado" } };
     if (c.precioFijo) return { ok: false as const, errores: { _: "El contrato tiene precio fijo: se cambia editando el contrato" } };
     const ya = c.fijaciones.reduce((a, f) => a.add(d(f.toneladas)), new Decimal(0));
-    if (ya.add(toneladas!).gt(d(c.toneladas))) return { ok: false as const, errores: { toneladas: `Quedan ${d(c.toneladas).sub(ya).toString()} t sin fijar` } };
+    if (ya.add(toneladas!).gt(efectivas(c))) return { ok: false as const, errores: { toneladas: `Quedan ${efectivas(c).sub(ya).toString()} t sin fijar` } };
     const f = await tx.fijacionContrato.create({ data: { contratoId, fecha: fecha!, toneladas: toneladas!.toString(), precio: precio!.toString(), moneda, observaciones: txt(x.observaciones, 500), usuarioId } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { fijacion: f } }, tx);
     return { ok: true as const };
@@ -293,10 +300,13 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     let fijado = new Decimal(0);
     for (const f of k.fijaciones) {
       const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? tabla.ultima("DOLAR")?.valor ?? null;
-      ts.push({ tn: d(f.toneladas), ars: f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null, fijo: true });
-      fijado = fijado.add(d(f.toneladas));
+      // Con saldo cancelado, lo fijado no puede pasar lo que cuenta del contrato
+      const tnF = Decimal.min(d(f.toneladas), Decimal.max(efectivas(k).sub(fijado), 0));
+      if (tnF.lte(0)) continue;
+      ts.push({ tn: tnF, ars: f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null, fijo: true });
+      fijado = fijado.add(tnF);
     }
-    if (d(k.toneladas).gt(fijado)) ts.push({ tn: d(k.toneladas).sub(fijado), ars: null, fijo: false });
+    if (efectivas(k).gt(fijado)) ts.push({ tn: efectivas(k).sub(fijado), ars: null, fijo: false });
     const l = tramos.get(k.productoId) ?? [];
     l.push({ numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
@@ -359,4 +369,25 @@ export async function contratosPendientes(egresoId?: number | null) {
     .map((c) => ({ c, saldo: c.saldo.add(propio.get(c.id) ?? 0) }))
     .filter((x) => x.saldo.gt(0) || propio.has(x.c.id))
     .map(({ c, saldo }) => ({ numero: c.numero, productoId: String(datos.get(c.id)!.productoId), compradorId: String(datos.get(c.id)!.compradorId), comprador: c.comprador, saldo: Number(saldo.toFixed(3)) }));
+}
+
+/** FB-259: cancela el saldo del contrato (lo que falta entregar ya no se espera). Se puede deshacer con reabrirSaldo. */
+export async function cancelarSaldo(id: number, motivo: string, usuarioId: number) {
+  if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo" };
+  const [r] = await resumenContratos({ id });
+  if (!r || r.estado === "ANULADO") return { ok: false as const, error: "Contrato inexistente o anulado" };
+  if (r.cancelado.gt(0)) return { ok: false as const, error: "El saldo ya está cancelado" };
+  if (r.saldo.lte(0)) return { ok: false as const, error: "El contrato no tiene saldo" };
+  const antes = await prisma.contratoCereal.findUnique({ where: { id } });
+  const g = await prisma.contratoCereal.update({ where: { id }, data: { toneladasCanceladas: r.saldo.toString(), fechaCancelacion: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), motivoCancelacion: motivo.trim().slice(0, 500) } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: id, antes, despues: { saldoCancelado: g } });
+  return { ok: true as const, toneladas: r.saldo };
+}
+
+export async function reabrirSaldo(id: number, usuarioId: number) {
+  const antes = await prisma.contratoCereal.findUnique({ where: { id } });
+  if (!antes?.toneladasCanceladas) return { ok: false as const, error: "El contrato no tiene saldo cancelado" };
+  const g = await prisma.contratoCereal.update({ where: { id }, data: { toneladasCanceladas: null, fechaCancelacion: null, motivoCancelacion: null } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: id, antes, despues: { saldoReabierto: g } });
+  return { ok: true as const };
 }

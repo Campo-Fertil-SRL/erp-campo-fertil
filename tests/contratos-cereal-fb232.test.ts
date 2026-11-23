@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { agregarFijacion, anularContratoCereal, asignarEntregas, contratosPendientes, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, asignarEntregas, cancelarSaldo, contratosPendientes, reabrirSaldo, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -217,6 +217,27 @@ describe("FB-256: a quién se entrega y a qué contrato va lo que sobra", () => 
     // Pendientes: A cumplido no aparece; al editar el egreso, lo suyo vuelve a contar
     expect((await contratosPendientes()).map((x) => [x.numero, x.saldo])).toEqual([["B", 20], ["C", 15]]);
     expect((await contratosPendientes(e1)).map((x) => [x.numero, x.saldo])).toEqual([["A", 10], ["B", 20], ["C", 20]]);
+    void b;
+  });
+});
+
+describe("FB-259: cancelar el saldo de un contrato", () => {
+  it("queda con lo entregado: no recibe más entregas, no figura como pendiente; se puede reabrir", async () => {
+    const a = await contrato("A", "2026-05-01", "50");
+    const b = await contrato("B", "2026-05-02", "50");
+    await egreso("2026-10-01", "30000");
+    expect(await cancelarSaldo(a, "", actor)).toMatchObject({ ok: false });
+    const r = await cancelarSaldo(a, "Acordado con el comprador", actor);
+    expect(r.ok && t(r.toneladas)).toBe(20);
+    let [ra] = await resumenContratos({ id: a });
+    expect([t(ra.pactado), t(ra.pactadoOriginal), t(ra.cancelado), t(ra.saldo), ra.estado]).toEqual([30, 50, 20, 0, "SALDO_CANCELADO"]);
+    // Una entrega nueva ya no va al A: va al B
+    await egreso("2026-10-05", "10000");
+    expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 30, B: 10 });
+    expect((await contratosPendientes()).map((x) => x.numero)).toEqual(["B"]);
+    expect(await reabrirSaldo(a, actor)).toEqual({ ok: true });
+    [ra] = await resumenContratos({ id: a });
+    expect([t(ra.entregado), ra.estado]).toEqual([40, "VIGENTE"]);
     void b;
   });
 });

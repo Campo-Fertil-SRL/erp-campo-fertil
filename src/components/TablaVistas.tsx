@@ -19,6 +19,8 @@ interface Props {
   totales?: Record<string, React.ReactNode>;
   /** Texto bajo la tabla (ej. "se muestran las primeras 300"). */
   pie?: React.ReactNode;
+  /** FB-257: una casilla al principio de cada renglón para tildarlo y sumarlo (además de Ctrl + clic). */
+  tildar?: boolean;
 }
 
 type Config = { columnas: string[]; orden: Orden };
@@ -33,7 +35,7 @@ export function TablaVistas(p: Props) {
   return <Tabla key={`${p.datos.pantalla}:${p.datos.activa ?? "sistema"}`} {...p} />;
 }
 
-function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
+function Tabla({ datos, columnas, filas, vacio, totales, pie, tildar }: Props) {
   const router = useRouter();
   const ruta = usePathname();
   const [pendiente, iniciar] = useTransition();
@@ -154,6 +156,13 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
           <table className="tabla">
             <thead className="sticky top-0 z-10">
               <tr>
+                {tildar && (
+                  <th className="w-8 !bg-marca-50">
+                    <input type="checkbox" className="h-4 w-4 accent-marca-600" aria-label="Tildar todos" title="Tildar todos"
+                      checked={ordenadas.length > 0 && ordenadas.every((f) => sel.has(String(f.id)))}
+                      onChange={(e) => setSel(e.target.checked ? new Set(ordenadas.map((f) => String(f.id))) : new Set())} />
+                  </th>
+                )}
                 {visibles.map((c) => {
                   const act = config.orden?.col === c.clave;
                   return (
@@ -169,17 +178,24 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
             <tbody>
               {ordenadas.map((f) => (
                 <tr key={f.id} className={`${f.clase ?? ""} ${sel.has(String(f.id)) ? "!bg-marca-100" : ""}`} aria-selected={sel.has(String(f.id))} onClick={(e) => clicFila(e, String(f.id))}>
+                  {tildar && (
+                    <td className="w-8">
+                      <input type="checkbox" className="h-4 w-4 accent-marca-600" aria-label="Tildar el renglón" checked={sel.has(String(f.id))}
+                        onChange={(e) => setSel((s) => { const n = new Set(s); if (e.target.checked) n.add(String(f.id)); else n.delete(String(f.id)); return n; })} />
+                    </td>
+                  )}
                   {visibles.map((c) => <td key={c.clave} className={`${c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""} ${c.clase ?? ""}`}>{f.celdas[c.clave]?.v ?? "—"}</td>)}
                 </tr>
               ))}
             </tbody>
             {(totales || sel.size > 0) && (
               <tfoot className="sticky bottom-0 bg-white">
-                {totales && <tr className="border-t-2 font-semibold">{visibles.map((c) => <td key={c.clave} className={c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""}>{totales[c.clave] ?? ""}</td>)}</tr>}
+                {totales && <tr className="border-t-2 font-semibold">{tildar && <td />}{visibles.map((c) => <td key={c.clave} className={c.numerica ? "whitespace-nowrap text-right tabular-nums" : ""}>{totales[c.clave] ?? ""}</td>)}</tr>}
                 {sel.size > 0 && (() => {
                   const elegidas = ordenadas.filter((f) => sel.has(String(f.id)));
                   return (
                     <tr className="border-t-2 bg-marca-100 font-semibold">
+                      {tildar && <td />}
                       {visibles.map((c, i) => {
                         if (i === 0) return <td key={c.clave} className="whitespace-nowrap">Seleccionados: {elegidas.length} <button type="button" className="ml-1 text-xs font-normal text-marca-700 underline" onClick={() => setSel(new Set())}>limpiar</button></td>;
                         if (!c.numerica) return <td key={c.clave}></td>;
@@ -196,7 +212,7 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie }: Props) {
         </div>
       )}
       {pie && <div className="border-t border-gray-100 px-3 py-2 text-xs text-gray-500">{pie}</div>}
-      {filas.length > 1 && <div className="border-t border-gray-100 px-3 py-1.5 text-xs text-gray-400">Ctrl + clic en los renglones para sumarlos (abajo de la tabla). Esc para limpiar.</div>}
+      {filas.length > 1 && <div className="border-t border-gray-100 px-3 py-1.5 text-xs text-gray-400">{tildar ? "Tildá los renglones (o Ctrl + clic) para sumarlos abajo de la tabla. Esc para limpiar." : "Ctrl + clic en los renglones para sumarlos (abajo de la tabla). Esc para limpiar."}</div>}
     </div>
   );
 }
