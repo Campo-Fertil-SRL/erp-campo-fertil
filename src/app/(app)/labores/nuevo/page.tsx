@@ -9,7 +9,7 @@ export const metadata = { title: "Nueva labor" };
 export default async function NuevaLabor({ searchParams }: { searchParams: Promise<{ siembra?: string }> }) {
   await requerirPermisoPagina("labores.crear");
   const [campanias, campos, lotes, siembras, tipos, equipos, contratistas, insumos, depositos, stock] = await Promise.all([
-    prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } }),
+    prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" }, include: { cultivo: { select: { nombre: true } } } }),
     prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { lotes: { where: { activo: true }, select: { superficie: true } } } }),
     prisma.lote.findMany({ where: { activo: true }, include: { campo: true }, orderBy: [{ campoId: "asc" }, { nombre: "asc" }] }),
     prisma.siembra.findMany({ where: { activo: true }, include: { cultivo: true, lote: { select: { nombre: true, campoId: true } } }, orderBy: { nombre: "asc" } }),
@@ -28,7 +28,7 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
       <Encabezado titulo="Nueva labor" subtitulo="Cada trabajo hecho en un campo o lote: siembra, pulverización, fertilización, cosecha, labranza…" volver="/labores" />
       <GuiaLabores />
       <FormLabor
-        campanias={campanias.map((c) => o(c.id, c.nombre))}
+        campanias={campanias.map((c) => ({ ...o(c.id, c.nombre), cultivo: c.cultivo?.nombre ?? "" }))}
         campos={campos.map((c) => ({ ...o(c.id, c.nombre), superficie: (c.superficieTotal ?? c.lotes.reduce((a, l) => a + Number(l.superficie ?? 0), 0) ?? "").toString() }))}
         lotes={lotes.map((l) => ({ ...o(l.id, l.nombre), campoId: String(l.campoId), superficie: l.superficie?.toString() ?? "" }))}
         siembras={siembras.map((x) => ({ ...o(x.id, `${x.cultivo.nombre} · lote ${x.lote.nombre}`), campaniaId: String(x.campaniaId), loteId: String(x.loteId), campoId: String(x.lote.campoId), superficie: x.superficieSembrada.toString() }))}

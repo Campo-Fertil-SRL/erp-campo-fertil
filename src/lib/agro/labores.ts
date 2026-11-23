@@ -28,9 +28,13 @@ export interface EntradaLabor {
   combustibleLitros?: string;
   observaciones?: string;
   insumos: LineaInsumo[];
+  /** FB-268: insumos cargados a mano, con su importe (no descuentan stock) */
+  insumosManuales?: InsumoManual[];
   esDemo?: boolean;
 }
 
+export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; importe: string }
+export const CATEGORIAS_INSUMO_MANUAL: Record<string, string> = { SEMILLA: "Semilla", FERTILIZANTE: "Fertilizante", HERBICIDA: "Herbicida / fitosanitario", OTRO: "Otro" };
 type Errores = Record<string, string>;
 const num = (v: string | undefined) => {
   const p = parsearNumero(v ?? "");
@@ -62,6 +66,15 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     if (!art || !dep || cant === null || Number.isNaN(cant) || cant <= 0) e[`insumo${i}`] = "Completá insumo, depósito y cantidad (o dosis por ha)";
     else lineas.push({ articuloId: art, depositoId: dep, cantidad: String(cant) });
   });
+  const manuales: { descripcion: string; categoria: string; cantidad: string | null; unidad: string | null; importe: string }[] = [];
+  (x.insumosManuales ?? []).forEach((l, i) => {
+    if (!l.descripcion?.trim() && !l.importe?.trim() && !l.cantidad?.trim()) return;
+    const imp = num(l.importe), cant = num(l.cantidad);
+    if (!l.descripcion?.trim()) e[`manual${i}`] = "Escribí qué insumo es";
+    else if (imp === null || Number.isNaN(imp) || imp <= 0) e[`manual${i}`] = "Cargá el importe total ($)";
+    else if (Number.isNaN(cant) || (cant ?? 0) < 0) e[`manual${i}`] = "Cantidad inválida";
+    else manuales.push({ descripcion: l.descripcion.trim().slice(0, 200), categoria: CATEGORIAS_INSUMO_MANUAL[l.categoria] ? l.categoria : "OTRO", cantidad: cant === null ? null : String(cant), unidad: l.unidad?.trim().slice(0, 20) || null, importe: String(imp) });
+  });
   if (Object.keys(e).length) return { ok: false, errores: e };
 
   try {
@@ -74,8 +87,14 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
         campoId = lote.campoId;
       }
       if (!(await tx.campo.findFirst({ where: { id: campoId!, activo: true } }))) throw new Error("Campo inválido");
-      if (!(await tx.campania.findFirst({ where: { id: campaniaId!, activo: true } }))) throw new Error("Campaña inválida");
-      const siembraId = ent(x.siembraId);
+      const campania = await tx.campania.findFirst({ where: { id: campaniaId!, activo: true } });
+      if (!campania) throw new Error("Campaña inválida");
+      let siembraId = ent(x.siembraId);
+      // FB-267: el cultivo va con la campaña: con lote y sin siembra elegida, la de ese lote en la campaña (si hay una sola)
+      if (!siembraId && loteId && campania.cultivoId) {
+        const ss = await tx.siembra.findMany({ where: { loteId, campaniaId: campaniaId!, activo: true }, select: { id: true } });
+        if (ss.length === 1) siembraId = ss[0].id;
+      }
       if (siembraId) {
         const s = await tx.siembra.findFirst({ where: { id: siembraId, campaniaId: campaniaId!, ...(loteId ? { loteId } : { lote: { campoId: campoId! } }) } });
         if (!s) throw new Error(`La siembra no corresponde al ${loteId ? "lote" : "campo"} y campaña elegidos`);
@@ -94,9 +113,12 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
         const m = await consumirTx(tx, { ...l, fecha, laborId: labor.id, esDemo: x.esDemo }, usuarioId);
         costoInsumos = costoInsumos.add(m.costoTotal.toString());
       }
+      // FB-268: los cargados a mano suman al costo de insumos (sin tocar el stock)
+      if (manuales.length) await tx.insumoManualLabor.createMany({ data: manuales.map((m) => ({ ...m, laborId: labor.id })) });
+      for (const m of manuales) costoInsumos = costoInsumos.add(m.importe);
       const total = costoInsumos.add(costo ?? 0);
       await tx.labor.update({ where: { id: labor.id }, data: { costoInsumos: costoInsumos.toString(), costoTotal: total.toString() } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "labores", registroId: labor.id, despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas } }, tx);
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "labores", registroId: labor.id, despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas, insumosManuales: manuales } }, tx);
       return labor.id;
     });
     return { ok: true, id };

@@ -380,6 +380,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.63.1 (merge PR #74) |
 | 2026-11-23 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.63.2: FB-265 pantalla de liquidaciones del comprador en el menú |
 | 2026-11-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.63.2 (merge PR #75) |
+| 2026-11-23 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.64.0: FB-266 labor: campos según las siembras de la campaña; FB-267 cultivo tomado de la campaña y labores sin cultivo en el estado de resultados |
+| 2026-11-23 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.64.0: FB-268 insumos de la labor cargados a mano (sin stock) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
