@@ -9,8 +9,8 @@ import { fecha, pesosEnteros, tn } from "@/lib/formato";
 import { asignarEntregas, resumenContratos } from "@/lib/planta/contratos";
 
 export const metadata = { title: "Planta · Contratos de venta" };
-const COLOR = { VIGENTE: "blue", CUMPLIDO: "green", VENCIDO: "amber", ANULADO: "red" } as const;
-const ESTADO = { VIGENTE: "Vigente", CUMPLIDO: "Cumplido", VENCIDO: "Vencido con saldo", ANULADO: "Anulado" } as const;
+const COLOR = { VIGENTE: "blue", CUMPLIDO: "green", VENCIDO: "amber", ANULADO: "red", SALDO_CANCELADO: "gray" } as const;
+const ESTADO = { VIGENTE: "Vigente", CUMPLIDO: "Cumplido", VENCIDO: "Vencido con saldo", ANULADO: "Anulado", SALDO_CANCELADO: "Saldo cancelado" } as const;
 const usd = (v: Decimal | null) => (v ? `US$ ${v.toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : "—");
 
 /** FB-232: contratos de venta de cereal, con lo pactado, lo entregado (asignado solo, del más viejo al más nuevo) y lo fijado. */
@@ -27,9 +27,10 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
   // Lo entregado (propio) que no entra en ningún contrato, por cereal
   const egresos = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, producto: { select: { nombre: true } } } });
   const cerealDe = new Map(egresos.map((e) => [e.id, e.producto.nombre]));
-  const porCereal = new Map<string, { pactado: Decimal; entregado: Decimal; saldo: Decimal; fijado: Decimal; sinContrato: Decimal }>();
-  const fila = (k: string) => { if (!porCereal.has(k)) porCereal.set(k, { pactado: new Decimal(0), entregado: new Decimal(0), saldo: new Decimal(0), fijado: new Decimal(0), sinContrato: new Decimal(0) }); return porCereal.get(k)!; };
-  for (const c of contratos.filter((x) => x.estado !== "ANULADO")) { const f = fila(c.cereal); f.pactado = f.pactado.add(c.pactado); f.entregado = f.entregado.add(c.entregado); f.saldo = f.saldo.add(c.saldo); f.fijado = f.fijado.add(c.fijado); }
+  // FB-258: + precio ponderado (US$/t de lo fijado, pesado por las toneladas de cada contrato)
+  const porCereal = new Map<string, { pactado: Decimal; entregado: Decimal; saldo: Decimal; fijado: Decimal; sinContrato: Decimal; usdPorTn: Decimal; tnConPrecio: Decimal }>();
+  const fila = (k: string) => { if (!porCereal.has(k)) porCereal.set(k, { pactado: new Decimal(0), entregado: new Decimal(0), saldo: new Decimal(0), fijado: new Decimal(0), sinContrato: new Decimal(0), usdPorTn: new Decimal(0), tnConPrecio: new Decimal(0) }); return porCereal.get(k)!; };
+  for (const c of contratos.filter((x) => x.estado !== "ANULADO")) { const f = fila(c.cereal); f.pactado = f.pactado.add(c.pactado); f.entregado = f.entregado.add(c.entregado); f.saldo = f.saldo.add(c.saldo); f.fijado = f.fijado.add(c.fijado); if (c.precioUsd && c.fijado.gt(0)) { f.usdPorTn = f.usdPorTn.add(c.precioUsd.mul(c.fijado)); f.tnConPrecio = f.tnConPrecio.add(c.fijado); } }
   for (const [id, partes] of asig.porEgreso) for (const p of partes) if (p.contratoId === null) { const f = fila(cerealDe.get(id) ?? "?"); f.sinContrato = f.sinContrato.add(p.tn); }
   return (
     <>
@@ -49,9 +50,9 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
       {porCereal.size > 0 && (
         <div className="tarjeta mb-4 overflow-x-auto p-0">
           <table className="tabla text-sm">
-            <thead><tr><th>Cereal</th><th className="text-right">Pactado (t)</th><th className="text-right">Entregado (t)</th><th className="text-right">Saldo a entregar (t)</th><th className="text-right">Fijado (t)</th><th className="text-right">Entregado sin contrato (t)</th></tr></thead>
+            <thead><tr><th>Cereal</th><th className="text-right">Pactado (t)</th><th className="text-right">Fijado (t)</th><th className="text-right">Entregado (t)</th><th className="text-right">Entregado sin contrato (t)</th><th className="text-right">Total entregado (t)</th><th className="text-right" title="Promedio de las fijaciones, pesado por las toneladas fijadas">Precio ponderado (US$/t)</th><th className="text-right">Saldo a entregar (t)</th></tr></thead>
             <tbody>{[...porCereal].sort(([a], [b]) => a.localeCompare(b)).map(([k, f]) => (
-              <tr key={k}><td className="font-medium">{k}</td><td className="text-right">{tn(f.pactado)}</td><td className="text-right">{tn(f.entregado)}</td><td className="text-right font-medium">{tn(f.saldo)}</td><td className="text-right">{tn(f.fijado)}</td><td className={`text-right ${f.sinContrato.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.sinContrato)}</td></tr>
+              <tr key={k}><td className="font-medium">{k}</td><td className="text-right">{tn(f.pactado)}</td><td className="text-right">{tn(f.fijado)}</td><td className="text-right">{tn(f.entregado)}</td><td className={`text-right ${f.sinContrato.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.sinContrato)}</td><td className="text-right font-semibold">{tn(f.entregado.add(f.sinContrato))}</td><td className="text-right font-semibold">{f.tnConPrecio.gt(0) ? usd(f.usdPorTn.div(f.tnConPrecio)) : "—"}</td><td className="text-right">{tn(f.saldo)}</td></tr>
             ))}</tbody>
           </table>
         </div>

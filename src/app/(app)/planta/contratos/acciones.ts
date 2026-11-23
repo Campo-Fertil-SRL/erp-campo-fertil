@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { agregarFijacion, anularContratoCereal, guardarContratoCereal, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, cancelarSaldo, guardarContratoCereal, reabrirSaldo, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
 
 export type EstadoContrato = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
@@ -54,4 +54,23 @@ export async function revalorizarAccion() {
   const r = await revalorizarCosechas();
   revalidatePath("/cosechas");
   redirect(`/planta/contratos?ok=${encodeURIComponent(r ? `Cosechas valorizadas: ${r.cambiadas} cambiaron${r.sinCotizacion ? ` · ${r.sinCotizacion} sin cotización de su cereal` : ""}` : "No se pudo valorizar")}`);
+}
+
+/** FB-259: cancelar el saldo que queda de un contrato, o deshacerlo. */
+export async function cancelarSaldoAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await cancelarSaldo(id, String(f.get("motivo") ?? ""), u.id);
+  if (!r.ok) redirect(`/planta/contratos/${id}?error=${encodeURIComponent(r.error)}`);
+  await revalorizarCosechas();
+  revalidatePath("/planta/contratos");
+  redirect(`/planta/contratos/${id}?ok=cancelado`);
+}
+
+export async function reabrirSaldoAccion(id: number) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await reabrirSaldo(id, u.id);
+  if (!r.ok) redirect(`/planta/contratos/${id}?error=${encodeURIComponent(r.error)}`);
+  await revalorizarCosechas();
+  revalidatePath("/planta/contratos");
+  redirect(`/planta/contratos/${id}?ok=reabierto`);
 }

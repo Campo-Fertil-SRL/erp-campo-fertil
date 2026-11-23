@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.62.2 — Egresos: tildar renglones y sumar (2026-11-22)
+## v0.62.2 — Egresos: tildar y sumar · resumen de contratos · cancelar saldo (2026-11-23)
+- **Resumen de contratos por cereal** (FB-258): columnas en este orden: Pactado · Fijado · Entregado · Entregado sin contrato · **Total entregado** · **Precio ponderado** (US$/t: promedio de las fijaciones pesado por las toneladas fijadas) · Saldo a entregar.
+- **Cancelar el saldo de un contrato** (FB-259): en la ficha del contrato, «Cancelar saldo» (con motivo): el contrato queda con lo entregado, lo que faltaba ya no se espera, no recibe más entregas ni figura como pendiente en el egreso; estado «Saldo cancelado». «Reabrir saldo» lo deshace. Auditado.
 - **Tildar y sumar** (FB-257): la tabla de Planta → Egresos tiene una casilla en cada renglón (y una arriba para tildar todos); abajo aparece «Seleccionados: N» con la suma de kg netos, descargados, aplicados, declarados y flete. Además, como en Ingresos: «Columnas» (agregar: se entrega a, romaneo, patente, kg declarados, humedad, observaciones), orden por cualquier columna, vistas guardadas y fila de totales.
 
 ## v0.62.1 — Entregas aplicadas a cada fijación (2026-11-22)

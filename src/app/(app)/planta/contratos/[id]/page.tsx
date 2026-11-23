@@ -8,10 +8,10 @@ import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { resumenContratos } from "@/lib/planta/contratos";
-import { agregarFijacionAccion, anularContratoAccion, quitarFijacionAccion } from "../acciones";
+import { agregarFijacionAccion, anularContratoAccion, cancelarSaldoAccion, quitarFijacionAccion, reabrirSaldoAccion } from "../acciones";
 
-const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada." };
-const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"] } as const;
+const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto." };
+const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"], SALDO_CANCELADO: ["gray", "Saldo cancelado"] } as const;
 
 export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
@@ -37,9 +37,16 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {/* FB-259: saldo cancelado */}
+      {c.cancelado.gt(0) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm">
+          <span>Saldo cancelado el {c.fechaCancelacion ? fecha(c.fechaCancelacion) : "—"}: <b>{tn(c.cancelado)} t</b> que ya no se esperan{c.motivoCancelacion ? ` — ${c.motivoCancelacion}` : ""}. El contrato queda con lo entregado.</span>
+          {puede && <form action={reabrirSaldoAccion.bind(null, c.id)}><button className="btn-secundario !py-1 text-xs">Reabrir saldo</button></form>}
+        </div>
+      )}
       {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas pasan al contrato siguiente.</Aviso>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
+        <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`}{...(c.cancelado.gt(0) ? { detalle: `de ${tn(c.pactadoOriginal)} t: ${tn(c.cancelado)} t de saldo cancelado` } : {})} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
         <Kpi titulo="Entregado" valor={`${tn(c.entregado)} t`} detalle={`${c.entregas.length} entrega(s)`} />
         <Kpi titulo="Saldo a entregar" valor={`${tn(c.saldo)} t`} />
         <Kpi titulo="Fijado" valor={`${tn(c.fijado)} t`} detalle={c.sinFijar.gt(0) ? `${tn(c.sinFijar)} t a fijar` : "Todo fijado"} />
@@ -112,6 +119,12 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       </div>
       <p className="mt-2 text-xs text-gray-600">Se cuentan los kg aplicados en destino; si todavía no están, los descargados; si no, los netos que salieron de planta.</p>
 
+      {puede && c.cancelado.lte(0) && c.saldo.gt(0) && (
+        <form action={cancelarSaldoAccion.bind(null, c.id)} className="tarjeta mt-6 flex flex-wrap items-end gap-2 p-4">
+          <label className="block flex-1"><span className="etiqueta">Cancelar el saldo ({tn(c.saldo)} t): el contrato queda con lo entregado y no recibe más entregas</span><input name="motivo" className="input" placeholder="Motivo (ej. acordado con el comprador)" required /></label>
+          <button className="btn-secundario">Cancelar saldo</button>
+        </form>
+      )}
       {!anulado && tienePermiso(u, "planta.anular") && (
         <form action={anularContratoAccion.bind(null, c.id)} className="tarjeta mt-6 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el contrato (sus entregas pasan al contrato siguiente)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
