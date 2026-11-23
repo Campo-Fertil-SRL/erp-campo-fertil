@@ -8,10 +8,11 @@ export const metadata = { title: "Nueva labor" };
 
 export default async function NuevaLabor({ searchParams }: { searchParams: Promise<{ siembra?: string }> }) {
   await requerirPermisoPagina("labores.crear");
-  const [campanias, lotes, siembras, tipos, equipos, contratistas, insumos, depositos, stock] = await Promise.all([
+  const [campanias, campos, lotes, siembras, tipos, equipos, contratistas, insumos, depositos, stock] = await Promise.all([
     prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } }),
+    prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { lotes: { where: { activo: true }, select: { superficie: true } } } }),
     prisma.lote.findMany({ where: { activo: true }, include: { campo: true }, orderBy: [{ campoId: "asc" }, { nombre: "asc" }] }),
-    prisma.siembra.findMany({ where: { activo: true }, include: { cultivo: true }, orderBy: { nombre: "asc" } }),
+    prisma.siembra.findMany({ where: { activo: true }, include: { cultivo: true, lote: { select: { nombre: true, campoId: true } } }, orderBy: { nombre: "asc" } }),
     prisma.tipoLabor.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.equipo.findMany({ where: { activo: true, categoria: "OTRO" }, orderBy: { interno: "asc" } }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
@@ -24,19 +25,20 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
   const s = sp.siembra ? siembras.find((x) => x.id === Number(sp.siembra)) : undefined;
   return (
     <>
-      <Encabezado titulo="Nueva labor" subtitulo="Cada trabajo hecho en un lote: siembra, pulverización, fertilización, cosecha, labranza…" volver="/labores" />
+      <Encabezado titulo="Nueva labor" subtitulo="Cada trabajo hecho en un campo o lote: siembra, pulverización, fertilización, cosecha, labranza…" volver="/labores" />
       <GuiaLabores />
       <FormLabor
         campanias={campanias.map((c) => o(c.id, c.nombre))}
-        lotes={lotes.map((l) => ({ ...o(l.id, `${l.campo.nombre} · ${l.nombre}`), superficie: l.superficie?.toString() ?? "" }))}
-        siembras={siembras.map((x) => ({ ...o(x.id, x.cultivo.nombre), campaniaId: String(x.campaniaId), loteId: String(x.loteId), superficie: x.superficieSembrada.toString() }))}
+        campos={campos.map((c) => ({ ...o(c.id, c.nombre), superficie: (c.superficieTotal ?? c.lotes.reduce((a, l) => a + Number(l.superficie ?? 0), 0) ?? "").toString() }))}
+        lotes={lotes.map((l) => ({ ...o(l.id, l.nombre), campoId: String(l.campoId), superficie: l.superficie?.toString() ?? "" }))}
+        siembras={siembras.map((x) => ({ ...o(x.id, `${x.cultivo.nombre} · lote ${x.lote.nombre}`), campaniaId: String(x.campaniaId), loteId: String(x.loteId), campoId: String(x.lote.campoId), superficie: x.superficieSembrada.toString() }))}
         tipos={tipos.map((t) => o(t.id, t.nombre))}
         equipos={equipos.map((e) => o(e.id, `${e.interno} ${e.marca ?? ""} ${e.modelo ?? ""}`.trim()))}
         contratistas={contratistas.map((c) => o(c.id, c.razonSocial))}
         insumos={insumos.map((i) => ({ ...o(i.id, i.nombre), unidad: i.unidad.toLowerCase() }))}
         depositos={depositos.map((d) => o(d.id, d.nombre))}
         stock={Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, x.cantidad.toString()]))}
-        inicial={s ? { campaniaId: String(s.campaniaId), loteId: String(s.loteId), siembraId: String(s.id), hectareas: s.superficieSembrada.toString() } : {}}
+        inicial={s ? { campaniaId: String(s.campaniaId), campoId: String(s.lote.campoId), loteId: String(s.loteId), siembraId: String(s.id), hectareas: s.superficieSembrada.toString() } : {}}
       />
     </>
   );

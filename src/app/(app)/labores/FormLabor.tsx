@@ -6,8 +6,9 @@ import { crearLaborAccion } from "./acciones";
 type Op = { valor: string; etiqueta: string };
 interface Props {
   campanias: Op[];
-  lotes: (Op & { superficie: string })[];
-  siembras: (Op & { campaniaId: string; loteId: string; superficie: string })[];
+  campos: (Op & { superficie: string })[];
+  lotes: (Op & { campoId: string; superficie: string })[];
+  siembras: (Op & { campaniaId: string; loteId: string; campoId: string; superficie: string })[];
   tipos: Op[];
   equipos: Op[];
   contratistas: Op[];
@@ -26,14 +27,18 @@ export function FormLabor(p: Props) {
   const set = (k: string, val: string) =>
     setV((prev) => {
       const n = { ...prev, [k]: val };
-      if (k === "loteId" || k === "campaniaId") {
-        const s = p.siembras.filter((x) => x.campaniaId === n.campaniaId && x.loteId === n.loteId);
-        n.siembraId = s.length === 1 ? s[0].valor : "";
-        if (!prev.hectareas) n.hectareas = s[0]?.superficie ?? p.lotes.find((l) => l.valor === n.loteId)?.superficie ?? "";
+      // FB-264: campo obligatorio; lote opcional (de ese campo); el cultivo, de las siembras del lote o del campo
+      if (k === "campoId" && p.lotes.find((l) => l.valor === n.loteId)?.campoId !== val) n.loteId = "";
+      if (k === "campoId" || k === "loteId" || k === "campaniaId") {
+        const s = p.siembras.filter((x) => x.campaniaId === n.campaniaId && x.campoId === n.campoId && (!n.loteId || x.loteId === n.loteId));
+        n.siembraId = n.loteId && s.length === 1 ? s[0].valor : "";
+        if (!prev.hectareas || k !== "campaniaId") n.hectareas = (n.loteId ? s[0]?.superficie ?? p.lotes.find((l) => l.valor === n.loteId)?.superficie : p.campos.find((c) => c.valor === n.campoId)?.superficie) ?? "";
       }
+      if (k === "siembraId" && val) { const s = p.siembras.find((x) => x.valor === val); if (s) n.hectareas = s.superficie; }
       return n;
     });
-  const siembrasFiltradas = useMemo(() => p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.loteId === v.loteId), [p.siembras, v.campaniaId, v.loteId]);
+  const siembrasFiltradas = useMemo(() => p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === v.campoId && (!v.loteId || x.loteId === v.loteId)), [p.siembras, v.campaniaId, v.campoId, v.loteId]);
+  const lotesDelCampo = useMemo(() => p.lotes.filter((l) => l.campoId === v.campoId), [p.lotes, v.campoId]);
   const Sel = ({ k, label, lista, req, ayuda }: { k: string; label: string; lista: Op[]; req?: boolean; ayuda?: string }) => (
     <div>
       <label className="etiqueta">{label} {req && <span className="text-red-500">*</span>}</label>
@@ -60,17 +65,25 @@ export function FormLabor(p: Props) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
-          {Sel({ k: "loteId", label: "Lote", lista: p.lotes, req: true })}
+          {Sel({ k: "campoId", label: "Campo", lista: p.campos, req: true })}
+          <div>
+            <label className="etiqueta">Lote</label>
+            <select name="loteId" value={v.loteId ?? ""} onChange={(ev) => set("loteId", ev.target.value)} className={`input ${e.loteId ? "!border-red-400" : ""}`} disabled={!v.campoId}>
+              <option value="">— Todo el campo / sin lote —</option>
+              {lotesDelCampo.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+            </select>
+            {e.loteId ? <p className="mt-1 text-xs text-red-600">{e.loteId}</p> : <p className="mt-1 text-xs text-gray-500">Opcional. {v.campoId ? "" : "Elegí primero el campo."}</p>}
+          </div>
           <div>
             <label className="etiqueta">Siembra / cultivo</label>
             <select name="siembraId" value={v.siembraId ?? ""} onChange={(ev) => set("siembraId", ev.target.value)} className="input">
               <option value="">— Sin cultivo (ej. barbecho) —</option>
               {siembrasFiltradas.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
             </select>
-            <p className="mt-1 text-xs text-gray-500">Sin siembra, el costo queda en el lote/campaña (se puede prorratear como gasto).</p>
+            <p className="mt-1 text-xs text-gray-500">Si elegís el cultivo, la labor queda en su lote. Sin cultivo, el costo queda en el campo / lote de la campaña.</p>
           </div>
           {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se propone la superficie sembrada o del lote." })}
+          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se propone la superficie sembrada, del lote o del campo." })}
         </div>
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">
