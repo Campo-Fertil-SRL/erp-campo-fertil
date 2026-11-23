@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.67.1 — Rendimientos en pesos o dólares (2026-11-23)
+- **Rendimientos y resultados** (FB-276): botones «Ver en: $ Pesos / US$ Dólares». En dólares, todo (insumos, labores, maquinaria, gastos, transporte, ingreso, costo/ha, costo/t y margen, por lote, cultivo y campo) se pasa con el dólar de la fecha de cada movimiento; lo cargado con dólar divisa (servicio por ha, insumos a mano, gastos en US$) usa ese importe en dólares. Si falta el dólar de alguna fecha, avisa.
+
 ## v0.67.0 — Gastos agrícolas: moneda, ciclo y varios cultivos (2026-11-23)
 - **Moneda del gasto** (FB-274): el importe se carga en **$ o US$**. En dólares aparece la **cotización** (dólar divisa venta del día del gasto, o el último anterior; se puede cambiar) y se reparte en pesos. En el listado y la ficha se ve el importe en dólares y el dólar usado; el estado de resultados en dólares usa ese importe.
 - **Campaña = ciclo y varios cultivos** (FB-275): la campaña se elige como **2026/2027** y se **tildan los cultivos** entre los que se reparte (sin tildar ninguno, todos los de la campaña). Los gastos ya cargados quedan con el ciclo y el cultivo de su campaña. El listado de gastos filtra por ciclo.
