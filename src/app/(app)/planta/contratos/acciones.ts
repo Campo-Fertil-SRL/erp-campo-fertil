@@ -90,3 +90,10 @@ export async function anularLiquidacionAccion(id: number, contratoId: number, f:
   revalidatePath("/planta/contratos");
   redirect(`/planta/contratos/${contratoId}${r.ok ? "?ok=liquidacionAnulada" : `?error=${encodeURIComponent(r.error)}`}`);
 }
+
+/** FB-265: desde Liquidaciones del comprador, ir a cargar una en la ficha del contrato elegido. */
+export async function irALiquidarAccion(f: FormData) {
+  await requerirPermiso("planta.editar");
+  const id = Number(f.get("contratoId"));
+  redirect(Number.isInteger(id) && id > 0 ? `/planta/contratos/${id}?liquidar=1#liquidaciones` : "/planta/liquidaciones");
+}
