@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.64.1 — Labor: hectáreas sembradas del cultivo (2026-11-23)
+## v0.65.0 — Labor por valor/ha en pesos o dólares (2026-11-23)
+- **Servicio de la labor por valor/ha** (FB-270): en Nueva labor, «Valor por ha del servicio» en **US$/ha o $/ha** y la **fecha de compra**. Al guardar se multiplica por las hectáreas y se usa el **dólar divisa** (BNA) de esa fecha (o el último anterior) para pasarlo a pesos si es en dólares, o a dólares si es en pesos. Si no hay dólar divisa cargado a esa fecha, avisa. Se sigue pudiendo cargar el costo total en pesos. En la ficha se ve la cuenta (ha × valor, fecha de compra y dólar usado) y el estado de resultados en dólares usa ese mismo importe. Migración aditiva.
 - **Hectáreas de la labor** (FB-269): al elegir la campaña y el campo (sin lote), se proponen las **ha sembradas de ese cultivo en ese campo** (la suma de sus lotes sembrados en la campaña), no la superficie total del campo. Con lote, las sembradas de ese lote. Si el campo no tiene siembras en la campaña, la superficie del campo.
 
 ## v0.64.0 — Labor: insumos a mano · campos y cultivo de la campaña (2026-11-23)

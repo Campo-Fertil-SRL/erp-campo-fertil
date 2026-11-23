@@ -86,3 +86,28 @@ describe("FB-268: insumos de la labor cargados a mano", () => {
     expect([String(e.campos[0].lineas.herbicida.ars), String(e.campos[0].lineas.semilla.ars)]).toEqual(["1200000", "3000000"]);
   });
 });
+
+describe("FB-270: servicio de la labor por valor/ha en pesos o dólares", () => {
+  it("usa el dólar divisa de la fecha de compra para pesificar o dolarizar", async () => {
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Siembra" }, create: { nombre: "Siembra" }, update: {} });
+    const base = { fecha: "2026-11-05", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", insumos: [] };
+    // Sin dólar divisa a esa fecha: no deja guardar
+    expect(await crearLabor({ ...base, precioHa: "20", monedaPrecio: "USD", fechaPrecio: "2026-10-01" }, u)).toMatchObject({ ok: false, errores: { fechaPrecio: expect.stringMatching(/dólar divisa/) } });
+    await prisma.cotizacion.createMany({ data: [
+      { tipo: "DOLAR_DIVISA", fecha: new Date("2026-10-01T00:00:00Z"), valor: "1500", fuente: "MANUAL" },
+      { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-03T00:00:00Z"), valor: "1600", fuente: "MANUAL" },
+      { tipo: "DOLAR", fecha: new Date("2026-10-01T00:00:00Z"), valor: "1550", fuente: "MANUAL" },
+    ] });
+    // US$ 20/ha × 100 ha, comprado el 01/10 (divisa 1.500) → $ 3.000.000 y US$ 2.000
+    const r1 = await crearLabor({ ...base, precioHa: "20", monedaPrecio: "USD", fechaPrecio: "2026-10-01" }, u);
+    const l1 = await prisma.labor.findUniqueOrThrow({ where: { id: (r1 as { id: number }).id } });
+    expect([String(l1.costoServicio), String(l1.costoServicioUsd), String(l1.dolarPrecio), String(l1.costoTotal)]).toEqual(["3000000", "2000", "1500", "3000000"]);
+    // $ 32.000/ha × 100 ha, sin fecha de compra (usa la de la labor, 05/11: divisa del 03/11 = 1.600) → US$ 2.000
+    const r2 = await crearLabor({ ...base, precioHa: "32.000", monedaPrecio: "ARS" }, u);
+    const l2 = await prisma.labor.findUniqueOrThrow({ where: { id: (r2 as { id: number }).id } });
+    expect([String(l2.costoServicio), String(l2.costoServicioUsd), String(l2.dolarPrecio)]).toEqual(["3200000", "2000", "1600"]);
+  });
+});

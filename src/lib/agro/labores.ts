@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { consumirTx, devolverTx } from "./stock";
+import { cargarTabla } from "../cotizaciones";
 
 export interface LineaInsumo {
   articuloId: string;
@@ -25,6 +26,10 @@ export interface EntradaLabor {
   hectareas: string;
   horas?: string;
   costoServicio?: string;
+  /** FB-270: servicio por valor/ha, en pesos o dólares, con la fecha de compra (para el dólar divisa) */
+  precioHa?: string;
+  monedaPrecio?: string;
+  fechaPrecio?: string;
   combustibleLitros?: string;
   observaciones?: string;
   insumos: LineaInsumo[];
@@ -56,6 +61,26 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
   if (Number.isNaN(horas) || (horas ?? 0) < 0) e.horas = "Inválido";
   if (Number.isNaN(costo) || (costo ?? 0) < 0) e.costoServicio = "Inválido";
   if (Number.isNaN(litros) || (litros ?? 0) < 0) e.combustibleLitros = "Inválido";
+  // FB-270: valor por ha (pesos o dólares) × ha, con el dólar divisa de la fecha de compra
+  const precioHa = num(x.precioHa);
+  const monedaPrecio = x.monedaPrecio === "USD" ? "USD" : "ARS";
+  const fechaPrecio = x.fechaPrecio?.trim() || x.fecha;
+  let valorHa: { precioHa: string; monedaPrecio: string; fechaPrecio: Date; dolarPrecio: string; costoServicio: string; costoServicioUsd: string } | null = null;
+  if (Number.isNaN(precioHa) || (precioHa ?? 0) < 0) e.precioHa = "Inválido";
+  else if (precioHa) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaPrecio)) e.fechaPrecio = "Fecha de compra inválida";
+    else if (ha && !Number.isNaN(ha)) {
+      const f = new Date(`${fechaPrecio}T00:00:00Z`);
+      const dol = (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", f);
+      if (!dol) e.fechaPrecio = "No hay dólar divisa cargado a esa fecha (cargalo en Cotizaciones)";
+      else {
+        const total = new Decimal(precioHa).mul(ha);
+        const ars = monedaPrecio === "USD" ? total.mul(dol.valor) : total;
+        const usd = monedaPrecio === "USD" ? total : total.div(dol.valor);
+        valorHa = { precioHa: String(precioHa), monedaPrecio, fechaPrecio: f, dolarPrecio: dol.valor.toString(), costoServicio: ars.toDecimalPlaces(2).toString(), costoServicioUsd: usd.toDecimalPlaces(2).toString() };
+      }
+    }
+  }
   const lineas: { articuloId: number; depositoId: number; cantidad: string }[] = [];
   x.insumos.forEach((l, i) => {
     if (!l.articuloId && !l.cantidad && !l.dosisHa) return;
@@ -104,7 +129,8 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       const labor = await tx.labor.create({
         data: {
           fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
-          contratistaId: ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: String(costo ?? 0),
+          contratistaId: ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? String(costo ?? 0),
+          ...(valorHa ? { precioHa: valorHa.precioHa, monedaPrecio: valorHa.monedaPrecio, fechaPrecio: valorHa.fechaPrecio, dolarPrecio: valorHa.dolarPrecio, costoServicioUsd: valorHa.costoServicioUsd } : {}),
           combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false,
         },
       });
@@ -116,7 +142,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       // FB-268: los cargados a mano suman al costo de insumos (sin tocar el stock)
       if (manuales.length) await tx.insumoManualLabor.createMany({ data: manuales.map((m) => ({ ...m, laborId: labor.id })) });
       for (const m of manuales) costoInsumos = costoInsumos.add(m.importe);
-      const total = costoInsumos.add(costo ?? 0);
+      const total = costoInsumos.add(valorHa?.costoServicio ?? costo ?? 0);
       await tx.labor.update({ where: { id: labor.id }, data: { costoInsumos: costoInsumos.toString(), costoTotal: total.toString() } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "labores", registroId: labor.id, despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas, insumosManuales: manuales } }, tx);
       return labor.id;

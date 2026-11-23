@@ -27,7 +27,7 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
   }
   const r = await crearLabor({
     fecha: g("fecha"), campaniaId: g("campaniaId"), campoId: g("campoId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
-    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"),
+    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"),
     combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos, insumosManuales,
   }, u.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
