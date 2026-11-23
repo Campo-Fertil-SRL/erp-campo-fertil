@@ -289,13 +289,15 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     porCampo.get(campoId)!.push(item("flete", importe, v.fecha, detalle, tabla, { href: `/viajes/${v.id}`, ...(sid ? tagDe(sid) : {}) }));
   }
 
+  // FB-271: si el importe en dólares se guardó (dólar divisa de la fecha de compra), se usa ese
+  const conUsd = (usd: { toString(): string } | null, it: ItemAgro): ItemAgro => (usd ? { ...it, usd: d(usd) } : it);
   type LaborCompleta = (typeof siembras)[number]["labores"][number];
   const itemsDeLabor = (l: LaborCompleta, nombre: string, tag: Partial<ItemAgro>, avisos: string[]): ItemAgro[] => {
     const res: ItemAgro[] = [];
     const hrefL = `/labores/${l.id}`;
     for (const m of l.consumos) res.push(item(lineaDeArticulo(m.articulo.categoria), d(m.costoTotal).abs(), l.fecha, `${m.articulo.nombre} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
     // FB-268: insumos cargados a mano en la labor (no salen del stock)
-    for (const m of l.insumosManuales) res.push(item(lineaDeArticulo(m.categoria), d(m.importe), l.fecha, `${m.descripcion}${m.cantidad ? ` · ${d(m.cantidad).toString()} ${m.unidad ?? ""}`.trimEnd() : ""} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre}; cargado a mano)`, tabla, { href: hrefL, ...tag }));
+    for (const m of l.insumosManuales) res.push(conUsd(m.importeUsd, item(lineaDeArticulo(m.categoria), d(m.importe), l.fecha, `${m.descripcion}${m.cantidad ? ` · ${d(m.cantidad).toString()} ${m.unidad ?? ""}`.trimEnd() : ""} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre}; cargado a mano)`, tabla, { href: hrefL, ...tag })));
     for (const cc of l.cargasCombustible) res.push(item("combustible", d(cc.importe), cc.fecha, `${d(cc.litros).toString()} l (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
     const linea = lineaDeLabor(l.tipoLabor.nombre) ?? (l.contratistaId ? "serviciosTerceros" : "otros");
     let servicio = d(l.costoServicio), detalle = `${l.tipoLabor.nombre} ${fmt(l.fecha)} · ${d(l.hectareas).toString()} ha${l.contratista ? ` · ${l.contratista.razonSocial}` : ""} (${nombre})`;

@@ -38,7 +38,9 @@ export interface EntradaLabor {
   esDemo?: boolean;
 }
 
-export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; importe: string }
+/** FB-268/271: insumo cargado a mano: valor por ha o total, en pesos o dólares, con la fecha de compra (dólar divisa) */
+export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; valor?: string; modo?: string; fechaCompra?: string; importe?: string }
+export const MODOS_INSUMO_MANUAL: Record<string, string> = { USD_HA: "US$/ha", ARS_HA: "$/ha", USD: "US$ total", ARS: "$ total" };
 export const CATEGORIAS_INSUMO_MANUAL: Record<string, string> = { SEMILLA: "Semilla", FERTILIZANTE: "Fertilizante", HERBICIDA: "Herbicida / fitosanitario", OTRO: "Otro" };
 type Errores = Record<string, string>;
 const num = (v: string | undefined) => {
@@ -91,15 +93,33 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     if (!art || !dep || cant === null || Number.isNaN(cant) || cant <= 0) e[`insumo${i}`] = "Completá insumo, depósito y cantidad (o dosis por ha)";
     else lineas.push({ articuloId: art, depositoId: dep, cantidad: String(cant) });
   });
-  const manuales: { descripcion: string; categoria: string; cantidad: string | null; unidad: string | null; importe: string }[] = [];
-  (x.insumosManuales ?? []).forEach((l, i) => {
-    if (!l.descripcion?.trim() && !l.importe?.trim() && !l.cantidad?.trim()) return;
-    const imp = num(l.importe), cant = num(l.cantidad);
-    if (!l.descripcion?.trim()) e[`manual${i}`] = "Escribí qué insumo es";
-    else if (imp === null || Number.isNaN(imp) || imp <= 0) e[`manual${i}`] = "Cargá el importe total ($)";
-    else if (Number.isNaN(cant) || (cant ?? 0) < 0) e[`manual${i}`] = "Cantidad inválida";
-    else manuales.push({ descripcion: l.descripcion.trim().slice(0, 200), categoria: CATEGORIAS_INSUMO_MANUAL[l.categoria] ? l.categoria : "OTRO", cantidad: cant === null ? null : String(cant), unidad: l.unidad?.trim().slice(0, 20) || null, importe: String(imp) });
-  });
+  type Manual = { descripcion: string; categoria: string; cantidad: string | null; unidad: string | null; importe: string; valor: string; moneda: string; porHa: boolean; fechaCompra: Date | null; dolar: string | null; importeUsd: string | null };
+  const manuales: Manual[] = [];
+  let tablaDivisa: Awaited<ReturnType<typeof cargarTabla>> | null = null;
+  const divisa = async (f: Date) => (tablaDivisa ??= await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", f);
+  for (const [i, l] of (x.insumosManuales ?? []).entries()) {
+    const valorTxt = l.valor ?? l.importe ?? "";
+    if (!l.descripcion?.trim() && !valorTxt.trim() && !l.cantidad?.trim()) continue;
+    const val = num(valorTxt), cant = num(l.cantidad);
+    const modo = MODOS_INSUMO_MANUAL[l.modo ?? ""] ? l.modo! : "ARS";
+    const porHa = modo.endsWith("_HA"), moneda = modo.startsWith("USD") ? "USD" : "ARS";
+    const fc = l.fechaCompra?.trim() || x.fecha;
+    if (!l.descripcion?.trim()) { e[`manual${i}`] = "Escribí qué insumo es"; continue; }
+    if (val === null || Number.isNaN(val) || val <= 0) { e[`manual${i}`] = "Cargá el valor"; continue; }
+    if (Number.isNaN(cant) || (cant ?? 0) < 0) { e[`manual${i}`] = "Cantidad inválida"; continue; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fc)) { e[`manual${i}`] = "Fecha de compra inválida"; continue; }
+    if (porHa && (!ha || Number.isNaN(ha))) continue; // ya marcado en hectáreas
+    const fecha = new Date(`${fc}T00:00:00Z`);
+    const dol = await divisa(fecha);
+    if (moneda === "USD" && !dol) { e[`manual${i}`] = `No hay dólar divisa cargado a la fecha de compra (${fc.split("-").reverse().join("/")}): cargalo en Cotizaciones`; continue; }
+    const total = new Decimal(val).mul(porHa ? ha! : 1);
+    const ars = moneda === "USD" ? total.mul(dol!.valor) : total;
+    const usd = moneda === "USD" ? total : dol ? total.div(dol.valor) : null;
+    manuales.push({
+      descripcion: l.descripcion.trim().slice(0, 200), categoria: CATEGORIAS_INSUMO_MANUAL[l.categoria] ? l.categoria : "OTRO", cantidad: cant === null ? null : String(cant), unidad: l.unidad?.trim().slice(0, 20) || null,
+      importe: ars.toDecimalPlaces(2).toString(), valor: String(val), moneda, porHa, fechaCompra: fecha, dolar: dol ? dol.valor.toString() : null, importeUsd: usd ? usd.toDecimalPlaces(2).toString() : null,
+    });
+  }
   if (Object.keys(e).length) return { ok: false, errores: e };
 
   try {

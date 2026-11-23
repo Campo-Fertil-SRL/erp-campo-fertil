@@ -995,14 +995,21 @@ model Labor {
 
 /// FB-268: insumos de una labor cargados a mano (sin pasar por el stock: no descuentan nada del depósito)
 model InsumoManualLabor {
-  id          Int      @id @default(autoincrement())
-  laborId     Int      @map("labor_id")
-  labor       Labor    @relation(fields: [laborId], references: [id], onDelete: Cascade)
+  id          Int       @id @default(autoincrement())
+  laborId     Int       @map("labor_id")
+  labor       Labor     @relation(fields: [laborId], references: [id], onDelete: Cascade)
   descripcion String
   categoria   String // SEMILLA | FERTILIZANTE | HERBICIDA | OTRO (define la línea del estado de resultados)
-  cantidad    Decimal? @db.Decimal(14, 3)
+  cantidad    Decimal?  @db.Decimal(14, 3)
   unidad      String?
-  importe     Decimal  @db.Decimal(14, 2)
+  importe     Decimal   @db.Decimal(14, 2) // en pesos
+  /// FB-271: cómo se cargó: valor por ha o total, en pesos o dólares, con la fecha de compra (dólar divisa)
+  valor       Decimal?  @db.Decimal(14, 2)
+  moneda      String? // ARS | USD
+  porHa       Boolean?  @map("por_ha")
+  fechaCompra DateTime? @map("fecha_compra") @db.Date
+  dolar       Decimal?  @db.Decimal(14, 4)
+  importeUsd  Decimal?  @map("importe_usd") @db.Decimal(14, 2)
 
   @@index([laborId])
   @@map("insumos_manuales_labor")

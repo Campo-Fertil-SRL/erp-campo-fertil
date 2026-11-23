@@ -56,8 +56,15 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
         {/* FB-268: cargados a mano (no salen del stock) */}
         {l.insumosManuales.length > 0 && (
           <table className="tabla mb-3">
-            <thead><tr><th>Insumo (cargado a mano)</th><th>Tipo</th><th className="text-right">Cantidad</th><th className="text-right">Importe</th></tr></thead>
-            <tbody>{l.insumosManuales.map((m) => <tr key={m.id}><td>{m.descripcion}</td><td>{CATEGORIAS_INSUMO_MANUAL[m.categoria] ?? m.categoria}</td><td className="text-right">{m.cantidad ? `${num(Number(m.cantidad))} ${m.unidad ?? ""}` : "—"}</td><td className="text-right">{pesos(m.importe)}</td></tr>)}</tbody>
+            <thead><tr><th>Insumo (cargado a mano)</th><th>Tipo</th><th className="text-right">Cantidad</th><th>Valor</th><th>Fecha de compra · dólar divisa</th><th className="text-right">US$</th><th className="text-right">Importe</th></tr></thead>
+            <tbody>{l.insumosManuales.map((m) => (
+              <tr key={m.id}>
+                <td>{m.descripcion}</td><td>{CATEGORIAS_INSUMO_MANUAL[m.categoria] ?? m.categoria}</td><td className="text-right">{m.cantidad ? `${num(Number(m.cantidad))} ${m.unidad ?? ""}` : "—"}</td>
+                <td className="whitespace-nowrap">{m.valor ? `${m.moneda === "USD" ? "US$" : "$"} ${num(Number(m.valor))}${m.porHa ? "/ha" : " total"}` : "—"}</td>
+                <td className="whitespace-nowrap text-xs">{m.fechaCompra ? fecha(m.fechaCompra) : "—"}{m.dolar ? ` · $ ${num(Number(m.dolar))}` : ""}</td>
+                <td className="text-right">{m.importeUsd ? num(Number(m.importeUsd)) : "—"}</td><td className="text-right">{pesos(m.importe)}</td>
+              </tr>
+            ))}</tbody>
           </table>
         )}
         {consumos.length === 0 ? (l.insumosManuales.length ? null : <p className="text-sm text-gray-500">Sin insumos.</p>) : (

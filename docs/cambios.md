@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.65.1 — Insumos de la labor en pesos o dólares (2026-11-23)
+- **Insumos cargados a mano** (FB-271): igual que el servicio, cada insumo se carga con su **valor** en **US$/ha, $/ha, US$ total o $ total** y la **fecha de compra**. Al guardar se usa el dólar divisa de esa fecha para pasarlo a pesos (o a dólares). Mientras se escribe se ve la cuenta (ha × valor). En la ficha de la labor: valor, fecha de compra, dólar usado, US$ y pesos; el estado de resultados en dólares usa ese importe. Migración aditiva.
+
 ## v0.65.0 — Labor por valor/ha en pesos o dólares (2026-11-23)
 - **Servicio de la labor por valor/ha** (FB-270): en Nueva labor, «Valor por ha del servicio» en **US$/ha o $/ha** y la **fecha de compra**. Al guardar se multiplica por las hectáreas y se usa el **dólar divisa** (BNA) de esa fecha (o el último anterior) para pasarlo a pesos si es en dólares, o a dólares si es en pesos. Si no hay dólar divisa cargado a esa fecha, avisa. Se sigue pudiendo cargar el costo total en pesos. En la ficha se ve la cuenta (ha × valor, fecha de compra y dólar usado) y el estado de resultados en dólares usa ese mismo importe. Migración aditiva.
 - **Hectáreas de la labor** (FB-269): al elegir la campaña y el campo (sin lote), se proponen las **ha sembradas de ese cultivo en ese campo** (la suma de sus lotes sembrados en la campaña), no la superficie total del campo. Con lote, las sembradas de ese lote. Si el campo no tiene siembras en la campaña, la superficie del campo.

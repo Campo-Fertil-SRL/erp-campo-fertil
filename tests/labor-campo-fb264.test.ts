@@ -72,7 +72,7 @@ describe("FB-268: insumos de la labor cargados a mano", () => {
     const s1 = await prisma.siembra.create({ data: { nombre: "s1", campaniaId: camp.id, loteId: l1.id, cultivoId: soja.id, superficieSembrada: "100" } });
     const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Pulverización" }, create: { nombre: "Pulverización" }, update: {} });
     const base = { fecha: "2026-11-01", campaniaId: String(camp.id), campoId: String(a.id), loteId: String(l1.id), tipoLaborId: String(tipo.id), hectareas: "100", costoServicio: "500000", insumos: [] };
-    expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "Glifosato", categoria: "HERBICIDA", importe: "" }] }, u)).toMatchObject({ ok: false, errores: { manual0: expect.stringMatching(/importe/) } });
+    expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "Glifosato", categoria: "HERBICIDA", importe: "" }] }, u)).toMatchObject({ ok: false, errores: { manual0: expect.stringMatching(/valor/) } });
     const r = await crearLabor({ ...base, insumosManuales: [
       { descripcion: "Glifosato", categoria: "HERBICIDA", cantidad: "200", unidad: "l", importe: "1.200.000" },
       { descripcion: "Semilla soja", categoria: "SEMILLA", importe: "3000000" },
@@ -109,5 +109,30 @@ describe("FB-270: servicio de la labor por valor/ha en pesos o dólares", () => 
     const r2 = await crearLabor({ ...base, precioHa: "32.000", monedaPrecio: "ARS" }, u);
     const l2 = await prisma.labor.findUniqueOrThrow({ where: { id: (r2 as { id: number }).id } });
     expect([String(l2.costoServicio), String(l2.costoServicioUsd), String(l2.dolarPrecio)]).toEqual(["3200000", "2000", "1600"]);
+  });
+});
+
+describe("FB-271: insumos a mano por valor/ha o total, en pesos o dólares", () => {
+  it("usa el dólar divisa de la fecha de compra de cada insumo", async () => {
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Pulverización" }, create: { nombre: "Pulverización" }, update: {} });
+    const base = { fecha: "2026-11-05", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", insumos: [] };
+    expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "Glifosato", categoria: "HERBICIDA", valor: "8", modo: "USD_HA", fechaCompra: "2026-09-01" }] }, u)).toMatchObject({ ok: false, errores: { manual0: expect.stringMatching(/dólar divisa/) } });
+    await prisma.cotizacion.createMany({ data: [
+      { tipo: "DOLAR_DIVISA", fecha: new Date("2026-09-01T00:00:00Z"), valor: "1400", fuente: "MANUAL" },
+      { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-04T00:00:00Z"), valor: "1600", fuente: "MANUAL" },
+    ] });
+    const r = await crearLabor({ ...base, insumosManuales: [
+      { descripcion: "Glifosato", categoria: "HERBICIDA", valor: "8", modo: "USD_HA", fechaCompra: "2026-09-01" }, // 8 × 100 = US$ 800 × 1.400 = $ 1.120.000
+      { descripcion: "Fertilizante", categoria: "FERTILIZANTE", valor: "3.200.000", modo: "ARS" }, // $ total, compra = fecha labor (divisa 1.600) → US$ 2.000
+      { descripcion: "Coadyuvante", categoria: "OTRO", valor: "1000", modo: "ARS_HA", fechaCompra: "2026-11-04" }, // $ 100.000 → US$ 62,50
+    ] }, u);
+    const lab = await prisma.labor.findUniqueOrThrow({ where: { id: (r as { id: number }).id }, include: { insumosManuales: { orderBy: { id: "asc" } } } });
+    expect(lab.insumosManuales.map((m) => [String(m.importe), String(m.importeUsd), String(m.dolar), m.porHa, m.moneda])).toEqual([
+      ["1120000", "800", "1400", true, "USD"], ["3200000", "2000", "1600", false, "ARS"], ["100000", "62.5", "1600", true, "ARS"],
+    ]);
+    expect(String(lab.costoInsumos)).toBe("4420000");
   });
 });

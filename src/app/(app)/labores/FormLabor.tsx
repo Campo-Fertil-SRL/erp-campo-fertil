@@ -58,6 +58,14 @@ export function FormLabor(p: Props) {
     const m = (v.monedaPrecio ?? "USD") === "USD" ? "US$" : "$";
     return `${h.toLocaleString("es-AR")} ha × ${m} ${p0.toLocaleString("es-AR")} = ${m} ${(p0 * h).toLocaleString("es-AR", { maximumFractionDigits: 2 })} (al guardar se calcula con el dólar divisa)`;
   })();
+  const totalInsumo = (i: number) => {
+    const n = (t: string | undefined) => { const x = (t ?? "").trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x); };
+    const val = n(ins[`val_${i}`]), modo = ins[`modo_${i}`] ?? "USD_HA", h = n(v.hectareas);
+    if (!val) return "";
+    const m = modo.startsWith("USD") ? "US$" : "$";
+    if (!modo.endsWith("_HA")) return `Total ${m} ${val.toLocaleString("es-AR")}`;
+    return h ? `${h.toLocaleString("es-AR")} ha × ${m} ${val.toLocaleString("es-AR")} = ${m} ${(val * h).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : "Cargá las hectáreas";
+  };
   const cultivoCampania = p.campanias.find((c) => c.valor === v.campaniaId)?.cultivo ?? "";
   const lotesDelCampo = useMemo(() => p.lotes.filter((l) => l.campoId === v.campoId), [p.lotes, v.campoId]);
   const Sel = ({ k, label, lista, req, ayuda }: { k: string; label: string; lista: Op[]; req?: boolean; ayuda?: string }) => (
@@ -154,19 +162,29 @@ export function FormLabor(p: Props) {
       {/* FB-268: insumos cargados a mano (no tocan el stock ni otros módulos) */}
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Insumos usados (carga manual)</legend>
-        <p className="mb-2 text-xs text-gray-500">Semilla, fertilizante, agroquímicos… con lo que costó. No descuenta nada del stock: solo suma al costo de la labor.</p>
+        <p className="mb-2 text-xs text-gray-500">Semilla, fertilizante, agroquímicos… con lo que costó: valor por ha o total, en pesos o dólares, y la fecha de compra (con el dólar divisa de esa fecha se pasa a pesos o a dólares). No descuenta nada del stock: solo suma al costo de la labor.</p>
         <div className="space-y-2">
           {manuales.map((i, n) => (
-            <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1.3fr_0.8fr_0.8fr_1fr_auto]">
+            <div key={i} className="grid gap-2 rounded-md border border-gray-200 p-2 sm:grid-cols-2 lg:grid-cols-[2fr_1.3fr_0.7fr_0.7fr]">
               <input name={`man_desc_${i}`} placeholder="Insumo (ej. Glifosato)" className="input" />
               <select name={`man_cat_${i}`} className="input" defaultValue="HERBICIDA">
                 <option value="SEMILLA">Semilla</option><option value="FERTILIZANTE">Fertilizante</option><option value="HERBICIDA">Herbicida / fitosanitario</option><option value="OTRO">Otro</option>
               </select>
               <input name={`man_cant_${i}`} inputMode="decimal" placeholder="Cantidad" className="input" />
               <input name={`man_uni_${i}`} placeholder="Unidad (l, kg…)" className="input" />
-              <input name={`man_imp_${i}`} inputMode="decimal" placeholder="Importe total $" className="input" />
-              <button type="button" className="btn-secundario" aria-label="Quitar insumo" onClick={() => setManuales(manuales.filter((x) => x !== i))}>✕</button>
-              {e[`manual${n}`] && <p className="text-xs text-red-600 sm:col-span-6">{e[`manual${n}`]}</p>}
+              {/* FB-271: valor por ha o total, en pesos o dólares, con la fecha de compra */}
+              <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+                <input name={`man_val_${i}`} inputMode="decimal" placeholder="Valor" className="input" value={ins[`val_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`val_${i}`]: ev.target.value })} />
+                <select name={`man_modo_${i}`} className="input w-32" value={ins[`modo_${i}`] ?? "USD_HA"} onChange={(ev) => setIns({ ...ins, [`modo_${i}`]: ev.target.value })}>
+                  <option value="USD_HA">US$/ha</option><option value="ARS_HA">$/ha</option><option value="USD">US$ total</option><option value="ARS">$ total</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-gray-600">Fecha de compra
+                <input name={`man_fecha_${i}`} type="date" className="input" value={ins[`fecha_${i}`] ?? v.fecha ?? ""} onChange={(ev) => setIns({ ...ins, [`fecha_${i}`]: ev.target.value })} />
+              </label>
+              <p className="self-center text-xs text-gray-500 lg:col-span-1">{totalInsumo(i)}</p>
+              <button type="button" className="btn-secundario justify-self-end" aria-label="Quitar insumo" onClick={() => setManuales(manuales.filter((x) => x !== i))}>✕</button>
+              {e[`manual${n}`] && <p className="text-xs text-red-600 sm:col-span-2 lg:col-span-4">{e[`manual${n}`]}</p>}
             </div>
           ))}
         </div>
