@@ -11,7 +11,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
   const u = await requerirPermisoPagina("labores.ver");
   const id = Number((await params).id);
   const l = Number.isInteger(id)
-    ? await prisma.labor.findUnique({ where: { id }, include: { campania: true, lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true, deposito: true }, orderBy: { id: "asc" } } } })
+    ? await prisma.labor.findUnique({ where: { id }, include: { campania: true, campo: true, lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true, deposito: true }, orderBy: { id: "asc" } } } })
     : null;
   if (!l) notFound();
   const ok = (await searchParams).ok;
@@ -19,7 +19,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
   const ha = Number(l.hectareas);
   return (
     <>
-      <Encabezado titulo={`${l.tipoLabor.nombre} · ${l.lote.campo.nombre} ${l.lote.nombre}`} subtitulo={`${fecha(l.fecha)} · campaña ${l.campania.nombre}${l.siembra ? ` · ${l.siembra.cultivo.nombre}` : ""}`} volver="/labores">
+      <Encabezado titulo={`${l.tipoLabor.nombre} · ${l.campo?.nombre ?? l.lote?.campo.nombre ?? ""}${l.lote ? ` ${l.lote.nombre}` : " (todo el campo)"}`} subtitulo={`${fecha(l.fecha)} · campaña ${l.campania.nombre}${l.siembra ? ` · ${l.siembra.cultivo.nombre}` : ""}`} volver="/labores">
         {l.anulada && <Insignia color="red">Anulada</Insignia>}
       </Encabezado>
       {ok === "1" && <Aviso>Labor registrada. Los insumos se descontaron del stock.</Aviso>}

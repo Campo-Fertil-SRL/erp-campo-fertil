@@ -30,7 +30,7 @@ export default async function Labores({ searchParams }: { searchParams: Promise<
   const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
   const where = { ...(campaniaId ? { campaniaId } : {}), ...(sp.anuladas ? {} : { anulada: false }) };
   const [labores, tot] = await Promise.all([
-    prisma.labor.findMany({ where, include: { lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true }, orderBy: { fecha: "desc" }, take: 300 }),
+    prisma.labor.findMany({ where, include: { campo: true, lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true }, orderBy: { fecha: "desc" }, take: 300 }),
     prisma.labor.aggregate({ where: { ...where, anulada: false }, _sum: { hectareas: true, costoInsumos: true, costoServicio: true, costoTotal: true } }),
   ]);
   return (
@@ -53,7 +53,7 @@ export default async function Labores({ searchParams }: { searchParams: Promise<
           id: l.id, clase: l.anulada ? "opacity-50" : undefined,
           celdas: {
             fecha: cel(<Link className="whitespace-nowrap text-marca-700 hover:underline" href={`/labores/${l.id}`}>{fecha(l.fecha)}</Link>, l.fecha),
-            labor: cel(l.tipoLabor.nombre), campo: cel(l.lote.campo.nombre), lote: cel(`${l.lote.campo.nombre} · ${l.lote.nombre}`),
+            labor: cel(l.tipoLabor.nombre), campo: cel(l.campo?.nombre ?? l.lote?.campo.nombre ?? "—"), lote: cel(l.lote ? `${l.lote.campo.nombre} · ${l.lote.nombre}` : "Todo el campo"),
             cultivo: cel(l.siembra?.cultivo.nombre ?? "—", l.siembra?.cultivo.nombre ?? null),
             quien: cel(l.contratista?.razonSocial ?? l.equipo?.interno ?? l.operador ?? "—", l.contratista?.razonSocial ?? l.equipo?.interno ?? l.operador ?? null),
             operador: cel(l.operador ?? "—", l.operador), horas: cel(num(l.horas), l.horas), litros: cel(num(l.combustibleLitros), l.combustibleLitros),

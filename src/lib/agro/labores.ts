@@ -15,7 +15,8 @@ export interface LineaInsumo {
 export interface EntradaLabor {
   fecha: string;
   campaniaId: string;
-  loteId: string;
+  campoId?: string; // FB-264: obligatorio (si no viene, se toma el del lote)
+  loteId?: string; // opcional: sin lote, la labor es del campo entero
   siembraId?: string;
   tipoLaborId: string;
   equipoId?: string;
@@ -40,9 +41,10 @@ const ent = (v: string | undefined) => (v && /^\d+$/.test(v.trim()) ? Number(v) 
 export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) e.fecha = "Fecha obligatoria";
-  const campaniaId = ent(x.campaniaId), loteId = ent(x.loteId), tipoLaborId = ent(x.tipoLaborId);
+  const campaniaId = ent(x.campaniaId), tipoLaborId = ent(x.tipoLaborId);
+  let loteId = ent(x.loteId), campoId = ent(x.campoId);
   if (!campaniaId) e.campaniaId = "Obligatorio";
-  if (!loteId) e.loteId = "Obligatorio";
+  if (!campoId && !loteId) e.campoId = "Obligatorio";
   if (!tipoLaborId) e.tipoLaborId = "Obligatorio";
   const ha = num(x.hectareas);
   if (ha === null || Number.isNaN(ha) || ha <= 0) e.hectareas = "Hectáreas inválidas";
@@ -64,15 +66,25 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
 
   try {
     const id = await prisma.$transaction(async (tx) => {
-      const lote = await tx.lote.findFirst({ where: { id: loteId!, activo: true } });
-      if (!lote) throw new Error("Lote inválido");
+      // FB-264: campo obligatorio, lote opcional (si se elige, tiene que ser de ese campo)
+      if (loteId) {
+        const lote = await tx.lote.findFirst({ where: { id: loteId, activo: true } });
+        if (!lote) throw new Error("Lote inválido");
+        if (campoId && lote.campoId !== campoId) throw new Error("El lote no es de ese campo");
+        campoId = lote.campoId;
+      }
+      if (!(await tx.campo.findFirst({ where: { id: campoId!, activo: true } }))) throw new Error("Campo inválido");
       if (!(await tx.campania.findFirst({ where: { id: campaniaId!, activo: true } }))) throw new Error("Campaña inválida");
       const siembraId = ent(x.siembraId);
-      if (siembraId && !(await tx.siembra.findFirst({ where: { id: siembraId, loteId: loteId!, campaniaId: campaniaId! } }))) throw new Error("La siembra no corresponde al lote y campaña elegidos");
+      if (siembraId) {
+        const s = await tx.siembra.findFirst({ where: { id: siembraId, campaniaId: campaniaId!, ...(loteId ? { loteId } : { lote: { campoId: campoId! } }) } });
+        if (!s) throw new Error(`La siembra no corresponde al ${loteId ? "lote" : "campo"} y campaña elegidos`);
+        loteId = s.loteId; // el cultivo es de un lote: la labor queda en ese lote
+      }
       const fecha = new Date(`${x.fecha}T00:00:00Z`);
       const labor = await tx.labor.create({
         data: {
-          fecha, campaniaId: campaniaId!, loteId: loteId!, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
+          fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
           contratistaId: ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: String(costo ?? 0),
           combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false,
         },

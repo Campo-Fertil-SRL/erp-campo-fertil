@@ -1,8 +1,9 @@
 # Registro de cambios
 
-## v0.63.1 — Cotizaciones del inicio más grandes y por grupo (2026-11-23)
-- **Franja de cotizaciones del inicio** (FB-263): más grande y separada en tres tarjetas: **Dólar** (billete y divisa), **Pizarra Rosario** (cereales y precios manuales) y **Novillo** (índice del mes y del día).
+## v0.63.1 — Cotizaciones del inicio por grupo · labor por campo (2026-11-23)
+- **Franja de cotizaciones del inicio** (FB-263): más grande y separada en tres tarjetas: **Dólar** (billete y divisa), **Pizarra Rosario** (solo los cereales con pizarra; los precios cargados a mano ya no se muestran acá) y **Novillo** (índice del mes y del día).
 - **Índice del novillo**: muestra el del **último mes cerrado** (hoy, el del 31/10), no el del mes en curso. El del día sigue igual.
+- **Labor por campo** (FB-264): al cargar una labor, el **campo** es obligatorio y el **lote** opcional (la lista de lotes muestra solo los del campo elegido). Si se elige el cultivo, la labor queda en su lote. Sin lote, en el listado figura «Todo el campo». Las labores ya cargadas quedan con el campo de su lote (migración aditiva).
 
 ## v0.63.0 — Estado de resultados agrícola completo (2026-11-23)
 - **Estado de resultados agrícola** (FB-262): rehecho por **A. Ingresos · B. Costos directos · C. Costos indirectos · Resultado operativo**, por **empresa, campo, campaña, cultivo y lote**, con cada importe abriendo sus movimientos (con enlace al origen). Filtros por campañas (varias a la vez), campo, cultivo, lote, tipo de gasto, comercialización, moneda y razón social. Exporta a **Excel y PDF**. Explicación completa en `docs/resultado-agricola.md`.

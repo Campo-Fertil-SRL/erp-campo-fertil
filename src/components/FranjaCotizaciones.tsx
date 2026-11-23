@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { fecha } from "@/lib/formato";
-import { tiposPrecioManual } from "@/lib/cotizaciones";
 
 type Tipo = [tipo: string, nombre: string, unidad: string];
 const DOLAR: Tipo[] = [["DOLAR", "Dólar billete", "venta BNA"], ["DOLAR_DIVISA", "Dólar divisa", "venta BNA"]];
@@ -16,16 +15,14 @@ export function finMesAnterior(hoy = new Date()) {
 
 /**
  * FB-237 / FB-263: últimas cotizaciones arriba del inicio, en tres grupos (dólar, pizarras, novillo), con su fecha y la
- * variación contra la anterior. El índice del novillo es el del último mes cerrado (el del mes en curso no cuenta).
+ * variación contra la anterior. Solo pizarras (los precios manuales de cereal no). El índice del novillo es el del último mes cerrado (el del mes en curso no cuenta).
  */
 export async function FranjaCotizaciones({ hoy = new Date() }: { hoy?: Date } = {}) {
-  const manuales = await tiposPrecioManual();
-  const pizarras: Tipo[] = [...PIZARRA, ...manuales.map((m): Tipo => [m.tipo, m.etiqueta.replace(" (precio manual)", ""), "$/t manual"])];
   const leer = (ts: Tipo[]) => Promise.all(ts.map(async ([tipo, nombre, unidad]) => {
     const [a, b] = await prisma.cotizacion.findMany({ where: { tipo, ...(tipo === "CARNE" ? { fecha: { lte: finMesAnterior(hoy) } } : {}) }, orderBy: { fecha: "desc" }, take: 2, select: { fecha: true, valor: true } });
     return a ? { tipo, nombre, unidad, fecha: a.fecha, valor: Number(a.valor), ant: b ? Number(b.valor) : null } : null;
   })).then((xs) => xs.filter((x): x is NonNullable<typeof x> => x !== null));
-  const [dolar, granos, novillo] = await Promise.all([leer(DOLAR), leer(pizarras), leer(NOVILLO)]);
+  const [dolar, granos, novillo] = await Promise.all([leer(DOLAR), leer(PIZARRA), leer(NOVILLO)]);
   if (!dolar.length && !granos.length && !novillo.length) return null;
   const grupo = (titulo: string, xs: typeof dolar) => !xs.length ? null : (
     <Link href="/cotizaciones" className="tarjeta block px-4 py-3 hover:border-marca-500" title="Ver todas las cotizaciones">

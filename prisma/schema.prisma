@@ -240,6 +240,7 @@ model Campo {
   contratos          ContratoArrendamiento[]
 
   ingresosPlanta IngresoPlanta[]
+  labores        Labor[]
 
   @@map("campos")
 }
@@ -949,8 +950,11 @@ model Labor {
   fecha             DateTime   @db.Date
   campaniaId        Int        @map("campania_id")
   campania          Campania   @relation(fields: [campaniaId], references: [id])
-  loteId            Int        @map("lote_id")
-  lote              Lote       @relation(fields: [loteId], references: [id])
+  /// FB-264: el campo es obligatorio (en la app; las labores viejas se completan con el campo de su lote); el lote, opcional
+  campoId           Int?       @map("campo_id")
+  campo             Campo?     @relation(fields: [campoId], references: [id])
+  loteId            Int?       @map("lote_id")
+  lote              Lote?      @relation(fields: [loteId], references: [id])
   siembraId         Int?       @map("siembra_id")
   siembra           Siembra?   @relation(fields: [siembraId], references: [id])
   tipoLaborId       Int        @map("tipo_labor_id")
@@ -976,6 +980,7 @@ model Labor {
   cargasCombustible CargaCombustible[]
 
   @@index([campaniaId, loteId])
+  @@index([campoId])
   @@index([fecha])
   @@index([siembraId])
   @@map("labores")

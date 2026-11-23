@@ -20,7 +20,7 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
     insumos.push({ articuloId: g(`ins_art_${i}`), depositoId: g(`ins_dep_${i}`), cantidad: g(`ins_cant_${i}`), dosisHa: g(`ins_dosis_${i}`) });
   }
   const r = await crearLabor({
-    fecha: g("fecha"), campaniaId: g("campaniaId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
+    fecha: g("fecha"), campaniaId: g("campaniaId"), campoId: g("campoId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
     operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"),
     combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos,
   }, u.id);

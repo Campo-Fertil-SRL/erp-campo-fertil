@@ -14,7 +14,7 @@ export async function opcionesCarga() {
     prisma.chofer.findMany({ where: { activo: true }, orderBy: { apellido: "asc" } }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: [{ rubro: "asc" }, { razonSocial: "asc" }] }),
     prisma.viaje.findMany({ where: { camionId: { not: null }, fecha: { gte: desde }, estado: { not: "CANCELADO" } }, include: { origen: true, destino: true }, orderBy: { fecha: "desc" } }),
-    prisma.labor.findMany({ where: { equipoId: { not: null }, fecha: { gte: desde }, anulada: false }, include: { tipoLabor: true, lote: true }, orderBy: { fecha: "desc" } }),
+    prisma.labor.findMany({ where: { equipoId: { not: null }, fecha: { gte: desde }, anulada: false }, include: { tipoLabor: true, lote: true, campo: true }, orderBy: { fecha: "desc" } }),
   ]);
   const f = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
   return {
@@ -22,7 +22,7 @@ export async function opcionesCarga() {
     choferes: choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` })),
     proveedores: [...proveedores.filter((p) => p.rubro === "COMBUSTIBLE"), ...proveedores.filter((p) => p.rubro !== "COMBUSTIBLE")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial })),
     viajes: viajes.map((v) => ({ valor: String(v.id), etiqueta: `${numeroViaje(v.numero)} · ${f(v.fecha)} · ${v.origen.nombre} → ${v.destino.nombre}`, equipo: String(v.camionId) })),
-    labores: labores.map((l) => ({ valor: String(l.id), etiqueta: `${f(l.fecha)} · ${l.tipoLabor.nombre} · lote ${l.lote.nombre}`, equipo: String(l.equipoId) })),
+    labores: labores.map((l) => ({ valor: String(l.id), etiqueta: `${f(l.fecha)} · ${l.tipoLabor.nombre} · ${l.lote ? `lote ${l.lote.nombre}` : `campo ${l.campo?.nombre ?? ""}`}`, equipo: String(l.equipoId) })),
   };
 }
 

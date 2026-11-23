@@ -154,6 +154,7 @@ export async function moverLotes(loteIds: number[], campoId: number, usuarioId: 
       await tx.lote.update({ where: { id: l.id }, data: { campoId } });
       const viajes = await tx.viaje.updateMany({ where: { loteId: l.id }, data: { campoId } });
       const planta = await tx.ingresoPlanta.updateMany({ where: { loteId: l.id }, data: { campoId } });
+      await tx.labor.updateMany({ where: { loteId: l.id }, data: { campoId } }); // FB-264
       const siembras = await tx.siembra.findMany({ where: { loteId: l.id }, include: { campania: { select: { nombre: true } }, cultivo: { select: { nombre: true } } } });
       for (const s of siembras) await tx.siembra.update({ where: { id: s.id }, data: { nombre: `${s.campania.nombre} · ${destino.nombre} · ${l.nombre} · ${s.cultivo.nombre}` } });
       await auditar({ usuarioId, operacion: "MOVER_LOTE", modulo: "lotes", registroId: l.id, antes: { campoId: l.campoId, campo: l.campo.nombre }, despues: { campoId, campo: destino.nombre, viajes: viajes.count, ingresosPlanta: planta.count, siembras: siembras.length } }, tx);
