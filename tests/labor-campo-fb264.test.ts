@@ -136,3 +136,31 @@ describe("FB-271: insumos a mano por valor/ha o total, en pesos o dólares", () 
     expect(String(lab.costoInsumos)).toBe("4420000");
   });
 });
+
+describe("FB-272: servicio propio o de tercero; insumo manual por unidad", () => {
+  it("propio queda pendiente; tercero exige contratista y valor, con la cotización cargada o la del día", async () => {
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Siembra" }, create: { nombre: "Siembra" }, update: {} });
+    const cont = await prisma.proveedor.create({ data: { razonSocial: "Contratista SA" } });
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR_DIVISA", fecha: new Date("2026-11-04T00:00:00Z"), valor: "1600", fuente: "MANUAL" } });
+    const base = { fecha: "2026-11-05", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", insumos: [] };
+    // Propio: aunque manden valor o contratista, el servicio queda en 0 (pendiente)
+    const p1 = await crearLabor({ ...base, servicio: "PROPIO", precioHa: "20", monedaPrecio: "USD", contratistaId: String(cont.id) }, u);
+    expect(await prisma.labor.findUniqueOrThrow({ where: { id: (p1 as { id: number }).id } })).toMatchObject({ contratistaId: null, precioHa: null });
+    expect(String((await prisma.labor.findUniqueOrThrow({ where: { id: (p1 as { id: number }).id } })).costoServicio)).toBe("0");
+    // Tercero sin contratista ni valor: error
+    expect(await crearLabor({ ...base, servicio: "TERCERO" }, u)).toMatchObject({ ok: false, errores: { contratistaId: expect.any(String), precioHa: expect.any(String) } });
+    // Tercero con cotización cargada a mano (1.500): US$ 10 × 100 = US$ 1.000 = $ 1.500.000
+    const t1 = await crearLabor({ ...base, servicio: "TERCERO", contratistaId: String(cont.id), precioHa: "10", monedaPrecio: "USD", cotizacion: "1500" }, u);
+    const l1 = await prisma.labor.findUniqueOrThrow({ where: { id: (t1 as { id: number }).id } });
+    expect([String(l1.costoServicio), String(l1.dolarPrecio)]).toEqual(["1500000", "1500"]);
+    // Sin cotización: la del día (último anterior: 1.600) · insumo manual por unidad: 50 l × US$ 6 = US$ 300 = $ 480.000
+    const t2 = await crearLabor({ ...base, servicio: "TERCERO", contratistaId: String(cont.id), precioHa: "10", monedaPrecio: "USD", insumosManuales: [{ descripcion: "Coadyuvante", categoria: "OTRO", cantidad: "50", unidad: "l", valor: "6", modo: "USD_U" }] }, u);
+    const l2 = await prisma.labor.findUniqueOrThrow({ where: { id: (t2 as { id: number }).id }, include: { insumosManuales: true } });
+    expect([String(l2.costoServicio), String(l2.dolarPrecio), String(l2.insumosManuales[0].importe), String(l2.insumosManuales[0].importeUsd)]).toEqual(["1600000", "1600", "480000", "300"]);
+    // Por unidad sin cantidad: error
+    expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "X", categoria: "OTRO", valor: "6", modo: "USD_U" }] }, u)).toMatchObject({ ok: false, errores: { manual0: "Cargá la cantidad" } });
+  });
+});

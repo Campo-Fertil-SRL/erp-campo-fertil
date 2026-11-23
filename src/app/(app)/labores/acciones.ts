@@ -23,11 +23,11 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
   const insumosManuales = [];
   for (let i = 0; i < 20; i++) {
     if (!f.has(`man_desc_${i}`)) continue;
-    insumosManuales.push({ descripcion: g(`man_desc_${i}`), categoria: g(`man_cat_${i}`), cantidad: g(`man_cant_${i}`), unidad: g(`man_uni_${i}`), valor: g(`man_val_${i}`), modo: g(`man_modo_${i}`), fechaCompra: g(`man_fecha_${i}`) });
+    insumosManuales.push({ descripcion: g(`man_desc_${i}`), categoria: g(`man_cat_${i}`), cantidad: g(`man_cant_${i}`), unidad: g(`man_uni_${i}`), valor: g(`man_val_${i}`), modo: f.has(`man_mon_${i}`) ? `${g(`man_mon_${i}`) === "USD" ? "USD" : "ARS"}_U` : g(`man_modo_${i}`), fechaCompra: g(`man_fecha_${i}`) });
   }
   const r = await crearLabor({
     fecha: g("fecha"), campaniaId: g("campaniaId"), campoId: g("campoId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
-    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"),
+    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"), servicio: g("servicio"), cotizacion: g("cotizacion"),
     combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos, insumosManuales,
   }, u.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };

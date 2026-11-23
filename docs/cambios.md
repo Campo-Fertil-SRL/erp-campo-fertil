@@ -1,6 +1,9 @@
 # Registro de cambios
 
-## v0.65.1 — Insumos de la labor en pesos o dólares (2026-11-23)
+## v0.66.0 — Labor: insumos de stock o manuales · servicio propio o de tercero · gastos globales (2026-11-23)
+- **Insumos de la labor** (FB-272): por cada insumo se elige **«Del stock»** (insumo, depósito y cantidad aplicada: se descuenta del depósito al valor al que está valorizado, que se muestra con el total) o **«Ingreso manual»** (insumo, tipo, cantidad, unidad, **valor por unidad**, moneda US$ o $ y fecha de compra: el total se pasa a pesos o dólares con el dólar divisa de esa fecha; no toca el stock).
+- **Servicio** (FB-272): se elige **Propio** (equipo, operador, horas y litros; el costo queda **pendiente** hasta que esté el costo de la maquinaria propia) o **Tercero** (contratista, valor por ha, moneda y **cotización**: trae sola el dólar divisa venta del día de la labor —o el último anterior— y se puede cambiar). Se ve la cuenta en US$ y en pesos.
+- **Labores → pestaña «Gastos globales y manuales»** (FB-273): para cargar los gastos de la campaña que no son de una labor: globales (sin campo, se reparten con el criterio elegido) o de un campo. Son los mismos que en Estado de resultados → Configuración.
 - **Insumos cargados a mano** (FB-271): igual que el servicio, cada insumo se carga con su **valor** en **US$/ha, $/ha, US$ total o $ total** y la **fecha de compra**. Al guardar se usa el dólar divisa de esa fecha para pasarlo a pesos (o a dólares). Mientras se escribe se ve la cuenta (ha × valor). En la ficha de la labor: valor, fecha de compra, dólar usado, US$ y pesos; el estado de resultados en dólares usa ese importe. Migración aditiva.
 
 ## v0.65.0 — Labor por valor/ha en pesos o dólares (2026-11-23)

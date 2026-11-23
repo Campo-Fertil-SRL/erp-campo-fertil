@@ -308,7 +308,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     }
     // FB-270: cargada por valor/ha: el detalle y los dólares salen de lo cargado (dólar divisa de la fecha de compra)
     if (l.precioHa && l.costoServicioUsd) {
-      detalle += ` · ${d(l.hectareas).toString()} ha × ${l.monedaPrecio === "USD" ? "US$" : "$"} ${d(l.precioHa).toString()}/ha (compra del ${l.fechaPrecio ? fmt(l.fechaPrecio) : "—"}, dólar divisa ${d(l.dolarPrecio).toString()})`;
+      detalle += ` · ${d(l.hectareas).toString()} ha × ${l.monedaPrecio === "USD" ? "US$" : "$"} ${d(l.precioHa).toString()}/ha (dólar divisa ${d(l.dolarPrecio).toString()})`;
       res.push({ ...item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }), usd: d(l.costoServicioUsd) });
     } else if (!servicio.isZero()) res.push(item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }));
     return res;

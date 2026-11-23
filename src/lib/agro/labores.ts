@@ -30,6 +30,10 @@ export interface EntradaLabor {
   precioHa?: string;
   monedaPrecio?: string;
   fechaPrecio?: string;
+  /** FB-272: servicio PROPIO (el costo queda pendiente) o de TERCERO (contratista, valor/ha, moneda y cotización) */
+  servicio?: string;
+  /** FB-272: cotización del dólar divisa usada (si no viene, la del día de la labor) */
+  cotizacion?: string;
   combustibleLitros?: string;
   observaciones?: string;
   insumos: LineaInsumo[];
@@ -40,7 +44,7 @@ export interface EntradaLabor {
 
 /** FB-268/271: insumo cargado a mano: valor por ha o total, en pesos o dólares, con la fecha de compra (dólar divisa) */
 export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; valor?: string; modo?: string; fechaCompra?: string; importe?: string }
-export const MODOS_INSUMO_MANUAL: Record<string, string> = { USD_HA: "US$/ha", ARS_HA: "$/ha", USD: "US$ total", ARS: "$ total" };
+export const MODOS_INSUMO_MANUAL: Record<string, string> = { USD_HA: "US$/ha", ARS_HA: "$/ha", USD: "US$ total", ARS: "$ total", USD_U: "US$ por unidad", ARS_U: "$ por unidad" };
 export const CATEGORIAS_INSUMO_MANUAL: Record<string, string> = { SEMILLA: "Semilla", FERTILIZANTE: "Fertilizante", HERBICIDA: "Herbicida / fitosanitario", OTRO: "Otro" };
 type Errores = Record<string, string>;
 const num = (v: string | undefined) => {
@@ -63,23 +67,29 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
   if (Number.isNaN(horas) || (horas ?? 0) < 0) e.horas = "Inválido";
   if (Number.isNaN(costo) || (costo ?? 0) < 0) e.costoServicio = "Inválido";
   if (Number.isNaN(litros) || (litros ?? 0) < 0) e.combustibleLitros = "Inválido";
-  // FB-270: valor por ha (pesos o dólares) × ha, con el dólar divisa de la fecha de compra
-  const precioHa = num(x.precioHa);
+  // FB-270/272: servicio de tercero: valor por ha (pesos o dólares) × ha, con la cotización del dólar divisa (la cargada o
+  // la del día de la labor). Servicio propio: el costo queda pendiente (sin contratista ni importe).
+  const servicio = x.servicio === "PROPIO" ? "PROPIO" : x.servicio === "TERCERO" ? "TERCERO" : null;
+  if (servicio === "TERCERO" && !ent(x.contratistaId)) e.contratistaId = "Elegí el contratista";
+  const precioHa = servicio === "PROPIO" ? null : num(x.precioHa);
   const monedaPrecio = x.monedaPrecio === "USD" ? "USD" : "ARS";
   const fechaPrecio = x.fechaPrecio?.trim() || x.fecha;
+  const cotizacion = num(x.cotizacion);
   let valorHa: { precioHa: string; monedaPrecio: string; fechaPrecio: Date; dolarPrecio: string; costoServicio: string; costoServicioUsd: string } | null = null;
   if (Number.isNaN(precioHa) || (precioHa ?? 0) < 0) e.precioHa = "Inválido";
+  else if (servicio === "TERCERO" && !precioHa) e.precioHa = "Cargá el valor por ha";
+  else if (Number.isNaN(cotizacion) || (cotizacion ?? 0) < 0) e.cotizacion = "Cotización inválida";
   else if (precioHa) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaPrecio)) e.fechaPrecio = "Fecha de compra inválida";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaPrecio)) e.fechaPrecio = "Fecha inválida";
     else if (ha && !Number.isNaN(ha)) {
       const f = new Date(`${fechaPrecio}T00:00:00Z`);
-      const dol = (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", f);
-      if (!dol) e.fechaPrecio = "No hay dólar divisa cargado a esa fecha (cargalo en Cotizaciones)";
+      const dol = cotizacion ? new Decimal(cotizacion) : (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", f)?.valor ?? null;
+      if (!dol) e[x.servicio ? "cotizacion" : "fechaPrecio"] = "No hay dólar divisa cargado a esa fecha: cargá la cotización";
       else {
         const total = new Decimal(precioHa).mul(ha);
-        const ars = monedaPrecio === "USD" ? total.mul(dol.valor) : total;
-        const usd = monedaPrecio === "USD" ? total : total.div(dol.valor);
-        valorHa = { precioHa: String(precioHa), monedaPrecio, fechaPrecio: f, dolarPrecio: dol.valor.toString(), costoServicio: ars.toDecimalPlaces(2).toString(), costoServicioUsd: usd.toDecimalPlaces(2).toString() };
+        const ars = monedaPrecio === "USD" ? total.mul(dol) : total;
+        const usd = monedaPrecio === "USD" ? total : total.div(dol);
+        valorHa = { precioHa: String(precioHa), monedaPrecio, fechaPrecio: f, dolarPrecio: dol.toString(), costoServicio: ars.toDecimalPlaces(2).toString(), costoServicioUsd: usd.toDecimalPlaces(2).toString() };
       }
     }
   }
@@ -102,17 +112,18 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     if (!l.descripcion?.trim() && !valorTxt.trim() && !l.cantidad?.trim()) continue;
     const val = num(valorTxt), cant = num(l.cantidad);
     const modo = MODOS_INSUMO_MANUAL[l.modo ?? ""] ? l.modo! : "ARS";
-    const porHa = modo.endsWith("_HA"), moneda = modo.startsWith("USD") ? "USD" : "ARS";
+    const porHa = modo.endsWith("_HA"), porUnidad = modo.endsWith("_U"), moneda = modo.startsWith("USD") ? "USD" : "ARS";
     const fc = l.fechaCompra?.trim() || x.fecha;
     if (!l.descripcion?.trim()) { e[`manual${i}`] = "Escribí qué insumo es"; continue; }
     if (val === null || Number.isNaN(val) || val <= 0) { e[`manual${i}`] = "Cargá el valor"; continue; }
     if (Number.isNaN(cant) || (cant ?? 0) < 0) { e[`manual${i}`] = "Cantidad inválida"; continue; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fc)) { e[`manual${i}`] = "Fecha de compra inválida"; continue; }
     if (porHa && (!ha || Number.isNaN(ha))) continue; // ya marcado en hectáreas
+    if (porUnidad && !cant) { e[`manual${i}`] = "Cargá la cantidad"; continue; }
     const fecha = new Date(`${fc}T00:00:00Z`);
     const dol = await divisa(fecha);
     if (moneda === "USD" && !dol) { e[`manual${i}`] = `No hay dólar divisa cargado a la fecha de compra (${fc.split("-").reverse().join("/")}): cargalo en Cotizaciones`; continue; }
-    const total = new Decimal(val).mul(porHa ? ha! : 1);
+    const total = new Decimal(val).mul(porHa ? ha! : porUnidad ? cant! : 1); // FB-272: por unidad = cantidad × valor
     const ars = moneda === "USD" ? total.mul(dol!.valor) : total;
     const usd = moneda === "USD" ? total : dol ? total.div(dol.valor) : null;
     manuales.push({
@@ -149,7 +160,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       const labor = await tx.labor.create({
         data: {
           fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
-          contratistaId: ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? String(costo ?? 0),
+          contratistaId: servicio === "PROPIO" ? null : ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? (servicio === "PROPIO" ? "0" : String(costo ?? 0)),
           ...(valorHa ? { precioHa: valorHa.precioHa, monedaPrecio: valorHa.monedaPrecio, fechaPrecio: valorHa.fechaPrecio, dolarPrecio: valorHa.dolarPrecio, costoServicioUsd: valorHa.costoServicioUsd } : {}),
           combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false,
         },
@@ -162,7 +173,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       // FB-268: los cargados a mano suman al costo de insumos (sin tocar el stock)
       if (manuales.length) await tx.insumoManualLabor.createMany({ data: manuales.map((m) => ({ ...m, laborId: labor.id })) });
       for (const m of manuales) costoInsumos = costoInsumos.add(m.importe);
-      const total = costoInsumos.add(valorHa?.costoServicio ?? costo ?? 0);
+      const total = costoInsumos.add(valorHa?.costoServicio ?? (servicio === "PROPIO" ? 0 : costo ?? 0));
       await tx.labor.update({ where: { id: labor.id }, data: { costoInsumos: costoInsumos.toString(), costoTotal: total.toString() } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "labores", registroId: labor.id, despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas, insumosManuales: manuales } }, tx);
       return labor.id;
