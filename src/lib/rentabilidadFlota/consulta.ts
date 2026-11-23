@@ -4,7 +4,8 @@ import { mesIsoDe, NOMBRE_RETORNO, type TipoViaje } from "./calculos";
 import { periodoFlota, equiposFlota } from "./motor";
 import type { FiltrosRF, Nivel } from "./agregados";
 
-export type Vista = "estado" | "viajes" | "comparativo" | "evolucion";
+// FB-260: se sacó la vista «Rentabilidad por viaje» (el enlace viejo abre el estado de resultados)
+export type Vista = "estado" | "comparativo" | "evolucion";
 export interface Consulta { vista: Vista; nivel: Nivel; desde: string; hasta: string; fila: string | null; campania: number | null; f: FiltrosRF }
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -22,7 +23,7 @@ export async function leerConsulta(sp: Record<string, string | undefined>): Prom
     const c = await prisma.campania.findUnique({ where: { id: campania } });
     if (c?.fechaInicio) { desde = mesIsoDe(c.fechaInicio); hasta = c.fechaFin ? mesIsoDe(c.fechaFin) : actual; if (hasta < desde) hasta = desde; }
   }
-  const vista = (["estado", "viajes", "comparativo", "evolucion"].includes(sp.vista ?? "") ? sp.vista : "estado") as Vista;
+  const vista = (["estado", "comparativo", "evolucion"].includes(sp.vista ?? "") ? sp.vista : "estado") as Vista;
   const nivel = (["camion", "acoplado", "conjunto", "flota"].includes(sp.nivel ?? "") ? sp.nivel : "camion") as Nivel;
   const tipo = ["IDA", "RETORNO", "INTERNO"].includes(sp.tipo ?? "") ? (sp.tipo as TipoViaje) : null;
   return {

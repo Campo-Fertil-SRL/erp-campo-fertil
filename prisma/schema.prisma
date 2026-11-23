@@ -2006,12 +2006,31 @@ model GastoAgroCiclo {
   importe       Decimal      @db.Decimal(14, 2)
   razonSocialId Int?         @map("razon_social_id") // FB-179
   razonSocial   RazonSocial? @relation(fields: [razonSocialId], references: [id])
+  /// FB-262: cómo se reparte el gasto sin campo: HA_SEMBRADAS | HA_TOTALES | LOTES | MANUAL | SIN_REPARTIR
+  criterio      String       @default("HA_SEMBRADAS")
+  /// FB-262: con criterio MANUAL, el % de cada campo: { "<campoId>": 60, ... }
+  repartoManual Json?        @map("reparto_manual")
   anulado       Boolean      @default(false)
   usuarioId     Int?         @map("usuario_id")
   creadoEn      DateTime     @default(now()) @map("creado_en")
 
   @@index([ciclo])
   @@map("gastos_agro_ciclo")
+}
+
+/// FB-262: cierre de una campaña agrícola: guarda cómo estaba el resultado al cerrarla; lo que cambie después se
+/// muestra como ajuste posterior al cierre (nunca se pisa en silencio).
+model CierreAgricola {
+  id               Int       @id @default(autoincrement())
+  ciclo            String    @unique
+  fecha            DateTime  @default(now())
+  usuarioId        Int?      @map("usuario_id")
+  resumen          Json // { lineas: { clave: ars }, ingresos, costos, resultado, ha, tn }
+  observaciones    String?
+  reabiertoEn      DateTime? @map("reabierto_en")
+  motivoReapertura String?   @map("motivo_reapertura")
+
+  @@map("cierres_agricolas")
 }
 
 /// Precio por hectárea de una labor de terceros (fumigación, fertilización, drones…) desde una fecha (FB-084).
@@ -2433,32 +2452,33 @@ model EgresoPlantaSilo {
 /// se aplican solas del contrato más viejo al más nuevo. El precio se fija antes o después de entregar, todo junto o
 /// por partes (fijaciones).
 model ContratoCereal {
-  id                  Int                @id @default(autoincrement())
+  id                  Int                   @id @default(autoincrement())
   numero              String // N° o referencia del contrato
-  fecha               DateTime           @db.Date
-  compradorId         Int                @map("comprador_id")
-  comprador           Cliente            @relation(fields: [compradorId], references: [id])
-  productoId          Int                @map("producto_id")
-  producto            ProductoCarga      @relation(fields: [productoId], references: [id])
-  razonSocialId       Int?               @map("razon_social_id")
-  razonSocial         RazonSocial?       @relation(fields: [razonSocialId], references: [id])
-  toneladas           Decimal            @db.Decimal(12, 3)
+  fecha               DateTime              @db.Date
+  compradorId         Int                   @map("comprador_id")
+  comprador           Cliente               @relation(fields: [compradorId], references: [id])
+  productoId          Int                   @map("producto_id")
+  producto            ProductoCarga         @relation(fields: [productoId], references: [id])
+  razonSocialId       Int?                  @map("razon_social_id")
+  razonSocial         RazonSocial?          @relation(fields: [razonSocialId], references: [id])
+  toneladas           Decimal               @db.Decimal(12, 3)
   /// FB-249: precio fijo (se carga en el contrato) o «a fijar» (fijaciones en la ficha)
-  precioFijo          Boolean            @default(false) @map("precio_fijo")
+  precioFijo          Boolean               @default(false) @map("precio_fijo")
   /// FB-259: saldo cancelado: lo que faltaba entregar ya no se espera (el contrato queda con lo entregado)
-  toneladasCanceladas Decimal?           @map("toneladas_canceladas") @db.Decimal(12, 3)
-  fechaCancelacion    DateTime?          @map("fecha_cancelacion") @db.Date
-  motivoCancelacion   String?            @map("motivo_cancelacion")
-  entregaDesde        DateTime?          @map("entrega_desde") @db.Date
-  entregaHasta        DateTime?          @map("entrega_hasta") @db.Date
+  toneladasCanceladas Decimal?              @map("toneladas_canceladas") @db.Decimal(12, 3)
+  fechaCancelacion    DateTime?             @map("fecha_cancelacion") @db.Date
+  motivoCancelacion   String?               @map("motivo_cancelacion")
+  entregaDesde        DateTime?             @map("entrega_desde") @db.Date
+  entregaHasta        DateTime?             @map("entrega_hasta") @db.Date
   destino             String?
   corredor            String?
   observaciones       String?
-  anulado             Boolean            @default(false)
-  motivoAnulacion     String?            @map("motivo_anulacion")
-  usuarioId           Int?               @map("usuario_id")
-  creadoEn            DateTime           @default(now()) @map("creado_en")
-  actualizadoEn       DateTime           @updatedAt @map("actualizado_en")
+  anulado             Boolean               @default(false)
+  motivoAnulacion     String?               @map("motivo_anulacion")
+  usuarioId           Int?                  @map("usuario_id")
+  creadoEn            DateTime              @default(now()) @map("creado_en")
+  actualizadoEn       DateTime              @updatedAt @map("actualizado_en")
+  liquidaciones       LiquidacionContrato[]
   fijaciones          FijacionContrato[]
 
   @@index([productoId, fecha])
@@ -2534,4 +2554,37 @@ model MovimientoHacienda {
   @@index([campoId, fecha])
   @@index([campoDestinoId, fecha])
   @@map("movimientos_hacienda")
+}
+
+/// FB-261: liquidación del comprador de un contrato de venta, con los gastos que cobra (secada, zarandeo, comisiones,
+/// laboratorio, flete…). No se borra: se anula.
+model LiquidacionContrato {
+  id              Int                @id @default(autoincrement())
+  contratoId      Int                @map("contrato_id")
+  contrato        ContratoCereal     @relation(fields: [contratoId], references: [id])
+  fecha           DateTime           @db.Date
+  numero          String?
+  observaciones   String?
+  anulada         Boolean            @default(false)
+  motivoAnulacion String?            @map("motivo_anulacion")
+  usuarioId       Int?               @map("usuario_id")
+  creadoEn        DateTime           @default(now()) @map("creado_en")
+  gastos          GastoLiquidacion[]
+
+  @@index([contratoId])
+  @@map("liquidaciones_contrato")
+}
+
+/// FB-261: cada gasto de una liquidación del comprador (importe en pesos o dólares).
+model GastoLiquidacion {
+  id            Int                 @id @default(autoincrement())
+  liquidacionId Int                 @map("liquidacion_id")
+  liquidacion   LiquidacionContrato @relation(fields: [liquidacionId], references: [id], onDelete: Cascade)
+  concepto      String // SECADA | ZARANDEO | COMISION | COMISION_PLANTA | LABORATORIO | FLETE | OTROS
+  detalle       String?
+  importe       Decimal             @db.Decimal(14, 2)
+  moneda        String              @default("ARS") // ARS | USD
+
+  @@index([liquidacionId])
+  @@map("gastos_liquidacion")
 }

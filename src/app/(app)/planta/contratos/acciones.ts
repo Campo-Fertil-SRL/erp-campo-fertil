@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { agregarFijacion, anularContratoCereal, cancelarSaldo, guardarContratoCereal, reabrirSaldo, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, anularLiquidacion, guardarLiquidacion, cancelarSaldo, guardarContratoCereal, reabrirSaldo, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
 
 export type EstadoContrato = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
@@ -73,4 +73,20 @@ export async function reabrirSaldoAccion(id: number) {
   await revalorizarCosechas();
   revalidatePath("/planta/contratos");
   redirect(`/planta/contratos/${id}?ok=reabierto`);
+}
+
+/** FB-261: liquidación del comprador con sus gastos. */
+export async function guardarLiquidacionAccion(contratoId: number, f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await guardarLiquidacion(contratoId, Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])), u.id);
+  if (!r.ok) redirect(`/planta/contratos/${contratoId}?error=${encodeURIComponent(r.error)}`);
+  revalidatePath("/planta/contratos");
+  redirect(`/planta/contratos/${contratoId}?ok=liquidacion`);
+}
+
+export async function anularLiquidacionAccion(id: number, contratoId: number, f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await anularLiquidacion(id, String(f.get("motivo") ?? ""), u.id);
+  revalidatePath("/planta/contratos");
+  redirect(`/planta/contratos/${contratoId}${r.ok ? "?ok=liquidacionAnulada" : `?error=${encodeURIComponent(r.error)}`}`);
 }

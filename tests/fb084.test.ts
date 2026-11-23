@@ -10,8 +10,8 @@ beforeEach(async () => { await limpiar(); });
 describe("FB-084: estado de resultados agrícola por campo", () => {
   it("clasifica insumos, labores y categorías de gasto en las líneas", () => {
     expect(["SEMILLA", "INOCULANTE", "HERBICIDA", "FUNGICIDA", "FERTILIZANTE", null].map(lineaDeArticulo)).toEqual(["semilla", "semilla", "herbicida", "herbicida", "fertilizante", "otros"]);
-    expect(["Pulverización", "Fumigación aérea", "Fertilización", "Aplicación con drones", "Labranza", "Movimiento de suelo", "Siembra", "Cosecha"].map(lineaDeLabor)).toEqual(["comFumigadores", "comFumigadores", "comFertilizadores", "comDrones", "movSuelo", "movSuelo", null, null]);
-    expect(["Mano de obra", "Luz", "Internet", "Combustibles varios", "Gasoil", "Servicios de terceros", "Honorarios ingeniero", "Seguros"].map(lineaDeCategoria)).toEqual(["manoObra", "luz", "internet", "combustiblesVarios", "combustible", "serviciosTerceros", "comIngenieros", "otros"]);
+    expect(["Pulverización", "Fumigación aérea", "Fertilización", "Aplicación con drones", "Labranza", "Movimiento de suelo", "Siembra", "Cosecha"].map(lineaDeLabor)).toEqual(["comFumigadores", "comFumigadores", "comFertilizadores", "comDrones", "movSuelo", "movSuelo", "laborSiembra", "laborCosecha"]);
+    expect(["Mano de obra", "Luz", "Internet", "Combustibles varios", "Gasoil", "Servicios de terceros", "Honorarios ingeniero", "Seguros"].map(lineaDeCategoria)).toEqual(["manoObra", "luz", "internet", "combustiblesVarios", "combustible", "serviciosTerceros", "comIngenieros", "seguros"]);
     const t = [{ tipoLaborId: 1, desde: f("2026-09-01"), precioHa: "10000" }, { tipoLaborId: 1, desde: f("2026-11-01"), precioHa: "12000" }];
     expect([precioHaVigente(t, 1, f("2026-08-31")), precioHaVigente(t, 1, f("2026-10-15")), precioHaVigente(t, 1, f("2026-11-01"))].map(s)).toEqual([null, "10000", "12000"]);
   });

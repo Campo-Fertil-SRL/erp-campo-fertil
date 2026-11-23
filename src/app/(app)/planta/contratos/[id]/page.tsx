@@ -7,10 +7,10 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
-import { resumenContratos } from "@/lib/planta/contratos";
-import { agregarFijacionAccion, anularContratoAccion, cancelarSaldoAccion, quitarFijacionAccion, reabrirSaldoAccion } from "../acciones";
+import { CONCEPTOS_GASTO_COMPRADOR, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion } from "../acciones";
 
-const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto." };
+const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada." };
 const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"], SALDO_CANCELADO: ["gray", "Saldo cancelado"] } as const;
 
 export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
@@ -20,10 +20,11 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const [c] = Number.isInteger(id) ? await resumenContratos({ id }) : [];
   if (!c) notFound();
   const [x, egresos] = await Promise.all([
-    prisma.contratoCereal.findUnique({ where: { id }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
+    prisma.contratoCereal.findUnique({ where: { id }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, liquidaciones: { include: { gastos: true }, orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
     prisma.egresoPlanta.findMany({ where: { id: { in: c.entregas.map((e) => e.egresoId) } }, select: { id: true, destino: true, ctg: true, cartaPorte: true, titular: { select: { razonSocial: true } } } }),
   ]);
   const eg = new Map(egresos.map((e) => [e.id, e]));
+  const gastos = (await gastosComprador([id])).get(id);
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
@@ -45,13 +46,16 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         </div>
       )}
       {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas pasan al contrato siguiente.</Aviso>}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`}{...(c.cancelado.gt(0) ? { detalle: `de ${tn(c.pactadoOriginal)} t: ${tn(c.cancelado)} t de saldo cancelado` } : {})} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
         <Kpi titulo="Entregado" valor={`${tn(c.entregado)} t`} detalle={`${c.entregas.length} entrega(s)`} />
         <Kpi titulo="Saldo a entregar" valor={`${tn(c.saldo)} t`} />
         <Kpi titulo="Fijado" valor={`${tn(c.fijado)} t`} detalle={c.sinFijar.gt(0) ? `${tn(c.sinFijar)} t a fijar` : "Todo fijado"} />
         <Kpi titulo="Valor de lo entregado" valor={pesosEnteros(c.valorEntregadoArs.add(c.valorEstimadoArs))}
           detalle={c.faltaCotizacion ? "Falta la cotización del cereal para estimar lo sin fijar" : c.valorEstimadoArs.gt(0) ? `${pesosEnteros(c.valorEstimadoArs)} estimado (sin fijar, cotización de hoy)` : undefined} />
+        {/* FB-261: gastos que cobra el comprador y valor neto */}
+        <Kpi titulo="Neto (menos gastos del comprador)" valor={pesosEnteros(c.valorEntregadoArs.add(c.valorEstimadoArs).sub(gastos?.ars ?? 0))}
+          detalle={gastos ? `${pesosEnteros(gastos.ars)} de gastos del comprador${gastos.faltaDolar ? " (falta el dólar de alguna liquidación)" : ""}` : "Sin liquidaciones del comprador"} />
       </div>
       {(x?.destino || x?.corredor || x?.observaciones) && <p className="mb-4 text-sm text-gray-700">{[x?.destino && `Destino: ${x.destino}`, x?.corredor && `Corredor: ${x.corredor}`, x?.observaciones].filter(Boolean).join(" · ")}</p>}
 
@@ -84,6 +88,56 @@ export default async function FichaContrato({ params, searchParams }: { params: 
           <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
           <button className="btn-primario">Fijar precio</button>
         </form>
+      )}
+
+      {/* FB-261: liquidaciones del comprador con sus gastos */}
+      <h2 className="mb-2 font-semibold">Liquidaciones del comprador (gastos que cobra)</h2>
+      <div className="tarjeta mb-4 overflow-x-auto p-0">
+        {!x?.liquidaciones.length ? <div className="p-4"><Vacio>Todavía no hay liquidaciones del comprador.</Vacio></div> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Fecha</th><th>N°</th><th>Gastos</th><th className="text-right">Total</th><th>Observaciones</th>{puede && <th />}</tr></thead>
+            <tbody>{x.liquidaciones.map((l) => {
+              const tot = (m: string) => l.gastos.filter((g) => g.moneda === m).reduce((a, g) => a + Number(g.importe), 0);
+              return (
+                <tr key={l.id} className={l.anulada ? "opacity-50 line-through" : ""}>
+                  <td className="whitespace-nowrap">{fecha(l.fecha)}</td><td>{l.numero ?? "—"}</td>
+                  <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
+                  <td className="whitespace-nowrap text-right font-medium">{[tot("ARS") ? pesos(tot("ARS")) : null, tot("USD") ? `US$ ${tot("USD").toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ")}</td>
+                  <td className="text-xs">{l.anulada ? `Anulada: ${l.motivoAnulacion ?? ""}` : l.observaciones ?? ""}</td>
+                  {puede && <td className="text-right">{!l.anulada && (
+                    <details className="text-xs"><summary className="cursor-pointer text-red-700">Anular</summary>
+                      <form action={anularLiquidacionAccion.bind(null, l.id, c.id)} className="mt-1 flex gap-1"><input name="motivo" required placeholder="Motivo" className="input !py-1 text-xs" /><button className="btn-peligro !py-1 text-xs">Anular</button></form>
+                    </details>
+                  )}</td>}
+                </tr>
+              );
+            })}</tbody>
+          </table>
+        )}
+      </div>
+      {puede && (
+        <details className="tarjeta mb-6 p-4">
+          <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
+          <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3 space-y-3">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
+              <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
+              <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
+            </div>
+            <table className="tabla text-sm">
+              <thead><tr><th>Gasto</th><th className="text-right">Importe</th><th>Moneda</th><th>Detalle</th></tr></thead>
+              <tbody>{CONCEPTOS_GASTO_COMPRADOR.map(([k, t]) => (
+                <tr key={k}>
+                  <td>{t}</td>
+                  <td className="text-right"><input name={`gasto__${k}`} inputMode="decimal" className="input w-40 text-right" placeholder="0" /></td>
+                  <td><select name={`moneda__${k}`} className="input w-auto"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></td>
+                  <td><input name={`detalle__${k}`} className="input" /></td>
+                </tr>
+              ))}</tbody>
+            </table>
+            <button className="btn-primario">Guardar liquidación</button>
+          </form>
+        </details>
       )}
 
       <h2 className="mb-2 font-semibold">Entregas aplicadas a este contrato</h2>

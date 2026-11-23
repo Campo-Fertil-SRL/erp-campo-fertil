@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## v0.63.0 — Estado de resultados agrícola completo (2026-11-23)
+- **Estado de resultados agrícola** (FB-262): rehecho por **A. Ingresos · B. Costos directos · C. Costos indirectos · Resultado operativo**, por **empresa, campo, campaña, cultivo y lote**, con cada importe abriendo sus movimientos (con enlace al origen). Filtros por campañas (varias a la vez), campo, cultivo, lote, tipo de gasto, comercialización, moneda y razón social. Exporta a **Excel y PDF**. Explicación completa en `docs/resultado-agricola.md`.
+- **Ingreso = valor de la producción**: lo que entró en contratos con precio fijado, a ese precio; lo a fijar o sin contrato, a la cotización del día de la cosecha.
+- **Costos nuevos en el resultado**: fletes de cosecha (camión propio a la tarifa del viaje; de tercero, lo pagado al fletero), gastos que cobra el comprador (liquidaciones, por las t de cada cosecha), labor de siembra y de cosecha por separado, seguros, impuestos, administración, mantenimiento y otros ingresos (servicios, seguros, compensaciones).
+- **Producción y comercialización**: toneladas, rendimiento, valor y de dónde sale cada precio; vendido vs. a fijar vs. sin vender; precio ponderado, diferencia contra la cotización de cosecha, gastos y neto de comercialización.
+- **Indicadores**: ingreso, costo y resultado por ha, rendimiento, costo por t, precio promedio y de venta, margen, punto de equilibrio (rinde y precio), t vendidas y pendientes; «no disponible» si falta un dato. **Gráficos** por campaña, campo y cultivo.
+- **Gastos de la campaña sin campo**: se elige cómo repartirlos (ha sembradas, ha totales, cantidad de lotes, % manual o sin repartir). Lo no imputado se ve en «Sin imputar». Los ya cargados siguen por ha sembradas.
+- **Cierre de campañas**: guarda el resultado; lo que cambie después aparece como «ajuste posterior al cierre». Reabrir pide motivo (auditado). Permiso nuevo «Estado de resultados agrícola · configurar».
+
+## v0.62.3 — Sin «por viaje» · liquidaciones del comprador (2026-11-23)
+- **Liquidaciones del comprador** (FB-261): en la ficha del contrato, «Cargar liquidación del comprador» (fecha, N°, observaciones) con el importe de cada gasto en pesos o dólares: secada / humedad, zarandeo / merma, comisión y paritaria, comisión de planta, honorarios de laboratorio, flete y otros. Se ven en la ficha (se anulan con motivo) y el contrato muestra el **neto** (valor de lo entregado menos los gastos del comprador, los de dólares con el dólar de la fecha de la liquidación). Los importes con punto de miles («80.000») se leen bien.
+- **Se sacó «Rentabilidad por viaje»** (FB-260) de la Rentabilidad de flota (pantalla, Excel y PDF). Quedan Estado de resultados, Comparativo de flota y Evolución mensual; un enlace viejo a «por viaje» abre el Estado de resultados.
+
 ## v0.62.2 — Egresos: tildar y sumar · resumen de contratos · cancelar saldo (2026-11-23)
 - **Resumen de contratos por cereal** (FB-258): columnas en este orden: Pactado · Fijado · Entregado · Entregado sin contrato · **Total entregado** · **Precio ponderado** (US$/t: promedio de las fijaciones pesado por las toneladas fijadas) · Saldo a entregar.
 - **Cancelar el saldo de un contrato** (FB-259): en la ficha del contrato, «Cancelar saldo» (con motivo): el contrato queda con lo entregado, lo que faltaba ya no se espera, no recibe más entregas ni figura como pendiente en el egreso; estado «Saldo cancelado». «Reabrir saldo» lo deshace. Auditado.

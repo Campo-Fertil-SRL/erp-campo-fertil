@@ -18,6 +18,18 @@ export function pesosCorto(v: number) {
   return `${s}$ ${a.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
 }
 const pesosLargo = (v: number) => v.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
+/** FB-262: unidad de los valores (por defecto, pesos). */
+export type UnidadGrafico = "pesos" | "usd" | "t" | "t/ha";
+function corto(v: number, u: UnidadGrafico = "pesos") {
+  if (u === "pesos") return pesosCorto(v);
+  if (u === "usd") return pesosCorto(v).replace("$", "US$");
+  return `${v.toLocaleString("es-AR", { maximumFractionDigits: u === "t/ha" ? 2 : 0 })} ${u}`;
+}
+function largo(v: number, u: UnidadGrafico = "pesos") {
+  if (u === "pesos") return pesosLargo(v);
+  if (u === "usd") return `US$ ${v.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
+  return corto(v, u);
+}
 
 /** Marcas "lindas" del eje (0, 1, 2, 5 × 10ⁿ) que cubren [min, max]. */
 function ticks(min: number, max: number, n = 4) {
@@ -43,7 +55,7 @@ function Leyenda({ series }: { series: { nombre: string; color: string }[] }) {
 }
 
 /** Varias series en el tiempo (líneas), con cruz y tooltip por mes. */
-export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses: string[]; series: Serie[] }) {
+export function GraficoLineas({ titulo, meses, series, unidad }: { titulo: string; meses: string[]; series: Serie[]; unidad?: UnidadGrafico }) {
   const [hover, setHover] = useState<number | null>(null);
   const todos = series.flatMap((s) => s.valores);
   const tk = ticks(Math.min(0, ...todos), Math.max(0, ...todos));
@@ -58,7 +70,7 @@ export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses
       <Leyenda series={series} />
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={titulo} onMouseLeave={() => setHover(null)}>
-          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - M.der} y1={y(t)} y2={y(t)} stroke={GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
+          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - M.der} y1={y(t)} y2={y(t)} stroke={GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{corto(t, unidad)}</text></g>)}
           {meses.map((m, i) => (meses.length <= 12 || i % 2 === ult % 2) && <text key={m} x={x(i)} y={H - 6} textAnchor="middle" fontSize={12} fill={TEXTO_SUAVE}>{m}</text>)}
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={M.arr} y2={M.arr + alto} stroke="#9ca3af" strokeWidth={1} />}
           {series.map((s) => (
@@ -72,14 +84,14 @@ export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses
           {series.map((s, k) => {
             const ys = series.map((z) => y(z.valores[ult]));
             const choca = series.length > 1 && Math.abs(ys[0] - ys[1]) < 14;
-            return <text key={s.nombre} x={x(ult) + 8} y={y(s.valores[ult]) + 4 + (choca ? (k === 0 ? -7 : 7) : 0)} fontSize={12} fill={TEXTO}>{pesosCorto(s.valores[ult])}</text>;
+            return <text key={s.nombre} x={x(ult) + 8} y={y(s.valores[ult]) + 4 + (choca ? (k === 0 ? -7 : 7) : 0)} fontSize={12} fill={TEXTO}>{corto(s.valores[ult], unidad)}</text>;
           })}
           {meses.map((m, i) => <rect key={m} x={x(i) - ancho / meses.length / 2} y={M.arr} width={ancho / meses.length} height={alto} fill="transparent" onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} tabIndex={-1} />)}
         </svg>
         {hover !== null && (
           <div className="pointer-events-none absolute top-2 z-10 rounded-md border border-gray-200 bg-white px-3 py-2 text-xs shadow-lg" style={{ left: `${Math.min(70, (x(hover) / W) * 100)}%` }}>
             <p className="mb-1 font-semibold text-gray-800">{meses[hover]}</p>
-            {series.map((s) => <p key={s.nombre} className="flex items-center gap-2 text-gray-700"><span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />{s.nombre}: <b>{pesosLargo(s.valores[hover])}</b></p>)}
+            {series.map((s) => <p key={s.nombre} className="flex items-center gap-2 text-gray-700"><span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />{s.nombre}: <b>{largo(s.valores[hover], unidad)}</b></p>)}
           </div>
         )}
       </div>
@@ -88,7 +100,7 @@ export function GraficoLineas({ titulo, meses, series }: { titulo: string; meses
 }
 
 /** Una serie con signo (resultado por mes): columnas desde la línea de cero; positivas en verde, negativas en naranja. */
-export function GraficoResultado({ titulo, meses, valores }: { titulo: string; meses: string[]; valores: number[] }) {
+export function GraficoResultado({ titulo, meses, valores, unidad }: { titulo: string; meses: string[]; valores: number[]; unidad?: UnidadGrafico }) {
   const [hover, setHover] = useState<number | null>(null);
   const tk = ticks(Math.min(0, ...valores), Math.max(0, ...valores));
   const yMin = tk[0], yMax = tk[tk.length - 1];
@@ -112,17 +124,17 @@ export function GraficoResultado({ titulo, meses, valores }: { titulo: string; m
       <Leyenda series={[{ nombre: "Ganancia", color: COLOR_INGRESOS }, { nombre: "Pérdida", color: COLOR_COSTOS }]} />
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={titulo} onMouseLeave={() => setHover(null)}>
-          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - der} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#9ca3af" : GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{pesosCorto(t)}</text></g>)}
+          {tk.map((t) => <g key={t}><line x1={M.izq} x2={W - der} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#9ca3af" : GRILLA} strokeWidth={1} /><text x={M.izq - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill={TEXTO_SUAVE} style={{ fontVariantNumeric: "tabular-nums" }}>{corto(t, unidad)}</text></g>)}
           {valores.map((v, i) => <path key={i} d={columna(i, v)} fill={v >= 0 ? COLOR_INGRESOS : COLOR_COSTOS} opacity={hover === null || hover === i ? 1 : 0.55} />)}
           {meses.map((m, i) => <text key={m} x={M.izq + i * banda + banda / 2} y={H - 6} textAnchor="middle" fontSize={12} fill={TEXTO_SUAVE}>{m}</text>)}
           {/* Solo se escribe el valor del último mes; el resto va en el tooltip y en la tabla */}
-          <text x={M.izq + ult * banda + banda / 2} y={valores[ult] >= 0 ? y(valores[ult]) - 6 : y(valores[ult]) + 14} textAnchor="middle" fontSize={12} fill={TEXTO}>{pesosCorto(valores[ult])}</text>
+          <text x={M.izq + ult * banda + banda / 2} y={valores[ult] >= 0 ? y(valores[ult]) - 6 : y(valores[ult]) + 14} textAnchor="middle" fontSize={12} fill={TEXTO}>{corto(valores[ult], unidad)}</text>
           {meses.map((m, i) => <rect key={m} x={M.izq + i * banda} y={M.arr} width={banda} height={alto} fill="transparent" onMouseEnter={() => setHover(i)} />)}
         </svg>
         {hover !== null && (
           <div className="pointer-events-none absolute top-2 z-10 rounded-md border border-gray-200 bg-white px-3 py-2 text-xs shadow-lg" style={{ left: `${Math.min(70, ((M.izq + hover * banda) / W) * 100)}%` }}>
             <p className="font-semibold text-gray-800">{meses[hover]}</p>
-            <p className="text-gray-700">Resultado: <b>{pesosLargo(valores[hover])}</b></p>
+            <p className="text-gray-700">Resultado: <b>{largo(valores[hover], unidad)}</b></p>
           </div>
         )}
       </div>
@@ -134,7 +146,7 @@ export function GraficoResultado({ titulo, meses, valores }: { titulo: string; m
  * FB-243: barras horizontales con el nombre y el importe escritos (composición de un total: en qué se va la plata).
  * Un solo color; el porcentaje del total al lado de cada barra.
  */
-export function GraficoBarras({ titulo, items, color = COLOR_COSTOS }: { titulo: string; items: { nombre: string; valor: number }[]; color?: string }) {
+export function GraficoBarras({ titulo, items, color = COLOR_COSTOS, unidad, porcentaje = true }: { titulo: string; items: { nombre: string; valor: number }[]; color?: string; unidad?: UnidadGrafico; porcentaje?: boolean }) {
   const lista = items.filter((i) => i.valor > 0).sort((a, b) => b.valor - a.valor);
   const max = Math.max(1, ...lista.map((i) => i.valor));
   const total = lista.reduce((a, i) => a + i.valor, 0);
@@ -144,10 +156,10 @@ export function GraficoBarras({ titulo, items, color = COLOR_COSTOS }: { titulo:
       {!lista.length ? <p className="text-sm text-gray-500">Sin datos.</p> : (
         <ul className="space-y-2">
           {lista.map((i) => (
-            <li key={i.nombre} className="grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-2 text-xs" title={`${i.nombre}: ${pesosLargo(i.valor)}`}>
+            <li key={i.nombre} className="grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-2 text-xs" title={`${i.nombre}: ${largo(i.valor, unidad)}`}>
               <span className="truncate text-gray-700">{i.nombre}</span>
               <span className="h-3 rounded-r" style={{ width: `${Math.max(1, (i.valor / max) * 100)}%`, background: color }} />
-              <span className="whitespace-nowrap tabular-nums text-gray-800">{pesosCorto(i.valor)} <span className="text-gray-500">· {Math.round((i.valor / total) * 100)} %</span></span>
+              <span className="whitespace-nowrap tabular-nums text-gray-800">{corto(i.valor, unidad)} {porcentaje && <span className="text-gray-500">· {Math.round((i.valor / total) * 100)} %</span>}</span>
             </li>
           ))}
         </ul>

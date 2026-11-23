@@ -12,6 +12,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
+import { parsearNumero } from "../validaciones";
 import { cargarTabla, granoDe, tipoPrecioManual, type TablaCotizaciones } from "../cotizaciones";
 
 const d = (v: { toString(): string } | number | null | undefined) => new Decimal(v == null ? 0 : v.toString());
@@ -171,7 +172,7 @@ const fechaDe = (s: string | undefined, k: string, e: Errores, req = false) => {
 const numDe = (s: string | undefined, k: string, e: Errores, req = false) => {
   const t = (s ?? "").trim().replace(/\s/g, "");
   if (!t) { if (req) e[k] = "Obligatorio"; return null; }
-  const x = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  const x = Number(parsearNumero(t) ?? "NaN"); // FB-261: «250.000» son miles, como en el resto del sistema
   if (!Number.isFinite(x) || x <= 0) { e[k] = "Número inválido"; return null; }
   return new Decimal(x);
 };
@@ -277,7 +278,17 @@ export type OpcionesContrato = Awaited<ReturnType<typeof opcionesContrato>>;
  * entra en ningún contrato, se valoriza con la cotización del cereal del día de la cosecha (pizarra o precio manual).
  * Las cosechas con precio cargado a mano no se tocan (ni ocupan lugar en los contratos). Devuelve cuántas cambió.
  */
-export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotizacion: number }> {
+/** Parte de una cosecha: de qué contrato sale y a qué precio por tonelada en pesos (null = sin precio). */
+export interface ParteCosecha { contratoId: number | null; numero: string | null; tn: Decimal; precio: Decimal | null; fijo: boolean }
+export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
+
+/**
+ * FB-232/250: reparte las cosechas (de la más vieja a la más nueva) entre los contratos del cereal: primero lo fijado de
+ * todos los contratos, después lo a fijar (a la cotización del día de la cosecha) y lo que sobra, sin contrato (también
+ * a cotización). Las cosechas con precio cargado a mano no entran. FB-262: lo usan la valorización y el estado de
+ * resultados agrícola (así los dos ven el mismo reparto).
+ */
+export async function asignacionCosechas() {
   const [cosechas, contratos, productos, tabla] = await Promise.all([
     prisma.cosecha.findMany({
       where: { activo: true, siembra: { activo: true }, OR: [{ precioTn: null }, { precioOrigen: { not: null } }] },
@@ -288,13 +299,12 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     prisma.productoCarga.findMany({ select: { id: true, nombre: true, esCereal: true } }),
     cargarTabla(),
   ]);
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
   const productoDe = (c: (typeof cosechas)[number]) =>
     c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => p.esCereal && norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
   const prodPorId = new Map(productos.map((p) => [p.id, p]));
   // Tramos de cada contrato: toneladas con precio fijado (en $) y el resto «a fijar» (null: va a cotización)
-  const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] }[]>();
-  // FB-250: la cosecha también llena primero lo fijado de todos los contratos y después lo a fijar, en orden
+  const tramos = new Map<number, { id: number; numero: string; tramos: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] }[]>();
   for (const k of contratos) {
     const ts: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] = [];
     let fijado = new Decimal(0);
@@ -308,35 +318,49 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     }
     if (efectivas(k).gt(fijado)) ts.push({ tn: efectivas(k).sub(fijado), ars: null, fijo: false });
     const l = tramos.get(k.productoId) ?? [];
-    l.push({ numero: k.numero, tramos: ts });
+    l.push({ id: k.id, numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
   }
-  const fmt = (v: Decimal) => v.toDecimalPlaces(2).toString().replace(".", ",");
-  let cambiadas = 0, sinCotizacion = 0;
+  const porCosecha = new Map<number, AsignacionCosecha>();
   for (const c of cosechas) {
     const pid = productoDe(c);
-    const tnC = d(c.toneladas);
     const prod = pid ? prodPorId.get(pid) : undefined;
-    const cot = prod ? (tabla.al(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id), c.fecha)?.valor ?? tabla.ultima(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id))?.valor ?? null) : null;
-    let resto = tnC, valor = new Decimal(0), sinPrecio = false, deContrato = false;
-    const partes: string[] = [];
+    const tipo = prod ? (granoDe(prod.nombre) ?? tipoPrecioManual(prod.id)) : null;
+    const delDia = tipo ? tabla.al(tipo, c.fecha) : null;
+    const ult = tipo && !delDia ? tabla.ultima(tipo) : null;
+    const cot = delDia?.valor ?? ult?.valor ?? null;
+    let resto = d(c.toneladas);
+    const partes: ParteCosecha[] = [];
     const ks = (pid ? tramos.get(pid) : undefined) ?? [];
-    const orden = [...ks.flatMap((k) => k.tramos.filter((t) => t.fijo).map((t) => ({ numero: k.numero, t }))), ...ks.flatMap((k) => k.tramos.filter((t) => !t.fijo).map((t) => ({ numero: k.numero, t })))];
-    for (const { numero, t } of orden) {
+    const orden = [...ks.flatMap((k) => k.tramos.filter((t) => t.fijo).map((t) => ({ k, t }))), ...ks.flatMap((k) => k.tramos.filter((t) => !t.fijo).map((t) => ({ k, t })))];
+    for (const { k, t } of orden) {
       if (resto.lte(0)) break;
       const toma = Decimal.min(resto, t.tn);
       if (toma.lte(0)) continue;
-      const precio = t.ars ?? cot;
-      if (precio) valor = valor.add(toma.mul(precio)); else sinPrecio = true;
-      partes.push(`${fmt(toma)} t contrato ${numero}${t.fijo ? "" : " (a fijar, cotización)"}`);
-      deContrato = true;
+      partes.push({ contratoId: k.id, numero: k.numero, tn: toma, precio: t.ars ?? cot, fijo: t.fijo });
       t.tn = t.tn.sub(toma); resto = resto.sub(toma);
     }
-    if (resto.gt(0)) { if (cot) valor = valor.add(resto.mul(cot)); else sinPrecio = true; partes.push(`${fmt(resto)} t sin contrato (cotización)`); }
+    if (resto.gt(0)) partes.push({ contratoId: null, numero: null, tn: resto, precio: cot, fijo: false });
+    porCosecha.set(c.id, { productoId: pid, producto: prod?.nombre ?? null, cot, cotFecha: delDia?.fecha ?? ult?.fecha ?? null, partes });
+  }
+  return { cosechas, porCosecha };
+}
+
+export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotizacion: number }> {
+  const { cosechas, porCosecha } = await asignacionCosechas();
+  const fmt = (v: Decimal) => v.toDecimalPlaces(2).toString().replace(".", ",");
+  let cambiadas = 0, sinCotizacion = 0;
+  for (const c of cosechas) {
+    const a = porCosecha.get(c.id)!;
+    const tnC = d(c.toneladas);
+    let valor = new Decimal(0), sinPrecio = false;
+    for (const p of a.partes) { if (p.precio) valor = valor.add(p.tn.mul(p.precio)); else sinPrecio = true; }
+    const deContrato = a.partes.some((p) => p.contratoId !== null);
+    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.fijo ? "" : " (a fijar, cotización)"}`));
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
     if (sinPrecio || tnC.lte(0)) {
       if (sinPrecio) sinCotizacion++;
-      datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${prod?.nombre ?? "este cereal"} para valorizarla` : null };
+      datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${a.producto ?? "este cereal"} para valorizarla` : null };
     } else {
       const precio = r2(valor.div(tnC));
       datos = { precioTn: precio.toString(), ingreso: r2(tnC.mul(precio)).toString(), precioOrigen: deContrato ? "CONTRATO" : "COTIZACION", precioDetalle: partes.join(" + ") };
@@ -390,4 +414,60 @@ export async function reabrirSaldo(id: number, usuarioId: number) {
   const g = await prisma.contratoCereal.update({ where: { id }, data: { toneladasCanceladas: null, fechaCancelacion: null, motivoCancelacion: null } });
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: id, antes, despues: { saldoReabierto: g } });
   return { ok: true as const };
+}
+
+// ───────── FB-261: liquidaciones del comprador (gastos que cobra) ─────────
+export const CONCEPTOS_GASTO_COMPRADOR = [
+  ["SECADA", "Secada / humedad"], ["ZARANDEO", "Zarandeo / merma"], ["COMISION", "Comisión y paritaria"],
+  ["COMISION_PLANTA", "Comisión de planta"], ["LABORATORIO", "Honorarios de laboratorio"], ["FLETE", "Flete"], ["OTROS", "Otros"],
+] as const;
+export const nombreConceptoGasto = (k: string) => CONCEPTOS_GASTO_COMPRADOR.find(([c]) => c === k)?.[1] ?? k;
+
+/** Alta de una liquidación del comprador: fecha, N° y los gastos («gasto__SECADA», «moneda__SECADA», «detalle__SECADA»). */
+export async function guardarLiquidacion(contratoId: number, x: Record<string, string | undefined>, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha ?? "")) return { ok: false, error: "Elegí la fecha de la liquidación" };
+  const gastos: { concepto: string; importe: string; moneda: string; detalle: string | null }[] = [];
+  for (const [k] of CONCEPTOS_GASTO_COMPRADOR) {
+    const t = (x[`gasto__${k}`] ?? "").trim().replace(/\s/g, "");
+    if (!t) continue;
+    const v = Number(parsearNumero(t) ?? "NaN");
+    if (!Number.isFinite(v) || v < 0) return { ok: false, error: `Revisá el importe de ${nombreConceptoGasto(k)}` };
+    if (v > 0) gastos.push({ concepto: k, importe: new Decimal(v).toDecimalPlaces(2).toString(), moneda: x[`moneda__${k}`] === "USD" ? "USD" : "ARS", detalle: x[`detalle__${k}`]?.trim().slice(0, 200) || null });
+  }
+  if (!gastos.length) return { ok: false, error: "Cargá al menos un gasto" };
+  const c = await prisma.contratoCereal.findUnique({ where: { id: contratoId } });
+  if (!c || c.anulado) return { ok: false, error: "Contrato inexistente o anulado" };
+  const l = await prisma.liquidacionContrato.create({
+    data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, gastos: { create: gastos } },
+    include: { gastos: true },
+  });
+  await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { liquidacion: l } });
+  return { ok: true };
+}
+
+export async function anularLiquidacion(id: number, motivo: string, usuarioId: number) {
+  if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo", contratoId: null };
+  const l = await prisma.liquidacionContrato.findUnique({ where: { id } });
+  if (!l || l.anulada) return { ok: false as const, error: "Liquidación inexistente o ya anulada", contratoId: l?.contratoId ?? null };
+  const g = await prisma.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
+  await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l }, despues: { liquidacion: g } });
+  return { ok: true as const, contratoId: l.contratoId };
+}
+
+/** Total de gastos del comprador de cada contrato, en pesos (los de dólares con el dólar de la fecha de la liquidación). */
+export async function gastosComprador(contratoIds?: number[]) {
+  const [ls, tabla] = await Promise.all([
+    prisma.liquidacionContrato.findMany({ where: { anulada: false, ...(contratoIds ? { contratoId: { in: contratoIds } } : {}) }, include: { gastos: true } }),
+    cargarTabla(["DOLAR"]),
+  ]);
+  const m = new Map<number, { ars: Decimal; faltaDolar: boolean }>();
+  for (const l of ls) {
+    const x = m.get(l.contratoId) ?? { ars: new Decimal(0), faltaDolar: false };
+    for (const g of l.gastos) {
+      if (g.moneda === "ARS") x.ars = x.ars.add(d(g.importe));
+      else { const dol = tabla.al("DOLAR", l.fecha)?.valor; if (dol) x.ars = x.ars.add(d(g.importe).mul(dol)); else x.faltaDolar = true; }
+    }
+    m.set(l.contratoId, x);
+  }
+  return m;
 }

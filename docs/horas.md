@@ -369,6 +369,12 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-22 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.62.1 (merge PR #71) |
 | 2026-11-23 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.62.2: FB-257 egresos tildar y sumar, FB-258 resumen de contratos con precio ponderado, FB-259 cancelar saldo de contrato |
 | 2026-11-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.62.2 (merge PR #72) |
+| 2026-11-23 | — | — | 0 h 10 m | Interactivo | Análisis | 10 | FB-262: análisis del pedido de Estado de resultados agrícola y las 4 decisiones contables consultadas |
+| 2026-11-23 | 01:10 | 01:30 | 0 h 20 m | Autónomo | Desarrollo | 10 | FB-262: motor (A/B/C, fletes, gastos del comprador, criterios de reparto), agrupaciones, indicadores, pantallas, exportación |
+| 2026-11-23 | 01:30 | 01:33 | 0 h 03 m | Autónomo | Configuración | 10 | FB-262: migración aditiva, permiso de cierre |
+| 2026-11-23 | 01:33 | 01:44 | 0 h 11 m | Autónomo | Pruebas automáticas | 10 | FB-262: 14 casos + cierre; verificación completa (379 pruebas + build) y revisión en pantalla |
+| 2026-11-23 | 01:40 | 01:42 | 0 h 02 m | Autónomo | Correcciones | 10 | FB-262: datos de prueba sin dólar para el arrendamiento, tarjetas que se cortaban |
+| 2026-11-23 | 01:44 | 01:50 | 0 h 06 m | Autónomo | Desarrollo | 10 | FB-262: documentación del módulo |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
