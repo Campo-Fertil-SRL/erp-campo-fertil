@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.67.0 — Gastos agrícolas: moneda, ciclo y varios cultivos (2026-11-23)
+- **Moneda del gasto** (FB-274): el importe se carga en **$ o US$**. En dólares aparece la **cotización** (dólar divisa venta del día del gasto, o el último anterior; se puede cambiar) y se reparte en pesos. En el listado y la ficha se ve el importe en dólares y el dólar usado; el estado de resultados en dólares usa ese importe.
+- **Campaña = ciclo y varios cultivos** (FB-275): la campaña se elige como **2026/2027** y se **tildan los cultivos** entre los que se reparte (sin tildar ninguno, todos los de la campaña). Los gastos ya cargados quedan con el ciclo y el cultivo de su campaña. El listado de gastos filtra por ciclo.
+- **Razón social** (FB-275): se propone sola según a nombre de quién están los campos (contrato agrícola o de campo entero), y se puede cambiar a mano.
+- La distribución (método y campo) queda igual. Migraciones aditivas.
+
 ## v0.66.0 — Labor: insumos de stock o manuales · servicio propio o de tercero · gastos globales (2026-11-23)
 - **Insumos de la labor** (FB-272): por cada insumo se elige **«Del stock»** (insumo, depósito y cantidad aplicada: se descuenta del depósito al valor al que está valorizado, que se muestra con el total) o **«Ingreso manual»** (insumo, tipo, cantidad, unidad, **valor por unidad**, moneda US$ o $ y fecha de compra: el total se pasa a pesos o dólares con el dólar divisa de esa fecha; no toca el stock).
 - **Servicio** (FB-272): se elige **Propio** (equipo, operador, horas y litros; el costo queda **pendiente** hasta que esté el costo de la maquinaria propia) o **Tercero** (contratista, valor por ha, moneda y **cotización**: trae sola el dólar divisa venta del día de la labor —o el último anterior— y se puede cambiar). Se ve la cuenta en US$ y en pesos.

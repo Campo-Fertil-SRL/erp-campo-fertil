@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ciclosDisponibles } from "@/lib/agro/arrendamiento";
+import { cicloActual } from "@/lib/agro/importarCampos";
 import { BarraFiltros } from "@/components/BarraFiltros";
 import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
@@ -23,9 +25,10 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
   const fl = await prepararFiltros(u.id, "gastos-agricolas", await searchParams, { campania: ["campania"] });
   const sp = fl.sp;
   const vistas = await vistasPantalla(u, "gastos-agricolas", sp, "/gastos-agricolas");
-  const campanias = await prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" } });
-  const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
-  const gastos = await prisma.gastoAgricola.findMany({ where: campaniaId ? { campaniaId } : {}, include: { categoria: true, proveedor: true, campo: true, _count: { select: { distribucion: true } } }, orderBy: { fecha: "desc" } });
+  // FB-275: la campaña es el ciclo (ej. 2026/2027)
+  const ciclos = [...new Set([cicloActual(), ...(await ciclosDisponibles())])].sort().reverse();
+  const ciclo = sp.campania && /^\d{4}\/\d{4}$/.test(sp.campania) ? sp.campania : ciclos.includes(cicloActual()) ? cicloActual() : ciclos[0];
+  const gastos = await prisma.gastoAgricola.findMany({ where: ciclo ? { OR: [{ ciclo }, { ciclo: null, campania: { ciclo } }] } : {}, include: { categoria: true, proveedor: true, campo: true, _count: { select: { distribucion: true } } }, orderBy: { fecha: "desc" } });
   const total = gastos.filter((g) => !g.anulado).reduce((a, g) => a + Number(g.importe), 0);
   return (
     <>
@@ -35,7 +38,7 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
       <BarraFiltros pantalla="gastos-agricolas" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-4"
         ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
         filtros={[
-          { clave: "campania", etiqueta: "Campaña", nodo: <><select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></> },
+          { clave: "campania", etiqueta: "Campaña", nodo: <><select name="campania" defaultValue={ciclo ?? ""} className="input w-auto">{ciclos.map((c) => <option key={c} value={c}>{c}</option>)}</select></> },
         ]} />
       <TablaVistas
         datos={vistas}
@@ -50,7 +53,7 @@ export default async function Gastos({ searchParams }: { searchParams: Promise<{
             distribucion: cel(`${METODOS_PRORRATEO.find((m) => m.valor === g.metodo)?.etiqueta} · ${g._count.distribucion} siembra(s)${g.campo ? ` · ${g.campo.nombre}` : ""}`),
             campo: cel(g.campo?.nombre ?? "—", g.campo?.nombre ?? null),
             proveedor: cel(g.proveedor?.razonSocial ?? "—", g.proveedor?.razonSocial ?? null),
-            importe: cel(pesos(g.importe), g.importe),
+            importe: cel(<>{pesos(g.importe)}{g.moneda === "USD" && <span className="block text-xs text-gray-500">US$ {Number(g.importeOriginal).toLocaleString("es-AR")}</span>}</>, g.importe),
             estado: cel(g.anulado ? <Insignia color="red">Anulado</Insignia> : "", g.anulado ? 0 : 1),
           },
         }))}
