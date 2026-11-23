@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { Aviso, Encabezado, Kpi } from "@/components/ui";
 import { cicloActual } from "@/lib/agro/importarCampos";
-import { estadoAgricola, LINEAS_AGRO } from "@/lib/agro/estadoResultados";
+import { esIngreso, estadoAgricola, GRUPOS_AGRO, LINEAS_AGRO } from "@/lib/agro/estadoResultados";
 import { enMonedaTxt, fecha, num } from "@/lib/formato";
 import type { Importe } from "@/lib/agro/arrendamiento";
 
@@ -23,7 +24,7 @@ export default async function ResultadoCampo({ params, searchParams }: { params:
   const r = await estadoAgricola(ciclo, { rs });
   const c = r.campos.find((x) => x.campoId === campoId);
   if (!c) notFound();
-  const volver = `/resultado-agricola?${new URLSearchParams({ ciclo, moneda })}`;
+  const volver = `/resultado-agricola?${new URLSearchParams({ vista: "campo", ciclo, moneda })}`;
   const neg = (i: Importe) => (val(i, moneda)?.isNegative() ? "text-red-700" : "");
   return (
     <>
@@ -32,17 +33,19 @@ export default async function ResultadoCampo({ params, searchParams }: { params:
       </Encabezado>
       {c.avisos.length > 0 && <div className="mb-3"><Aviso tipo="info">{c.avisos.map((a) => <span key={a} className="block">{a}</span>)}</Aviso></div>}
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <Kpi titulo="Ingreso" valor={txt(c.lineas.ingreso, moneda)} />
+        <Kpi titulo="Ingresos" valor={txt(c.ingresos, moneda)} />
         <Kpi titulo="Costos" valor={txt(c.costos, moneda)} />
         <Kpi titulo="Resultado" valor={<span className={neg(c.resultado)}>{txt(c.resultado, moneda)}</span>} detalle={c.ha.gt(0) && val(c.resultado, moneda) !== null ? `${enMonedaTxt(val(c.resultado, moneda)!.div(c.ha).toDecimalPlaces(0).toString(), moneda)} por ha` : undefined} />
       </div>
       <div className="space-y-3">
-        {LINEAS_AGRO.map(([k, nombre]) => {
+        {LINEAS_AGRO.map(([k, nombre, grupo], i) => {
           const l = c.lineas[k];
-          return (
-            <details key={k} className="tarjeta p-0" open={k === "ingreso"}>
+          if (!l.items.length && grupo !== "A") return null;
+          const titulo = i === 0 || LINEAS_AGRO[i - 1][2] !== grupo ? <h2 className="pt-2 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-900">{grupo}. {GRUPOS_AGRO[grupo]}</h2> : null;
+          return (<Fragment key={k}>{titulo}
+            <details className="tarjeta p-0" open={k === "ingreso"}>
               <summary className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
-                <span className={k === "ingreso" ? "font-semibold text-marca-900" : "font-medium"}>{k === "ingreso" ? nombre : `− ${nombre}`} <span className="text-xs font-normal text-gray-500">({l.items.length})</span></span>
+                <span className={esIngreso(k) ? "font-semibold text-marca-900" : "font-medium"}>{esIngreso(k) ? nombre : `− ${nombre}`} <span className="text-xs font-normal text-gray-500">({l.items.length})</span></span>
                 <span className="font-semibold tabular-nums">{l.items.length ? txt(l, moneda) : "—"}</span>
               </summary>
               {l.items.length > 0 && (
@@ -53,7 +56,7 @@ export default async function ResultadoCampo({ params, searchParams }: { params:
                   </table>
                 </div>
               )}
-            </details>
+            </details></Fragment>
           );
         })}
         <div className={`tarjeta flex items-center justify-between px-4 py-3 text-lg font-semibold ${neg(c.resultado)}`}><span>Resultado</span><span className="tabular-nums">{txt(c.resultado, moneda)}</span></div>

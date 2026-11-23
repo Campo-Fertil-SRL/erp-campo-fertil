@@ -278,7 +278,17 @@ export type OpcionesContrato = Awaited<ReturnType<typeof opcionesContrato>>;
  * entra en ningún contrato, se valoriza con la cotización del cereal del día de la cosecha (pizarra o precio manual).
  * Las cosechas con precio cargado a mano no se tocan (ni ocupan lugar en los contratos). Devuelve cuántas cambió.
  */
-export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotizacion: number }> {
+/** Parte de una cosecha: de qué contrato sale y a qué precio por tonelada en pesos (null = sin precio). */
+export interface ParteCosecha { contratoId: number | null; numero: string | null; tn: Decimal; precio: Decimal | null; fijo: boolean }
+export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
+
+/**
+ * FB-232/250: reparte las cosechas (de la más vieja a la más nueva) entre los contratos del cereal: primero lo fijado de
+ * todos los contratos, después lo a fijar (a la cotización del día de la cosecha) y lo que sobra, sin contrato (también
+ * a cotización). Las cosechas con precio cargado a mano no entran. FB-262: lo usan la valorización y el estado de
+ * resultados agrícola (así los dos ven el mismo reparto).
+ */
+export async function asignacionCosechas() {
   const [cosechas, contratos, productos, tabla] = await Promise.all([
     prisma.cosecha.findMany({
       where: { activo: true, siembra: { activo: true }, OR: [{ precioTn: null }, { precioOrigen: { not: null } }] },
@@ -289,13 +299,12 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     prisma.productoCarga.findMany({ select: { id: true, nombre: true, esCereal: true } }),
     cargarTabla(),
   ]);
-  const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
   const productoDe = (c: (typeof cosechas)[number]) =>
     c.ingresoPlanta?.productoId ?? c.siembra.cultivo.productoCargaId ?? productos.find((p) => p.esCereal && norm(c.siembra.cultivo.nombre).startsWith(norm(p.nombre)))?.id ?? null;
   const prodPorId = new Map(productos.map((p) => [p.id, p]));
   // Tramos de cada contrato: toneladas con precio fijado (en $) y el resto «a fijar» (null: va a cotización)
-  const tramos = new Map<number, { numero: string; tramos: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] }[]>();
-  // FB-250: la cosecha también llena primero lo fijado de todos los contratos y después lo a fijar, en orden
+  const tramos = new Map<number, { id: number; numero: string; tramos: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] }[]>();
   for (const k of contratos) {
     const ts: { tn: Decimal; ars: Decimal | null; fijo: boolean }[] = [];
     let fijado = new Decimal(0);
@@ -309,35 +318,49 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     }
     if (efectivas(k).gt(fijado)) ts.push({ tn: efectivas(k).sub(fijado), ars: null, fijo: false });
     const l = tramos.get(k.productoId) ?? [];
-    l.push({ numero: k.numero, tramos: ts });
+    l.push({ id: k.id, numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
   }
-  const fmt = (v: Decimal) => v.toDecimalPlaces(2).toString().replace(".", ",");
-  let cambiadas = 0, sinCotizacion = 0;
+  const porCosecha = new Map<number, AsignacionCosecha>();
   for (const c of cosechas) {
     const pid = productoDe(c);
-    const tnC = d(c.toneladas);
     const prod = pid ? prodPorId.get(pid) : undefined;
-    const cot = prod ? (tabla.al(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id), c.fecha)?.valor ?? tabla.ultima(granoDe(prod.nombre) ?? tipoPrecioManual(prod.id))?.valor ?? null) : null;
-    let resto = tnC, valor = new Decimal(0), sinPrecio = false, deContrato = false;
-    const partes: string[] = [];
+    const tipo = prod ? (granoDe(prod.nombre) ?? tipoPrecioManual(prod.id)) : null;
+    const delDia = tipo ? tabla.al(tipo, c.fecha) : null;
+    const ult = tipo && !delDia ? tabla.ultima(tipo) : null;
+    const cot = delDia?.valor ?? ult?.valor ?? null;
+    let resto = d(c.toneladas);
+    const partes: ParteCosecha[] = [];
     const ks = (pid ? tramos.get(pid) : undefined) ?? [];
-    const orden = [...ks.flatMap((k) => k.tramos.filter((t) => t.fijo).map((t) => ({ numero: k.numero, t }))), ...ks.flatMap((k) => k.tramos.filter((t) => !t.fijo).map((t) => ({ numero: k.numero, t })))];
-    for (const { numero, t } of orden) {
+    const orden = [...ks.flatMap((k) => k.tramos.filter((t) => t.fijo).map((t) => ({ k, t }))), ...ks.flatMap((k) => k.tramos.filter((t) => !t.fijo).map((t) => ({ k, t })))];
+    for (const { k, t } of orden) {
       if (resto.lte(0)) break;
       const toma = Decimal.min(resto, t.tn);
       if (toma.lte(0)) continue;
-      const precio = t.ars ?? cot;
-      if (precio) valor = valor.add(toma.mul(precio)); else sinPrecio = true;
-      partes.push(`${fmt(toma)} t contrato ${numero}${t.fijo ? "" : " (a fijar, cotización)"}`);
-      deContrato = true;
+      partes.push({ contratoId: k.id, numero: k.numero, tn: toma, precio: t.ars ?? cot, fijo: t.fijo });
       t.tn = t.tn.sub(toma); resto = resto.sub(toma);
     }
-    if (resto.gt(0)) { if (cot) valor = valor.add(resto.mul(cot)); else sinPrecio = true; partes.push(`${fmt(resto)} t sin contrato (cotización)`); }
+    if (resto.gt(0)) partes.push({ contratoId: null, numero: null, tn: resto, precio: cot, fijo: false });
+    porCosecha.set(c.id, { productoId: pid, producto: prod?.nombre ?? null, cot, cotFecha: delDia?.fecha ?? ult?.fecha ?? null, partes });
+  }
+  return { cosechas, porCosecha };
+}
+
+export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotizacion: number }> {
+  const { cosechas, porCosecha } = await asignacionCosechas();
+  const fmt = (v: Decimal) => v.toDecimalPlaces(2).toString().replace(".", ",");
+  let cambiadas = 0, sinCotizacion = 0;
+  for (const c of cosechas) {
+    const a = porCosecha.get(c.id)!;
+    const tnC = d(c.toneladas);
+    let valor = new Decimal(0), sinPrecio = false;
+    for (const p of a.partes) { if (p.precio) valor = valor.add(p.tn.mul(p.precio)); else sinPrecio = true; }
+    const deContrato = a.partes.some((p) => p.contratoId !== null);
+    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.fijo ? "" : " (a fijar, cotización)"}`));
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
     if (sinPrecio || tnC.lte(0)) {
       if (sinPrecio) sinCotizacion++;
-      datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${prod?.nombre ?? "este cereal"} para valorizarla` : null };
+      datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${a.producto ?? "este cereal"} para valorizarla` : null };
     } else {
       const precio = r2(valor.div(tnC));
       datos = { precioTn: precio.toString(), ingreso: r2(tnC.mul(precio)).toString(), precioOrigen: deContrato ? "CONTRATO" : "COTIZACION", precioDetalle: partes.join(" + ") };

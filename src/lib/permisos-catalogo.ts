@@ -37,6 +37,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "cosechas", nombre: "Cosechas", grupo: "Agricultura", acciones: ABM },
   { codigo: "gastos_agricolas", nombre: "Gastos agrícolas", grupo: "Agricultura", acciones: ABM },
   { codigo: "rendimientos", nombre: "Rendimientos y resultados", grupo: "Agricultura", acciones: ["ver", "exportar"] },
+  { codigo: "resultado_agricola", nombre: "Estado de resultados agrícola (cierre de campañas)", grupo: "Agricultura", acciones: ["configurar"] }, // FB-262: cerrar y reabrir campañas
   { codigo: "comisiones_agricolas", nombre: "Comisiones agrícolas", grupo: "Agricultura", acciones: ["ver", "crear", "editar", "anular", "aprobar", "exportar"] },
   { codigo: "ganaderia", nombre: "Ganadería (lotes con ganado y su costo)", grupo: "Ganadería", acciones: ["ver", "editar", "exportar"] },
   // FB-239: «crear» = el encargado manda su parte desde el celular; «ver» = ver los partes de todos los campos

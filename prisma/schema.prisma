@@ -2006,12 +2006,31 @@ model GastoAgroCiclo {
   importe       Decimal      @db.Decimal(14, 2)
   razonSocialId Int?         @map("razon_social_id") // FB-179
   razonSocial   RazonSocial? @relation(fields: [razonSocialId], references: [id])
+  /// FB-262: cómo se reparte el gasto sin campo: HA_SEMBRADAS | HA_TOTALES | LOTES | MANUAL | SIN_REPARTIR
+  criterio      String       @default("HA_SEMBRADAS")
+  /// FB-262: con criterio MANUAL, el % de cada campo: { "<campoId>": 60, ... }
+  repartoManual Json?        @map("reparto_manual")
   anulado       Boolean      @default(false)
   usuarioId     Int?         @map("usuario_id")
   creadoEn      DateTime     @default(now()) @map("creado_en")
 
   @@index([ciclo])
   @@map("gastos_agro_ciclo")
+}
+
+/// FB-262: cierre de una campaña agrícola: guarda cómo estaba el resultado al cerrarla; lo que cambie después se
+/// muestra como ajuste posterior al cierre (nunca se pisa en silencio).
+model CierreAgricola {
+  id               Int       @id @default(autoincrement())
+  ciclo            String    @unique
+  fecha            DateTime  @default(now())
+  usuarioId        Int?      @map("usuario_id")
+  resumen          Json // { lineas: { clave: ars }, ingresos, costos, resultado, ha, tn }
+  observaciones    String?
+  reabiertoEn      DateTime? @map("reabierto_en")
+  motivoReapertura String?   @map("motivo_reapertura")
+
+  @@map("cierres_agricolas")
 }
 
 /// Precio por hectárea de una labor de terceros (fumigación, fertilización, drones…) desde una fecha (FB-084).
