@@ -978,12 +978,28 @@ model Labor {
 
   consumos          MovimientoStock[]
   cargasCombustible CargaCombustible[]
+  insumosManuales   InsumoManualLabor[]
 
   @@index([campaniaId, loteId])
   @@index([campoId])
   @@index([fecha])
   @@index([siembraId])
   @@map("labores")
+}
+
+/// FB-268: insumos de una labor cargados a mano (sin pasar por el stock: no descuentan nada del depósito)
+model InsumoManualLabor {
+  id          Int      @id @default(autoincrement())
+  laborId     Int      @map("labor_id")
+  labor       Labor    @relation(fields: [laborId], references: [id], onDelete: Cascade)
+  descripcion String
+  categoria   String // SEMILLA | FERTILIZANTE | HERBICIDA | OTRO (define la línea del estado de resultados)
+  cantidad    Decimal? @db.Decimal(14, 3)
+  unidad      String?
+  importe     Decimal  @db.Decimal(14, 2)
+
+  @@index([laborId])
+  @@map("insumos_manuales_labor")
 }
 
 model Cosecha {

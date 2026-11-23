@@ -22,6 +22,7 @@ export function FormLabor(p: Props) {
   const [estado, enviar, pendiente] = useActionState(crearLaborAccion, undefined);
   const [v, setV] = useState<Record<string, string>>({ fecha: new Date().toISOString().slice(0, 10), ...p.inicial });
   const [lineas, setLineas] = useState<number[]>([0]);
+  const [manuales, setManuales] = useState<number[]>([0]);
   const [ins, setIns] = useState<Record<string, string>>({});
   const e = estado?.errores ?? {};
   // FB-266: solo los campos que tienen siembras (ese cultivo) en la campaña elegida; si la campaña no tiene ninguna, todos
@@ -40,7 +41,9 @@ export function FormLabor(p: Props) {
         const s = p.siembras.filter((x) => x.campaniaId === n.campaniaId && x.campoId === n.campoId && (!n.loteId || x.loteId === n.loteId));
         // FB-267: el cultivo es el de la campaña: con lote, la siembra de ese lote se elige sola
         n.siembraId = n.loteId && s.length === 1 ? s[0].valor : "";
-        if (!prev.hectareas || k !== "campaniaId") n.hectareas = (n.loteId ? s[0]?.superficie ?? p.lotes.find((l) => l.valor === n.loteId)?.superficie : p.campos.find((c) => c.valor === n.campoId)?.superficie) ?? "";
+        // Se propone la superficie (sembrada, del lote o del campo); si no hay ninguna cargada, se deja lo que estaba
+        const ha = (n.loteId ? s[0]?.superficie || p.lotes.find((l) => l.valor === n.loteId)?.superficie : p.campos.find((c) => c.valor === n.campoId)?.superficie) || "";
+        if (ha && (!prev.hectareas || k !== "campaniaId")) n.hectareas = ha;
       }
       if (k === "siembraId" && val) { const s = p.siembras.find((x) => x.valor === val); if (s) n.hectareas = s.superficie; }
       return n;
@@ -123,8 +126,30 @@ export function FormLabor(p: Props) {
         </div>
         <p className="mt-2 text-xs text-gray-500">El costo del combustible se integra desde el módulo de Combustible (Etapa 5); acá se registran los litros.</p>
       </fieldset>
+      {/* FB-268: insumos cargados a mano (no tocan el stock ni otros módulos) */}
       <fieldset className="tarjeta p-4 md:p-5">
-        <legend className="px-1 text-sm font-semibold text-gray-700">Insumos aplicados (se descuentan del stock)</legend>
+        <legend className="px-1 text-sm font-semibold text-gray-700">Insumos usados (carga manual)</legend>
+        <p className="mb-2 text-xs text-gray-500">Semilla, fertilizante, agroquímicos… con lo que costó. No descuenta nada del stock: solo suma al costo de la labor.</p>
+        <div className="space-y-2">
+          {manuales.map((i, n) => (
+            <div key={i} className="grid gap-2 sm:grid-cols-[2fr_1.3fr_0.8fr_0.8fr_1fr_auto]">
+              <input name={`man_desc_${i}`} placeholder="Insumo (ej. Glifosato)" className="input" />
+              <select name={`man_cat_${i}`} className="input" defaultValue="HERBICIDA">
+                <option value="SEMILLA">Semilla</option><option value="FERTILIZANTE">Fertilizante</option><option value="HERBICIDA">Herbicida / fitosanitario</option><option value="OTRO">Otro</option>
+              </select>
+              <input name={`man_cant_${i}`} inputMode="decimal" placeholder="Cantidad" className="input" />
+              <input name={`man_uni_${i}`} placeholder="Unidad (l, kg…)" className="input" />
+              <input name={`man_imp_${i}`} inputMode="decimal" placeholder="Importe total $" className="input" />
+              <button type="button" className="btn-secundario" aria-label="Quitar insumo" onClick={() => setManuales(manuales.filter((x) => x !== i))}>✕</button>
+              {e[`manual${n}`] && <p className="text-xs text-red-600 sm:col-span-6">{e[`manual${n}`]}</p>}
+            </div>
+          ))}
+        </div>
+        {manuales.length < 20 && <button type="button" className="btn-secundario mt-2" onClick={() => setManuales([...manuales, Math.max(-1, ...manuales) + 1])}>+ Agregar insumo</button>}
+      </fieldset>
+      <details className="tarjeta p-4 md:p-5">
+        <summary className="cursor-pointer text-sm font-semibold text-gray-700">Insumos del depósito (se descuentan del stock) <span className="font-normal text-gray-500">· opcional, cuando el stock esté armado</span></summary>
+        <div className="mt-3">
         <div className="space-y-2">
           {lineas.map((i) => {
             const k = `${ins[`art_${i}`] ?? ""}-${ins[`dep_${i}`] ?? ""}`;
@@ -150,7 +175,8 @@ export function FormLabor(p: Props) {
         </div>
         {lineas.length < 12 && <button type="button" className="btn-secundario mt-2" onClick={() => setLineas([...lineas, Math.max(-1, ...lineas) + 1])}>+ Agregar insumo</button>}
         <p className="mt-2 text-xs text-gray-500">Con dosis/ha se calcula dosis × hectáreas. El costo sale del costo promedio del stock: no hace falta cargarlo.</p>
-      </fieldset>
+      </div>
+      </details>
       <div>
         <label className="etiqueta">Observaciones</label>
         <textarea name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(ev) => set("observaciones", ev.target.value)} className="input" />

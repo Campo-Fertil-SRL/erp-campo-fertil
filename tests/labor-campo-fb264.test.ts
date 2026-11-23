@@ -60,3 +60,29 @@ describe("FB-267: el cultivo va con la campaña", () => {
     expect(String(e.campos[0].lineas.movSuelo.ars)).toBe("1450000");
   });
 });
+
+describe("FB-268: insumos de la labor cargados a mano", () => {
+  it("suman al costo de la labor y al estado de resultados, sin tocar el stock", async () => {
+    const { estadoAgricola } = await import("@/lib/agro/estadoResultados");
+    const u = await adminId();
+    const soja = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });
+    const camp = await prisma.campania.create({ data: { nombre: "Soja 2026/2027", ciclo: "2026/2027", cultivoId: soja.id } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const l1 = await prisma.lote.create({ data: { campoId: a.id, nombre: "1", superficie: "100" } });
+    const s1 = await prisma.siembra.create({ data: { nombre: "s1", campaniaId: camp.id, loteId: l1.id, cultivoId: soja.id, superficieSembrada: "100" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Pulverización" }, create: { nombre: "Pulverización" }, update: {} });
+    const base = { fecha: "2026-11-01", campaniaId: String(camp.id), campoId: String(a.id), loteId: String(l1.id), tipoLaborId: String(tipo.id), hectareas: "100", costoServicio: "500000", insumos: [] };
+    expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "Glifosato", categoria: "HERBICIDA", importe: "" }] }, u)).toMatchObject({ ok: false, errores: { manual0: expect.stringMatching(/importe/) } });
+    const r = await crearLabor({ ...base, insumosManuales: [
+      { descripcion: "Glifosato", categoria: "HERBICIDA", cantidad: "200", unidad: "l", importe: "1.200.000" },
+      { descripcion: "Semilla soja", categoria: "SEMILLA", importe: "3000000" },
+      { descripcion: "", categoria: "OTRO", importe: "" }, // renglón vacío: se ignora
+    ] }, u);
+    expect(r.ok).toBe(true);
+    const lab = await prisma.labor.findUniqueOrThrow({ where: { id: (r as { id: number }).id }, include: { insumosManuales: true } });
+    expect([String(lab.costoInsumos), String(lab.costoTotal), lab.insumosManuales.length, lab.siembraId]).toEqual(["4200000", "4700000", 2, s1.id]);
+    expect(await prisma.movimientoStock.count()).toBe(0);
+    const e = await estadoAgricola("2026/2027");
+    expect([String(e.campos[0].lineas.herbicida.ars), String(e.campos[0].lineas.semilla.ars)]).toEqual(["1200000", "3000000"]);
+  });
+});

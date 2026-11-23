@@ -19,10 +19,16 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
     if (!f.has(`ins_art_${i}`)) continue;
     insumos.push({ articuloId: g(`ins_art_${i}`), depositoId: g(`ins_dep_${i}`), cantidad: g(`ins_cant_${i}`), dosisHa: g(`ins_dosis_${i}`) });
   }
+  // FB-268: insumos cargados a mano (no descuentan stock)
+  const insumosManuales = [];
+  for (let i = 0; i < 20; i++) {
+    if (!f.has(`man_desc_${i}`)) continue;
+    insumosManuales.push({ descripcion: g(`man_desc_${i}`), categoria: g(`man_cat_${i}`), cantidad: g(`man_cant_${i}`), unidad: g(`man_uni_${i}`), importe: g(`man_imp_${i}`) });
+  }
   const r = await crearLabor({
     fecha: g("fecha"), campaniaId: g("campaniaId"), campoId: g("campoId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
     operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"),
-    combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos,
+    combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos, insumosManuales,
   }, u.id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
   revalidatePath("/labores");

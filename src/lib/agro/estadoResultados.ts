@@ -198,7 +198,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     include: {
       cultivo: true, lote: true,
       cosechas: { where: { activo: true }, orderBy: [{ fecha: "asc" }, { id: "asc" }] },
-      labores: { where: { anulada: false }, include: { tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, cargasCombustible: { where: { activo: true } } } },
+      labores: { where: { anulada: false }, include: { tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } },
       distribuciones: { where: { gasto: { anulado: false } }, include: { gasto: { include: { categoria: true } } } },
       comisiones: { where: { estado: { not: "ANULADA" } } },
     },
@@ -218,7 +218,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     // Gastos agrícolas de la campaña que no se repartieron (del todo) a las siembras: quedan a la vista
     prisma.gastoAgricola.findMany({ where: { anulado: false, campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { categoria: true, distribucion: true, campo: { select: { nombre: true } } } }),
     // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
-    prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, cargasCombustible: { where: { activo: true } } } }),
+    prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } }),
   ]);
 
   const infoDe = new Map<number, SiembraInfo>();
@@ -294,6 +294,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     const res: ItemAgro[] = [];
     const hrefL = `/labores/${l.id}`;
     for (const m of l.consumos) res.push(item(lineaDeArticulo(m.articulo.categoria), d(m.costoTotal).abs(), l.fecha, `${m.articulo.nombre} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
+    // FB-268: insumos cargados a mano en la labor (no salen del stock)
+    for (const m of l.insumosManuales) res.push(item(lineaDeArticulo(m.categoria), d(m.importe), l.fecha, `${m.descripcion}${m.cantidad ? ` · ${d(m.cantidad).toString()} ${m.unidad ?? ""}`.trimEnd() : ""} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre}; cargado a mano)`, tabla, { href: hrefL, ...tag }));
     for (const cc of l.cargasCombustible) res.push(item("combustible", d(cc.importe), cc.fecha, `${d(cc.litros).toString()} l (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
     const linea = lineaDeLabor(l.tipoLabor.nombre) ?? (l.contratistaId ? "serviciosTerceros" : "otros");
     let servicio = d(l.costoServicio), detalle = `${l.tipoLabor.nombre} ${fmt(l.fecha)} · ${d(l.hectareas).toString()} ha${l.contratista ? ` · ${l.contratista.razonSocial}` : ""} (${nombre})`;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CATEGORIAS_INSUMO_MANUAL } from "@/lib/agro/labores";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -11,7 +12,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
   const u = await requerirPermisoPagina("labores.ver");
   const id = Number((await params).id);
   const l = Number.isInteger(id)
-    ? await prisma.labor.findUnique({ where: { id }, include: { campania: true, campo: true, lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true, deposito: true }, orderBy: { id: "asc" } } } })
+    ? await prisma.labor.findUnique({ where: { id }, include: { campania: true, campo: true, lote: { include: { campo: true } }, siembra: { include: { cultivo: true } }, tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true, deposito: true }, orderBy: { id: "asc" } }, insumosManuales: { orderBy: { id: "asc" } } } })
     : null;
   if (!l) notFound();
   const ok = (await searchParams).ok;
@@ -22,7 +23,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
       <Encabezado titulo={`${l.tipoLabor.nombre} · ${l.campo?.nombre ?? l.lote?.campo.nombre ?? ""}${l.lote ? ` ${l.lote.nombre}` : " (todo el campo)"}`} subtitulo={`${fecha(l.fecha)} · campaña ${l.campania.nombre}${l.siembra ? ` · ${l.siembra.cultivo.nombre}` : ""}`} volver="/labores">
         {l.anulada && <Insignia color="red">Anulada</Insignia>}
       </Encabezado>
-      {ok === "1" && <Aviso>Labor registrada. Los insumos se descontaron del stock.</Aviso>}
+      {ok === "1" && <Aviso>Labor registrada.{consumos.length ? " Los insumos del depósito se descontaron del stock." : ""}</Aviso>}
       {ok === "anulada" && <Aviso>Labor anulada: los insumos volvieron al stock al mismo costo.</Aviso>}
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="tarjeta p-4 lg:col-span-2">
@@ -41,7 +42,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
           <h2 className="mb-2 font-semibold">Costo</h2>
           <table className="w-full">
             <tbody>
-              <tr><td>Insumos (desde stock)</td><td className="text-right">{pesos(l.costoInsumos)}</td></tr>
+              <tr><td>Insumos{l.insumosManuales.length && consumos.length ? " (a mano y del stock)" : consumos.length ? " (del stock)" : l.insumosManuales.length ? " (cargados a mano)" : ""}</td><td className="text-right">{pesos(l.costoInsumos)}</td></tr>
               <tr><td>Servicio / labor</td><td className="text-right">{pesos(l.costoServicio)}</td></tr>
               <tr className="border-t font-semibold"><td>Total</td><td className="text-right">{pesos(l.costoTotal)}</td></tr>
               <tr className="text-gray-500"><td>Por hectárea</td><td className="text-right">{ha ? pesos(Number(l.costoTotal) / ha) : "—"}</td></tr>
@@ -51,7 +52,14 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
       </div>
       <section className="tarjeta mt-5 overflow-x-auto p-4">
         <h2 className="mb-2 text-sm font-semibold">Insumos consumidos</h2>
-        {consumos.length === 0 ? <p className="text-sm text-gray-500">Sin insumos.</p> : (
+        {/* FB-268: cargados a mano (no salen del stock) */}
+        {l.insumosManuales.length > 0 && (
+          <table className="tabla mb-3">
+            <thead><tr><th>Insumo (cargado a mano)</th><th>Tipo</th><th className="text-right">Cantidad</th><th className="text-right">Importe</th></tr></thead>
+            <tbody>{l.insumosManuales.map((m) => <tr key={m.id}><td>{m.descripcion}</td><td>{CATEGORIAS_INSUMO_MANUAL[m.categoria] ?? m.categoria}</td><td className="text-right">{m.cantidad ? `${num(Number(m.cantidad))} ${m.unidad ?? ""}` : "—"}</td><td className="text-right">{pesos(m.importe)}</td></tr>)}</tbody>
+          </table>
+        )}
+        {consumos.length === 0 ? (l.insumosManuales.length ? null : <p className="text-sm text-gray-500">Sin insumos.</p>) : (
           <table className="tabla">
             <thead><tr><th>Insumo</th><th>Depósito</th><th className="text-right">Cantidad</th><th className="text-right">Dosis/ha</th><th className="text-right">Costo unit.</th><th className="text-right">Costo</th></tr></thead>
             <tbody>
@@ -70,7 +78,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
       {!l.anulada && tienePermiso(u, "labores.anular") && (
         <form action={anularLaborAccion.bind(null, id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <div className="min-w-64 flex-1"><label className="etiqueta">Motivo de anulación</label><input name="motivo" className="input" required /></div>
-          <button className="btn-peligro">Anular labor (devuelve los insumos al stock)</button>
+          <button className="btn-peligro">Anular labor{consumos.length ? " (devuelve los insumos al stock)" : ""}</button>
         </form>
       )}
       {tienePermiso(u, "auditoria.ver") && <HistorialAuditoria modulos={["labores"]} registroId={id} />}

@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.63.3 — Labor: campos y cultivo de la campaña (2026-11-23)
+## v0.64.0 — Labor: insumos a mano · campos y cultivo de la campaña (2026-11-23)
+- **Insumos de la labor a mano** (FB-268): en Nueva labor, «Insumos usados (carga manual)»: insumo, tipo (semilla, fertilizante, herbicida / fitosanitario, otro), cantidad, unidad e importe total. **No descuenta nada del stock** ni toca Compras: solo suma al costo de la labor (y al estado de resultados, en la línea de su tipo). El bloque «Insumos del depósito» queda plegado para cuando el stock esté armado. Migración aditiva (tabla nueva).
+- Al cargar una labor, si el lote no tiene superficie cargada ya no se borran las hectáreas propuestas.
 - **Nueva labor** (FB-266): primero se elige la campaña y en «Campo» aparecen **solo los campos que tienen siembras de esa campaña** (ese cultivo). Si se cambia la campaña y el campo elegido no corresponde, se borra. Si la campaña todavía no tiene siembras, se muestran todos los campos.
 - **El cultivo va con la campaña** (FB-267): si la campaña es de un cultivo (ej. «Colza 2026/2027»), ya no se elige «Siembra / cultivo»: se muestra el cultivo de la campaña y, al elegir el lote, la labor queda sola en ese cultivo. Sin lote («todo el campo»), el costo se **reparte por ha entre los lotes sembrados** de ese campo en la campaña; si no hay ninguno sembrado, queda en el campo. Estas labores ahora **cuentan en el Estado de resultados agrícola** (antes las labores sin cultivo no entraban).
 
