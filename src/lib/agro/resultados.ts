@@ -3,6 +3,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { rendimiento, resultadoSiembra } from "./calculos";
 import { costoMaquinaPorHa } from "../costos/maquinaria";
+import { enMoneda, type TablaCotizaciones } from "../cotizaciones";
 
 const d = (v: Decimal.Value | null | undefined) => new Decimal(v ?? 0);
 
@@ -12,7 +13,7 @@ export async function resultadoDeSiembra(siembraId: number, cacheMaquinas: Map<s
     include: {
       campania: true, cultivo: true, lote: { include: { campo: true } },
       cosechas: { where: { activo: true }, orderBy: { fecha: "asc" }, include: { viajes: { where: { estado: { not: "CANCELADO" } }, include: { gastos: { where: { anulado: false } }, camion: true, cargasCombustible: { where: { activo: true } } } } } },
-      labores: { where: { anulada: false }, orderBy: { fecha: "asc" }, include: { tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true } }, cargasCombustible: { where: { activo: true } } } },
+      labores: { where: { anulada: false }, orderBy: { fecha: "asc" }, include: { tipoLabor: true, contratista: true, equipo: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } },
       distribuciones: { where: { gasto: { anulado: false } }, include: { gasto: { include: { categoria: true } } } },
     },
   });
@@ -57,4 +58,32 @@ export async function resultadosCampania(campaniaId: number, filtros: { campoId?
   // Todas las siembras a la vez (en el mismo orden): el caché de máquinas solo guarda valores ya calculados.
   const cache = new Map<string, Decimal>();
   return Promise.all(siembras.map((s) => resultadoDeSiembra(s.id, cache)));
+}
+
+type ResSiembra = Awaited<ReturnType<typeof resultadoDeSiembra>>;
+/**
+ * FB-276: el resultado de una siembra en dólares: cada movimiento con el dólar de su fecha; lo que se cargó con dólar
+ * divisa (servicio por ha, insumos a mano, gastos en US$) usa ese importe en dólares. faltaDolar: alguna fecha sin dólar.
+ */
+export function resultadoEnDolares(r: ResSiembra, tabla: TablaCotizaciones) {
+  let falta = false;
+  const usd = (ars: Decimal.Value, fecha: Date) => { const v = new Decimal(ars); if (v.isZero()) return v; const x = enMoneda(v, fecha, "USD", tabla); if (x === null) { falta = true; return new Decimal(0); } return x; };
+  const s = r.siembra;
+  let insumos = new Decimal(0), labores = new Decimal(0), gastos = new Decimal(0), transporte = new Decimal(0), ingreso = new Decimal(0);
+  for (const l of s.labores) {
+    const manualArs = l.insumosManuales.reduce((a, m) => a.add(d(m.importe.toString())), new Decimal(0));
+    insumos = insumos.add(usd(d(l.costoInsumos.toString()).sub(manualArs), l.fecha));
+    for (const m of l.insumosManuales) insumos = insumos.add(m.importeUsd ? d(m.importeUsd.toString()) : usd(m.importe.toString(), l.fecha));
+    labores = labores.add(l.costoServicioUsd ? d(l.costoServicioUsd.toString()) : usd(l.costoServicio.toString(), l.fecha));
+    for (const c of l.cargasCombustible) labores = labores.add(usd(c.importe.toString(), c.fecha));
+  }
+  for (const g of s.distribuciones) {
+    const gi = d(g.gasto.importe.toString());
+    gastos = gastos.add(g.gasto.importeUsd && !gi.isZero() ? d(g.gasto.importeUsd.toString()).mul(d(g.importe.toString())).div(gi) : usd(g.importe.toString(), g.gasto.fecha));
+  }
+  for (const v of r.detalle.viajes) transporte = transporte.add(usd(v.costo, v.fecha));
+  for (const c of s.cosechas) ingreso = ingreso.add(usd(c.ingreso.toString(), c.fecha));
+  const maquinaria = r.resultado.maquinaria.gt(0) ? usd(r.resultado.maquinaria, s.labores.at(-1)?.fecha ?? new Date()) : new Decimal(0);
+  const resultado = resultadoSiembra(s.superficieSembrada.toString(), r.toneladas.toString(), ingreso.toString(), { insumos: insumos.toString(), labores: labores.toString(), gastos: gastos.toString(), maquinaria: maquinaria.toString(), transporte: transporte.toString() });
+  return { ...r, resultado, faltaDolar: falta };
 }

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { Decimal } from "decimal.js";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { resultadosCampania } from "@/lib/agro/resultados";
+import { resultadoEnDolares, resultadosCampania } from "@/lib/agro/resultados";
+import { cargarTabla } from "@/lib/cotizaciones";
+import { Aviso } from "@/components/ui";
 import { rendimiento, resultadoSiembra } from "@/lib/agro/calculos";
-import { num, pesos } from "@/lib/formato";
+import { enMonedaTxt, num } from "@/lib/formato";
 import { Encabezado, Vacio } from "@/components/ui";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
@@ -33,7 +35,7 @@ function agrupar(filas: Res[], clave: (r: Res) => string) {
   });
 }
 
-export default async function Rendimientos({ searchParams }: { searchParams: Promise<{ campania?: string; campo?: string; cultivo?: string; vista?: string }> }) {
+export default async function Rendimientos({ searchParams }: { searchParams: Promise<{ campania?: string; campo?: string; cultivo?: string; vista?: string; moneda?: string }> }) {
   const u = await requerirPermisoPagina("rendimientos.ver");
   const sp = await searchParams;
   const vistas = await vistasPantalla(u, "rendimientos", sp, "/rendimientos");
@@ -43,10 +45,17 @@ export default async function Rendimientos({ searchParams }: { searchParams: Pro
     prisma.cultivo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
   ]);
   const campaniaId = sp.campania ? Number(sp.campania) : campanias.find((c) => c.estado === "EN_CURSO")?.id ?? campanias[0]?.id;
-  const filas = campaniaId ? await resultadosCampania(campaniaId, { campoId: sp.campo ? Number(sp.campo) : undefined, cultivoId: sp.cultivo ? Number(sp.cultivo) : undefined }) : [];
+  const enPesos = campaniaId ? await resultadosCampania(campaniaId, { campoId: sp.campo ? Number(sp.campo) : undefined, cultivoId: sp.cultivo ? Number(sp.cultivo) : undefined }) : [];
+  // FB-276: todo en pesos o todo en dólares (cada movimiento con el dólar de su fecha)
+  const moneda = sp.moneda === "USD" ? "USD" : "ARS";
+  const tabla = moneda === "USD" ? await cargarTabla(["DOLAR"]) : null;
+  const filas = tabla ? enPesos.map((f) => resultadoEnDolares(f, tabla)) : enPesos.map((f) => ({ ...f, faltaDolar: false }));
+  const faltaDolar = filas.some((f) => f.faltaDolar);
+  const pesos = (v: unknown) => (v === null || v === undefined ? "—" : enMonedaTxt(v, moneda));
   const porCultivo = agrupar(filas, (f) => f.siembra.cultivo.nombre);
   const porCampo = agrupar(filas, (f) => f.siembra.lote.campo.nombre);
   const qs = new URLSearchParams(Object.entries({ campania: String(campaniaId ?? ""), campo: sp.campo ?? "", cultivo: sp.cultivo ?? "" }).filter(([, v]) => v));
+  const linkMoneda = (m: string) => `/rendimientos?${new URLSearchParams({ ...Object.fromEntries(qs), ...(sp.vista ? { vista: sp.vista } : {}), moneda: m })}`;
   const Resumen = ({ titulo, grupos }: { titulo: string; grupos: ReturnType<typeof agrupar> }) => (
     <section className="tarjeta overflow-x-auto p-4">
       <h2 className="mb-2 text-sm font-semibold">{titulo}</h2>
@@ -66,8 +75,14 @@ export default async function Rendimientos({ searchParams }: { searchParams: Pro
         <select name="campania" defaultValue={campaniaId ?? ""} className="input w-auto">{campanias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         <select name="campo" defaultValue={sp.campo ?? ""} className="input w-auto"><option value="">Todos los campos</option>{campos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
         <select name="cultivo" defaultValue={sp.cultivo ?? ""} className="input w-auto"><option value="">Todos los cultivos</option>{cultivos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+        <input type="hidden" name="moneda" value={moneda} />
         <button className="btn-secundario">Ver</button>
+        <span className="flex items-center gap-1 text-sm"><span className="text-gray-600">Ver en:</span>
+          {(["ARS", "USD"] as const).map((m) => <Link key={m} href={linkMoneda(m)} className={`rounded-full px-3 py-1 ${m === moneda ? "bg-acento-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-acento-50"}`}>{m === "ARS" ? "$ Pesos" : "US$ Dólares"}</Link>)}
+        </span>
       </form>
+      {moneda === "USD" && <p className="mb-3 text-xs text-gray-500">En dólares: cada movimiento con el dólar de su fecha. Lo cargado con dólar divisa (servicio por ha, insumos a mano, gastos en US$) usa ese importe en dólares.</p>}
+      {faltaDolar && <Aviso tipo="info">Faltan cotizaciones del dólar para algunas fechas: esos movimientos no suman en dólares. Cargalas en <Link className="underline" href="/cotizaciones">Cotizaciones</Link>.</Aviso>}
       {filas.length === 0 ? <div className="tarjeta"><Vacio>No hay siembras en esta campaña con esos filtros.</Vacio></div> : (
         <div className="space-y-5">
           <section>
