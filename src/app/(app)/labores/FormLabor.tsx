@@ -24,10 +24,17 @@ export function FormLabor(p: Props) {
   const [lineas, setLineas] = useState<number[]>([0]);
   const [ins, setIns] = useState<Record<string, string>>({});
   const e = estado?.errores ?? {};
+  // FB-266: solo los campos que tienen siembras (ese cultivo) en la campaña elegida; si la campaña no tiene ninguna, todos
+  const camposDe = (campaniaId: string | undefined) => {
+    const ids = new Set(p.siembras.filter((x) => x.campaniaId === campaniaId).map((x) => x.campoId));
+    return ids.size ? p.campos.filter((c) => ids.has(c.valor)) : p.campos;
+  };
   const set = (k: string, val: string) =>
     setV((prev) => {
       const n = { ...prev, [k]: val };
       // FB-264: campo obligatorio; lote opcional (de ese campo); el cultivo, de las siembras del lote o del campo
+      // FB-266: al cambiar la campaña, si el campo elegido no tiene siembras de esa campaña, se borra
+      if (k === "campaniaId" && n.campoId && !camposDe(val).some((c) => c.valor === n.campoId)) { n.campoId = ""; n.loteId = ""; }
       if (k === "campoId" && p.lotes.find((l) => l.valor === n.loteId)?.campoId !== val) n.loteId = "";
       if (k === "campoId" || k === "loteId" || k === "campaniaId") {
         const s = p.siembras.filter((x) => x.campaniaId === n.campaniaId && x.campoId === n.campoId && (!n.loteId || x.loteId === n.loteId));
@@ -65,7 +72,14 @@ export function FormLabor(p: Props) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
-          {Sel({ k: "campoId", label: "Campo", lista: p.campos, req: true })}
+          <div>
+            <label className="etiqueta">Campo <span className="text-red-500">*</span></label>
+            <select name="campoId" value={v.campoId ?? ""} onChange={(ev) => set("campoId", ev.target.value)} className={`input ${e.campoId ? "!border-red-400" : ""}`} disabled={!v.campaniaId}>
+              <option value="">Seleccionar…</option>
+              {camposDe(v.campaniaId).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
+            </select>
+            {e.campoId ? <p className="mt-1 text-xs text-red-600">{e.campoId}</p> : <p className="mt-1 text-xs text-gray-500">{!v.campaniaId ? "Elegí primero la campaña." : p.siembras.some((x) => x.campaniaId === v.campaniaId) ? "Solo los campos con siembras de esta campaña." : "Esta campaña no tiene siembras: se muestran todos los campos."}</p>}
+          </div>
           <div>
             <label className="etiqueta">Lote</label>
             <select name="loteId" value={v.loteId ?? ""} onChange={(ev) => set("loteId", ev.target.value)} className={`input ${e.loteId ? "!border-red-400" : ""}`} disabled={!v.campoId}>

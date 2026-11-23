@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.63.3 — Labor: campos de la campaña (2026-11-23)
+- **Nueva labor** (FB-266): primero se elige la campaña y en «Campo» aparecen **solo los campos que tienen siembras de esa campaña** (ese cultivo). Si se cambia la campaña y el campo elegido no corresponde, se borra. Si la campaña todavía no tiene siembras, se muestran todos los campos.
+
 ## v0.63.2 — Liquidaciones del comprador en el menú (2026-11-23)
 - **Planta → Liquidaciones del comprador** (FB-265): todas las liquidaciones de todos los contratos en una tabla, con una columna por gasto (secada, zarandeo, comisiones, laboratorio, flete, otros) y el total en pesos (los de dólares con el dólar de la fecha). Filtros por fecha, cereal, comprador y anuladas; tildar y sumar, columnas y vistas guardadas. «+ Cargar liquidación» lleva a la ficha del contrato elegido con el formulario abierto.
 
