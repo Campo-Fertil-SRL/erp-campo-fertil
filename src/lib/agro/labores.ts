@@ -74,8 +74,14 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
         campoId = lote.campoId;
       }
       if (!(await tx.campo.findFirst({ where: { id: campoId!, activo: true } }))) throw new Error("Campo inválido");
-      if (!(await tx.campania.findFirst({ where: { id: campaniaId!, activo: true } }))) throw new Error("Campaña inválida");
-      const siembraId = ent(x.siembraId);
+      const campania = await tx.campania.findFirst({ where: { id: campaniaId!, activo: true } });
+      if (!campania) throw new Error("Campaña inválida");
+      let siembraId = ent(x.siembraId);
+      // FB-267: el cultivo va con la campaña: con lote y sin siembra elegida, la de ese lote en la campaña (si hay una sola)
+      if (!siembraId && loteId && campania.cultivoId) {
+        const ss = await tx.siembra.findMany({ where: { loteId, campaniaId: campaniaId!, activo: true }, select: { id: true } });
+        if (ss.length === 1) siembraId = ss[0].id;
+      }
       if (siembraId) {
         const s = await tx.siembra.findFirst({ where: { id: siembraId, campaniaId: campaniaId!, ...(loteId ? { loteId } : { lote: { campoId: campoId! } }) } });
         if (!s) throw new Error(`La siembra no corresponde al ${loteId ? "lote" : "campo"} y campaña elegidos`);

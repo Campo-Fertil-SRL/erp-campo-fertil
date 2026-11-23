@@ -33,3 +33,30 @@ describe("FB-264: labor por campo, lote opcional", () => {
     expect(await prisma.labor.findUniqueOrThrow({ where: { id: (r3 as { id: number }).id } })).toMatchObject({ campoId: b.id, loteId: lb.id });
   });
 });
+
+describe("FB-267: el cultivo va con la campaña", () => {
+  it("con lote, la siembra de la campaña se toma sola; sin lote, la labor se reparte entre los lotes sembrados del campo", async () => {
+    const { estadoAgricola } = await import("@/lib/agro/estadoResultados");
+    const u = await adminId();
+    const colza = await prisma.cultivo.upsert({ where: { nombre: "Colza" }, update: {}, create: { nombre: "Colza" } });
+    const camp = await prisma.campania.create({ data: { nombre: "Colza 2026/2027", ciclo: "2026/2027", cultivoId: colza.id } });
+    const a = await prisma.campo.create({ data: { nombre: "Neumann" } });
+    const l1 = await prisma.lote.create({ data: { campoId: a.id, nombre: "1", superficie: "60" } });
+    const l2 = await prisma.lote.create({ data: { campoId: a.id, nombre: "2", superficie: "40" } });
+    const l3 = await prisma.lote.create({ data: { campoId: a.id, nombre: "3", superficie: "20" } });
+    const s1 = await prisma.siembra.create({ data: { nombre: "s1", campaniaId: camp.id, loteId: l1.id, cultivoId: colza.id, superficieSembrada: "60" } });
+    const s2 = await prisma.siembra.create({ data: { nombre: "s2", campaniaId: camp.id, loteId: l2.id, cultivoId: colza.id, superficieSembrada: "40" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Labranza" }, create: { nombre: "Labranza" }, update: {} });
+    const base = { fecha: "2026-10-01", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", insumos: [] };
+    const r1 = await crearLabor({ ...base, loteId: String(l2.id), costoServicio: "400000" }, u);
+    expect(await prisma.labor.findUniqueOrThrow({ where: { id: (r1 as { id: number }).id } })).toMatchObject({ siembraId: s2.id });
+    await crearLabor({ ...base, costoServicio: "1000000" }, u); // todo el campo
+    await crearLabor({ ...base, loteId: String(l3.id), costoServicio: "50000" }, u); // lote sin sembrar: queda en el campo
+    const e = await estadoAgricola("2026/2027");
+    const items = e.campos[0].lineas.movSuelo.items;
+    const de = (id: number | null) => items.filter((i) => (i.siembraId ?? null) === id).reduce((x, i) => x + Number(i.ars), 0);
+    // 1.000.000 por ha sembradas: 600.000 al lote 1 y 400.000 al lote 2 (+ 400.000 de su labor); 50.000 sin cultivo
+    expect([de(s1.id), de(s2.id), de(null)]).toEqual([600000, 800000, 50000]);
+    expect(String(e.campos[0].lineas.movSuelo.ars)).toBe("1450000");
+  });
+});

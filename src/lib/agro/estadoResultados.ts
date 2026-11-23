@@ -205,7 +205,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   });
   const campoIds = base.campos.map((c) => c.campoId);
   const cosechaIds = siembras.flatMap((s) => s.cosechas.map((c) => c.id));
-  const [viajes, liquidaciones, camposDatos, gastosAgro] = await Promise.all([
+  const [viajes, liquidaciones, camposDatos, gastosAgro, laboresSinSiembra] = await Promise.all([
     // FB-262: fletes de la cosecha (de una cosecha de estas siembras, o grano propio que sale de estos campos en la campaña)
     prisma.viaje.findMany({
       where: { estado: { not: "CANCELADO" }, OR: [{ cosechaId: { in: cosechaIds } }, ...(lim ? [{ cosechaId: null, mercaderiaPropia: true, campoId: { in: campoIds }, fecha: { gte: lim.ini, lt: lim.fin } }] : [])] },
@@ -217,6 +217,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     prisma.campo.findMany({ where: { id: { in: campoIds } }, select: { id: true, nombre: true, superficieTotal: true, lotes: { where: { activo: true }, select: { superficie: true } } } }),
     // Gastos agrícolas de la campaña que no se repartieron (del todo) a las siembras: quedan a la vista
     prisma.gastoAgricola.findMany({ where: { anulado: false, campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { categoria: true, distribucion: true, campo: { select: { nombre: true } } } }),
+    // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
+    prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, cargasCombustible: { where: { activo: true } } } }),
   ]);
 
   const infoDe = new Map<number, SiembraInfo>();
@@ -287,6 +289,38 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     porCampo.get(campoId)!.push(item("flete", importe, v.fecha, detalle, tabla, { href: `/viajes/${v.id}`, ...(sid ? tagDe(sid) : {}) }));
   }
 
+  type LaborCompleta = (typeof siembras)[number]["labores"][number];
+  const itemsDeLabor = (l: LaborCompleta, nombre: string, tag: Partial<ItemAgro>, avisos: string[]): ItemAgro[] => {
+    const res: ItemAgro[] = [];
+    const hrefL = `/labores/${l.id}`;
+    for (const m of l.consumos) res.push(item(lineaDeArticulo(m.articulo.categoria), d(m.costoTotal).abs(), l.fecha, `${m.articulo.nombre} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
+    for (const cc of l.cargasCombustible) res.push(item("combustible", d(cc.importe), cc.fecha, `${d(cc.litros).toString()} l (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
+    const linea = lineaDeLabor(l.tipoLabor.nombre) ?? (l.contratistaId ? "serviciosTerceros" : "otros");
+    let servicio = d(l.costoServicio), detalle = `${l.tipoLabor.nombre} ${fmt(l.fecha)} · ${d(l.hectareas).toString()} ha${l.contratista ? ` · ${l.contratista.razonSocial}` : ""} (${nombre})`;
+    if (servicio.isZero() && ["comFumigadores", "comFertilizadores", "comDrones", "movSuelo", "laborSiembra", "laborCosecha"].includes(linea)) {
+      const p = precioHaVigente(tarifas, l.tipoLaborId, l.fecha);
+      if (p) { servicio = d(l.hectareas).mul(p); detalle += ` · ${d(l.hectareas).toString()} ha × $ ${p.toString()} por ha`; }
+      else if (["comFumigadores", "comFertilizadores", "comDrones"].includes(linea)) avisos.push(`${l.tipoLabor.nombre} del ${fmt(l.fecha)} (${nombre}) sin importe ni precio por ha cargado`);
+    }
+    if (!servicio.isZero()) res.push(item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }));
+    return res;
+  };
+  // FB-267: labores sin cultivo (de todo el campo o de un lote): se reparten por ha entre las siembras de esa campaña en
+  // ese campo (o lote); si no hay ninguna, quedan en el campo
+  for (const l of laboresSinSiembra) {
+    const campoId = l.campoId ?? l.lote?.campoId ?? null;
+    if (!campoId || !porCampo.has(campoId)) continue;
+    const destinos = siembras.filter((x) => x.campaniaId === l.campaniaId && infoDe.get(x.id)?.campoId === campoId && (!l.loteId || x.loteId === l.loteId)).map((x) => infoDe.get(x.id)!);
+    const nombre = l.lote ? `lote ${l.lote.nombre}` : "todo el campo";
+    const its = itemsDeLabor(l as unknown as LaborCompleta, nombre, { siembraId: null, ...(l.loteId ? { loteId: l.loteId, lote: l.lote?.nombre ?? null } : {}) }, avisosDe.get(campoId)!);
+    const haT = destinos.reduce((a, x) => a.add(x.haSembrada), new Decimal(0));
+    for (const it of its) {
+      const partes = repartir(it.ars, destinos.map((x) => ({ clave: x, peso: x.haSembrada })));
+      if (!partes.length) { porCampo.get(campoId)!.push(it); continue; }
+      for (const p of partes) porCampo.get(campoId)!.push({ ...it, ars: p.importe, usd: it.usd === null ? null : it.fecha ? enMoneda(p.importe, it.fecha, "USD", tabla) : null, siembraId: p.clave.siembraId, loteId: p.clave.loteId, lote: p.clave.lote, cultivo: p.clave.cultivo, original: it.ars, reparto: `Labor de ${nombre}, por ha sembradas: ${p.clave.haSembrada.toString()} de ${haT.toString()} ha (${p.pct.toDecimalPlaces(1).toString()} %)` });
+    }
+  }
+
   for (const c of base.campos) {
     const items = porCampo.get(c.campoId)!;
     const avisos = avisosDe.get(c.campoId)!;
@@ -303,19 +337,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
         if (k.origen === "SIN_PRECIO" && k.tn.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) sin valorizar: ${k.detalle ?? "falta el precio"}`);
       }
       items.push({ linea: "arrendamiento", ars: u.costo.ars, usd: u.costo.usd, fecha: null, detalle: `${nombre}: ${u.ha.toString()} ha`, ...tag });
-      for (const l of s.labores) {
-        const hrefL = `/labores/${l.id}`;
-        for (const m of l.consumos) items.push(item(lineaDeArticulo(m.articulo.categoria), d(m.costoTotal).abs(), l.fecha, `${m.articulo.nombre} (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
-        for (const cc of l.cargasCombustible) items.push(item("combustible", d(cc.importe), cc.fecha, `${d(cc.litros).toString()} l (${l.tipoLabor.nombre} ${fmt(l.fecha)}, ${nombre})`, tabla, { href: hrefL, ...tag }));
-        const linea = lineaDeLabor(l.tipoLabor.nombre) ?? (l.contratistaId ? "serviciosTerceros" : "otros");
-        let servicio = d(l.costoServicio), detalle = `${l.tipoLabor.nombre} ${fmt(l.fecha)} · ${d(l.hectareas).toString()} ha${l.contratista ? ` · ${l.contratista.razonSocial}` : ""} (${nombre})`;
-        if (servicio.isZero() && ["comFumigadores", "comFertilizadores", "comDrones", "movSuelo", "laborSiembra", "laborCosecha"].includes(linea)) {
-          const p = precioHaVigente(tarifas, l.tipoLaborId, l.fecha);
-          if (p) { servicio = d(l.hectareas).mul(p); detalle += ` · ${d(l.hectareas).toString()} ha × $ ${p.toString()} por ha`; }
-          else if (["comFumigadores", "comFertilizadores", "comDrones"].includes(linea)) avisos.push(`${l.tipoLabor.nombre} del ${fmt(l.fecha)} (${nombre}) sin importe ni precio por ha cargado`);
-        }
-        if (!servicio.isZero()) items.push(item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }));
-      }
+      for (const l of s.labores) items.push(...itemsDeLabor(l, nombre, tag, avisos));
       for (const g of s.distribuciones.filter((x) => deRs(x.gasto.razonSocialId)))
         items.push(item(lineaDeCategoria(g.gasto.categoria.nombre), d(g.importe), g.gasto.fecha, `${g.gasto.categoria.nombre}: ${g.gasto.descripcion} (${nombre})`, tabla, { href: `/gastos-agricolas`, ...tag, ...(d(g.importe).eq(d(g.gasto.importe)) ? {} : { original: d(g.gasto.importe), reparto: `parte de esta siembra (${d(g.porcentaje).toDecimalPlaces(1).toString()} %)` }) }));
       for (const k of s.comisiones) items.push(item("comIngenieros", d(k.importe), k.fecha, `${k.beneficiario}: ${d(k.porcentaje).toString()} % sobre ${d(k.baseImporte).toDecimalPlaces(0).toString()} (${nombre})`, tabla, { href: `/comisiones-agricolas`, ...tag }));
