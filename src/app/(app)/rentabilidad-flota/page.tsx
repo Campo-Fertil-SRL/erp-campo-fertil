@@ -8,7 +8,7 @@ import { textoCelda, esNumerica } from "@/lib/reportes/celdas";
 import { LINEAS_RF, SECCIONES } from "@/lib/rentabilidadFlota/calculos";
 import { estadoPorNivel } from "@/lib/rentabilidadFlota/agregados";
 import { datosConsulta, ETIQUETA_TIPO, etiquetaMes, leerConsulta, paramsConsulta, type Vista } from "@/lib/rentabilidadFlota/consulta";
-import { tablaComparativo, tablaEstado, tablaEvolucion, tablaViajes, TITULO_VISTA } from "@/lib/rentabilidadFlota/tablas";
+import { tablaComparativo, tablaEstado, tablaEvolucion, TITULO_VISTA } from "@/lib/rentabilidadFlota/tablas";
 import { TablaReporte } from "../reportes/[id]/TablaReporte";
 import { FilaRF } from "./FilaRF";
 import { PlegablesRF, SeccionRF } from "./Plegables";
@@ -66,7 +66,7 @@ export default async function RentabilidadFlota({ searchParams }: { searchParams
         <label className="block"><span className="etiqueta">Campaña (fija el período)</span>
           <select name="campania" defaultValue={c.campania ?? ""} className={sel}><option value="">—</option>{campanias.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select>
         </label>
-        {(c.vista === "viajes" || c.vista === "comparativo") && <>
+        {c.vista === "comparativo" && <>
           <label className="block"><span className="etiqueta">Tractor</span><select name="camion" defaultValue={c.f.camionId ?? ""} className={sel}><option value="">Todos</option>{camiones.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
           <label className="block"><span className="etiqueta">Acoplado</span><select name="acoplado" defaultValue={c.f.acopladoId ?? ""} className={sel}><option value="">Todos</option>{acoplados.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         </>}
@@ -86,7 +86,6 @@ export default async function RentabilidadFlota({ searchParams }: { searchParams
 
       {c.vista === "estado" && <VistaEstado />}
       {c.vista === "comparativo" && <VistaComparativo />}
-      {c.vista === "viajes" && <VistaViajes />}
       {c.vista === "evolucion" && <VistaEvolucion />}
     </>
   );
@@ -178,17 +177,6 @@ export default async function RentabilidadFlota({ searchParams }: { searchParams
           </table>
         </div>
         <p className="mb-6 text-xs text-gray-500">{t.notas?.join(" ")} Tocá un equipo para ver su estado de resultados mes a mes.</p>
-      </>
-    );
-  }
-
-  function VistaViajes() {
-    const t = tablaViajes(c, d);
-    return (
-      <>
-        {t.alertas > 0 && <p className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{t.alertas} viaje(s) no rentables en el período (ver la columna Observación).</p>}
-        <div className="tarjeta mb-3 p-0"><TablaReporte columnas={t.columnas} filas={t.filas} totales={t.totales} /></div>
-        <p className="mb-6 text-xs text-gray-500">{t.notas?.join(" ")}</p>
       </>
     );
   }

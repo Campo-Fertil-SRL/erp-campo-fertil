@@ -8,7 +8,7 @@ import { reporteAPdf } from "@/lib/reportes/salida";
 import { textoCelda } from "@/lib/reportes/celdas";
 import type { ResultadoReporte } from "@/lib/reportes/catalogo";
 import { datosConsulta, etiquetaMes, leerConsulta } from "@/lib/rentabilidadFlota/consulta";
-import { tablaComparativo, tablaEstado, tablaEvolucion, tablaViajes, TITULO_VISTA } from "@/lib/rentabilidadFlota/tablas";
+import { tablaComparativo, tablaEstado, tablaEvolucion, TITULO_VISTA } from "@/lib/rentabilidadFlota/tablas";
 
 export async function GET(req: Request) {
   const u = await obtenerUsuario();
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   const sp = Object.fromEntries(new URL(req.url).searchParams);
   const c = await leerConsulta(sp);
   const d = await datosConsulta(c);
-  const r: ResultadoReporte = c.vista === "estado" ? tablaEstado(c, d) : c.vista === "comparativo" ? tablaComparativo(c, d) : c.vista === "viajes" ? tablaViajes(c, d) : tablaEvolucion(c, d);
+  const r: ResultadoReporte = c.vista === "estado" ? tablaEstado(c, d) : c.vista === "comparativo" ? tablaComparativo(c, d) : tablaEvolucion(c, d);
   const nivel = { camion: "por tractor", acoplado: "por acoplado", conjunto: "por conjunto", flota: "flota completa" }[c.nivel];
   const quien = (c.vista === "estado" || c.vista === "evolucion") && c.fila && c.nivel !== "flota" ? d.nombreFila(c.fila) : nivel;
   const titulo = `Rentabilidad de flota · ${TITULO_VISTA[c.vista]}`;

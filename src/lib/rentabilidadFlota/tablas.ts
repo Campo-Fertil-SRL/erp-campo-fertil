@@ -115,4 +115,4 @@ export function tablaEvolucion(c: Consulta, d: Datos): ResultadoReporte & { seri
   return { columnas, filas, serie: ev.map((m) => ({ mes: m.mes, ingresos: Number(m.resumen.ingresos), costos: Number(m.resumen.costos), ebit: Number(m.resumen.ebit) })) };
 }
 
-export const TITULO_VISTA = { estado: "Estado de resultados", viajes: "Rentabilidad por viaje", comparativo: "Comparativo de flota", evolucion: "Evolución mensual" } as const;
+export const TITULO_VISTA = { estado: "Estado de resultados", comparativo: "Comparativo de flota", evolucion: "Evolución mensual" } as const;

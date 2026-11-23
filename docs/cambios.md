@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.62.3 — Rentabilidad de flota sin «por viaje» (2026-11-23)
+- **Se sacó «Rentabilidad por viaje»** (FB-260) de la Rentabilidad de flota (pantalla, Excel y PDF). Quedan Estado de resultados, Comparativo de flota y Evolución mensual; un enlace viejo a «por viaje» abre el Estado de resultados.
+
 ## v0.62.2 — Egresos: tildar y sumar · resumen de contratos · cancelar saldo (2026-11-23)
 - **Resumen de contratos por cereal** (FB-258): columnas en este orden: Pactado · Fijado · Entregado · Entregado sin contrato · **Total entregado** · **Precio ponderado** (US$/t: promedio de las fijaciones pesado por las toneladas fijadas) · Saldo a entregar.
 - **Cancelar el saldo de un contrato** (FB-259): en la ficha del contrato, «Cancelar saldo» (con motivo): el contrato queda con lo entregado, lo que faltaba ya no se espera, no recibe más entregas ni figura como pendiente en el egreso; estado «Saldo cancelado». «Reabrir saldo» lo deshace. Auditado.
