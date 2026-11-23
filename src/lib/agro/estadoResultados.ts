@@ -304,7 +304,11 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
       if (p) { servicio = d(l.hectareas).mul(p); detalle += ` · ${d(l.hectareas).toString()} ha × $ ${p.toString()} por ha`; }
       else if (["comFumigadores", "comFertilizadores", "comDrones"].includes(linea)) avisos.push(`${l.tipoLabor.nombre} del ${fmt(l.fecha)} (${nombre}) sin importe ni precio por ha cargado`);
     }
-    if (!servicio.isZero()) res.push(item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }));
+    // FB-270: cargada por valor/ha: el detalle y los dólares salen de lo cargado (dólar divisa de la fecha de compra)
+    if (l.precioHa && l.costoServicioUsd) {
+      detalle += ` · ${d(l.hectareas).toString()} ha × ${l.monedaPrecio === "USD" ? "US$" : "$"} ${d(l.precioHa).toString()}/ha (compra del ${l.fechaPrecio ? fmt(l.fechaPrecio) : "—"}, dólar divisa ${d(l.dolarPrecio).toString()})`;
+      res.push({ ...item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }), usd: d(l.costoServicioUsd) });
+    } else if (!servicio.isZero()) res.push(item(linea, servicio, l.fecha, detalle, tabla, { href: hrefL, ...tag }));
     return res;
   };
   // FB-267: labores sin cultivo (de todo el campo o de un lote): se reparten por ha entre las siembras de esa campaña en
@@ -319,7 +323,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     for (const it of its) {
       const partes = repartir(it.ars, destinos.map((x) => ({ clave: x, peso: x.haSembrada })));
       if (!partes.length) { porCampo.get(campoId)!.push(it); continue; }
-      for (const p of partes) porCampo.get(campoId)!.push({ ...it, ars: p.importe, usd: it.usd === null ? null : it.fecha ? enMoneda(p.importe, it.fecha, "USD", tabla) : null, siembraId: p.clave.siembraId, loteId: p.clave.loteId, lote: p.clave.lote, cultivo: p.clave.cultivo, original: it.ars, reparto: `Labor de ${nombre}, por ha sembradas: ${p.clave.haSembrada.toString()} de ${haT.toString()} ha (${p.pct.toDecimalPlaces(1).toString()} %)` });
+      for (const p of partes) porCampo.get(campoId)!.push({ ...it, ars: p.importe, usd: it.usd === null ? null : it.ars.isZero() ? new Decimal(0) : r2(it.usd.mul(p.importe).div(it.ars)), siembraId: p.clave.siembraId, loteId: p.clave.loteId, lote: p.clave.lote, cultivo: p.clave.cultivo, original: it.ars, reparto: `Labor de ${nombre}, por ha sembradas: ${p.clave.haSembrada.toString()} de ${haT.toString()} ha (${p.pct.toDecimalPlaces(1).toString()} %)` });
     }
   }
 

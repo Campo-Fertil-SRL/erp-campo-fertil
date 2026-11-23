@@ -42,13 +42,22 @@ export function FormLabor(p: Props) {
         // FB-267: el cultivo es el de la campaña: con lote, la siembra de ese lote se elige sola
         n.siembraId = n.loteId && s.length === 1 ? s[0].valor : "";
         // Se propone la superficie (sembrada, del lote o del campo); si no hay ninguna cargada, se deja lo que estaba
-        const ha = (n.loteId ? s[0]?.superficie || p.lotes.find((l) => l.valor === n.loteId)?.superficie : p.campos.find((c) => c.valor === n.campoId)?.superficie) || "";
+        // FB-269: sin lote, las ha sembradas de ese cultivo (la campaña) en el campo; si no hay siembras, las del campo
+        const sembradas = s.reduce((a, x) => a + (Number(x.superficie) || 0), 0);
+        const ha = (n.loteId ? s[0]?.superficie || p.lotes.find((l) => l.valor === n.loteId)?.superficie : sembradas > 0 ? String(Math.round(sembradas * 100) / 100) : p.campos.find((c) => c.valor === n.campoId)?.superficie) || "";
         if (ha && (!prev.hectareas || k !== "campaniaId")) n.hectareas = ha;
       }
       if (k === "siembraId" && val) { const s = p.siembras.find((x) => x.valor === val); if (s) n.hectareas = s.superficie; }
       return n;
     });
   const siembrasFiltradas = useMemo(() => p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === v.campoId && (!v.loteId || x.loteId === v.loteId)), [p.siembras, v.campaniaId, v.campoId, v.loteId]);
+  const totalServicio = (() => {
+    const n = (t: string | undefined) => { const x = (t ?? "").trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x); };
+    const p0 = n(v.precioHa), h = n(v.hectareas);
+    if (!p0 || !h) return null;
+    const m = (v.monedaPrecio ?? "USD") === "USD" ? "US$" : "$";
+    return `${h.toLocaleString("es-AR")} ha × ${m} ${p0.toLocaleString("es-AR")} = ${m} ${(p0 * h).toLocaleString("es-AR", { maximumFractionDigits: 2 })} (al guardar se calcula con el dólar divisa)`;
+  })();
   const cultivoCampania = p.campanias.find((c) => c.valor === v.campaniaId)?.cultivo ?? "";
   const lotesDelCampo = useMemo(() => p.lotes.filter((l) => l.campoId === v.campoId), [p.lotes, v.campoId]);
   const Sel = ({ k, label, lista, req, ayuda }: { k: string; label: string; lista: Op[]; req?: boolean; ayuda?: string }) => (
@@ -111,7 +120,7 @@ export function FormLabor(p: Props) {
           </div>
           )}
           {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se propone la superficie sembrada, del lote o del campo." })}
+          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })}
         </div>
       </fieldset>
       <fieldset className="tarjeta p-4 md:p-5">
@@ -121,7 +130,23 @@ export function FormLabor(p: Props) {
           {Inp({ k: "operador", label: "Operador" })}
           {Sel({ k: "contratistaId", label: "Contratista", lista: p.contratistas, ayuda: "Si la hizo un tercero." })}
           {Inp({ k: "horas", label: "Horas", modo: "decimal" })}
-          {Inp({ k: "costoServicio", label: "Costo del servicio / labor ($)", modo: "decimal", ayuda: "Lo que cobró el contratista o el costo propio (sin los insumos)." })}
+          {/* FB-270: valor por ha en pesos o dólares, con la fecha de compra (dólar divisa) */}
+          <div>
+            <label className="etiqueta">Valor por ha del servicio</label>
+            <div className="flex gap-2">
+              <input name="precioHa" inputMode="decimal" value={v.precioHa ?? ""} onChange={(ev) => set("precioHa", ev.target.value)} className={`input ${e.precioHa ? "!border-red-400" : ""}`} placeholder="ej. 25" />
+              <select name="monedaPrecio" value={v.monedaPrecio ?? "USD"} onChange={(ev) => set("monedaPrecio", ev.target.value)} className="input w-28">
+                <option value="USD">US$/ha</option><option value="ARS">$/ha</option>
+              </select>
+            </div>
+            {e.precioHa ? <p className="mt-1 text-xs text-red-600">{e.precioHa}</p> : <p className="mt-1 text-xs text-gray-500">{totalServicio ?? "Lo que cobró el contratista por ha (sin los insumos)."}</p>}
+          </div>
+          <div>
+            <label className="etiqueta">Fecha de compra</label>
+            <input name="fechaPrecio" type="date" value={v.fechaPrecio ?? v.fecha ?? ""} onChange={(ev) => set("fechaPrecio", ev.target.value)} className={`input ${e.fechaPrecio ? "!border-red-400" : ""}`} />
+            {e.fechaPrecio ? <p className="mt-1 text-xs text-red-600">{e.fechaPrecio}</p> : <p className="mt-1 text-xs text-gray-500">Con el dólar divisa de esa fecha se pasa a pesos (o a dólares, si el valor es en pesos).</p>}
+          </div>
+          {Inp({ k: "costoServicio", label: "O costo total del servicio ($)", modo: "decimal", ayuda: "Si no lo cargás por ha: el total en pesos (contratista o costo propio, sin los insumos)." })}
           {Inp({ k: "combustibleLitros", label: "Combustible (litros)", modo: "decimal" })}
         </div>
         <p className="mt-2 text-xs text-gray-500">El costo del combustible se integra desde el módulo de Combustible (Etapa 5); acá se registran los litros.</p>

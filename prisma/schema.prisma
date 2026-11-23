@@ -967,6 +967,12 @@ model Labor {
   hectareas         Decimal    @db.Decimal(12, 2)
   horas             Decimal?   @db.Decimal(8, 2)
   costoServicio     Decimal    @default(0) @map("costo_servicio") @db.Decimal(14, 2) // contratista o costo propio de la labor
+  /// FB-270: servicio cargado como valor por ha, en pesos o dólares, con la fecha de compra (dólar divisa de esa fecha)
+  precioHa          Decimal?   @map("precio_ha") @db.Decimal(14, 2)
+  monedaPrecio      String?    @map("moneda_precio") // ARS | USD
+  fechaPrecio       DateTime?  @map("fecha_precio") @db.Date
+  dolarPrecio       Decimal?   @map("dolar_precio") @db.Decimal(14, 4) // dólar divisa usado
+  costoServicioUsd  Decimal?   @map("costo_servicio_usd") @db.Decimal(14, 2)
   combustibleLitros Decimal?   @map("combustible_litros") @db.Decimal(10, 2)
   costoInsumos      Decimal    @default(0) @map("costo_insumos") @db.Decimal(14, 2) // suma de consumos de stock (no se carga a mano)
   costoTotal        Decimal    @default(0) @map("costo_total") @db.Decimal(14, 2)
