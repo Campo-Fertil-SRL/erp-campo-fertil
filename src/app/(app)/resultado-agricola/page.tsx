@@ -157,7 +157,7 @@ function VistaEstado({ c, d }: { c: Consulta; d: DatosConsulta }) {
   return (
     <>
       <Kpis g={e} c={c} />
-      <TablaEstado grupos={c.vista === "consolidado" ? [e] : d.grupos} total={e} c={c} dim={d.dim} />
+      <TablaEstado grupos={c.vista === "consolidado" ? d.gruposCultivo : d.grupos} total={e} c={c} dim={c.vista === "consolidado" ? "cultivo" : d.dim} />
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
         {c.vista === "consolidado" && <>
           <div className="tarjeta p-4"><GraficoBarras titulo="Composición de los costos" unidad={unidad} items={LINEAS_AGRO.filter(([, , g]) => g !== "A").map(([k, n]) => ({ nombre: n, valor: n0(val(e.lineas[k], m)) }))} /></div>
