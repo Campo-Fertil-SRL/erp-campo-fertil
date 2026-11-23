@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.62.3 — Rentabilidad de flota sin «por viaje» (2026-11-23)
+## v0.62.3 — Sin «por viaje» · liquidaciones del comprador (2026-11-23)
+- **Liquidaciones del comprador** (FB-261): en la ficha del contrato, «Cargar liquidación del comprador» (fecha, N°, observaciones) con el importe de cada gasto en pesos o dólares: secada / humedad, zarandeo / merma, comisión y paritaria, comisión de planta, honorarios de laboratorio, flete y otros. Se ven en la ficha (se anulan con motivo) y el contrato muestra el **neto** (valor de lo entregado menos los gastos del comprador, los de dólares con el dólar de la fecha de la liquidación). Los importes con punto de miles («80.000») se leen bien.
 - **Se sacó «Rentabilidad por viaje»** (FB-260) de la Rentabilidad de flota (pantalla, Excel y PDF). Quedan Estado de resultados, Comparativo de flota y Evolución mensual; un enlace viejo a «por viaje» abre el Estado de resultados.
 
 ## v0.62.2 — Egresos: tildar y sumar · resumen de contratos · cancelar saldo (2026-11-23)

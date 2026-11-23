@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { agregarFijacion, anularContratoCereal, asignarEntregas, cancelarSaldo, contratosPendientes, reabrirSaldo, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, anularLiquidacion, gastosComprador, guardarLiquidacion, asignarEntregas, cancelarSaldo, contratosPendientes, reabrirSaldo, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -239,6 +239,23 @@ describe("FB-259: cancelar el saldo de un contrato", () => {
     [ra] = await resumenContratos({ id: a });
     expect([t(ra.entregado), ra.estado]).toEqual([40, "VIGENTE"]);
     void b;
+  });
+});
+
+describe("FB-261: liquidaciones del comprador (gastos)", () => {
+  it("guarda los gastos por concepto, suma en pesos (dólares con el dólar de la fecha) y se anula", async () => {
+    const id = await contrato("L-1", "2026-05-01", "100");
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR", fecha: new Date("2026-11-01"), valor: 1000, fuente: "MANUAL" } });
+    expect(await guardarLiquidacion(id, { fecha: "2026-11-05" }, actor)).toMatchObject({ ok: false });
+    expect(await guardarLiquidacion(id, { fecha: "2026-11-05", numero: "LQ-77", "gasto__SECADA": "150.000,50", "gasto__LABORATORIO": "12", "moneda__LABORATORIO": "USD", "gasto__COMISION_PLANTA": "-3" }, actor)).toMatchObject({ ok: false });
+    expect(await guardarLiquidacion(id, { fecha: "2026-11-05", numero: "LQ-77", "gasto__SECADA": "150.000,50", "gasto__LABORATORIO": "12", "moneda__LABORATORIO": "USD", "gasto__COMISION_PLANTA": "80.000" }, actor)).toEqual({ ok: true });
+    let g = (await gastosComprador([id])).get(id)!;
+    expect(t(g.ars)).toBe(242000.5); // 150.000,50 + 80.000 (con punto de miles) + 12 × 1000
+    const l = await prisma.liquidacionContrato.findFirstOrThrow({ include: { gastos: true } });
+    expect(l.gastos.map((x) => [x.concepto, t(x.importe), x.moneda])).toEqual([["SECADA", 150000.5, "ARS"], ["COMISION_PLANTA", 80000, "ARS"], ["LABORATORIO", 12, "USD"]]);
+    expect(await anularLiquidacion(l.id, "duplicada", actor)).toMatchObject({ ok: true });
+    g = (await gastosComprador([id])).get(id)!;
+    expect(g).toBeUndefined();
   });
 });
 

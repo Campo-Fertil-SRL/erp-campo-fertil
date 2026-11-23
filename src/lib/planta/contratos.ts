@@ -12,6 +12,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
+import { parsearNumero } from "../validaciones";
 import { cargarTabla, granoDe, tipoPrecioManual, type TablaCotizaciones } from "../cotizaciones";
 
 const d = (v: { toString(): string } | number | null | undefined) => new Decimal(v == null ? 0 : v.toString());
@@ -171,7 +172,7 @@ const fechaDe = (s: string | undefined, k: string, e: Errores, req = false) => {
 const numDe = (s: string | undefined, k: string, e: Errores, req = false) => {
   const t = (s ?? "").trim().replace(/\s/g, "");
   if (!t) { if (req) e[k] = "Obligatorio"; return null; }
-  const x = Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
+  const x = Number(parsearNumero(t) ?? "NaN"); // FB-261: «250.000» son miles, como en el resto del sistema
   if (!Number.isFinite(x) || x <= 0) { e[k] = "Número inválido"; return null; }
   return new Decimal(x);
 };
@@ -390,4 +391,60 @@ export async function reabrirSaldo(id: number, usuarioId: number) {
   const g = await prisma.contratoCereal.update({ where: { id }, data: { toneladasCanceladas: null, fechaCancelacion: null, motivoCancelacion: null } });
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: id, antes, despues: { saldoReabierto: g } });
   return { ok: true as const };
+}
+
+// ───────── FB-261: liquidaciones del comprador (gastos que cobra) ─────────
+export const CONCEPTOS_GASTO_COMPRADOR = [
+  ["SECADA", "Secada / humedad"], ["ZARANDEO", "Zarandeo / merma"], ["COMISION", "Comisión y paritaria"],
+  ["COMISION_PLANTA", "Comisión de planta"], ["LABORATORIO", "Honorarios de laboratorio"], ["FLETE", "Flete"], ["OTROS", "Otros"],
+] as const;
+export const nombreConceptoGasto = (k: string) => CONCEPTOS_GASTO_COMPRADOR.find(([c]) => c === k)?.[1] ?? k;
+
+/** Alta de una liquidación del comprador: fecha, N° y los gastos («gasto__SECADA», «moneda__SECADA», «detalle__SECADA»). */
+export async function guardarLiquidacion(contratoId: number, x: Record<string, string | undefined>, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha ?? "")) return { ok: false, error: "Elegí la fecha de la liquidación" };
+  const gastos: { concepto: string; importe: string; moneda: string; detalle: string | null }[] = [];
+  for (const [k] of CONCEPTOS_GASTO_COMPRADOR) {
+    const t = (x[`gasto__${k}`] ?? "").trim().replace(/\s/g, "");
+    if (!t) continue;
+    const v = Number(parsearNumero(t) ?? "NaN");
+    if (!Number.isFinite(v) || v < 0) return { ok: false, error: `Revisá el importe de ${nombreConceptoGasto(k)}` };
+    if (v > 0) gastos.push({ concepto: k, importe: new Decimal(v).toDecimalPlaces(2).toString(), moneda: x[`moneda__${k}`] === "USD" ? "USD" : "ARS", detalle: x[`detalle__${k}`]?.trim().slice(0, 200) || null });
+  }
+  if (!gastos.length) return { ok: false, error: "Cargá al menos un gasto" };
+  const c = await prisma.contratoCereal.findUnique({ where: { id: contratoId } });
+  if (!c || c.anulado) return { ok: false, error: "Contrato inexistente o anulado" };
+  const l = await prisma.liquidacionContrato.create({
+    data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, gastos: { create: gastos } },
+    include: { gastos: true },
+  });
+  await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { liquidacion: l } });
+  return { ok: true };
+}
+
+export async function anularLiquidacion(id: number, motivo: string, usuarioId: number) {
+  if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo", contratoId: null };
+  const l = await prisma.liquidacionContrato.findUnique({ where: { id } });
+  if (!l || l.anulada) return { ok: false as const, error: "Liquidación inexistente o ya anulada", contratoId: l?.contratoId ?? null };
+  const g = await prisma.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
+  await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l }, despues: { liquidacion: g } });
+  return { ok: true as const, contratoId: l.contratoId };
+}
+
+/** Total de gastos del comprador de cada contrato, en pesos (los de dólares con el dólar de la fecha de la liquidación). */
+export async function gastosComprador(contratoIds?: number[]) {
+  const [ls, tabla] = await Promise.all([
+    prisma.liquidacionContrato.findMany({ where: { anulada: false, ...(contratoIds ? { contratoId: { in: contratoIds } } : {}) }, include: { gastos: true } }),
+    cargarTabla(["DOLAR"]),
+  ]);
+  const m = new Map<number, { ars: Decimal; faltaDolar: boolean }>();
+  for (const l of ls) {
+    const x = m.get(l.contratoId) ?? { ars: new Decimal(0), faltaDolar: false };
+    for (const g of l.gastos) {
+      if (g.moneda === "ARS") x.ars = x.ars.add(d(g.importe));
+      else { const dol = tabla.al("DOLAR", l.fecha)?.valor; if (dol) x.ars = x.ars.add(d(g.importe).mul(dol)); else x.faltaDolar = true; }
+    }
+    m.set(l.contratoId, x);
+  }
+  return m;
 }
