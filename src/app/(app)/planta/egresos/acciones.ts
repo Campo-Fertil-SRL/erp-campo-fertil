@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { anularEgreso, datosViajePorCtg, guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
+import { revalorizarCosechas } from "@/lib/planta/contratos";
 
 export type EstadoEgreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
@@ -17,6 +18,7 @@ export async function guardarEgresoAccion(id: number | null, _p: EstadoEgreso, f
     if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
     nuevoId = r.id;
   } catch (e) { return { mensaje: (e as Error).message, valores }; }
+  await revalorizarCosechas(); // FB-280: lo entregado a contratos valoriza la cosecha
   revalidatePath("/planta/egresos");
   revalidatePath("/planta/stock");
   redirect(`/planta/egresos/${nuevoId}?ok=${id ? "editado" : "creado"}`);
@@ -26,6 +28,7 @@ export async function anularEgresoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("planta.anular");
   const r = await anularEgreso(id, String(f.get("motivo") ?? ""), u.id);
   if (!r.ok) redirect(`/planta/egresos/${id}?error=${encodeURIComponent(r.error)}`);
+  await revalorizarCosechas(); // FB-280: lo entregado a contratos valoriza la cosecha
   revalidatePath("/planta/egresos");
   revalidatePath("/planta/stock");
   redirect(`/planta/egresos/${id}?ok=anulado`);

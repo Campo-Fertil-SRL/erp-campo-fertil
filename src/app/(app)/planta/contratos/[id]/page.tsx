@@ -91,16 +91,18 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       )}
 
       {/* FB-261: liquidaciones del comprador con sus gastos */}
-      <h2 id="liquidaciones" className="mb-2 scroll-mt-20 font-semibold">Liquidaciones del comprador (gastos que cobra)</h2>
+      <h2 id="liquidaciones" className="mb-2 scroll-mt-20 font-semibold">Liquidaciones del comprador (lo liquidado y los gastos que cobra)</h2>
       <div className="tarjeta mb-4 overflow-x-auto p-0">
         {!x?.liquidaciones.length ? <div className="p-4"><Vacio>Todavía no hay liquidaciones del comprador.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th>N°</th><th>Gastos</th><th className="text-right">Total</th><th>Observaciones</th>{puede && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>N°</th><th>Liquidado (t × precio)</th><th className="text-right">Bruto ($)</th><th>Gastos</th><th className="text-right">Total gastos</th><th>Observaciones</th>{puede && <th />}</tr></thead>
             <tbody>{x.liquidaciones.map((l) => {
               const tot = (m: string) => l.gastos.filter((g) => g.moneda === m).reduce((a, g) => a + Number(g.importe), 0);
               return (
                 <tr key={l.id} className={l.anulada ? "opacity-50 line-through" : ""}>
                   <td className="whitespace-nowrap">{fecha(l.fecha)}</td><td>{l.numero ?? "—"}</td>
+                  <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
+                  <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}</td>
                   <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
                   <td className="whitespace-nowrap text-right font-medium">{[tot("ARS") ? pesos(tot("ARS")) : null, tot("USD") ? `US$ ${tot("USD").toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ")}</td>
                   <td className="text-xs">{l.anulada ? `Anulada: ${l.motivoAnulacion ?? ""}` : l.observaciones ?? ""}</td>
@@ -123,6 +125,14 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
               <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
               <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
+            </div>
+            {/* FB-280: lo que liquida por el cereal (es el ingreso de la cosecha en el estado de resultados) */}
+            <div className="flex flex-wrap items-end gap-2 rounded-md bg-gray-50 p-2">
+              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" inputMode="decimal" className="input w-36 text-right" /></label>
+              <label className="block"><span className="etiqueta">Precio por tonelada</span><input name="precioTn" inputMode="decimal" className="input w-36 text-right" /></label>
+              <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" className="input w-auto" defaultValue="USD"><option value="USD">US$</option><option value="ARS">$</option></select></label>
+              <label className="block"><span className="etiqueta">Cotización (dólar divisa venta)</span><input name="cotizacion" inputMode="decimal" className="input w-40 text-right" placeholder="vacío = la del día" /></label>
+              <p className="w-full text-xs text-gray-500">Es el ingreso de la cosecha en el estado de resultados. Sin cotización, se usa el dólar divisa venta del día de la liquidación (o el último anterior).</p>
             </div>
             <table className="tabla text-sm">
               <thead><tr><th>Gasto</th><th className="text-right">Importe</th><th>Moneda</th><th>Detalle</th></tr></thead>
