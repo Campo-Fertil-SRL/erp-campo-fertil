@@ -353,12 +353,15 @@ describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a c
     expect(await guardarLiquidacion(k.id, { fecha: "2027-05-02", numero: "L-9", toneladas: "100", precioTn: "320", monedaPrecio: "USD" }, await adminId())).toMatchObject({ ok: true });
     const r = await resultado();
     const p = r.produccion[0].partes;
-    // FB-281: en t netas de planta: lo liquidado (100 de 140 aplicadas) = 150 × 100/140 = 107,14 t a $ 320.000;
-    // lo entregado con precio que falta liquidar (40 aplicadas) = 42,86 t a $ 350.000; el resto, como antes
-    expect(p.map((x) => [x.estado, s(x.tn), s(x.precioTn)])).toEqual([["VENDIDO", "107.14", "320000"], ["VENDIDO", "42.86", "350000"], ["VENDIDO", "50", "350000"], ["SIN_CONTRATO", "100", "300000"]]);
+    // FB-281: el ingreso son los kg APLICADOS × precio. La cosecha consume las t netas que salieron de la planta (150 por
+    // 140 aplicadas): lo liquidado = 100 aplicadas = 107,14 t netas, que valen 100 × 320.000 = 32 M; lo entregado con
+    // precio que falta liquidar = 40 aplicadas = 42,86 t netas, que valen 40 × 350.000 = 14 M; el resto, como antes
+    expect(p.map((x) => [x.estado, s(x.tn)])).toEqual([["VENDIDO", "107.14"], ["VENDIDO", "42.86"], ["VENDIDO", "50"], ["SIN_CONTRATO", "100"]]);
+    expect([s(p[0].valor.ars), s(p[1].valor.ars)]).toEqual(["32000000", "14000000"]);
     expect(p[0].origenPrecio).toMatch(/Liquidación del contrato S-9/);
     expect(p[1].origenPrecio).toMatch(/Entregado al contrato S-9/);
-    expect(s(empresa(r).ingresos.ars)).toBe(s(new Decimal("107.142857142857142857").mul(320000).add(new Decimal("42.857142857142857143").mul(350000)).add(17500000).add(30000000).div(300).toDecimalPlaces(2).mul(300)));
+    // 32 M + 14 M + 17,5 M + 30 M (la cosecha guarda el precio promedio a centavos)
+    expect(s(empresa(r).ingresos.ars)).toBe(s(new Decimal(93500000).div(300).toDecimalPlaces(2).mul(300)));
   });
 });
 

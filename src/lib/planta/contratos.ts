@@ -350,9 +350,9 @@ export async function asignacionCosechas() {
   // FB-280: el precio real de cada contrato: primero lo LIQUIDADO (toneladas y precio de las liquidaciones del comprador);
   // si no hay liquidación, lo ENTREGADO (egresos aplicados al contrato) valorizado con sus fijaciones. Lo que queda de la
   // cosecha en el contrato sigue con lo fijado o, a fijar, con la cotización del día de la cosecha.
-  // Las toneladas de la cola son las que SALIERON DE LA PLANTA (kg netos del egreso = kg con merma del ingreso), no las
-  // aplicadas por el comprador: el ingreso es lo que se entregó a ese precio; los descuentos del comprador van como
-  // gastos del comprador. Lo liquidado / entregado se pasa a kg netos con la proporción netos / aplicados de cada egreso.
+  // El ingreso son los kg APLICADOS por el comprador × el precio. La cosecha está en t que salieron de la planta (kg con
+  // merma = kg netos del egreso): la cola consume esas t netas, con el precio por t aplicada ajustado por aplicados / netos,
+  // así lo entregado vale exactamente lo aplicado × precio (la diferencia de kilos no suma ingreso).
   const [liqs, resumen, asig] = await Promise.all([
     prisma.liquidacionContrato.findMany({ where: { anulada: false, toneladas: { gt: 0 }, importeBruto: { not: null } }, select: { contratoId: true, toneladas: true, importeBruto: true } }),
     resumenContratos(),
@@ -369,11 +369,12 @@ export async function asignacionCosechas() {
     const aplicado = entregas.reduce((a, x) => a.add(x.tn), new Decimal(0));
     const netos = entregas.reduce((a, x) => a.add(x.tn.mul(factor.get(x.egresoId) ?? 1)), new Decimal(0));
     const aNetos = (tn: Decimal) => (aplicado.gt(0) ? tn.mul(netos).div(aplicado) : tn); // de t aplicadas a t netas de planta
+    const porNeta = (precio: Decimal) => (aplicado.gt(0) && netos.gt(0) ? precio.mul(aplicado).div(netos) : precio); // precio por t neta
     const conPrecio = r ? Decimal.min(r.entregado, r.fijado) : new Decimal(0);
     const cola: { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[] = [];
     // Precio por t liquidada (o entregada) aplicado a las t netas que salieron de la planta
-    if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: liqArs.div(liqTn), origen: "LIQUIDACION" });
-    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: r.valorEntregadoArs.div(conPrecio), origen: "ENTREGA" });
+    if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: porNeta(liqArs.div(liqTn)), origen: "LIQUIDACION" });
+    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: porNeta(r.valorEntregadoArs.div(conPrecio)), origen: "ENTREGA" });
     if (cola.length) colas.set(k.id, cola);
   }
   for (const c of cosechas) {
