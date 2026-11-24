@@ -33,7 +33,8 @@ export function filtroColumna(g: Grupo, dim: string): Record<string, string | nu
 
 /**
  * Estado de resultados con una columna por grupo (campo, campaña, cultivo…) y el total: A. Ingresos, B. Costos
- * directos, C. Costos indirectos, resultado operativo, por ha e indicadores. Cada importe abre sus movimientos.
+ * directos, C. Costos indirectos y resultado operativo; abajo, en un cuadro aparte, los indicadores (FB-278). Cada
+ * importe abre sus movimientos.
  */
 export function TablaEstado({ grupos, total, c, dim }: { grupos: Grupo[]; total: Grupo | null; c: Consulta; dim: string }) {
   const m = c.moneda;
@@ -43,9 +44,9 @@ export function TablaEstado({ grupos, total, c, dim }: { grupos: Grupo[]; total:
   const grupos3 = (Object.keys(GRUPOS_AGRO) as GrupoAgro[]).filter((x) => !c.grupo || x === c.grupo);
   const link = (filtro: Record<string, string | null>, linea: string | null, grupo: string | null) => `/resultado-agricola?${paramsConsulta(c, { vista: "movimientos", linea, grupo, ...filtro })}`;
   const sub = { A: "ingresos", B: "directos", C: "indirectos" } as const;
-  const inds = cols.map(({ g }) => indicadores(g, m));
   const celda = "text-right tabular-nums whitespace-nowrap";
   return (
+    <>
     <div className="tarjeta mb-5 overflow-x-auto p-0">
       <table className="tabla text-sm">
         <thead>
@@ -62,15 +63,33 @@ export function TablaEstado({ grupos, total, c, dim }: { grupos: Grupo[]; total:
             <td className="sticky left-0 z-10 bg-white">Resultado operativo (A − B − C)</td>
             {cols.map(({ g }) => <td key={g.clave} className={`${celda} ${neg(g.resultado, m)}`}>{txt(g.resultado, m)}</td>)}
           </tr>
+        </tbody>
+      </table>
+    </div>
+    <TablaIndicadores cols={cols.map(({ g }) => g)} m={m} />
+    </>
+  );
+}
+
+/** FB-278: indicadores (por ha, rendimiento, costo por t, precios, margen, punto de equilibrio, toneladas) en un cuadro aparte. */
+export function TablaIndicadores({ cols, m }: { cols: Grupo[]; m: Moneda }) {
+  const inds = cols.map((g) => indicadores(g, m));
+  const celda = "text-right tabular-nums whitespace-nowrap";
+  return (
+    <section className="tarjeta mb-5 overflow-x-auto p-0">
+      <h2 className="px-4 pt-3 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-900">Indicadores</h2>
+      <table className="tabla text-sm">
+        <thead><tr><th className="sticky left-0 z-10 bg-white">Indicador</th>{cols.map((g) => <th key={g.clave} className="text-right">{g.nombre}{g.detalle && <span className="block text-xs font-normal normal-case text-gray-500">{g.detalle}</span>}</th>)}</tr></thead>
+        <tbody>
           {NOMBRES_INDICADORES.map(([k, nombre, tipo]) => (
-            <tr key={k} className="text-xs text-gray-700">
+            <tr key={k}>
               <td className="sticky left-0 z-10 bg-white">{nombre}</td>
-              {inds.map((ind, i) => <td key={cols[i].g.clave} className={`${celda} ${k === "resultadoHa" || k === "margen" ? neg(ind[k], m) : ""}`}>{valorIndicador(ind, k, tipo, m)}</td>)}
+              {inds.map((ind, i) => <td key={cols[i].clave} className={`${celda} ${k === "resultadoHa" || k === "margen" ? neg(ind[k], m) : ""}`}>{valorIndicador(ind, k, tipo, m)}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 }
 

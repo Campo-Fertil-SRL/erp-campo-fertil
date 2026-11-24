@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.67.3 — Indicadores en un cuadro aparte (2026-11-24)
+- **Estado de resultados agrícola** (FB-278): los indicadores (ingreso, costo y resultado por ha, rendimiento, costo por t, precios, margen, punto de equilibrio y toneladas) salen de la tabla del estado y quedan en un cuadro propio, «Indicadores», abajo, con las mismas columnas (cereal, campo, campaña…).
+
 ## v0.67.2 — Estado de resultados consolidado por cereal (2026-11-23)
 - **Consolidado por cereal** (FB-277): la tabla del Estado de resultados agrícola (pestaña Consolidado) muestra **una columna por cereal** y el **Total**, con sus indicadores. Lo que es del campo entero (arrendamiento de ha sin usar, gastos de la campaña, labores sin lote) se reparte entre los cereales de ese campo por ha sembradas. Cada importe abre sus movimientos filtrados por ese cereal. También en el Excel y el PDF.
 
