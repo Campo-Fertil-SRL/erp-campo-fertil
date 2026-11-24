@@ -17,6 +17,7 @@ import { irALiquidarAccion } from "../contratos/acciones";
 const COLUMNAS: ColumnaTV[] = [
   { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "numero", titulo: "N° liquidación" }, { clave: "contrato", titulo: "Contrato" },
   { clave: "comprador", titulo: "Comprador" }, { clave: "cereal", titulo: "Cereal" },
+  { clave: "toneladas", titulo: "t liquidadas", numerica: true }, { clave: "precio", titulo: "Precio/t", numerica: true }, { clave: "bruto", titulo: "Bruto ($)", numerica: true }, // FB-280
   ...CONCEPTOS_GASTO_COMPRADOR.map(([k, n]): ColumnaTV => ({ clave: k, titulo: n, numerica: true })),
   { clave: "total", titulo: "Total ($)", numerica: true }, { clave: "observaciones", titulo: "Observaciones", oculta: true }, { clave: "estado", titulo: "Estado", oculta: true },
 ];
@@ -63,7 +64,7 @@ export default async function LiquidacionesComprador({ searchParams }: { searchP
   const faltaDolar = validas.some((x) => x.total === null);
   return (
     <>
-      <Encabezado titulo="Planta · Liquidaciones del comprador" subtitulo="Gastos que cobra el comprador en cada contrato (secada, zarandeo, comisiones, laboratorio, flete…). Se cargan desde la ficha del contrato.">
+      <Encabezado titulo="Planta · Liquidaciones del comprador" subtitulo="Lo que liquida el comprador por el cereal (toneladas y precio) y los gastos que cobra (secada, zarandeo, comisiones, laboratorio, flete…). Se cargan desde la ficha del contrato.">
         <Link href="/planta/contratos" className="btn-secundario">Contratos de venta</Link>
       </Encabezado>
       {tienePermiso(u, "planta.editar") && contratos.length > 0 && (
@@ -92,7 +93,7 @@ export default async function LiquidacionesComprador({ searchParams }: { searchP
         tildar
         columnas={COLUMNAS}
         vacio={<div className="p-4"><Vacio>No hay liquidaciones del comprador{Object.keys(sp).length ? " con esos filtros" : " cargadas todavía"}.</Vacio></div>}
-        totales={validas.length ? { fecha: `Total (${validas.length})`, ...Object.fromEntries(CONCEPTOS_GASTO_COMPRADOR.map(([k]) => [k, sumaDe(k).gt(0) ? pesosEnteros(sumaDe(k)) : "—"])), total: pesosEnteros(totalGral) } : undefined}
+        totales={validas.length ? { fecha: `Total (${validas.length})`, toneladas: validas.reduce((a, x) => a + Number(x.l.toneladas ?? 0), 0).toLocaleString("es-AR", { maximumFractionDigits: 3 }), bruto: pesosEnteros(validas.reduce((a, x) => a + Number(x.l.importeBruto ?? 0), 0)), ...Object.fromEntries(CONCEPTOS_GASTO_COMPRADOR.map(([k]) => [k, sumaDe(k).gt(0) ? pesosEnteros(sumaDe(k)) : "—"])), total: pesosEnteros(totalGral) } : undefined}
         filas={filas.map(({ l, por, total }) => ({
           id: l.id, clase: l.anulada ? "opacity-50 line-through" : undefined,
           celdas: {
@@ -100,6 +101,9 @@ export default async function LiquidacionesComprador({ searchParams }: { searchP
             numero: cel(l.numero ?? "—", l.numero),
             contrato: cel(<Link className="text-marca-700 hover:underline" href={`/planta/contratos/${l.contratoId}#liquidaciones`}>{l.contrato.numero}</Link>, l.contrato.numero),
             comprador: cel(l.contrato.comprador.razonSocial), cereal: cel(l.contrato.producto.nombre),
+            toneladas: l.toneladas ? cel(Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 }), Number(l.toneladas)) : cel("—", null),
+            precio: l.precioTn ? cel(`${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}`, Number(l.precioTn)) : cel("—", null),
+            bruto: l.importeBruto ? cel(pesosEnteros(l.importeBruto), Number(l.importeBruto)) : cel("—", null),
             ...Object.fromEntries(CONCEPTOS_GASTO_COMPRADOR.map(([k]) => {
               const x = por[k];
               return [k, !x ? cel("—", null) : x.ars === null ? cel(<span title={x.txt} className="text-amber-700">falta dólar</span>, null) : cel(<span title={x.txt || undefined}>{pesosEnteros(x.ars)}</span>, x.ars.toNumber())];

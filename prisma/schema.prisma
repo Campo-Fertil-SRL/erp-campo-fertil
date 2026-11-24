@@ -2607,6 +2607,13 @@ model LiquidacionContrato {
   fecha           DateTime           @db.Date
   numero          String?
   observaciones   String?
+  /// FB-280: lo que liquida el comprador por el cereal: toneladas, precio por tonelada (US$ o $) y la cotización usada
+  toneladas       Decimal?           @db.Decimal(12, 3)
+  precioTn        Decimal?           @map("precio_tn") @db.Decimal(14, 2)
+  monedaPrecio    String?            @map("moneda_precio") // ARS | USD
+  cotizacion      Decimal?           @db.Decimal(14, 4) // dólar divisa venta usado
+  importeBruto    Decimal?           @map("importe_bruto") @db.Decimal(16, 2) // en pesos
+  importeBrutoUsd Decimal?           @map("importe_bruto_usd") @db.Decimal(16, 2)
   anulada         Boolean            @default(false)
   motivoAnulacion String?            @map("motivo_anulacion")
   usuarioId       Int?               @map("usuario_id")

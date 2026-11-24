@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.68.0 — El ingreso sale de la liquidación del comprador (2026-11-24)
+- **Liquidación del comprador con lo liquidado** (FB-280): en la ficha del contrato, la liquidación ahora tiene **toneladas liquidadas, precio por tonelada, moneda (US$ o $) y cotización** (vacía = dólar divisa venta del día de la liquidación). Se ve el bruto en pesos en la ficha y en Planta → Liquidaciones del comprador. Se puede cargar solo lo liquidado, solo gastos, o las dos cosas.
+- **Ingreso de la cosecha**: en cada contrato, las toneladas de la cosecha se valorizan primero con lo **liquidado** (a su precio); si todavía no hay liquidación, con lo **entregado** (egresos aplicados al contrato) valorizado con sus fijaciones; lo que queda, con lo fijado o, a fijar / sin contrato, a la cotización del día de la cosecha (como hasta ahora). Se recalcula solo al guardar o anular una liquidación o un egreso. En Producción se ve de dónde sale cada precio («Liquidación del contrato…», «Entregado al contrato…»).
+
 ## v0.67.4 — Fletes de planta en los costos directos (2026-11-24)
 - **Fletes de ingreso y egreso de planta** (FB-279): en el Estado de resultados agrícola, el renglón «Fletes» (costos directos) ahora suma también:
   - el **viaje que trajo el cereal propio a la planta** (el del ingreso a planta), en la siembra de ese campo / lote, a la tarifa del viaje (camión propio) o lo pagado al fletero;

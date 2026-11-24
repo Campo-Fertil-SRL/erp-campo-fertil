@@ -336,3 +336,27 @@ describe("FB-279: flete de ingresos y egresos de planta en los costos directos",
     expect(de("A").lineas.flete.items.find((i) => /ingreso a planta/.test(i.detalle))?.siembraId).toBe(sA.id);
   });
 });
+
+describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a contratos", () => {
+  it("lo liquidado a su precio, después lo entregado valorizado con las fijaciones, el resto como antes", async () => {
+    const b = await base();
+    const { ls } = await campo("A", [100]);
+    const si = await sembrar(b, ls[0].id, b.soja.id, "100");
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR_DIVISA", fecha: f("2027-05-01"), valor: "1000", fuente: "MANUAL" } });
+    const k = await contrato(b, "S-9", "200", [{ fecha: "2027-03-10", tn: "200", precio: "350000" }]);
+    const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
+    // 150 t entregadas al contrato (egreso de planta propio con su N°)
+    await prisma.egresoPlanta.create({ data: { fecha: f("2027-04-20"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 150000, contrato: "S-9" } as never });
+    await cosechar(si.id, "2027-04-01", "300");
+    // Liquidación: 100 t a US$ 320 (dólar divisa del día: 1.000) = $ 32.000.000
+    const { guardarLiquidacion } = await import("@/lib/planta/contratos");
+    expect(await guardarLiquidacion(k.id, { fecha: "2027-05-02", numero: "L-9", toneladas: "100", precioTn: "320", monedaPrecio: "USD" }, await adminId())).toMatchObject({ ok: true });
+    const r = await resultado();
+    const p = r.produccion[0].partes;
+    expect(p.map((x) => [x.estado, s(x.tn), s(x.precioTn)])).toEqual([["VENDIDO", "100", "320000"], ["VENDIDO", "50", "350000"], ["VENDIDO", "50", "350000"], ["SIN_CONTRATO", "100", "300000"]]);
+    expect(p[0].origenPrecio).toMatch(/Liquidación del contrato S-9/);
+    expect(p[1].origenPrecio).toMatch(/Entregado al contrato S-9/);
+    // 32 M + 17,5 M + 17,5 M + 30 M = 97 M; la cosecha guarda el precio promedio a centavos (323.333,33 × 300)
+    expect(s(empresa(r).ingresos.ars)).toBe("96999999");
+  });
+});
