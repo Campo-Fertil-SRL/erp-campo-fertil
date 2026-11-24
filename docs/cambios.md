@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.67.4 — Fletes de planta en los costos directos (2026-11-24)
+- **Fletes de ingreso y egreso de planta** (FB-279): en el Estado de resultados agrícola, el renglón «Fletes» (costos directos) ahora suma también:
+  - el **viaje que trajo el cereal propio a la planta** (el del ingreso a planta), en la siembra de ese campo / lote, a la tarifa del viaje (camión propio) o lo pagado al fletero;
+  - el **flete de los egresos de planta** del cereal propio que paga la empresa (neto sin IVA + otros), en la campaña de la fecha del egreso, repartido entre las siembras de ese cereal según las toneladas cosechadas (o las ha, si todavía no hay cosecha). Si no hay siembras de ese cereal en la campaña, queda en «Sin imputar».
+
 ## v0.67.3 — Indicadores en un cuadro aparte (2026-11-24)
 - **Estado de resultados agrícola** (FB-278): los indicadores (ingreso, costo y resultado por ha, rendimiento, costo por t, precios, margen, punto de equilibrio y toneladas) salen de la tabla del estado y quedan en un cuadro propio, «Indicadores», abajo, con las mismas columnas (cereal, campo, campaña…).
 

@@ -314,3 +314,25 @@ describe("FB-262: estado de resultados agrícola", () => {
     void c;
   });
 });
+
+describe("FB-279: flete de ingresos y egresos de planta en los costos directos", () => {
+  it("suma el viaje del ingreso a planta (a su siembra) y el flete del egreso (repartido por t cosechadas)", async () => {
+    const b = await base();
+    const A = await campo("A", [100]), B = await campo("B", [100]);
+    const sA = await sembrar(b, A.ls[0].id, b.soja.id, "100"), sB = await sembrar(b, B.ls[0].id, b.soja.id, "100");
+    await cosechar(sA.id, "2027-04-01", "300"); await cosechar(sB.id, "2027-04-01", "100");
+    const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
+    const o = await prisma.lugar.create({ data: { nombre: "Campo A" } }), pl = await prisma.lugar.create({ data: { nombre: "Planta" } });
+    // Viaje a planta (sin cosecha cargada en el viaje) ligado al ingreso a planta del campo A
+    const v = await prisma.viaje.create({ data: { fecha: f("2027-04-02"), clienteId: cf.id, origenId: o.id, destinoId: pl.id, estado: "FINALIZADO", toneladas: "30", importe: "500000", movimientoInterno: true } as never });
+    await prisma.ingresoPlanta.create({ data: { fecha: f("2027-04-02"), productoId: b.pSoja.id, productorId: cf.id, operacion: "PROPIO", campoId: A.c.id, loteId: A.ls[0].id, campaniaId: b.camp.id, viajeId: v.id, kgSinMerma: 30000, kgConMerma: 30000 } as never });
+    // Egreso de planta propio con flete $ 800.000 neto + 40.000 otros (+ IVA, que no cuenta)
+    await prisma.egresoPlanta.create({ data: { fecha: f("2027-05-10"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 30000, netoFlete: "800000", ivaFlete: "168000", otrosFlete: "40000", totalFlete: "1008000" } as never });
+    const e = await estadoAgricola(CICLO);
+    const de = (n: string) => e.campos.find((c) => c.campo === n)!;
+    // A: viaje 500.000 + egreso 840.000 × 300/400 = 630.000 · B: 840.000 × 100/400 = 210.000
+    expect([s(de("A").lineas.flete.ars), s(de("B").lineas.flete.ars), s(e.total.lineas.flete.ars)]).toEqual(["1130000", "210000", "1340000"]);
+    expect(de("A").lineas.flete.items.find((i) => /egreso/.test(i.detalle))?.reparto).toMatch(/t cosechadas/);
+    expect(de("A").lineas.flete.items.find((i) => /ingreso a planta/.test(i.detalle))?.siembraId).toBe(sA.id);
+  });
+});

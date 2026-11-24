@@ -41,7 +41,7 @@ export const LINEAS_AGRO = [
   ["laborCosecha", "Labor de cosecha", "B"],
   ["serviciosTerceros", "Servicios de terceros (otras labores contratadas)", "B"],
   ["combustible", "Combustible", "B"],
-  ["flete", "Fletes de cosecha", "B"],
+  ["flete", "Fletes (cosecha e ingreso / egreso de planta)", "B"],
   ["planta", "Servicios de planta (secado, paritaria…)", "B"],
   ["comercializacion", "Gastos del comprador (secada, zarandeo, comisiones…)", "B"],
   ["seguros", "Seguros del cultivo", "B"],
@@ -205,11 +205,16 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   });
   const campoIds = base.campos.map((c) => c.campoId);
   const cosechaIds = siembras.flatMap((s) => s.cosechas.map((c) => c.id));
-  const [viajes, liquidaciones, camposDatos, gastosAgro, laboresSinSiembra] = await Promise.all([
+  const [viajes, liquidaciones, camposDatos, gastosAgro, egresosPlanta, laboresSinSiembra] = await Promise.all([
     // FB-262: fletes de la cosecha (de una cosecha de estas siembras, o grano propio que sale de estos campos en la campaña)
     prisma.viaje.findMany({
-      where: { estado: { not: "CANCELADO" }, OR: [{ cosechaId: { in: cosechaIds } }, ...(lim ? [{ cosechaId: null, mercaderiaPropia: true, campoId: { in: campoIds }, fecha: { gte: lim.ini, lt: lim.fin } }] : [])] },
-      include: { gastos: { where: { anulado: false } }, cosecha: { select: { siembraId: true } }, origen: { select: { nombre: true } }, destino: { select: { nombre: true } }, camion: { select: { patente: true, interno: true } } },
+      where: { estado: { not: "CANCELADO" }, OR: [
+        { cosechaId: { in: cosechaIds } },
+        ...(lim ? [{ cosechaId: null, mercaderiaPropia: true, campoId: { in: campoIds }, fecha: { gte: lim.ini, lt: lim.fin } }] : []),
+        // FB-279: el viaje que trajo el cereal propio a la planta (ingreso a planta de estos campos en la campaña)
+        { ingresoPlanta: { anulado: false, operacion: "PROPIO", campoId: { in: campoIds }, OR: [{ campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, ...(lim ? [{ campaniaId: null, fecha: { gte: lim.ini, lt: lim.fin } }] : [])] } },
+      ] },
+      include: { gastos: { where: { anulado: false } }, cosecha: { select: { siembraId: true } }, origen: { select: { nombre: true } }, destino: { select: { nombre: true } }, camion: { select: { patente: true, interno: true } }, ingresoPlanta: { select: { numero: true, campoId: true, loteId: true, producto: { select: { nombre: true } }, cosecha: { select: { siembraId: true } } } } },
       orderBy: [{ fecha: "asc" }, { numero: "asc" }],
     }),
     // FB-261: gastos del comprador
@@ -217,6 +222,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     prisma.campo.findMany({ where: { id: { in: campoIds } }, select: { id: true, nombre: true, superficieTotal: true, lotes: { where: { activo: true }, select: { superficie: true } } } }),
     // Gastos agrícolas de la campaña que no se repartieron (del todo) a las siembras: quedan a la vista
     prisma.gastoAgricola.findMany({ where: { anulado: false, OR: [{ ciclo }, { ciclo: null, campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }] }, include: { categoria: true, distribucion: true, campo: { select: { nombre: true } } } }),
+    // FB-279: egresos de planta del cereal propio con flete a cargo de la empresa, en la campaña (por fecha)
+    lim ? prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, fecha: { gte: lim.ini, lt: lim.fin }, OR: [{ netoFlete: { gt: 0 } }, { otrosFlete: { gt: 0 } }] }, include: { producto: { select: { nombre: true } } }, orderBy: { fecha: "asc" } }) : Promise.resolve([]),
     // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
     prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } }),
   ]);
@@ -280,13 +287,31 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   };
   for (const v of viajes) {
     const importe = fletes(v);
-    const sid = v.cosecha?.siembraId && infoDe.has(v.cosecha.siembraId) ? v.cosecha.siembraId : v.campoId ? siembraDeLote(v.campoId, v.loteId) : null;
-    const campoId = sid ? infoDe.get(sid)!.campoId : v.campoId;
+    const ip = v.ingresoPlanta;
+    const sidCosecha = [v.cosecha?.siembraId, ip?.cosecha?.siembraId].find((x) => x && infoDe.has(x)) ?? null;
+    const sid = sidCosecha ?? (v.campoId ? siembraDeLote(v.campoId, v.loteId) : ip?.campoId ? siembraDeLote(ip.campoId, ip.loteId, ip.producto.nombre) : null);
+    const campoId = sid ? infoDe.get(sid)!.campoId : v.campoId ?? ip?.campoId ?? null;
     if (!campoId || !porCampo.has(campoId)) continue;
     const tn = d(v.toneladasDestino ?? v.toneladas);
-    const detalle = `Viaje ${String(v.numero).padStart(5, "0")} ${fmt(v.fecha)} · ${v.origen.nombre} → ${v.destino.nombre}${tn.gt(0) ? ` · ${fmtN(tn)} t` : ""} · ${v.tipoTransporte === "CONTRATADO" ? "fletero (lo pagado)" : `camión ${v.camion?.patente ?? v.camion?.interno ?? "propio"} a la tarifa del viaje`}`;
+    const detalle = `Viaje ${String(v.numero).padStart(5, "0")} ${fmt(v.fecha)}${ip ? ` (ingreso a planta I-${String(ip.numero).padStart(5, "0")})` : ""} · ${v.origen.nombre} → ${v.destino.nombre}${tn.gt(0) ? ` · ${fmtN(tn)} t` : ""} · ${v.tipoTransporte === "CONTRATADO" ? "fletero (lo pagado)" : `camión ${v.camion?.patente ?? v.camion?.interno ?? "propio"} a la tarifa del viaje`}`;
     if (importe.isZero()) { avisosDe.get(campoId)!.push(`${detalle}: sin tarifa ni importe, el flete queda en $ 0`); continue; }
     porCampo.get(campoId)!.push(item("flete", importe, v.fecha, detalle, tabla, { href: `/viajes/${v.id}`, ...(sid ? tagDe(sid) : {}) }));
+  }
+
+  // FB-279: flete de los egresos de planta del cereal propio (lo que paga la empresa, neto sin IVA + otros): de la
+  // campaña por fecha; se reparte entre las siembras de ese cereal por las toneladas cosechadas (o por ha si no hay)
+  for (const eg of egresosPlanta) {
+    const importe = d(eg.netoFlete).add(d(eg.otrosFlete));
+    if (importe.lte(0)) continue;
+    const destinos = siembras.filter((x) => infoDe.has(x.id) && x.cultivo.productoCargaId === eg.productoId).map((x) => infoDe.get(x.id)!);
+    const tn = (x: SiembraInfo) => x.cosechas.reduce((a, k) => a.add(k.tn), new Decimal(0));
+    const porTn = destinos.some((x) => tn(x).gt(0));
+    const partes = repartir(importe, destinos.map((x) => ({ clave: x, peso: porTn ? tn(x) : x.haSembrada })));
+    const detalle = `Flete egreso de planta E-${String(eg.numero).padStart(5, "0")} ${fmt(eg.fecha)} · ${eg.producto.nombre}${eg.transporte ? ` · ${eg.transporte}` : ""}`;
+    const href = `/planta/egresos/${eg.id}`;
+    if (!partes.length) { sinImputar.push(item("flete", importe, eg.fecha, `${detalle}: no hay siembras de ese cereal en la campaña`, tabla, { href })); continue; }
+    const totalBase = destinos.reduce((a, x) => a.add(porTn ? tn(x) : x.haSembrada), new Decimal(0));
+    for (const p of partes) porCampo.get(p.clave.campoId)?.push(item("flete", p.importe, eg.fecha, detalle, tabla, { href, ...tagDe(p.clave.siembraId), original: importe, reparto: `Por ${porTn ? "t cosechadas" : "ha sembradas"}: ${fmtN(porTn ? tn(p.clave) : p.clave.haSembrada)} de ${fmtN(totalBase)} (${p.pct.toDecimalPlaces(1).toString()} %)` }));
   }
 
   // FB-271: si el importe en dólares se guardó (dólar divisa de la fecha de compra), se usa ese
