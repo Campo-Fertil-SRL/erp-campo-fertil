@@ -31,7 +31,7 @@ export function tablaVista(c: Consulta, d: DatosConsulta): ResultadoReporte {
   const m = c.moneda;
   if (!d.empresa) return { columnas: [{ titulo: "Sin datos" }], filas: [] };
   switch (c.vista) {
-    case "consolidado": return tablaEstado([d.empresa], d.empresa, c);
+    case "consolidado": return tablaEstado(d.gruposCultivo.length ? d.gruposCultivo : [d.empresa], d.empresa, c); // FB-277: una columna por cereal
     case "campo": case "ciclo": case "cultivo": return tablaEstado(d.grupos, d.empresa, c);
     case "lote": return {
       columnas: [{ titulo: "Campo · lote" }, { titulo: "Cultivo · campaña" }, { titulo: "Ha", tipo: "numero" }, { titulo: "Producción (t)", tipo: "toneladas" }, { titulo: "Rinde (t/ha)", tipo: "numero" }, { titulo: "Ingresos", tipo: "pesos" }, { titulo: "Directos", tipo: "pesos" }, { titulo: "Indirectos", tipo: "pesos" }, { titulo: "Resultado", tipo: "pesos" }, { titulo: "Resultado/ha", tipo: "pesos" }, { titulo: "Costo/t", tipo: "pesos" }],

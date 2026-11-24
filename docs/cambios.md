@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.67.2 — Estado de resultados consolidado por cereal (2026-11-23)
+- **Consolidado por cereal** (FB-277): la tabla del Estado de resultados agrícola (pestaña Consolidado) muestra **una columna por cereal** y el **Total**, con sus indicadores. Lo que es del campo entero (arrendamiento de ha sin usar, gastos de la campaña, labores sin lote) se reparte entre los cereales de ese campo por ha sembradas. Cada importe abre sus movimientos filtrados por ese cereal. También en el Excel y el PDF.
+
 ## v0.67.1 — Rendimientos en pesos o dólares (2026-11-23)
 - **Rendimientos y resultados** (FB-276): botones «Ver en: $ Pesos / US$ Dólares». En dólares, todo (insumos, labores, maquinaria, gastos, transporte, ingreso, costo/ha, costo/t y margen, por lote, cultivo y campo) se pasa con el dólar de la fecha de cada movimiento; lo cargado con dólar divisa (servicio por ha, insumos a mano, gastos en US$) usa ese importe en dólares. Si falta el dólar de alguna fecha, avisa.
 
