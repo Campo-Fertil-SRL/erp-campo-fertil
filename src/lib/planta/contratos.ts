@@ -350,19 +350,30 @@ export async function asignacionCosechas() {
   // FB-280: el precio real de cada contrato: primero lo LIQUIDADO (toneladas y precio de las liquidaciones del comprador);
   // si no hay liquidación, lo ENTREGADO (egresos aplicados al contrato) valorizado con sus fijaciones. Lo que queda de la
   // cosecha en el contrato sigue con lo fijado o, a fijar, con la cotización del día de la cosecha.
-  const [liqs, resumen] = await Promise.all([
+  // Las toneladas de la cola son las que SALIERON DE LA PLANTA (kg netos del egreso = kg con merma del ingreso), no las
+  // aplicadas por el comprador: el ingreso es lo que se entregó a ese precio; los descuentos del comprador van como
+  // gastos del comprador. Lo liquidado / entregado se pasa a kg netos con la proporción netos / aplicados de cada egreso.
+  const [liqs, resumen, asig] = await Promise.all([
     prisma.liquidacionContrato.findMany({ where: { anulada: false, toneladas: { gt: 0 }, importeBruto: { not: null } }, select: { contratoId: true, toneladas: true, importeBruto: true } }),
     resumenContratos(),
+    asignarEntregas(),
   ]);
+  const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
+  const factor = new Map(egs.map((e) => [e.id, tnEgreso(e).gt(0) ? new Decimal(e.kgNetos).div(1000).div(tnEgreso(e)) : new Decimal(1)]));
   const colas = new Map<number, { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[]>();
   for (const k of contratos) {
     const ls = liqs.filter((l) => l.contratoId === k.id);
     const liqTn = ls.reduce((a, l) => a.add(d(l.toneladas)), new Decimal(0)), liqArs = ls.reduce((a, l) => a.add(d(l.importeBruto)), new Decimal(0));
     const r = resumen.find((x) => x.id === k.id);
+    const entregas = asig.porContrato.get(k.id) ?? [];
+    const aplicado = entregas.reduce((a, x) => a.add(x.tn), new Decimal(0));
+    const netos = entregas.reduce((a, x) => a.add(x.tn.mul(factor.get(x.egresoId) ?? 1)), new Decimal(0));
+    const aNetos = (tn: Decimal) => (aplicado.gt(0) ? tn.mul(netos).div(aplicado) : tn); // de t aplicadas a t netas de planta
     const conPrecio = r ? Decimal.min(r.entregado, r.fijado) : new Decimal(0);
     const cola: { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[] = [];
-    if (liqTn.gt(0)) cola.push({ tn: liqTn, precio: liqArs.div(liqTn), origen: "LIQUIDACION" });
-    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: conPrecio.sub(liqTn), precio: r.valorEntregadoArs.div(conPrecio), origen: "ENTREGA" });
+    // Precio por t liquidada (o entregada) aplicado a las t netas que salieron de la planta
+    if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: liqArs.div(liqTn), origen: "LIQUIDACION" });
+    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: r.valorEntregadoArs.div(conPrecio), origen: "ENTREGA" });
     if (cola.length) colas.set(k.id, cola);
   }
   for (const c of cosechas) {
@@ -397,9 +408,14 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     const deContrato = a.partes.some((p) => p.contratoId !== null);
     const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.origen === "LIQUIDACION" ? " (liquidado)" : p.origen === "ENTREGA" ? " (entregado)" : p.fijo ? "" : " (a fijar, cotización)"}`));
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
-    if (sinPrecio || tnC.lte(0)) {
-      if (sinPrecio) sinCotizacion++;
+    const tnConPrecio = a.partes.filter((p) => p.precio).reduce((x, p) => x.add(p.tn), new Decimal(0));
+    if (sinPrecio) sinCotizacion++;
+    if (tnC.lte(0) || tnConPrecio.lte(0)) {
       datos = { precioTn: null, ingreso: "0", precioOrigen: null, precioDetalle: tnC.gt(0) ? `Falta la cotización de ${a.producto ?? "este cereal"} para valorizarla` : null };
+    } else if (sinPrecio) {
+      // FB-281: se valoriza lo que tiene precio (liquidado, entregado, fijado); lo que no, queda sin valor y se avisa
+      const falta = tnC.sub(tnConPrecio);
+      datos = { precioTn: r2(valor.div(tnConPrecio)).toString(), ingreso: r2(valor).toString(), precioOrigen: deContrato ? "CONTRATO" : "COTIZACION", precioDetalle: `${partes.filter((_, i) => a.partes[i].precio).join(" + ")} · ${fmt(falta)} t sin precio (falta la cotización de ${a.producto ?? "este cereal"})` };
     } else {
       const precio = r2(valor.div(tnC));
       datos = { precioTn: precio.toString(), ingreso: r2(tnC.mul(precio)).toString(), precioOrigen: deContrato ? "CONTRATO" : "COTIZACION", precioDetalle: partes.join(" + ") };

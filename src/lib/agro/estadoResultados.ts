@@ -367,6 +367,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
         const precio = k.precioTn ? ` × $ ${fmtN(k.precioTn)}` : "";
         const como = k.origen === "MANUAL" ? "precio cargado a mano" : k.origen === "SIN_PRECIO" ? (k.detalle ?? "sin precio") : (k.detalle ?? "");
         items.push(item("ingreso", k.ingreso, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t${precio} (${nombre})${como ? ` · ${como}` : ""}`, tabla, { href, ...tag }));
+        if (k.origen !== "SIN_PRECIO" && /sin precio/.test(k.detalle ?? "")) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) valorizada en parte: ${k.detalle!.split(" · ").at(-1)}`); // FB-281
         if (k.origen === "SIN_PRECIO" && k.tn.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) sin valorizar: ${k.detalle ?? "falta el precio"}`);
       }
       items.push({ linea: "arrendamiento", ars: u.costo.ars, usd: u.costo.usd, fecha: null, detalle: `${nombre}: ${u.ha.toString()} ha`, ...tag });

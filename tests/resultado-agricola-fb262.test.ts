@@ -345,18 +345,37 @@ describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a c
     await prisma.cotizacion.create({ data: { tipo: "DOLAR_DIVISA", fecha: f("2027-05-01"), valor: "1000", fuente: "MANUAL" } });
     const k = await contrato(b, "S-9", "200", [{ fecha: "2027-03-10", tn: "200", precio: "350000" }]);
     const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
-    // 150 t entregadas al contrato (egreso de planta propio con su N°)
-    await prisma.egresoPlanta.create({ data: { fecha: f("2027-04-20"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 150000, contrato: "S-9" } as never });
+    // 150 t netas salen de la planta al contrato (egreso propio con su N°); el comprador aplica 140 t
+    await prisma.egresoPlanta.create({ data: { fecha: f("2027-04-20"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 150000, kgAplicados: 140000, contrato: "S-9" } as never });
     await cosechar(si.id, "2027-04-01", "300");
     // Liquidación: 100 t a US$ 320 (dólar divisa del día: 1.000) = $ 32.000.000
     const { guardarLiquidacion } = await import("@/lib/planta/contratos");
     expect(await guardarLiquidacion(k.id, { fecha: "2027-05-02", numero: "L-9", toneladas: "100", precioTn: "320", monedaPrecio: "USD" }, await adminId())).toMatchObject({ ok: true });
     const r = await resultado();
     const p = r.produccion[0].partes;
-    expect(p.map((x) => [x.estado, s(x.tn), s(x.precioTn)])).toEqual([["VENDIDO", "100", "320000"], ["VENDIDO", "50", "350000"], ["VENDIDO", "50", "350000"], ["SIN_CONTRATO", "100", "300000"]]);
+    // FB-281: en t netas de planta: lo liquidado (100 de 140 aplicadas) = 150 × 100/140 = 107,14 t a $ 320.000;
+    // lo entregado con precio que falta liquidar (40 aplicadas) = 42,86 t a $ 350.000; el resto, como antes
+    expect(p.map((x) => [x.estado, s(x.tn), s(x.precioTn)])).toEqual([["VENDIDO", "107.14", "320000"], ["VENDIDO", "42.86", "350000"], ["VENDIDO", "50", "350000"], ["SIN_CONTRATO", "100", "300000"]]);
     expect(p[0].origenPrecio).toMatch(/Liquidación del contrato S-9/);
     expect(p[1].origenPrecio).toMatch(/Entregado al contrato S-9/);
-    // 32 M + 17,5 M + 17,5 M + 30 M = 97 M; la cosecha guarda el precio promedio a centavos (323.333,33 × 300)
-    expect(s(empresa(r).ingresos.ars)).toBe("96999999");
+    expect(s(empresa(r).ingresos.ars)).toBe(s(new Decimal("107.142857142857142857").mul(320000).add(new Decimal("42.857142857142857143").mul(350000)).add(17500000).add(30000000).div(300).toDecimalPlaces(2).mul(300)));
+  });
+});
+
+describe("FB-281: valorización parcial de la cosecha", () => {
+  it("lo que tiene precio se valoriza aunque una parte no tenga cotización", async () => {
+    const b = await base();
+    const colzaP = await prisma.productoCarga.upsert({ where: { nombre: "Colza" }, update: { esCereal: true }, create: { nombre: "Colza", esCereal: true } });
+    const colza = await prisma.cultivo.upsert({ where: { nombre: "Colza" }, update: { productoCargaId: colzaP.id }, create: { nombre: "Colza", productoCargaId: colzaP.id } });
+    const { ls } = await campo("N", [100]);
+    const si = await sembrar(b, ls[0].id, colza.id, "100");
+    await contrato(b, "C-1", "30", [{ fecha: "2027-03-10", tn: "30", precio: "600000" }], colzaP.id); // 30 t fijadas; colza sin cotización
+    await cosechar(si.id, "2027-04-01", "36.08");
+    await valorizarCosechas();
+    const k = await prisma.cosecha.findFirstOrThrow({ where: { siembraId: si.id } });
+    expect([s(k.ingreso), s(k.precioTn)]).toEqual(["18000000", "600000"]);
+    expect(k.precioDetalle).toMatch(/6,08 t sin precio/);
+    const r = await cargarResultadoAgricola({ ciclos: [CICLO] });
+    expect(r.produccion[0].partes.map((x) => [x.estado, s(x.tn)])).toEqual([["VENDIDO", "30"], ["SIN_PRECIO", "6.08"]]);
   });
 });
