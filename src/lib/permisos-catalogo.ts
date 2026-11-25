@@ -74,7 +74,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "comprobantes_proveedores", nombre: "Facturas de proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "pagos", nombre: "Pagos a proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "cuentas_corrientes", nombre: "Cuentas corrientes (clientes y proveedores)", grupo: "Finanzas", acciones: ["ver", "exportar"] },
-  { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
+  { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: [...ABM, "configurar"] }, // configurar (FB-283): asociar adelantos ya cargados a una caja; solo Administrador
   { codigo: "reportes", nombre: "Reportes (cada reporte exige además el permiso de su módulo)", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad_flota", nombre: "Rentabilidad de flota (resultado por equipo, por viaje, cierres y ajustes)", grupo: "Costos", acciones: [...ABM, "configurar"] }, // FB-161
@@ -88,9 +88,9 @@ export const MODULOS: ModuloPermiso[] = [
  * Módulos deshabilitados para TODOS los usuarios, incluido el administrador (FB-082): sus permisos no se otorgan aunque
  * el rol o el usuario los tengan guardados (quedan guardados: al volver a habilitar el módulo, vuelven como estaban).
  * Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes, caja y bancos) no se lleva
- * en el ERP por ahora.
+ * en el ERP por ahora. FB-282: «Caja y bancos» (tesorería) se vuelve a habilitar para llevar la caja de la oficina.
  */
-export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes_proveedores", "pagos", "cuentas_corrientes", "tesoreria"];
+export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes_proveedores", "pagos", "cuentas_corrientes"];
 export const permisoHabilitado = (codigo: string) => !MODULOS_DESHABILITADOS.includes(codigo.split(".")[0]);
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */
@@ -132,7 +132,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ADMINISTRADOR":
       return todos;
     case "ADMINISTRACION":
-      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear");
+      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear" && p !== "tesoreria.configurar");
     case "CAMPO":
       return [
         "dashboard.ver",

@@ -273,6 +273,8 @@ export async function anularAdelanto(id: number, usuarioId: number, motivo = "")
     // Lo pagado de más en una orden de pago (FB-087) se anula solo anulando esa orden
     if (await tx.pagoChoferItem.findFirst({ where: { adelantoId: id, tipo: "A_CUENTA", pago: { anulado: false } } })) throw new Error("Este adelanto es lo pagado de más en una orden de pago: para anularlo, anulá esa orden de pago");
     await tx.adelantoChofer.update({ where: { id }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
+    // FB-282: si salió de una caja, la plata vuelve a la caja (se anula ese egreso)
+    await tx.movimientoTesoreria.updateMany({ where: { adelantoId: id, anulado: false }, data: { anulado: true, motivoAnulacion: `Adelanto anulado: ${motivo.trim()}`.slice(0, 300) } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "adelantos", registroId: id, despues: { motivo: motivo.trim() } }, tx);
   });
 }
