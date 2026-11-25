@@ -693,3 +693,60 @@ export async function paseAplicacionManualUnaVez() {
   if (hecho) return null;
   return fijarAplicacionesAutomaticas(null);
 }
+
+// ───────── FB-290: resumen por comprador y cereal ─────────
+export interface FilaCompradorCereal {
+  compradorId: number | null; comprador: string; productoId: number; cereal: string;
+  pactado: Decimal; entregado: Decimal; aplicado: Decimal; pendienteAplicar: Decimal; saldo: Decimal;
+  liquidado: Decimal; liquidadoArs: Decimal; pendienteLiquidar: Decimal; contratos: number;
+}
+
+/**
+ * Por comprador y cereal (en t): pactado (contratos no anulados, sin lo cancelado), entregado (egresos propios a ese
+ * comprador: lo aplicado va al comprador de su contrato; lo pendiente, al comprador cargado en el egreso), aplicado a
+ * contratos, pendiente de aplicar, saldo por entregar de los contratos, liquidado (t e importe de las liquidaciones no
+ * anuladas) y pendiente de liquidar (entregado − liquidado).
+ */
+export async function resumenPorComprador(productoId?: number): Promise<FilaCompradorCereal[]> {
+  const [asig, res, contratos, egresos, liqs, productos] = await Promise.all([
+    asignarEntregas(productoId),
+    resumenContratos({ productoId }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, select: { id: true, productoId: true, compradorId: true, comprador: { select: { razonSocial: true } } } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, select: { id: true, productoId: true, compradorId: true, comprador: { select: { razonSocial: true } } } }),
+    prisma.liquidacionContrato.findMany({ where: { anulada: false, contrato: { anulado: false, ...(productoId ? { productoId } : {}) } }, select: { contratoId: true, toneladas: true, importeBruto: true } }),
+    prisma.productoCarga.findMany({ select: { id: true, nombre: true } }),
+  ]);
+  const cereal = new Map(productos.map((p) => [p.id, p.nombre]));
+  const ctr = new Map(contratos.map((c) => [c.id, c]));
+  const filas = new Map<string, FilaCompradorCereal>();
+  const fila = (compradorId: number | null, comprador: string | null, pid: number) => {
+    const k = `${compradorId ?? 0}-${pid}`;
+    if (!filas.has(k)) filas.set(k, { compradorId, comprador: comprador ?? "Sin comprador cargado", productoId: pid, cereal: cereal.get(pid) ?? "?", pactado: new Decimal(0), entregado: new Decimal(0), aplicado: new Decimal(0), pendienteAplicar: new Decimal(0), saldo: new Decimal(0), liquidado: new Decimal(0), liquidadoArs: new Decimal(0), pendienteLiquidar: new Decimal(0), contratos: 0 });
+    return filas.get(k)!;
+  };
+  for (const r of res) {
+    const c = ctr.get(r.id);
+    if (!c) continue;
+    const f = fila(c.compradorId, c.comprador.razonSocial, c.productoId);
+    f.pactado = f.pactado.add(r.pactado); f.saldo = f.saldo.add(r.saldo); f.contratos++;
+  }
+  const eg = new Map(egresos.map((e) => [e.id, e]));
+  for (const [id, partes] of asig.porEgreso) {
+    const e = eg.get(id);
+    if (!e) continue;
+    for (const p of partes) {
+      const c = p.contratoId ? ctr.get(p.contratoId) : undefined;
+      const f = c ? fila(c.compradorId, c.comprador.razonSocial, c.productoId) : fila(e.compradorId, e.comprador?.razonSocial ?? null, e.productoId);
+      f.entregado = f.entregado.add(p.tn);
+      if (c) f.aplicado = f.aplicado.add(p.tn); else f.pendienteAplicar = f.pendienteAplicar.add(p.tn);
+    }
+  }
+  for (const l of liqs) {
+    const c = ctr.get(l.contratoId);
+    if (!c) continue;
+    const f = fila(c.compradorId, c.comprador.razonSocial, c.productoId);
+    f.liquidado = f.liquidado.add(d(l.toneladas)); f.liquidadoArs = f.liquidadoArs.add(d(l.importeBruto));
+  }
+  for (const f of filas.values()) f.pendienteLiquidar = Decimal.max(f.entregado.sub(f.liquidado), 0);
+  return [...filas.values()].sort((a, b) => a.cereal.localeCompare(b.cereal) || a.comprador.localeCompare(b.comprador));
+}

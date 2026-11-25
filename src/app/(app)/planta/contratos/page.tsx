@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { aplicarEgresoAccion, revalorizarAccion } from "./acciones";
 import { fecha, pesosEnteros, tn } from "@/lib/formato";
-import { asignarEntregas, egresosPendientes, resumenContratos } from "@/lib/planta/contratos";
+import { asignarEntregas, egresosPendientes, resumenContratos, resumenPorComprador, type FilaCompradorCereal } from "@/lib/planta/contratos";
 import { numeroEgreso } from "@/lib/planta/egresos";
 
 export const metadata = { title: "Planta · Contratos de venta" };
@@ -25,6 +25,7 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     egresosPendientes(productoId), // FB-289
   ]);
+  const porComprador = await resumenPorComprador(productoId); // FB-290
   const puedeAplicar = tienePermiso(u, "planta.editar");
   const volver = `/planta/contratos${productoId ? `?cereal=${productoId}` : ""}`;
   const lista = sp.estado ? contratos.filter((c) => c.estado === sp.estado) : contratos;
@@ -62,6 +63,34 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
           </table>
         </div>
       )}
+      {/* FB-290: por comprador y cereal: entregado, aplicado, pendiente de aplicar, saldo, liquidado y pendiente de liquidar */}
+      {porComprador.length > 0 && (() => {
+        const celdas = (f: Pick<FilaCompradorCereal, "pactado" | "entregado" | "aplicado" | "pendienteAplicar" | "saldo" | "liquidado" | "liquidadoArs" | "pendienteLiquidar">) => (<>
+          <td className="text-right">{tn(f.pactado)}</td><td className="text-right font-medium">{tn(f.entregado)}</td><td className="text-right">{tn(f.aplicado)}</td>
+          <td className={`text-right ${f.pendienteAplicar.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.pendienteAplicar)}</td>
+          <td className="text-right">{tn(f.saldo)}</td><td className="text-right">{tn(f.liquidado)}</td><td className="text-right">{f.liquidadoArs.gt(0) ? pesosEnteros(f.liquidadoArs) : "—"}</td>
+          <td className={`text-right ${f.pendienteLiquidar.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.pendienteLiquidar)}</td>
+        </>);
+        const cereales = [...new Set(porComprador.map((f) => f.cereal))];
+        const suma = (xs: FilaCompradorCereal[]) => ({ pactado: xs.reduce((a, f) => a.add(f.pactado), new Decimal(0)), entregado: xs.reduce((a, f) => a.add(f.entregado), new Decimal(0)), aplicado: xs.reduce((a, f) => a.add(f.aplicado), new Decimal(0)), pendienteAplicar: xs.reduce((a, f) => a.add(f.pendienteAplicar), new Decimal(0)), saldo: xs.reduce((a, f) => a.add(f.saldo), new Decimal(0)), liquidado: xs.reduce((a, f) => a.add(f.liquidado), new Decimal(0)), liquidadoArs: xs.reduce((a, f) => a.add(f.liquidadoArs), new Decimal(0)), pendienteLiquidar: xs.reduce((a, f) => a.add(f.pendienteLiquidar), new Decimal(0)) });
+        return (
+          <>
+            <h2 className="mb-2 font-semibold">Resumen por comprador y cereal <span className="text-sm font-normal text-gray-500">(toneladas)</span></h2>
+            <div className="tarjeta mb-4 overflow-x-auto p-0">
+              <table className="tabla text-sm">
+                <thead><tr><th>Cereal</th><th>Comprador</th><th className="text-right">Pactado</th><th className="text-right">Entregado</th><th className="text-right">Aplicado a contratos</th><th className="text-right">Pendiente de aplicar</th><th className="text-right" title="Lo que les falta a los contratos">Saldo por entregar</th><th className="text-right">Liquidado</th><th className="text-right">Liquidado ($ bruto)</th><th className="text-right" title="Entregado − liquidado">Pendiente de liquidar</th></tr></thead>
+                <tbody>{cereales.map((cer) => {
+                  const xs = porComprador.filter((f) => f.cereal === cer);
+                  return [
+                    ...xs.map((f) => <tr key={`${f.compradorId}-${f.productoId}`}><td>{f.cereal}</td><td>{f.comprador}{f.contratos ? <span className="text-xs text-gray-500"> · {f.contratos} contrato{f.contratos > 1 ? "s" : ""}</span> : null}</td>{celdas(f)}</tr>),
+                    xs.length > 1 ? <tr key={`t-${cer}`} className="bg-gray-50 font-semibold"><td>{cer}</td><td>Total {cer.toLowerCase()}</td>{celdas(suma(xs))}</tr> : null,
+                  ];
+                })}</tbody>
+              </table>
+            </div>
+          </>
+        );
+      })()}
       <div className="tarjeta overflow-x-auto p-0">
         {lista.length === 0 ? <div className="p-4"><Vacio>No hay contratos{productoId || sp.estado ? " con esos filtros" : " cargados todavía"}.</Vacio></div> : (
           <table className="tabla text-sm">

@@ -6,6 +6,7 @@
 - En la ficha del contrato, cada entrega tiene **«Quitar»**: el egreso vuelve a quedar pendiente. Si se anula un contrato, sus entregas quedan pendientes (antes pasaban solas al siguiente).
 - **Las liquidaciones del comprador no dependen de las entregas**: se puede liquidar un contrato sin egresos aplicados.
 - **Lo ya cargado no cambia**: al actualizar, una sola vez, se guarda cómo estaba aplicado cada egreso (con sus toneladas, aunque un egreso estuviera repartido en varios contratos), así los saldos de los contratos quedan iguales. Queda registrado en la auditoría («Pase aplicacion manual»).
+- **Resumen por comprador y cereal** (FB-290), arriba en Contratos de venta, en toneladas: pactado, **entregado** (todos los egresos propios a ese comprador), **aplicado a contratos**, **pendiente de aplicar**, saldo por entregar de los contratos, **liquidado** (t y $ bruto) y **pendiente de liquidar** (entregado − liquidado), con total por cereal. Lo pendiente de aplicar se cuenta en el comprador cargado en el egreso («Sin comprador cargado» si no tiene).
 - Migración aditiva: tabla nueva de aplicaciones (egreso → contrato → toneladas).
 
 ## v0.71.0 — Quién está conectado y aviso de actualización (2026-11-25)

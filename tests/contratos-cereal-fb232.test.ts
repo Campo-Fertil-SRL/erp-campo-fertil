@@ -327,3 +327,22 @@ describe("FB-289: egresos y liquidaciones independientes; los egresos se aplican
     expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[b, 14]]);
   });
 });
+
+describe("FB-290: resumen por comprador y cereal", () => {
+  it("entregado, aplicado, pendiente de aplicar, saldo, liquidado y pendiente de liquidar", async () => {
+    const { resumenPorComprador } = await import("@/lib/planta/contratos");
+    const a = await contrato("A", "2026-05-01", "40"); // Cargill, soja
+    await contrato("M", "2026-05-01", "10", c.maiz); // Cargill, maíz
+    const e1 = await egreso("2026-10-01", "30000", { compradorId: String(c.cargill) });
+    await egreso("2026-10-02", "20000", { compradorId: String(c.cargill) }); // queda pendiente
+    await egreso("2026-10-03", "5000"); // sin comprador
+    await aplicarEgreso(e1, a, actor);
+    expect(await guardarLiquidacion(a, { fecha: "2026-10-10", toneladas: "25", precioTn: "300000", monedaPrecio: "ARS" }, actor)).toEqual({ ok: true });
+    const r = (await resumenPorComprador()).map((f) => [f.cereal, f.comprador, t(f.pactado), t(f.entregado), t(f.aplicado), t(f.pendienteAplicar), t(f.saldo), t(f.liquidado), t(f.liquidadoArs), t(f.pendienteLiquidar)]);
+    expect(r).toEqual([
+      ["Maíz", "Cargill", 10, 0, 0, 0, 10, 0, 0, 0],
+      ["Soja", "Cargill", 40, 50, 30, 20, 10, 25, 7500000, 25],
+      ["Soja", "Sin comprador cargado", 0, 5, 0, 5, 0, 0, 0, 5],
+    ]);
+  });
+});
