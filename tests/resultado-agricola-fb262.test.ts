@@ -347,6 +347,7 @@ describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a c
     const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
     // 150 t netas salen de la planta al contrato (egreso propio con su N°); el comprador aplica 140 t
     await prisma.egresoPlanta.create({ data: { fecha: f("2027-04-20"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 150000, kgAplicados: 140000, contrato: "S-9" } as never });
+    await (await import("@/lib/planta/contratos")).fijarAplicacionesAutomaticas(null); // FB-289: queda aplicado a S-9
     await cosechar(si.id, "2027-04-01", "300");
     // Liquidación: 100 t a US$ 320 (dólar divisa del día: 1.000) = $ 32.000.000
     const { guardarLiquidacion } = await import("@/lib/planta/contratos");

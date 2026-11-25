@@ -2501,6 +2501,8 @@ model EgresoPlanta {
 
   silos EgresoPlantaSilo[]
 
+  aplicaciones AplicacionContrato[] // FB-289: a qué contratos se aplicó (y cuántas t)
+
   @@index([fecha])
   @@map("egresos_planta")
 }
@@ -2550,6 +2552,8 @@ model ContratoCereal {
   actualizadoEn       DateTime              @updatedAt @map("actualizado_en")
   liquidaciones       LiquidacionContrato[]
   fijaciones          FijacionContrato[]
+
+  aplicaciones AplicacionContrato[] // FB-289
 
   @@index([productoId, fecha])
   @@map("contratos_cereal")
@@ -2664,4 +2668,21 @@ model GastoLiquidacion {
 
   @@index([liquidacionId])
   @@map("gastos_liquidacion")
+}
+
+/// FB-289: aplicación de un egreso de planta (propio) a un contrato de venta, con sus toneladas. Los egresos sin
+/// aplicación (o lo que no se aplicó) quedan «pendientes de aplicar»; se aplican a mano cuando se necesita.
+model AplicacionContrato {
+  id         Int            @id @default(autoincrement())
+  egresoId   Int            @map("egreso_id")
+  egreso     EgresoPlanta   @relation(fields: [egresoId], references: [id], onDelete: Cascade)
+  contratoId Int            @map("contrato_id")
+  contrato   ContratoCereal @relation(fields: [contratoId], references: [id])
+  toneladas  Decimal        @db.Decimal(12, 3)
+  usuarioId  Int?           @map("usuario_id")
+  creadoEn   DateTime       @default(now()) @map("creado_en")
+
+  @@index([egresoId])
+  @@index([contratoId])
+  @@map("aplicaciones_contrato")
 }

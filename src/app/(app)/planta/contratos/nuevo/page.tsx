@@ -12,7 +12,7 @@ export default async function NuevoContrato() {
   const valores = { fecha: new Date().toISOString().slice(0, 10), razonSocialId: o.razones.find((r) => r.predeterminada)?.valor ?? "" };
   return (
     <>
-      <Encabezado titulo="Planta · Nuevo contrato de venta" subtitulo="Cereal vendido a un comprador: los egresos que tienen cargado su N° van a este contrato; los demás se aplican solos, primero a lo fijado" volver="/planta/contratos" />
+      <Encabezado titulo="Planta · Nuevo contrato de venta" subtitulo="Cereal vendido a un comprador: los egresos que tienen cargado su N° van a este contrato; los demás quedan pendientes y se aplican a mano" volver="/planta/contratos" />
       <FormContrato opciones={o} valores={valores} accion={guardarContratoAccion.bind(null, null)} cancelar="/planta/contratos" />
     </>
   );

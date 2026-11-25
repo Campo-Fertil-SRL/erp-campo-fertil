@@ -1,10 +1,9 @@
 // FB-232: contratos de venta de cereal.
 // - Las entregas son los egresos de planta PROPIOS (titular: la propia empresa), también los «directo», no anulados.
-//   FB-251: si el egreso tiene cargado el N° de contrato, va a ese contrato. El resto se aplica solo a los contratos del
-//   mismo cereal (cada egreso, por fecha): FB-250 primero a lo FIJADO de todos los
-//   contratos, del más viejo al más nuevo; cuando no queda nada fijado, a lo que está a fijar, desde el primer contrato
-//   con saldo y así sucesivamente.
-//   Un egreso puede repartirse entre dos contratos si completa uno. Lo que sobra queda «sin contrato».
+//   FB-289: cada egreso se aplica a los contratos que se eligen, con sus toneladas (tabla aplicaciones_contrato): al
+//   cargar el egreso con N° de contrato (y el del excedente) o después, a mano, desde «Egresos pendientes de aplicar».
+//   Lo que no está aplicado queda PENDIENTE: ya no se aplica solo. (Antes, FB-250/251, se aplicaba solo: primero a lo
+//   fijado de todos los contratos y después a lo a fijar; eso queda solo para el pase, que copia cómo estaba.)
 // - Cantidad de cada entrega: los kg aplicados en destino; si todavía no están, los descargados; si no, los netos.
 // - El precio se fija con fijaciones (antes o después de entregar, todo junto o por partes, en USD o en pesos).
 //   Lo entregado se valoriza con lo fijado (en el orden de las fijaciones); lo entregado sin fijar, con la cotización
@@ -30,7 +29,45 @@ const efectivas = (c: { toneladas: { toString(): string }; toneladasCanceladas?:
 /** N° de contrato comparable: sin espacios, guiones ni ceros adelante («0901-505215» = «901505215»). */
 const normNro = (s: string | null | undefined) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
 
+/**
+ * FB-289: entregas de cada contrato y aplicación de cada egreso, según las aplicaciones cargadas (en el orden en que se
+ * cargaron). Cada aplicación toma como mucho lo que queda del egreso (sus t: aplicados → descargados → netos) y lo que
+ * le queda al contrato (lo pactado menos lo cancelado). Lo que no se aplicó queda pendiente (contratoId null).
+ */
 export async function asignarEntregas(productoId?: number) {
+  const [contratos, egresos] = await Promise.all([
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, select: { id: true, toneladas: true, toneladasCanceladas: true } }),
+    prisma.egresoPlanta.findMany({
+      where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }],
+      select: { id: true, numero: true, fecha: true, kgNetos: true, kgDescargados: true, kgAplicados: true, aplicaciones: { orderBy: { id: "asc" }, select: { contratoId: true, toneladas: true } } },
+    }),
+  ]);
+  const lugar = new Map(contratos.map((c) => [c.id, efectivas(c)]));
+  const porContrato = new Map<number, EntregaAsignada[]>(contratos.map((c) => [c.id, []]));
+  const porEgreso = new Map<number, EntregaAsignada[]>();
+  for (const e of egresos) {
+    let resto = tnEgreso(e);
+    const partes: EntregaAsignada[] = [];
+    for (const ap of e.aplicaciones) {
+      const queda = lugar.get(ap.contratoId);
+      if (queda === undefined) continue; // contrato anulado (o de otro filtro)
+      const toma = Decimal.min(resto, d(ap.toneladas), queda);
+      if (toma.lte(0)) continue;
+      const prev = partes.find((x) => x.contratoId === ap.contratoId);
+      if (prev) prev.tn = prev.tn.add(toma);
+      else { const x = { egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: toma, contratoId: ap.contratoId }; partes.push(x); porContrato.get(ap.contratoId)!.push(x); }
+      lugar.set(ap.contratoId, queda.sub(toma));
+      resto = resto.sub(toma);
+    }
+    if (resto.gt(0)) partes.push({ egresoId: e.id, numero: e.numero, fecha: e.fecha, tn: resto, contratoId: null });
+    porEgreso.set(e.id, partes);
+  }
+  for (const l of porContrato.values()) l.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
+  return { porContrato, porEgreso };
+}
+
+/** FB-289: cómo se aplicaban solos los egresos antes (FB-250/251/256); solo para el pase a las aplicaciones a mano. */
+async function asignarEntregasAntes(productoId?: number) {
   const [contratos, egresos] = await Promise.all([
     prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, numero: true, productoId: true, toneladas: true, toneladasCanceladas: true, fijaciones: { select: { toneladas: true } } } }),
     prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, orderBy: [{ fecha: "asc" }, { numero: "asc" }], select: { id: true, numero: true, fecha: true, productoId: true, contrato: true, contratoExcedente: true, kgNetos: true, kgDescargados: true, kgAplicados: true } }),
@@ -69,8 +106,9 @@ export async function asignarEntregas(productoId?: number) {
       }
       restos.set(e.id, resto);
     }
-    // FB-250: 2) el resto (sin contrato cargado, o lo que sobró), solo y por fecha: primero lo FIJADO de todos los
-    // contratos (del más viejo al más nuevo); cuando no queda nada fijado, lo a fijar desde el primero con saldo
+    // FB-250 (solo para el pase de FB-289): 2) el resto se aplicaba solo, por fecha: primero lo FIJADO de todos los
+    // contratos (del más viejo al más nuevo); cuando no quedaba nada fijado, lo a fijar desde el primero con saldo.
+    // FB-289: ahora el resto queda pendiente de aplicar (contratoId null).
     const cola = [...cs.map((c) => ({ id: c.id, lugar: c.fijado })), ...cs.map((c) => ({ id: c.id, lugar: c.aFijar }))];
     for (const e of delCereal) {
       let resto = restos.get(e.id)!;
@@ -281,8 +319,10 @@ export type OpcionesContrato = Awaited<ReturnType<typeof opcionesContrato>>;
 /** Parte de una cosecha: de qué contrato sale y a qué precio por tonelada en pesos (null = sin precio). */
 export interface ParteCosecha {
   contratoId: number | null; numero: string | null; tn: Decimal; precio: Decimal | null; fijo: boolean;
-  /** FB-280: de dónde sale el precio: lo liquidado por el comprador o lo entregado (egresos) valorizado con las fijaciones */
-  origen?: "LIQUIDACION" | "ENTREGA";
+  /** FB-280: de dónde sale el precio: lo liquidado por el comprador o lo entregado (egresos) valorizado con las fijaciones.
+   * FB-291: PONDERADO = entregado sin liquidar y sin precio (pendiente de aplicar, o aplicado a fijar): precio promedio
+   * ponderado de los contratos del cereal. */
+  origen?: "LIQUIDACION" | "ENTREGA" | "PONDERADO";
 }
 export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
 
@@ -325,6 +365,13 @@ export async function asignacionCosechas() {
     l.push({ id: k.id, numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
   }
+  // FB-291: precio promedio ponderado de los contratos de cada cereal (lo fijado, en $, pesado por las t fijadas)
+  const ponderado = new Map<number, Decimal>();
+  for (const [pid, ks] of tramos) {
+    const fijos = ks.flatMap((k) => k.tramos.filter((t) => t.fijo && t.ars));
+    const tnF = fijos.reduce((a, t) => a.add(t.tn), new Decimal(0));
+    if (tnF.gt(0)) ponderado.set(pid, fijos.reduce((a, t) => a.add(t.tn.mul(t.ars!)), new Decimal(0)).div(tnF));
+  }
   const porCosecha = new Map<number, AsignacionCosecha>();
   for (const c of cosechas) {
     const pid = productoDe(c);
@@ -358,9 +405,10 @@ export async function asignacionCosechas() {
     resumenContratos(),
     asignarEntregas(),
   ]);
-  const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
+  const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
   const factor = new Map(egs.map((e) => [e.id, tnEgreso(e).gt(0) ? new Decimal(e.kgNetos).div(1000).div(tnEgreso(e)) : new Decimal(1)]));
-  const colas = new Map<number, { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[]>();
+  type Cola = { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" | "PONDERADO" }[];
+  const colas = new Map<number, Cola>();
   for (const k of contratos) {
     const ls = liqs.filter((l) => l.contratoId === k.id);
     const liqTn = ls.reduce((a, l) => a.add(d(l.toneladas)), new Decimal(0)), liqArs = ls.reduce((a, l) => a.add(d(l.importeBruto)), new Decimal(0));
@@ -371,12 +419,29 @@ export async function asignacionCosechas() {
     const aNetos = (tn: Decimal) => (aplicado.gt(0) ? tn.mul(netos).div(aplicado) : tn); // de t aplicadas a t netas de planta
     const porNeta = (precio: Decimal) => (aplicado.gt(0) && netos.gt(0) ? precio.mul(aplicado).div(netos) : precio); // precio por t neta
     const conPrecio = r ? Decimal.min(r.entregado, r.fijado) : new Decimal(0);
-    const cola: { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[] = [];
+    const cola: Cola = [];
     // Precio por t liquidada (o entregada) aplicado a las t netas que salieron de la planta
     if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: porNeta(liqArs.div(liqTn)), origen: "LIQUIDACION" });
     if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: porNeta(r.valorEntregadoArs.div(conPrecio)), origen: "ENTREGA" });
+    // FB-291: lo aplicado que no está liquidado ni tiene precio en el contrato (a fijar): al promedio ponderado del cereal
+    const sinPrecio = aplicado.sub(Decimal.max(liqTn, conPrecio));
+    const pond = ponderado.get(k.productoId);
+    if (sinPrecio.gt(0) && pond) cola.push({ tn: aNetos(sinPrecio), precio: porNeta(pond), origen: "PONDERADO" });
     if (cola.length) colas.set(k.id, cola);
   }
+  // FB-291: lo entregado pendiente de aplicar a un contrato (y sin liquidar), por cereal, en t netas de planta: va al
+  // promedio ponderado de los contratos del cereal (lo cubre la parte de la cosecha que quedaba a cotización)
+  const ponderadoNeto = new Map<number, Decimal>();
+  const pendientesCereal = new Map<number, Decimal>(), aplicadasCereal = new Map<number, Decimal>();
+  const prodEg = new Map(egs.map((e) => [e.id, e.productoId]));
+  for (const [id, partes] of asig.porEgreso) for (const p of partes) if (p.contratoId === null) {
+    const pid = prodEg.get(id);
+    if (!pid || !ponderado.has(pid)) continue;
+    pendientesCereal.set(pid, (pendientesCereal.get(pid) ?? new Decimal(0)).add(p.tn.mul(factor.get(id) ?? 1)));
+    aplicadasCereal.set(pid, (aplicadasCereal.get(pid) ?? new Decimal(0)).add(p.tn));
+  }
+  // Precio por t neta: así lo entregado vale lo aplicado (o descargado) × el promedio ponderado
+  for (const [pid, netas] of pendientesCereal) if (netas.gt(0)) ponderadoNeto.set(pid, ponderado.get(pid)!.mul(aplicadasCereal.get(pid)!).div(netas));
   for (const c of cosechas) {
     const a = porCosecha.get(c.id)!;
     const nuevas: ParteCosecha[] = [];
@@ -392,7 +457,21 @@ export async function asignacionCosechas() {
       }
       if (resto.gt(0)) nuevas.push({ ...p, tn: resto });
     }
-    a.partes = nuevas;
+    // Lo que sigue a cotización (a fijar sin entregas o sin contrato), si hay entregas pendientes de aplicar del cereal
+    const pid = a.productoId, pond = pid ? ponderadoNeto.get(pid) : undefined;
+    let pend = pid ? pendientesCereal.get(pid) ?? new Decimal(0) : new Decimal(0);
+    if (pond && pend.gt(0)) {
+      const conPond: ParteCosecha[] = [];
+      for (const p of nuevas) {
+        if (p.origen || p.fijo || pend.lte(0)) { conPond.push(p); continue; }
+        const t = Decimal.min(p.tn, pend);
+        conPond.push({ ...p, tn: t, precio: pond, fijo: true, origen: "PONDERADO" });
+        if (p.tn.gt(t)) conPond.push({ ...p, tn: p.tn.sub(t) });
+        pend = pend.sub(t);
+      }
+      pendientesCereal.set(pid!, pend);
+      a.partes = conPond;
+    } else a.partes = nuevas;
   }
   return { cosechas, porCosecha };
 }
@@ -407,7 +486,7 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     let valor = new Decimal(0), sinPrecio = false;
     for (const p of a.partes) { if (p.precio) valor = valor.add(p.tn.mul(p.precio)); else sinPrecio = true; }
     const deContrato = a.partes.some((p) => p.contratoId !== null);
-    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.origen === "LIQUIDACION" ? " (liquidado)" : p.origen === "ENTREGA" ? " (entregado)" : p.fijo ? "" : " (a fijar, cotización)"}`));
+    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.origen === "LIQUIDACION" ? " (liquidado)" : p.origen === "ENTREGA" ? " (entregado)" : p.origen === "PONDERADO" ? " (entregado sin liquidar: promedio ponderado)" : p.fijo ? "" : " (a fijar, cotización)"}`));
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
     const tnConPrecio = a.partes.filter((p) => p.precio).reduce((x, p) => x.add(p.tn), new Decimal(0));
     if (sinPrecio) sinCotizacion++;
@@ -542,4 +621,173 @@ export async function gastosComprador(contratoIds?: number[]) {
     m.set(l.contratoId, x);
   }
   return m;
+}
+
+// ───────── FB-289: aplicación manual de los egresos a los contratos ─────────
+
+/** Egresos propios con toneladas pendientes de aplicar a un contrato (y los contratos del mismo cereal con saldo). */
+export async function egresosPendientes(productoId?: number) {
+  const [asig, res, contratos] = await Promise.all([
+    asignarEntregas(productoId),
+    resumenContratos({ productoId }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, select: { id: true, numero: true, productoId: true, compradorId: true } }),
+  ]);
+  const pend = [...asig.porEgreso.values()].flatMap((ps) => ps.filter((p) => p.contratoId === null && p.tn.gt(0)));
+  const egresos = await prisma.egresoPlanta.findMany({
+    where: { id: { in: pend.map((p) => p.egresoId) } },
+    select: { id: true, numero: true, fecha: true, ctg: true, productoId: true, compradorId: true, producto: { select: { nombre: true } }, comprador: { select: { razonSocial: true } } },
+  });
+  const datos = new Map(contratos.map((c) => [c.id, c]));
+  const conSaldo = res.filter((c) => c.estado !== "ANULADO" && c.estado !== "SALDO_CANCELADO" && c.saldo.gt(0));
+  return egresos.map((e) => {
+    const p = pend.find((x) => x.egresoId === e.id)!;
+    const aplicadoA = (asig.porEgreso.get(e.id) ?? []).filter((x) => x.contratoId !== null).map((x) => ({ numero: datos.get(x.contratoId!)?.numero ?? "?", tn: x.tn }));
+    const opciones = conSaldo.filter((c) => datos.get(c.id)?.productoId === e.productoId)
+      .sort((a, b) => Number(datos.get(b.id)?.compradorId === e.compradorId) - Number(datos.get(a.id)?.compradorId === e.compradorId))
+      .map((c) => ({ id: c.id, numero: c.numero, comprador: c.comprador, saldo: c.saldo, mismoComprador: datos.get(c.id)?.compradorId === e.compradorId }));
+    return { id: e.id, numero: e.numero, fecha: e.fecha, ctg: e.ctg, cereal: e.producto.nombre, comprador: e.comprador?.razonSocial ?? null, pendiente: p.tn, aplicadoA, opciones };
+  }).sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
+}
+
+const sumaTn = (xs: EntregaAsignada[], f: (x: EntregaAsignada) => boolean) => xs.filter(f).reduce((a, x) => a.add(x.tn), new Decimal(0));
+
+/**
+ * Aplica lo pendiente de un egreso a un contrato (como mucho lo que le queda al contrato, o las toneladas indicadas).
+ * Lo que no entra sigue pendiente.
+ */
+export async function aplicarEgreso(egresoId: number, contratoId: number, usuarioId: number | null, toneladas?: Decimal | null): Promise<{ ok: true; aplicado: Decimal; pendiente: Decimal } | { ok: false; error: string }> {
+  const [e, c] = await Promise.all([
+    prisma.egresoPlanta.findUnique({ where: { id: egresoId }, include: { titular: true } }),
+    prisma.contratoCereal.findUnique({ where: { id: contratoId } }),
+  ]);
+  if (!e || e.anulado) return { ok: false, error: "El egreso no existe o está anulado" };
+  if (!e.titular.interno) return { ok: false, error: "Solo los egresos de cereal propio se aplican a contratos de venta" };
+  if (!c || c.anulado) return { ok: false, error: "El contrato no existe o está anulado" };
+  if (c.productoId !== e.productoId) return { ok: false, error: "El contrato es de otro cereal" };
+  const asig = await asignarEntregas(e.productoId);
+  const pendiente = sumaTn(asig.porEgreso.get(egresoId) ?? [], (x) => x.contratoId === null);
+  if (pendiente.lte(0)) return { ok: false, error: "El egreso no tiene toneladas pendientes de aplicar" };
+  const saldo = Decimal.max(efectivas(c).sub(sumaTn(asig.porContrato.get(contratoId) ?? [], () => true)), 0);
+  if (saldo.lte(0)) return { ok: false, error: `El contrato ${c.numero} no tiene saldo` };
+  let tn = Decimal.min(pendiente, saldo);
+  if (toneladas && toneladas.gt(0)) tn = Decimal.min(tn, toneladas);
+  tn = tn.toDecimalPlaces(3, Decimal.ROUND_DOWN);
+  await prisma.aplicacionContrato.create({ data: { egresoId, contratoId, toneladas: tn.toString(), usuarioId } });
+  if (usuarioId !== null) await auditar({ usuarioId, operacion: "APLICAR_CONTRATO", modulo: "planta", registroId: egresoId, despues: { contrato: c.numero, toneladas: tn.toString(), quedaPendiente: pendiente.sub(tn).toString() } });
+  return { ok: true, aplicado: tn, pendiente: pendiente.sub(tn) };
+}
+
+/** Quita el egreso de un contrato (sus toneladas vuelven a quedar pendientes). */
+export async function desaplicarEgreso(egresoId: number, contratoId: number, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  const aps = await prisma.aplicacionContrato.findMany({ where: { egresoId, contratoId } });
+  if (!aps.length) return { ok: false, error: "El egreso no está aplicado a ese contrato" };
+  const [e, c] = await Promise.all([prisma.egresoPlanta.findUnique({ where: { id: egresoId } }), prisma.contratoCereal.findUnique({ where: { id: contratoId } })]);
+  await prisma.aplicacionContrato.deleteMany({ where: { egresoId, contratoId } });
+  // El N° de contrato cargado en el egreso, si era ese, se borra (para que no se vuelva a aplicar al editar el egreso)
+  if (e && c) {
+    const mismo = (n: string | null) => !!n && normNro(n) === normNro(c.numero);
+    if (mismo(e.contrato) || mismo(e.contratoExcedente)) await prisma.egresoPlanta.update({ where: { id: egresoId }, data: mismo(e.contrato) ? { contrato: e.contratoExcedente, contratoExcedente: null } : { contratoExcedente: null } });
+  }
+  await auditar({ usuarioId, operacion: "DESAPLICAR_CONTRATO", modulo: "planta", registroId: egresoId, antes: { contrato: c?.numero, toneladas: aps.map((x) => x.toneladas.toString()) } });
+  return { ok: true };
+}
+
+/**
+ * Al guardar un egreso con N° de contrato (y el del excedente): si cambiaron (o es nuevo), se rehacen sus aplicaciones:
+ * primero al contrato, hasta su saldo; lo que pasa, al del excedente; el resto queda pendiente.
+ */
+export async function aplicarSegunCampos(egresoId: number, usuarioId: number, antes: { contrato: string | null; contratoExcedente: string | null } | null) {
+  const e = await prisma.egresoPlanta.findUnique({ where: { id: egresoId }, include: { titular: true } });
+  if (!e || e.anulado || !e.titular.interno) return;
+  const igual = (a: string | null, b: string | null) => normNro(a) === normNro(b);
+  if (antes && igual(antes.contrato, e.contrato) && igual(antes.contratoExcedente, e.contratoExcedente)) return;
+  await prisma.aplicacionContrato.deleteMany({ where: { egresoId } });
+  if (!e.contrato) return;
+  const contratos = await prisma.contratoCereal.findMany({ where: { anulado: false, productoId: e.productoId }, orderBy: [{ fecha: "asc" }, { id: "asc" }] });
+  for (const n of [e.contrato, e.contratoExcedente]) {
+    const c = n ? contratos.find((x) => normNro(x.numero) === normNro(n)) : undefined;
+    if (c) await aplicarEgreso(egresoId, c.id, usuarioId);
+  }
+}
+
+/**
+ * FB-289, pase (una sola vez): guarda como aplicaciones cómo quedaba aplicado cada egreso con la regla anterior
+ * (automática), con sus toneladas, para que los saldos de los contratos no cambien. Solo para los egresos que todavía no
+ * tienen aplicaciones. Devuelve cuántas se crearon y los contratos cuyo entregado no quedó igual (debería ser ninguno).
+ */
+export async function fijarAplicacionesAutomaticas(usuarioId: number | null) {
+  const viejo = await asignarEntregasAntes();
+  const yaTienen = new Set((await prisma.aplicacionContrato.findMany({ select: { egresoId: true }, distinct: ["egresoId"] })).map((x) => x.egresoId));
+  const filas = [...viejo.porEgreso].filter(([id]) => !yaTienen.has(id)).flatMap(([, partes]) => partes.filter((p) => p.contratoId !== null && p.tn.gt(0)));
+  if (filas.length) await prisma.aplicacionContrato.createMany({ data: filas.map((p) => ({ egresoId: p.egresoId, contratoId: p.contratoId!, toneladas: p.tn.toDecimalPlaces(3).toString(), usuarioId })) });
+  const nuevo = await asignarEntregas();
+  const total = (m: Map<number, EntregaAsignada[]>, id: number) => (m.get(id) ?? []).reduce((a, x) => a.add(x.tn), new Decimal(0)).toDecimalPlaces(3);
+  const contratos = await prisma.contratoCereal.findMany({ where: { anulado: false }, select: { id: true, numero: true } });
+  const diferencias = contratos.filter((c) => !total(viejo.porContrato, c.id).eq(total(nuevo.porContrato, c.id))).map((c) => ({ contrato: c.numero, antes: total(viejo.porContrato, c.id).toString(), ahora: total(nuevo.porContrato, c.id).toString() }));
+  await auditar({ usuarioId, operacion: "PASE_APLICACION_MANUAL", modulo: "planta", despues: { aplicacionesCreadas: filas.length, diferencias } });
+  return { creadas: filas.length, diferencias };
+}
+
+/** Corre el pase de FB-289 una sola vez (queda marcado en la auditoría). */
+export async function paseAplicacionManualUnaVez() {
+  const hecho = await prisma.auditoria.findFirst({ where: { operacion: "PASE_APLICACION_MANUAL", modulo: "planta" }, select: { id: true } });
+  if (hecho) return null;
+  return fijarAplicacionesAutomaticas(null);
+}
+
+// ───────── FB-290: resumen por comprador y cereal ─────────
+export interface FilaCompradorCereal {
+  compradorId: number | null; comprador: string; productoId: number; cereal: string;
+  pactado: Decimal; entregado: Decimal; aplicado: Decimal; pendienteAplicar: Decimal; saldo: Decimal;
+  liquidado: Decimal; liquidadoArs: Decimal; pendienteLiquidar: Decimal; contratos: number;
+}
+
+/**
+ * Por comprador y cereal (en t): pactado (contratos no anulados, sin lo cancelado), entregado (egresos propios a ese
+ * comprador: lo aplicado va al comprador de su contrato; lo pendiente, al comprador cargado en el egreso), aplicado a
+ * contratos, pendiente de aplicar, saldo por entregar de los contratos, liquidado (t e importe de las liquidaciones no
+ * anuladas) y pendiente de liquidar (entregado − liquidado).
+ */
+export async function resumenPorComprador(productoId?: number): Promise<FilaCompradorCereal[]> {
+  const [asig, res, contratos, egresos, liqs, productos] = await Promise.all([
+    asignarEntregas(productoId),
+    resumenContratos({ productoId }),
+    prisma.contratoCereal.findMany({ where: { anulado: false, ...(productoId ? { productoId } : {}) }, select: { id: true, productoId: true, compradorId: true, comprador: { select: { razonSocial: true } } } }),
+    prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, ...(productoId ? { productoId } : {}) }, select: { id: true, productoId: true, compradorId: true, comprador: { select: { razonSocial: true } } } }),
+    prisma.liquidacionContrato.findMany({ where: { anulada: false, contrato: { anulado: false, ...(productoId ? { productoId } : {}) } }, select: { contratoId: true, toneladas: true, importeBruto: true } }),
+    prisma.productoCarga.findMany({ select: { id: true, nombre: true } }),
+  ]);
+  const cereal = new Map(productos.map((p) => [p.id, p.nombre]));
+  const ctr = new Map(contratos.map((c) => [c.id, c]));
+  const filas = new Map<string, FilaCompradorCereal>();
+  const fila = (compradorId: number | null, comprador: string | null, pid: number) => {
+    const k = `${compradorId ?? 0}-${pid}`;
+    if (!filas.has(k)) filas.set(k, { compradorId, comprador: comprador ?? "Sin comprador cargado", productoId: pid, cereal: cereal.get(pid) ?? "?", pactado: new Decimal(0), entregado: new Decimal(0), aplicado: new Decimal(0), pendienteAplicar: new Decimal(0), saldo: new Decimal(0), liquidado: new Decimal(0), liquidadoArs: new Decimal(0), pendienteLiquidar: new Decimal(0), contratos: 0 });
+    return filas.get(k)!;
+  };
+  for (const r of res) {
+    const c = ctr.get(r.id);
+    if (!c) continue;
+    const f = fila(c.compradorId, c.comprador.razonSocial, c.productoId);
+    f.pactado = f.pactado.add(r.pactado); f.saldo = f.saldo.add(r.saldo); f.contratos++;
+  }
+  const eg = new Map(egresos.map((e) => [e.id, e]));
+  for (const [id, partes] of asig.porEgreso) {
+    const e = eg.get(id);
+    if (!e) continue;
+    for (const p of partes) {
+      const c = p.contratoId ? ctr.get(p.contratoId) : undefined;
+      const f = c ? fila(c.compradorId, c.comprador.razonSocial, c.productoId) : fila(e.compradorId, e.comprador?.razonSocial ?? null, e.productoId);
+      f.entregado = f.entregado.add(p.tn);
+      if (c) f.aplicado = f.aplicado.add(p.tn); else f.pendienteAplicar = f.pendienteAplicar.add(p.tn);
+    }
+  }
+  for (const l of liqs) {
+    const c = ctr.get(l.contratoId);
+    if (!c) continue;
+    const f = fila(c.compradorId, c.comprador.razonSocial, c.productoId);
+    f.liquidado = f.liquidado.add(d(l.toneladas)); f.liquidadoArs = f.liquidadoArs.add(d(l.importeBruto));
+  }
+  for (const f of filas.values()) f.pendienteLiquidar = Decimal.max(f.entregado.sub(f.liquidado), 0);
+  return [...filas.values()].sort((a, b) => a.cereal.localeCompare(b.cereal) || a.comprador.localeCompare(b.comprador));
 }

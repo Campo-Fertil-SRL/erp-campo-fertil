@@ -1,8 +1,9 @@
 "use server";
 import { redirect } from "next/navigation";
+import { Decimal } from "decimal.js";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { agregarFijacion, anularContratoCereal, anularLiquidacion, guardarLiquidacion, cancelarSaldo, guardarContratoCereal, reabrirSaldo, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
+import { agregarFijacion, aplicarEgreso, desaplicarEgreso, anularContratoCereal, anularLiquidacion, guardarLiquidacion, cancelarSaldo, guardarContratoCereal, reabrirSaldo, quitarFijacion, revalorizarCosechas, type EntradaContratoCereal } from "@/lib/planta/contratos";
 
 export type EstadoContrato = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
@@ -98,4 +99,30 @@ export async function irALiquidarAccion(f: FormData) {
   await requerirPermiso("planta.editar");
   const id = Number(f.get("contratoId"));
   redirect(Number.isInteger(id) && id > 0 ? `/planta/contratos/${id}?liquidar=1#liquidaciones` : "/planta/liquidaciones");
+}
+
+/** FB-289: aplicar un egreso pendiente al contrato elegido (o quitarlo de un contrato). */
+export async function aplicarEgresoAccion(f: FormData) {
+  const u = await requerirPermiso("planta.editar");
+  const egresoId = Number(f.get("egresoId")), contratoId = Number(f.get("contratoId"));
+  const volver = String(f.get("volver") ?? "/planta/contratos");
+  if (!contratoId) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent("Elegí el contrato")}#pendientes`);
+  const tTxt = String(f.get("toneladas") ?? "").trim().replace(/\s/g, "");
+  const tNum = tTxt ? Number(tTxt.includes(",") ? tTxt.replace(/\./g, "").replace(",", ".") : tTxt) : null;
+  if (tTxt && !(tNum! > 0)) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent("Revisá las toneladas")}#pendientes`);
+  const r = await aplicarEgreso(egresoId, contratoId, u.id, tNum ? new Decimal(tNum) : null);
+  if (!r.ok) redirect(`${volver}${volver.includes("?") ? "&" : "?"}error=${encodeURIComponent(r.error)}#pendientes`);
+  await revalorizarCosechas();
+  revalidatePath("/planta/contratos"); revalidatePath("/planta/egresos");
+  const t = (x: { toFixed(n: number): string }) => x.toFixed(3).replace(/\.?0+$/, "").replace(".", ",");
+  redirect(`${volver}${volver.includes("?") ? "&" : "?"}ok=${encodeURIComponent(`Aplicadas ${t(r.aplicado)} t al contrato${r.pendiente.gt(0) ? `; quedan ${t(r.pendiente)} t pendientes (no entran en su saldo)` : ""}.`)}#pendientes`);
+}
+
+export async function desaplicarEgresoAccion(egresoId: number, contratoId: number) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await desaplicarEgreso(egresoId, contratoId, u.id);
+  if (!r.ok) redirect(`/planta/contratos/${contratoId}?error=${encodeURIComponent(r.error)}`);
+  await revalorizarCosechas();
+  revalidatePath("/planta/contratos"); revalidatePath("/planta/egresos");
+  redirect(`/planta/contratos/${contratoId}?ok=desaplicado`);
 }

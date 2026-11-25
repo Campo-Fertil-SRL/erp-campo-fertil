@@ -148,6 +148,15 @@ async function main() {
     await prisma.categoriaGasto.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
   await prisma.deposito.upsert({ where: { nombre: "Depósito principal" }, update: {}, create: { nombre: "Depósito principal" } });
+  // FB-289: los egresos sin contrato dejan de aplicarse solos. Una sola vez, a los que hoy figuran aplicados se les graba
+  // el contrato, para que los saldos no cambien. Si falla, se avisa y el sistema arranca igual (se reintenta la próxima vez).
+  try {
+    const { paseAplicacionManualUnaVez } = await import("../src/lib/planta/contratos");
+    const r = await paseAplicacionManualUnaVez();
+    if (r) console.log(`Pase a aplicación manual de egresos: ${r.creadas} aplicación(es) guardadas${r.diferencias.length ? `; revisar contratos: ${r.diferencias.map((x) => x.contrato).join(", ")}` : ""}`);
+  } catch (e) {
+    console.error("AVISO: no se pudo hacer el pase a aplicación manual de egresos (se reintenta en el próximo arranque):", e);
+  }
   console.log("Seed base OK");
 }
 
