@@ -8,6 +8,7 @@ import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA } from "./calc
 import { existeCentroCosto } from "../costos/centros";
 import { LOCK_TESORERIA, bloquear, d, fechaDe, numero, type Errores, type Resultado } from "./comun";
 import { siguienteNumero } from "../talonarios";
+import { viajePorCtg } from "../viajes/porCtg";
 
 /** Saldo de cada cuenta = saldo inicial + movimientos no anulados. */
 export async function saldosCuentas(incluirInactivas = false) {
@@ -24,7 +25,7 @@ export async function movimientosCuenta(cuentaId: number, desde: Date | null, ha
   const antes = desde ? await prisma.movimientoTesoreria.aggregate({ where: { cuentaId, anulado: false, fecha: { lt: desde } }, _sum: { importe: true } }) : null;
   const movs = await prisma.movimientoTesoreria.findMany({
     where: { cuentaId, ...(desde || hasta ? { fecha: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}) },
-    include: { cobranza: { select: { id: true, numero: true } }, pago: { select: { id: true, numero: true } } },
+    include: { cobranza: { select: { id: true, numero: true } }, pago: { select: { id: true, numero: true } }, gastoFlota: { select: { viajeId: true } } },
     orderBy: [{ fecha: "asc" }, { id: "asc" }],
   });
   const anterior = d(cuenta.saldoInicial).add(d(antes?._sum.importe ?? 0));
@@ -112,12 +113,15 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
 
 /**
  * FB-282: egreso de una caja imputado en el momento: un ADELANTO a un chofer (queda en su cuenta corriente para descontar
- * en la orden de pago) o un GASTO de un equipo (va al resultado de ese camión / equipo). El movimiento de la caja y el
- * adelanto / gasto se crean juntos y se anulan juntos (desde la caja).
+ * en la orden de pago) o un GASTO de un equipo (va al resultado de ese camión / equipo; no toca la cuenta del chofer).
+ * FB-288: en el gasto se elige el tipo (Peaje / Playa / Otro…). Si es PLAYA, el CTG busca el viaje: el gasto queda en el
+ * camión de ese viaje y vinculado al viaje. Si no, se indica el equipo (dominio) y, opcional, el chofer (solo como dato).
+ * El movimiento de la caja y el adelanto / gasto se crean juntos y se anulan juntos.
  */
 export async function egresoCajaImputado(e: {
   fecha: string; cuentaId: string; destino: string; importe: string; descripcion: string;
   choferId?: string; equipoId?: string; categoriaGastoId?: string; viajeId?: string; proveedorId?: string; numeroFactura?: string; referencia?: string;
+  /** FB-288: código del tipo de gasto (PEAJE, PLAYA, OTRO…) y CTG del viaje (para PLAYA) */ tipoGasto?: string; ctg?: string;
 }, usuarioId: number, esDemo = false): Promise<Resultado> {
   const errores: Errores = {};
   const fecha = fechaDe(e.fecha);
@@ -128,26 +132,37 @@ export async function egresoCajaImputado(e: {
   if (!e.descripcion.trim()) errores.descripcion = "Indicá el detalle";
   const cuenta = Number(e.cuentaId) ? await prisma.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } }) : null;
   if (!cuenta) errores.cuentaId = "Elegí la caja";
-  const chofer = e.destino === "ADELANTO" ? (Number(e.choferId) ? await prisma.chofer.findFirst({ where: { id: Number(e.choferId) } }) : null) : null;
+  const gasto = e.destino === "GASTO_EQUIPO";
+  const chofer = Number(e.choferId) ? await prisma.chofer.findFirst({ where: { id: Number(e.choferId) } }) : null;
   if (e.destino === "ADELANTO" && !chofer) errores.choferId = "Elegí el chofer";
-  const equipo = e.destino === "GASTO_EQUIPO" ? (Number(e.equipoId) ? await prisma.equipo.findFirst({ where: { id: Number(e.equipoId) } }) : null) : null;
-  const categoria = e.destino === "GASTO_EQUIPO" ? (Number(e.categoriaGastoId) ? await prisma.categoriaGastoFlota.findFirst({ where: { id: Number(e.categoriaGastoId), activo: true } }) : null) : null;
-  if (e.destino === "GASTO_EQUIPO" && !equipo) errores.equipoId = "Elegí el equipo";
-  if (e.destino === "GASTO_EQUIPO" && !categoria) errores.categoriaGastoId = "Elegí el tipo de gasto";
+  const categoria = !gasto ? null
+    : Number(e.categoriaGastoId) ? await prisma.categoriaGastoFlota.findFirst({ where: { id: Number(e.categoriaGastoId), activo: true } })
+    : e.tipoGasto ? await prisma.categoriaGastoFlota.findFirst({ where: { codigo: e.tipoGasto, activo: true } }) : null;
+  if (gasto && !categoria) errores.tipoGasto = "Elegí el tipo de gasto";
+  // Playa: el viaje sale del CTG (y el equipo es el camión de ese viaje)
+  const viaje = gasto && categoria?.codigo === "PLAYA" ? await viajePorCtg(e.ctg ?? "") : null;
+  if (gasto && categoria?.codigo === "PLAYA" && !viaje) errores.ctg = e.ctg?.trim() ? `No hay un viaje con el CTG ${e.ctg.trim()}` : "Escribí el CTG del viaje";
+  if (viaje && !viaje.camionId) errores.ctg = `El viaje ${viaje.numero} no tiene camión cargado`;
+  const equipoId = viaje?.camionId ?? (Number(e.equipoId) || null);
+  const equipo = gasto && equipoId ? await prisma.equipo.findFirst({ where: { id: equipoId } }) : null;
+  if (gasto && !viaje && !equipo) errores.equipoId = "Elegí el dominio (equipo)";
   if (Object.keys(errores).length) return { ok: false, errores };
   const desc = e.descripcion.trim().slice(0, 200);
   const m = await prisma.$transaction(async (tx) => {
     let adelantoId: number | null = null, gastoFlotaId: number | null = null, detalle = desc;
-    if (chofer) {
+    if (!gasto && chofer) {
       const a = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: chofer.id, fecha: fecha!, importe: imp!, concepto: desc, medio: cuenta!.tipo === "CAJA" ? "EFECTIVO" : "TRANSFERENCIA", usuarioId, esDemo } });
       adelantoId = a.id; detalle = `Adelanto a ${chofer.apellido}, ${chofer.nombre}: ${desc}`;
       await auditar({ usuarioId, operacion: "CREAR", modulo: "adelantos", registroId: a.id, despues: { ...a, desdeCaja: cuenta!.nombre } }, tx);
     } else if (equipo && categoria) {
-      const g = await tx.gastoFlota.create({ data: { fecha: fecha!, equipoId: equipo.id, categoria: categoria.codigo, categoriaId: categoria.id, descripcion: desc, importe: imp!, viajeId: Number(e.viajeId) || null, proveedorId: Number(e.proveedorId) || null, numeroFactura: e.numeroFactura?.trim() || null, esDemo } });
-      gastoFlotaId = g.id; detalle = `${categoria.nombre} · ${equipo.patente ?? equipo.interno}: ${desc}`;
+      // El chofer es solo un dato del gasto: no va a su cuenta corriente
+      const quien = viaje?.chofer ?? (chofer ? `${chofer.apellido}, ${chofer.nombre}` : null);
+      const descGasto = [desc, viaje ? `viaje ${viaje.numero}` : null, quien ? `chofer ${quien}` : null].filter(Boolean).join(" · ").slice(0, 300);
+      const g = await tx.gastoFlota.create({ data: { fecha: fecha!, equipoId: equipo.id, categoria: categoria.codigo, categoriaId: categoria.id, descripcion: descGasto, importe: imp!, viajeId: viaje?.id ?? (Number(e.viajeId) || null), proveedorId: Number(e.proveedorId) || null, numeroFactura: e.numeroFactura?.trim() || null, esDemo } });
+      gastoFlotaId = g.id; detalle = `${categoria.nombre} · ${[equipo.patente ?? equipo.interno, viaje?.acoplado].filter(Boolean).join(" + ")}: ${descGasto}`;
       await auditar({ usuarioId, operacion: "CREAR", modulo: "gastos_flota", registroId: g.id, despues: { ...g, desdeCaja: cuenta!.nombre } }, tx);
     }
-    const mov = await tx.movimientoTesoreria.create({ data: { fecha: fecha!, cuentaId: cuenta!.id, tipo: e.destino, importe: d(imp).neg().toString(), descripcion: detalle, referencia: e.referencia?.trim() || null, adelantoId, gastoFlotaId, usuarioId, esDemo } });
+    const mov = await tx.movimientoTesoreria.create({ data: { fecha: fecha!, cuentaId: cuenta!.id, tipo: e.destino, importe: d(imp).neg().toString(), descripcion: detalle.slice(0, 250), referencia: e.referencia?.trim() || null, adelantoId, gastoFlotaId, usuarioId, esDemo } });
     await auditar({ usuarioId, operacion: e.destino, modulo: "tesoreria", registroId: mov.id, despues: { cuenta: cuenta!.nombre, importe: imp, descripcion: detalle } }, tx);
     return mov;
   });

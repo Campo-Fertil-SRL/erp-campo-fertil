@@ -20,6 +20,7 @@ export function whereAuditoria(f: FiltroAuditoria): Prisma.AuditoriaWhereInput {
 }
 
 export const NOMBRE_OPERACION: Record<string, string> = {
+  AVISO_ACTUALIZACION: "Aviso de actualización", AVISO_CANCELADO: "Aviso de actualización cancelado",
   CREAR: "Alta", ALTA: "Alta", EDITAR: "Modificación", ACTUALIZAR: "Modificación", ANULAR: "Anulación", ACTIVAR: "Activación", DESACTIVAR: "Desactivación",
   CAMBIO_ESTADO: "Cambio de estado", EXPORTAR: "Exportación", IMPORTAR: "Importación", LOGIN: "Ingreso al sistema", LOGIN_FALLIDO: "Ingreso fallido",
   BLOQUEO: "Bloqueo por intentos", CAMBIO_CLAVE: "Cambio de contraseña", CERRAR_SESIONES: "Cierre de sesiones", PERMISOS: "Cambio de permisos",

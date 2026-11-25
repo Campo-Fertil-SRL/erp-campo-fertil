@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.71.0 — Quién está conectado y aviso de actualización (2026-11-25)
+- **Conectados ahora** (FB-286): arriba de Auditoría, la lista de quién tiene el sistema abierto (en los últimos 2 minutos): usuario, rol, cuándo ingresó, última actividad y dispositivo (navegador / sistema, y cuántas sesiones si está en más de uno).
+- **Avisar que se va a actualizar el sistema** (quien tenga Configuración → configurar): se elige en cuántos minutos (1 a 30) y el mensaje. A todos los que tengan el sistema abierto les aparece un cartel arriba con la cuenta regresiva para que guarden lo que están haciendo. Si se deja marcado «Cerrar las sesiones a esa hora», al llegar a cero se les cierra la sesión y ven «el sistema se está actualizando, volvé a ingresar en unos minutos»; a quien avisó no se le cierra. Se puede cancelar el aviso. Queda en la auditoría.
+- **«Gastos» en la caja** (FB-288): en «Sacar plata» las opciones quedan **Adelanto a un chofer** (va a la cuenta corriente del chofer), **Gastos** y **Otro gasto (oficina)**. En «Gastos» se elige el tipo: **Peaje**, **Playa** u **Otro**. Si es **Playa**, se escribe el CTG y muestra el viaje con su dominio (camión + acoplado), chofer y recorrido; el gasto queda en el camión de ese viaje y vinculado al viaje. Si es Peaje u Otro, se elige el dominio (equipo) y, si se quiere, el chofer. Siempre queda como **gasto del equipo** (resultado de camiones) y **no toca la cuenta del chofer**. Categoría nueva «Playa» en los gastos de flota.
+- Migraciones aditivas: última actividad de cada sesión, tabla de avisos de actualización y la categoría de gasto «Playa».
+
 ## v0.70.1 — Corrección: alta de cuentas de caja sin saldo inicial (2026-11-25)
 - **Corrección** (FB-287): al dar de alta una cuenta de caja o banco con el «Saldo inicial» vacío aparecía «Algo salió mal al mostrar esta pantalla». Ahora vacío = saldo 0. Lo mismo con el «Orden» de las categorías de gasto de flota (vacío = 100).
 

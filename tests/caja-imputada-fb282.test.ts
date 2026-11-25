@@ -99,4 +99,34 @@ describe("FB-282: caja de la oficina con egresos imputados", () => {
     expect(permisosInicialesDeRol("ADMINISTRADOR")).toContain("tesoreria.configurar");
     for (const r of ["ADMINISTRACION", "LOGISTICA", "CONSULTA", "CAMPO"]) expect(permisosInicialesDeRol(r)).not.toContain("tesoreria.configurar");
   });
+
+  it("FB-288: «Gastos» Peaje / Playa / Otro: siempre gasto del equipo; Playa por CTG queda en el camión y el viaje; no toca la cuenta del chofer", async () => {
+    const { viajePorCtg } = await import("@/lib/viajes/porCtg");
+    const { extractoChofer } = await import("@/lib/choferes/cuentaCorriente");
+    const o = (await prisma.lugar.create({ data: { nombre: "Campo" } })).id, d = (await prisma.lugar.create({ data: { nombre: "Puerto" } })).id;
+    const cli = (await prisma.cliente.create({ data: { razonSocial: "Acopio SA" } })).id;
+    await prisma.equipo.update({ where: { id: ctx.equipo }, data: { patente: "AB123CD" } });
+    const v = await prisma.viaje.create({ data: { fecha: new Date("2026-11-20"), clienteId: cli, origenId: o, destinoId: d, camionId: ctx.equipo, choferId: ctx.chofer, cartaPorte: "10100012345" } });
+    expect(await viajePorCtg("101-0001-2345")).toMatchObject({ id: v.id, camionId: ctx.equipo, camion: "AB123CD", chofer: "Gómez, Raúl", recorrido: "Campo → Puerto" });
+    expect(await viajePorCtg("999")).toBeNull();
+    // Playa: con CTG
+    expect((await egresoCajaImputado({ ...base(), destino: "GASTO_EQUIPO", tipoGasto: "PLAYA", ctg: "999999" }, ctx.actor)).ok).toBe(false);
+    const r = await egresoCajaImputado({ ...base(), importe: "12000", descripcion: "Playa puerto", destino: "GASTO_EQUIPO", tipoGasto: "PLAYA", ctg: "10100012345" }, ctx.actor);
+    expect(r.ok).toBe(true);
+    const playa = await prisma.gastoFlota.findFirstOrThrow({ where: { categoria: "PLAYA" }, include: { movimientoTesoreria: true } });
+    expect(playa).toMatchObject({ equipoId: ctx.equipo, viajeId: v.id, activo: true });
+    expect(playa.descripcion).toContain("Gómez, Raúl");
+    expect(playa.movimientoTesoreria!.descripcion).toContain("AB123CD");
+    // Peaje: pide dominio (el chofer es opcional y solo un dato)
+    expect((await egresoCajaImputado({ ...base(), destino: "GASTO_EQUIPO", tipoGasto: "PEAJE" }, ctx.actor)).ok).toBe(false);
+    expect((await egresoCajaImputado({ ...base(), importe: "3000", descripcion: "Peaje Ruta 33", destino: "GASTO_EQUIPO", tipoGasto: "PEAJE", equipoId: String(ctx.equipo), choferId: String(ctx.chofer) }, ctx.actor)).ok).toBe(true);
+    const peaje = await prisma.gastoFlota.findFirstOrThrow({ where: { categoria: "PEAJE" } });
+    expect(peaje).toMatchObject({ equipoId: ctx.equipo, viajeId: null });
+    expect(await prisma.adelantoChofer.count()).toBe(0);
+    expect((await extractoChofer(ctx.chofer)).saldo.toString()).toBe("0"); // no toca la cuenta del chofer
+    expect((await movimientosCuenta(ctx.caja, null, null)).actual.toString()).toBe("-15000");
+    // Anular desde la caja desactiva el gasto
+    expect((await anularMovimiento(playa.movimientoTesoreria!.id, "mal cargado", ctx.actor)).ok).toBe(true);
+    expect((await prisma.gastoFlota.findUniqueOrThrow({ where: { id: playa.id } })).activo).toBe(false);
+  });
 });

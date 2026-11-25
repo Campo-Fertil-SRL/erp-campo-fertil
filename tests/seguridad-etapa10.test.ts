@@ -40,7 +40,8 @@ describe("protección de acciones y endpoints (revisión automática del código
     for (const f of rutas) {
       const src = readFileSync(f, "utf8");
       expect(src, f).toMatch(/obtenerUsuario\(\)/);
-      expect(src, f).toMatch(/tienePermiso\(/);
+      // FB-286: el aviso de actualización lo ve cualquier usuario con sesión (no expone datos)
+      if (!f.includes("api/aviso")) expect(src, f).toMatch(/tienePermiso\(/);
       expect(src, f).toMatch(/status: 401/);
     }
   });

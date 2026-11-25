@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "./db";
 import { auditar } from "./auditoria";
+import { cerradaPorActualizacion, registrarActividad } from "./conectados";
 import { permisoHabilitado } from "./permisos-catalogo";
 
 export const MAX_INTENTOS = 5;
@@ -120,6 +121,12 @@ export async function validarToken(token: string | undefined | null): Promise<Us
     },
   });
   if (!sesion || sesion.expiraEn < new Date() || !sesion.usuario.activo) return null;
+  // FB-286: a la hora de un aviso de actualización se cierran las sesiones abiertas antes (salvo la de quien avisó)
+  if (await cerradaPorActualizacion(sesion)) {
+    await prisma.sesion.deleteMany({ where: { id: sesion.id } });
+    return null;
+  }
+  await registrarActividad(sesion);
   const u = sesion.usuario;
   return {
     id: u.id,

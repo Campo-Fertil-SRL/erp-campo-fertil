@@ -10,6 +10,9 @@ import { Cambios } from "@/components/HistorialAuditoria";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
+import { avisoPendiente, conectadosAhora, MINUTOS_CONECTADO } from "@/lib/conectados";
+import { avisoActualizacionAccion } from "./acciones";
+import { FormAviso } from "./FormAviso";
 
 export const metadata = { title: "Auditoría" };
 const COLUMNAS: ColumnaTV[] = [
@@ -35,6 +38,11 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
     prisma.usuario.findMany({ select: { id: true, nombre: true }, orderBy: { nombre: "asc" } }),
   ]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  // FB-286: quién tiene el sistema abierto ahora y aviso de actualización
+  const [conectados, aviso] = await Promise.all([conectadosAhora(), avisoPendiente()]);
+  const puedeAvisar = tienePermiso(u, "configuracion.configurar");
+  const hhmm = (d: Date) => d.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+  const hace = (d: Date) => { const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000)); return s < 60 ? "recién" : `hace ${Math.round(s / 60)} min`; };
   const filtros = Object.fromEntries(Object.entries(sp).filter(([k, v]) => v && k !== "pagina" && k !== "vista")) as Record<string, string>;
   const qs = (extra: Record<string, string>) => `?${new URLSearchParams({ ...filtros, ...extra })}`;
   return (
@@ -42,6 +50,25 @@ export default async function Auditoria({ searchParams }: { searchParams: Promis
       <Encabezado titulo="Auditoría" subtitulo={`${total} operación(es) con los filtros elegidos · quién hizo qué y cuándo`}>
         {tienePermiso(u, "auditoria.exportar") && <a className="btn-secundario" href={`/api/exportar-auditoria${qs({})}`}>Exportar CSV</a>}
       </Encabezado>
+      <section className="tarjeta mb-4 p-4">
+        <h2 className="mb-2 font-semibold">Conectados ahora <span className="text-sm font-normal text-gray-500">({conectados.length} · con el sistema abierto en los últimos {MINUTOS_CONECTADO} minutos)</span></h2>
+        {conectados.length ? (
+          <div className="overflow-x-auto">
+            <table className="tabla text-sm">
+              <thead><tr><th>Usuario</th><th>Rol</th><th>Ingresó</th><th>Última actividad</th><th>Dispositivo</th></tr></thead>
+              <tbody>{conectados.map((c) => (
+                <tr key={c.usuarioId}><td><b>{c.nombre}</b> <span className="text-xs text-gray-500">{c.email}</span></td><td>{c.rol}</td><td className="whitespace-nowrap">{fechaHora(c.desde)}</td><td className="whitespace-nowrap">{hace(c.ultima)} ({hhmm(c.ultima)})</td><td>{c.navegador}{c.dispositivos > 1 ? ` · ${c.dispositivos} sesiones` : ""}</td></tr>
+              ))}</tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-gray-500">Nadie tiene el sistema abierto en este momento.</p>}
+        {puedeAvisar && (
+          <div className="mt-4 border-t border-gray-100 pt-4">
+            <h3 className="mb-2 font-medium">Avisar que se va a actualizar el sistema</h3>
+            <FormAviso accion={avisoActualizacionAccion} pendiente={aviso ? { mensaje: aviso.mensaje, hora: hhmm(aviso.hora) } : null} />
+          </div>
+        )}
+      </section>
       <BarraFiltros pantalla="auditoria" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="tarjeta mb-4    p-4"
         ocultos={<>{sp.vista && <input type="hidden" name="vista" value={sp.vista} />}</>}
         extra={<><Link href="/auditoria" className="self-center text-sm text-marca-700 hover:underline">Limpiar</Link></>}

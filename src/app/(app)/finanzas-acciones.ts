@@ -10,6 +10,7 @@ import { numeroOrden } from "@/lib/compras/calculos";
 import { letraSegunCondicion, nombreComprobante } from "@/lib/finanzas/calculos";
 import { emitirComprobanteCliente, anularComprobanteCliente, registrarCobranza, anularCobranza, imputarCobranza, pendientesVenta, viajesFacturables, descripcionViaje, detalleViajeFactura } from "@/lib/finanzas/ventas";
 import { registrarComprobanteProveedor, anularComprobanteProveedor, registrarPago, anularPago, imputarPago, pendientesCompra } from "@/lib/finanzas/proveedores";
+import { viajePorCtg } from "@/lib/viajes/porCtg";
 import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento, egresoCajaImputado, asociarAdelantosCaja } from "@/lib/finanzas/tesoreria";
 import type { ImputacionEntrada, MedioEntrada } from "@/lib/finanzas/comun";
 
@@ -160,10 +161,16 @@ export async function egresoCajaAccion(_p: EstadoFin, f: FormData): Promise<Esta
   const destino = g(f, "destino");
   const r = await intentar(["tesoreria.crear"], async (uid) => {
     await requerirPermiso(destino === "ADELANTO" ? "adelantos.crear" : "gastos_flota.crear");
-    return egresoCajaImputado({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), destino, importe: g(f, "importe"), descripcion: g(f, "descripcion"), choferId: g(f, "choferId"), equipoId: g(f, "equipoId"), categoriaGastoId: g(f, "categoriaGastoId"), proveedorId: g(f, "proveedorId"), numeroFactura: g(f, "numeroFactura"), referencia: g(f, "referencia") }, uid);
+    return egresoCajaImputado({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), destino, importe: g(f, "importe"), descripcion: g(f, "descripcion"), choferId: g(f, "choferId"), equipoId: g(f, "equipoId"), categoriaGastoId: g(f, "categoriaGastoId"), proveedorId: g(f, "proveedorId"), numeroFactura: g(f, "numeroFactura"), referencia: g(f, "referencia"), ctg: g(f, "ctg"), tipoGasto: g(f, "tipoGasto") }, uid);
   }).catch((e) => ({ mensaje: (e as Error).message }));
   revalidatePath("/tesoreria"); revalidatePath("/adelantos"); revalidatePath("/gastos-flota");
-  return simple(r, destino === "ADELANTO" ? "Adelanto registrado y descontado de la caja." : "Gasto del equipo registrado y descontado de la caja.");
+  return simple(r, destino === "ADELANTO" ? "Adelanto registrado y descontado de la caja." : "Gasto registrado (gasto del equipo) y descontado de la caja.");
+}
+
+/** FB-288: vista previa del viaje de ese CTG (para el gasto de viaje desde la caja). */
+export async function viajePorCtgAccion(ctg: string) {
+  await requerirPermiso("tesoreria.crear");
+  return viajePorCtg(ctg);
 }
 
 /** FB-283: asociar a la caja adelantos ya cargados (solo Administrador: tesoreria.configurar). */
