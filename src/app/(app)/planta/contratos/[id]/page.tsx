@@ -8,9 +8,9 @@ import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { CONCEPTOS_GASTO_COMPRADOR, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
-import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion } from "../acciones";
+import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion, desaplicarEgresoAccion } from "../acciones";
 
-const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada." };
+const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada.", desaplicado: "El egreso se quitó del contrato: quedó pendiente de aplicar." };
 const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"], SALDO_CANCELADO: ["gray", "Saldo cancelado"] } as const;
 
 export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liquidar?: string }> }) {
@@ -28,6 +28,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
+  const puedeAplicar = tienePermiso(u, "planta.editar"); // FB-289
   const fijo = !!x?.precioFijo; // FB-249: precio fijo: se cambia editando el contrato
   const hoy = new Date().toISOString().slice(0, 10);
   return (
@@ -45,7 +46,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
           {puede && <form action={reabrirSaldoAccion.bind(null, c.id)}><button className="btn-secundario !py-1 text-xs">Reabrir saldo</button></form>}
         </div>
       )}
-      {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas pasan al contrato siguiente.</Aviso>}
+      {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas quedan pendientes de aplicar.</Aviso>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`}{...(c.cancelado.gt(0) ? { detalle: `de ${tn(c.pactadoOriginal)} t: ${tn(c.cancelado)} t de saldo cancelado` } : {})} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
         <Kpi titulo="Entregado" valor={`${tn(c.entregado)} t`} detalle={`${c.entregas.length} entrega(s)`} />
@@ -154,7 +155,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       <div className="tarjeta overflow-x-auto p-0">
         {c.entregas.length === 0 ? <div className="p-4"><Vacio>Todavía no hay egresos de {c.cereal} aplicados a este contrato.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th><th>Fijación (precio)</th><th className="text-right">Importe</th></tr></thead>
+            <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th><th>Fijación (precio)</th><th className="text-right">Importe</th>{puedeAplicar && <th />}</tr></thead>
             <tbody>{c.entregas.map((e, i) => {
               const z = eg.get(e.egresoId);
               return (
@@ -175,6 +176,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                       </>
                     );
                   })()}
+                  {/* FB-289: quitar el egreso del contrato (vuelve a quedar pendiente de aplicar) */}
+                  {puedeAplicar && <td><form action={desaplicarEgresoAccion.bind(null, e.egresoId, c.id)}><button className="text-xs text-red-700 hover:underline" title="El egreso vuelve a quedar pendiente de aplicar">Quitar</button></form></td>}
                 </tr>
               );
             })}</tbody>
@@ -191,7 +194,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       )}
       {!anulado && tienePermiso(u, "planta.anular") && (
         <form action={anularContratoAccion.bind(null, c.id)} className="tarjeta mt-6 flex flex-wrap items-end gap-2 p-4">
-          <label className="block flex-1"><span className="etiqueta">Anular el contrato (sus entregas pasan al contrato siguiente)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
+          <label className="block flex-1"><span className="etiqueta">Anular el contrato (sus entregas quedan pendientes de aplicar)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>
           <button className="btn-peligro">Anular</button>
         </form>
       )}

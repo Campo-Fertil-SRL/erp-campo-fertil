@@ -1,9 +1,10 @@
-// FB-232: contratos de venta de cereal: las entregas propias se aplican solas del contrato más viejo al más nuevo,
+// FB-232: contratos de venta de cereal (FB-289: los egresos sin contrato quedan pendientes; las pruebas que venían de la
+// aplicación automática aplican los egresos con el pase de FB-289, que reproduce lo que se aplicaba solo),
 // pactado vs. entregado, fijaciones de precio (antes o después de entregar) y valor de lo entregado.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { agregarFijacion, anularContratoCereal, anularLiquidacion, gastosComprador, guardarLiquidacion, asignarEntregas, cancelarSaldo, contratosPendientes, reabrirSaldo, guardarContratoCereal, quitarFijacion, resumenContratos } from "@/lib/planta/contratos";
+import { agregarFijacion, anularContratoCereal, anularLiquidacion, gastosComprador, guardarLiquidacion, asignarEntregas, cancelarSaldo, contratosPendientes, reabrirSaldo, guardarContratoCereal, quitarFijacion, resumenContratos, fijarAplicacionesAutomaticas, aplicarEgreso, egresosPendientes } from "@/lib/planta/contratos";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -29,6 +30,8 @@ const egreso = async (fecha: string, kg: string, o: Partial<EntradaEgreso> = {})
   return r.id;
 };
 const t = (v: { toString(): string }) => Number(v.toString());
+/** FB-289: aplica los egresos como se aplicaban solos antes (graba el contrato en cada egreso) */
+const comoAntes = () => fijarAplicacionesAutomaticas(null);
 
 describe("FB-232: contratos de venta de cereal", () => {
   it("aplica las entregas propias del contrato más viejo al más nuevo y reparte un egreso entre dos", async () => {
@@ -39,6 +42,10 @@ describe("FB-232: contratos de venta de cereal", () => {
     await egreso("2026-11-03", "40000");
     await egreso("2026-11-04", "25000", { titularId: String(c.wag) }); // de un tercero: no cuenta
     await egreso("2026-11-05", "5000", { productoId: String(c.maiz) }); // otro cereal: no cuenta
+    // FB-289: sin contrato cargado no se aplican solos: quedan pendientes
+    expect((await resumenContratos()).map((x) => t(x.entregado))).toEqual([0, 0]);
+    expect((await egresosPendientes()).map((x) => t(x.pendiente))).toEqual([30, 30, 40, 5]);
+    await comoAntes();
     const { porEgreso } = await asignarEntregas();
     expect(porEgreso.get(e2)!.map((p) => [p.contratoId, t(p.tn)])).toEqual([[viejo, 10], [nuevo, 20]]);
     const r = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, [t(x.entregado), t(x.saldo), x.estado]]));
@@ -48,16 +55,18 @@ describe("FB-232: contratos de venta de cereal", () => {
     expect(ultimo.map((p) => t(p.tn))).toEqual([10, 5]); // 10 t de soja y las 5 t de maíz (sin contratos)
   });
 
-  it("cuenta los kg aplicados en destino (o descargados) antes que los netos; anular pasa las entregas al siguiente", async () => {
+  it("cuenta los kg aplicados en destino (o descargados) antes que los netos; anular deja sus entregas pendientes (FB-289)", async () => {
     const a = await contrato("A", "2026-10-01", "100");
     const b = await contrato("B", "2026-10-02", "100");
     await egreso("2026-11-01", "30000", { kgDescargados: "29500", kgAplicados: "29000" });
     await egreso("2026-11-02", "30000", { kgDescargados: "29800" });
+    await comoAntes();
     let r = await resumenContratos();
     expect(t(r[0].entregado)).toBe(58.8);
     expect(await anularContratoCereal(a, "mal cargado", actor)).toEqual({ ok: true });
     r = await resumenContratos({ incluirAnulados: true });
-    expect(r.map((x) => [x.id, t(x.entregado), x.estado])).toEqual([[a, 0, "ANULADO"], [b, 58.8, "VIGENTE"]]);
+    expect(r.map((x) => [x.id, t(x.entregado), x.estado])).toEqual([[a, 0, "ANULADO"], [b, 0, "VIGENTE"]]);
+    expect(t((await egresosPendientes()).reduce((s, x) => s + t(x.pendiente), 0))).toBe(58.8);
   });
 
   it("fijaciones: antes o después de entregar, sin pasar lo pactado; valor de lo entregado con lo fijado y estimado con la cotización", async () => {
@@ -67,6 +76,7 @@ describe("FB-232: contratos de venta de cereal", () => {
     expect(await agregarFijacion(id, { fecha: "2026-10-21", toneladas: "70", precio: "300", moneda: "USD" }, actor)).toMatchObject({ ok: false, errores: { toneladas: expect.stringMatching(/Quedan 60/) } });
     expect(await agregarFijacion(id, { fecha: "2026-10-21", toneladas: "10", precio: "320000", moneda: "ARS" }, actor)).toEqual({ ok: true });
     await egreso("2026-11-01", "60000");
+    await comoAntes();
     const [r] = await resumenContratos({ id });
     expect([t(r.fijado), t(r.sinFijar), t(r.entregado), t(r.saldo)]).toEqual([50, 50, 60, 40]);
     expect(t(r.precioUsd!)).toBe(304); // (40×300 + 10×320) / 50
@@ -159,27 +169,35 @@ describe("FB-250: las entregas se aplican primero a lo fijado", () => {
     await agregarFijacion(dd, { fecha: "2026-06-15", toneladas: "46", precio: "542", moneda: "USD" }, actor);
     await egreso("2026-11-01", "30000");
     for (const [f, kg] of [["2026-11-02", "90000"], ["2026-11-03", "90000"], ["2026-11-04", "70000"]]) await egreso(f, kg); // 250 t más
+    const pase = await comoAntes();
+    expect(pase.diferencias).toEqual([]); // el pase deja todo como estaba (aunque un egreso caiga en 3 contratos)
     const r = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
     // 280 t entregadas: fijado A 26 + B 199 + C 5 + D 46 = 276; las 4 que sobran van a lo a fijar de B (el primero con saldo)
     expect(r).toEqual({ A: 26, B: 203, C: 5, D: 46 });
-    // Sin nada fijado: al primer contrato con saldo y así sucesivamente
+    // FB-289: ya aplicados, no se vuelven a repartir solos aunque cambien las fijaciones
     await prisma.fijacionContrato.deleteMany();
     const r2 = Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]));
-    expect(r2).toEqual({ A: 26, B: 254, C: 0, D: 0 });
+    expect(r2).toEqual({ A: 26, B: 203, C: 5, D: 46 });
   });
 });
 
 describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
-  it("aunque haya contratos más viejos con saldo; si se completa, lo que sobra se aplica solo", async () => {
+  it("aunque haya contratos más viejos con saldo; si se completa, lo que sobra queda pendiente (FB-289) y se aplica a mano", async () => {
     const viejo = await contrato("901505215", "2026-05-04", "26");
     const nuevo = await contrato("901510446", "2026-05-14", "30");
     const e1 = await egreso("2026-10-02", "28000", { contrato: "0901-510446" }); // con guiones y cero adelante
-    const e2 = await egreso("2026-10-03", "10000"); // sin contrato: al más viejo
+    const e2 = await egreso("2026-10-03", "10000"); // sin contrato: queda pendiente
     const { porEgreso } = await asignarEntregas();
     expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 28]]);
-    expect(porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[viejo, 10]]);
-    // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto se aplica solo (al viejo)
+    expect(porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 10]]);
+    const ap = await aplicarEgreso(e2, viejo, actor);
+    expect(ap.ok && [t(ap.aplicado), t(ap.pendiente)]).toEqual([10, 0]);
+    expect((await asignarEntregas()).porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[viejo, 10]]);
+    expect((await aplicarEgreso(e2, viejo, actor)).ok).toBe(false); // ya aplicado ahí
+    // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto queda pendiente; se aplica el resto al viejo
     const e3 = await egreso("2026-10-04", "5000", { contrato: "901510446" });
+    expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [null, 3]]);
+    await aplicarEgreso(e3, viejo, actor);
     expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [viejo, 3]]);
   });
 });
@@ -190,6 +208,7 @@ describe("FB-252: cada entrega se aplica a la fijación que le toca, en orden", 
     for (const [f, tns, p] of [["2026-11-02", "30", "552"], ["2026-11-03", "120", "535"], ["2026-11-05", "37,66", "508"], ["2026-11-06", "11,59", "550"]] as const)
       expect(await agregarFijacion(id, { fecha: f, toneladas: tns, precio: p, moneda: "USD" }, actor)).toEqual({ ok: true });
     for (const [f, kg] of [["2026-10-30", "2330"], ["2026-10-30", "29800"], ["2026-10-31", "33830"], ["2026-11-02", "28790"], ["2026-11-02", "30540"]] as const) await egreso(f, kg);
+    await comoAntes();
     const [r] = await resumenContratos({ id });
     const ap = r.aplicacion.map((a) => a.partes.map((q) => [t(q.tn), q.precio ? t(q.precio) : null]));
     expect(ap).toEqual([
@@ -226,19 +245,22 @@ describe("FB-259: cancelar el saldo de un contrato", () => {
     const a = await contrato("A", "2026-05-01", "50");
     const b = await contrato("B", "2026-05-02", "50");
     await egreso("2026-10-01", "30000");
+    await comoAntes();
     expect(await cancelarSaldo(a, "", actor)).toMatchObject({ ok: false });
     const r = await cancelarSaldo(a, "Acordado con el comprador", actor);
     expect(r.ok && t(r.toneladas)).toBe(20);
     let [ra] = await resumenContratos({ id: a });
     expect([t(ra.pactado), t(ra.pactadoOriginal), t(ra.cancelado), t(ra.saldo), ra.estado]).toEqual([30, 50, 20, 0, "SALDO_CANCELADO"]);
-    // Una entrega nueva ya no va al A: va al B
-    await egreso("2026-10-05", "10000");
+    // Una entrega nueva queda pendiente (FB-289); el A ya no la recibe (sin saldo), se aplica al B
+    const e2 = await egreso("2026-10-05", "10000");
+    expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 30, B: 0 });
+    expect((await egresosPendientes())[0].opciones.map((o) => o.numero)).toEqual(["B"]);
+    await aplicarEgreso(e2, b, actor);
     expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 30, B: 10 });
     expect((await contratosPendientes()).map((x) => x.numero)).toEqual(["B"]);
     expect(await reabrirSaldo(a, actor)).toEqual({ ok: true });
     [ra] = await resumenContratos({ id: a });
-    expect([t(ra.entregado), ra.estado]).toEqual([40, "VIGENTE"]);
-    void b;
+    expect([t(ra.entregado), ra.estado]).toEqual([30, "VIGENTE"]); // lo aplicado al B se queda en el B
   });
 });
 
@@ -259,3 +281,49 @@ describe("FB-261: liquidaciones del comprador (gastos)", () => {
   });
 });
 
+
+describe("FB-289: egresos y liquidaciones independientes; los egresos se aplican a mano", () => {
+  it("se liquida un contrato sin entregas; un egreso sin contrato queda pendiente y se aplica por partes, se quita y se reaplica", async () => {
+    const { desaplicarEgreso } = await import("@/lib/planta/contratos");
+    const { Decimal } = await import("decimal.js");
+    const a = await contrato("A", "2026-05-01", "20");
+    const b = await contrato("B", "2026-05-02", "50");
+    // Liquidación sin ninguna entrega aplicada
+    expect(await guardarLiquidacion(a, { fecha: "2026-10-01", numero: "L-1", toneladas: "20", precioTn: "300000", monedaPrecio: "ARS" }, actor)).toEqual({ ok: true });
+    expect(t((await resumenContratos({ id: a }))[0].entregado)).toBe(0);
+    // Egreso sin contrato: pendiente, con los contratos de soja con saldo como opciones (A y B)
+    const e = await egreso("2026-10-02", "30000", { compradorId: String(c.cargill) });
+    let p = await egresosPendientes();
+    expect(p.map((x) => [x.numero, t(x.pendiente), x.opciones.map((o) => o.numero)])).toEqual([[1, 30, ["A", "B"]]]);
+    // Aplico 12 t al A; después el resto al B
+    expect(await aplicarEgreso(e, a, actor, new Decimal(12))).toMatchObject({ ok: true });
+    p = await egresosPendientes();
+    expect([t(p[0].pendiente), p[0].aplicadoA.map((x) => [x.numero, t(x.tn)])]).toEqual([18, [["A", 12]]]);
+    expect(await aplicarEgreso(e, b, actor)).toMatchObject({ ok: true });
+    expect(await egresosPendientes()).toEqual([]);
+    expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 12, B: 18 });
+    // Quitar del A: esas 12 t vuelven a quedar pendientes
+    expect(await desaplicarEgreso(e, a, actor)).toEqual({ ok: true });
+    expect((await egresosPendientes()).map((x) => t(x.pendiente))).toEqual([12]);
+    expect(await desaplicarEgreso(e, a, actor)).toMatchObject({ ok: false });
+    expect(await aplicarEgreso(e, b, actor)).toMatchObject({ ok: true }); // al B le quedaban 32 t: entran las 12
+    expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 0, B: 30 });
+    // Un egreso de un tercero no se aplica a contratos
+    const e3 = await egreso("2026-10-03", "1000", { titularId: String(c.wag) });
+    expect(await aplicarEgreso(e3, b, actor)).toMatchObject({ ok: false });
+  });
+
+  it("al cargar el egreso con N° de contrato se aplica hasta el saldo (el resto pendiente); editar sin cambiar el contrato no toca lo aplicado a mano", async () => {
+    const a = await contrato("A", "2026-05-01", "10");
+    const b = await contrato("B", "2026-05-02", "50");
+    const e = await egreso("2026-10-02", "15000", { contrato: "A" });
+    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [null, 5]]);
+    await aplicarEgreso(e, b, actor);
+    // Edito el egreso (ej. llegan los kg aplicados) sin cambiar el contrato: se mantiene lo aplicado a mano al B
+    expect(await guardarEgreso({ fecha: "2026-10-02", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "15000", kgAplicados: "14000", directo: "1", silos: {}, contrato: "A" }, e, actor)).toMatchObject({ ok: true });
+    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [b, 4]]);
+    // Cambio el contrato a B: se rehace (todo al B)
+    await guardarEgreso({ fecha: "2026-10-02", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "15000", kgAplicados: "14000", directo: "1", silos: {}, contrato: "B" }, e, actor);
+    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[b, 14]]);
+  });
+});

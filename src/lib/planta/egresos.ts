@@ -6,6 +6,7 @@
 // - Flete (cuando lo paga Campo Fértil): neto = tarifa por tonelada × toneladas (las descargadas en destino; si
 //   todavía no están, las netas) + IVA. Más adelante se va a vincular con Transporte (un viaje por egreso).
 import { Decimal } from "decimal.js";
+import { aplicarSegunCampos } from "./contratos";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
@@ -87,8 +88,10 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
   const alicuota = await parametroNumero("IVA_FLETES", 21);
   const flete = calcularFlete(tarifa, kgDescargados ?? kgNetos, alicuota);
 
-  return prisma.$transaction(async (tx) => {
+  let antesContratos: { contrato: string | null; contratoExcedente: string | null } | null = null;
+  const r = await prisma.$transaction(async (tx) => {
     const actual = egresoId ? await tx.egresoPlanta.findUnique({ where: { id: egresoId }, include: { silos: true } }) : null;
+    if (actual) antesContratos = { contrato: actual.contrato, contratoExcedente: actual.contratoExcedente };
     if (egresoId && !actual) return { ok: false as const, errores: { _: "Egreso inexistente" } };
     if (actual?.anulado) return { ok: false as const, errores: { _: "El egreso está anulado" } };
     const ref: Errores = {};
@@ -116,6 +119,9 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual ? { egreso: actual } : undefined, despues: { egreso: g, silos } }, tx);
     return { ok: true as const, id: g.id };
   });
+  // FB-289: si se cargó (o cambió) el N° de contrato, el egreso se aplica a ese contrato (y lo que pasa, al del excedente)
+  if (r.ok) await aplicarSegunCampos(r.id, usuarioId, antesContratos);
+  return r;
 }
 
 export async function anularEgreso(egresoId: number, motivo: string, usuarioId: number) {

@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.72.0 — Egresos y liquidaciones independientes: los egresos se aplican a mano (2026-11-26)
+- **Los egresos ya no se aplican solos a los contratos** (FB-289): un egreso sin N° de contrato queda **pendiente de aplicar**. En Planta → Contratos de venta hay una lista nueva, **«Egresos pendientes de aplicar»**, con lo pendiente de cada egreso y, para aplicarlo, el contrato (del mismo cereal, con saldo; primero los del mismo comprador) y las toneladas (vacío = todo lo pendiente, hasta el saldo del contrato). Se puede aplicar un egreso por partes a varios contratos.
+- Si el egreso se carga con N° de contrato (y el del excedente), se aplica a ese contrato hasta su saldo; lo que no entra queda pendiente (antes se aplicaba solo a otro contrato).
+- En la ficha del contrato, cada entrega tiene **«Quitar»**: el egreso vuelve a quedar pendiente. Si se anula un contrato, sus entregas quedan pendientes (antes pasaban solas al siguiente).
+- **Las liquidaciones del comprador no dependen de las entregas**: se puede liquidar un contrato sin egresos aplicados.
+- **Lo ya cargado no cambia**: al actualizar, una sola vez, se guarda cómo estaba aplicado cada egreso (con sus toneladas, aunque un egreso estuviera repartido en varios contratos), así los saldos de los contratos quedan iguales. Queda registrado en la auditoría («Pase aplicacion manual»).
+- Migración aditiva: tabla nueva de aplicaciones (egreso → contrato → toneladas).
+
 ## v0.71.0 — Quién está conectado y aviso de actualización (2026-11-25)
 - **Conectados ahora** (FB-286): arriba de Auditoría, la lista de quién tiene el sistema abierto (en los últimos 2 minutos): usuario, rol, cuándo ingresó, última actividad y dispositivo (navegador / sistema, y cuántas sesiones si está en más de uno).
 - **Avisar que se va a actualizar el sistema** (quien tenga Configuración → configurar): se elige en cuántos minutos (1 a 30) y el mensaje. A todos los que tengan el sistema abierto les aparece un cartel arriba con la cuenta regresiva para que guarden lo que están haciendo. Si se deja marcado «Cerrar las sesiones a esa hora», al llegar a cero se les cierra la sesión y ven «el sistema se está actualizando, volvé a ingresar en unos minutos»; a quien avisó no se le cierra. Se puede cancelar el aviso. Queda en la auditoría.

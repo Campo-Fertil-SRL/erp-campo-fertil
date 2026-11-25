@@ -88,7 +88,7 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
               {delCereal.filter((c) => c.numero !== elegido.numero).map((c) => (
                 <button key={c.numero} type="button" className="btn-secundario w-full justify-start text-left" onClick={() => { set("contratoExcedente", c.numero); setRespondido(true); setPreguntar(false); }}>{c.numero} · {c.comprador} · faltan {tnf(c.saldo)} t</button>
               ))}
-              <button type="button" className="btn-secundario w-full justify-start text-left" onClick={() => { set("contratoExcedente", ""); setRespondido(true); setPreguntar(false); }}>Que se aplique solo (primero a lo fijado)</button>
+              <button type="button" className="btn-secundario w-full justify-start text-left" onClick={() => { set("contratoExcedente", ""); setRespondido(true); setPreguntar(false); }}>Que quede pendiente de aplicar</button>
             </div>
             <p className="text-xs text-gray-500">Después tocá «Guardar egreso» de nuevo.</p>
             <button type="button" className="text-sm text-gray-600 underline" onClick={() => setPreguntar(false)}>Volver al egreso</button>
@@ -114,13 +114,13 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         <div className="lg:col-span-2"><Combo id="compradorId" name="compradorId" label="Se le entrega a (comprador)" opciones={compradores} valor={v.compradorId ?? ""} onChange={(x) => { set("compradorId", x); if (elegido && x && elegido.compradorId !== x) set("contrato", ""); }} error={err.compradorId} /></div>
         <label className="block lg:col-span-2"><span className="etiqueta">Contrato de venta (pendientes de cumplir)</span>
           <select name="contrato" value={elegido ? elegido.numero : v.contrato ?? ""} onChange={(e) => { const c = pendientes.find((x) => x.numero === e.target.value); set("contrato", e.target.value); if (c) set("compradorId", c.compradorId); set("contratoExcedente", ""); setRespondido(false); }} className="input">
-            <option value="">Sin contrato (se aplica solo, primero a lo fijado)</option>
+            <option value="">Sin contrato (queda pendiente de aplicar)</option>
             {opcionesContrato.map((c) => <option key={c.numero} value={c.numero}>{c.numero} · {c.comprador} · faltan {tnf(c.saldo)} t</option>)}
             {v.contrato && !elegido && <option value={v.contrato}>{v.contrato} (sin saldo o de otro cereal)</option>}
           </select>
           {!v.productoId && <span className="mt-1 block text-xs text-gray-500">Elegí el cereal para ver sus contratos</span>}
           {elegido && sobra > 0 && respondido && (
-            <span className="mt-1 block text-xs text-amber-700">Pasa {tnf(sobra)} t lo que le queda: {v.contratoExcedente ? `van al ${v.contratoExcedente}` : "se aplican solas"}</span>
+            <span className="mt-1 block text-xs text-amber-700">Pasa {tnf(sobra)} t lo que le queda: {v.contratoExcedente ? `van al ${v.contratoExcedente}` : "quedan pendientes de aplicar"}</span>
           )}
         </label>
         <input type="hidden" name="contratoExcedente" value={v.contratoExcedente ?? ""} />

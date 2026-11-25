@@ -99,8 +99,8 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
           const partes = asig.porEgreso.get(e.id);
           const contrato = !partes ? (e.contrato ?? "—") : partes.map((p, i) => p.contratoId
             ? <Link key={i} href={`/planta/contratos/${p.contratoId}`} className="mr-1 text-marca-700 hover:underline">{nroContrato.get(p.contratoId)}{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</Link>
-            : <span key={i} className="mr-1 text-amber-700">sin contrato{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</span>);
-          const textoContrato = partes ? partes.map((p) => (p.contratoId ? nroContrato.get(p.contratoId) : "sin contrato")).join(" ") : e.contrato;
+            : <span key={i} className="mr-1 text-amber-700">pendiente de aplicar{partes.length > 1 ? ` (${p.tn.toFixed(2).replace(".", ",")} t)` : ""}</span>);
+          const textoContrato = partes ? partes.map((p) => (p.contratoId ? nroContrato.get(p.contratoId) : "pendiente de aplicar")).join(" ") : e.contrato;
           return {
             id: e.id, clase: e.anulado ? "opacity-50 line-through" : undefined,
             celdas: {
