@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.71.0 — Quién está conectado y aviso de actualización (2026-11-25)
+- **Conectados ahora** (FB-286): arriba de Auditoría, la lista de quién tiene el sistema abierto (en los últimos 2 minutos): usuario, rol, cuándo ingresó, última actividad y dispositivo (navegador / sistema, y cuántas sesiones si está en más de uno).
+- **Avisar que se va a actualizar el sistema** (quien tenga Configuración → configurar): se elige en cuántos minutos (1 a 30) y el mensaje. A todos los que tengan el sistema abierto les aparece un cartel arriba con la cuenta regresiva para que guarden lo que están haciendo. Si se deja marcado «Cerrar las sesiones a esa hora», al llegar a cero se les cierra la sesión y ven «el sistema se está actualizando, volvé a ingresar en unos minutos»; a quien avisó no se le cierra. Se puede cancelar el aviso. Queda en la auditoría.
+- Migración aditiva: última actividad de cada sesión y tabla de avisos de actualización.
+
 ## v0.70.0 — Conexión con ARCA para traer la carta de porte por CTG (2026-11-25)
 - **Configuración → ARCA** (FB-285): por cada razón social con CUIT (Campo Fértil SRL, Jorge Neifer…) se genera el pedido de certificado, se descarga para subirlo en ARCA, se sube el certificado que devuelve ARCA y se prueba la conexión. La pantalla tiene el paso a paso. La clave privada queda solo en el servidor (carpeta de archivos), nunca en GitHub ni en la base.
 - **«Traer de ARCA»** en Planta → Ingreso (para los directos del campo al comprador) y en Planta → Egreso: con el CTG consulta la carta de porte en ARCA y completa lo que está vacío: fecha, cereal, titular / productor, comprador, kilos declarados (bruto − tara de origen), kilos descargados (cuando el comprador confirmó la descarga), transporte, chofer, patentes, destino, km y N° de carta de porte. Lo que ya estaba cargado no se pisa: se muestran las diferencias. También muestra el estado en ARCA (activa, confirmada, anulada…) y avisa si el titular o el comprador no están cargados como clientes con ese CUIT.

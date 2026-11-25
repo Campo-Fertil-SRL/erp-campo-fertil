@@ -90,17 +90,34 @@ model RolPermiso {
 }
 
 model Sesion {
-  id        Int      @id @default(autoincrement())
-  tokenHash String   @unique @map("token_hash")
-  usuarioId Int      @map("usuario_id")
-  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
-  expiraEn  DateTime @map("expira_en")
-  ip        String?
-  userAgent String?  @map("user_agent")
-  creadoEn  DateTime @default(now()) @map("creado_en")
+  id              Int       @id @default(autoincrement())
+  tokenHash       String    @unique @map("token_hash")
+  usuarioId       Int       @map("usuario_id")
+  usuario         Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  expiraEn        DateTime  @map("expira_en")
+  ip              String?
+  userAgent       String?   @map("user_agent")
+  creadoEn        DateTime  @default(now()) @map("creado_en")
+  /// FB-286: última vez que se usó (para saber quién tiene el sistema abierto)
+  ultimaActividad DateTime? @map("ultima_actividad")
 
   @@index([usuarioId])
   @@map("sesiones")
+}
+
+/// FB-286: aviso de actualización del sistema: a todos les aparece un cartel con la cuenta regresiva y, a la hora,
+/// se cierran las sesiones abiertas antes (salvo la de quien avisó).
+model AvisoActualizacion {
+  id             Int      @id @default(autoincrement())
+  mensaje        String
+  hora           DateTime
+  cerrarSesiones Boolean  @default(true) @map("cerrar_sesiones")
+  usuarioId      Int?     @map("usuario_id")
+  cancelado      Boolean  @default(false)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+
+  @@index([hora])
+  @@map("avisos_actualizacion")
 }
 
 model Auditoria {

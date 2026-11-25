@@ -7,6 +7,7 @@ import { etiquetaVersion, esProduccion } from "@/lib/version";
 import { Sidebar } from "@/components/Sidebar";
 import { TamanoLetra } from "@/components/TamanoLetra";
 import { logout } from "../login/acciones";
+import { AvisoActualizacion } from "@/components/AvisoActualizacion";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requerirUsuario();
@@ -36,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <button className="btn-secundario !px-2.5 !py-1.5 text-xs">Salir</button>
           </form>
         </header>
+        <AvisoActualizacion />
         {/* FB-169: todo el ancho de la pantalla (más columnas a la vista) */}
         <main className="w-full p-4 md:p-6">{children}</main>
       </div>
