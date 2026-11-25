@@ -129,8 +129,9 @@ export async function guardarMovimiento(x: Record<string, string | undefined>, u
   const cantidades = leerCantidades(x);
   if (!cantidades) return { ok: false, error: "Revisá las cantidades (números enteros)" };
   if (!Object.keys(cantidades).length) return { ok: false, error: "Poné al menos una cantidad" };
-  const campo = await prisma.campo.findFirst({ where: { id: campoId, activo: true, ...(origen === "ENCARGADO" ? { encargadoId: usuarioId } : {}) } });
-  if (!campo) return { ok: false, error: origen === "ENCARGADO" ? "Ese campo no está a tu cargo" : "Elegí el campo" };
+  // FB-292: el encargado puede avisar el traslado desde cualquier campo (no solo desde los que tiene asignados)
+  const campo = await prisma.campo.findFirst({ where: { id: campoId, activo: true } });
+  if (!campo) return { ok: false, error: "Elegí el campo" };
   let campoDestinoId: number | null = null;
   if (tipo === "TRASLADO") {
     campoDestinoId = Number(x.campoDestinoId);

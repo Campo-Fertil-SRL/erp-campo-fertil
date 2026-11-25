@@ -57,12 +57,12 @@ describe("FB-247: stock de hacienda", () => {
     expect((await evolucionStock(campo, "2026-11-22")).pasos.at(-1)).toMatchObject({ contado: 49, esperado: 49, diferencia: 0 });
   });
 
-  it("valida: sin cantidades, traslado al mismo campo, fecha futura; el encargado solo avisa traslados de su campo", async () => {
+  it("valida: sin cantidades, traslado al mismo campo, fecha futura; el encargado avisa traslados (FB-292: de cualquier campo)", async () => {
     expect(await guardarMovimiento({ tipo: "COMPRA", campoId: String(campo), fecha: "2026-11-20" }, admin)).toMatchObject({ ok: false });
     expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: String(campo), fecha: "2026-11-20", "cant__VACA": "1" }, admin)).toMatchObject({ ok: false });
     expect(await guardarMovimiento({ tipo: "COMPRA", campoId: String(campo), fecha: "2099-01-01", "cant__VACA": "1" }, admin)).toMatchObject({ ok: false });
     expect(await guardarMovimiento({ tipo: "VENTA", campoId: String(campo), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: false });
-    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(otro), campoDestinoId: String(campo), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
+    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(otro), campoDestinoId: String(campo), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: true });
     expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: String(otro), fecha: "2026-11-20", "cant__VACA": "1" }, enc, "ENCARGADO")).toMatchObject({ ok: true });
   });
 

@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.73.0 — Parte diario: el encargado ve todos los campos (2026-11-26)
+- **Parte diario de hacienda** (FB-292): el encargado de campo ve y puede mandar el parte de **todos los campos ganaderos** (con hacienda cargada o con encargado), sin tener que estar asignado a cada uno. Los campos que tiene asignados aparecen primero. También puede avisar traslados desde cualquier campo. La asignación de encargado sigue sirviendo para la alerta «no mandó el parte de ayer».
+
 ## v0.72.0 — Egresos y liquidaciones independientes: los egresos se aplican a mano (2026-11-26)
 - **Los egresos ya no se aplican solos a los contratos** (FB-289): un egreso sin N° de contrato queda **pendiente de aplicar**. En Planta → Contratos de venta hay una lista nueva, **«Egresos pendientes de aplicar»**, con lo pendiente de cada egreso y, para aplicarlo, el contrato (del mismo cereal, con saldo; primero los del mismo comprador) y las toneladas (vacío = todo lo pendiente, hasta el saldo del contrato). Se puede aplicar un egreso por partes a varios contratos.
 - Si el egreso se carga con N° de contrato (y el del excedente), se aplica a ese contrato hasta su saldo; lo que no entra queda pendiente (antes se aplicaba solo a otro contrato).

@@ -28,16 +28,16 @@ describe("FB-239: parte diario de hacienda", () => {
     expect(ayerAr(AHORA)).toBe("2026-11-19");
   });
 
-  it("solo el encargado de ese campo, hoy o ayer; si lo vuelve a mandar se corrige (uno por día)", async () => {
+  it("hoy o ayer (FB-292: cualquier encargado, no solo el asignado); si lo vuelve a mandar se corrige (uno por día)", async () => {
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", categorias: { "muertos__VACA": "1" } }, enc, AHORA)).toEqual({ ok: true });
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "4", observaciones: "Se cortó el alambre" }, enc, AHORA)).toEqual({ ok: true });
     const p = await prisma.parteHacienda.findMany();
     expect(p.map((x) => [x.nacidos, x.muertos, x.enfermos, x.faltantes, x.observaciones])).toEqual([[4, 0, 0, 0, "Se cortó el alambre"]]);
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, enc, AHORA)).toEqual({ ok: true }); // ayer: todo bien
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-17" }, enc, AHORA)).toMatchObject({ ok: false });
-    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20" }, otro, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, otro, AHORA)).toEqual({ ok: true }); // FB-292: otro encargado también
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", categorias: { "muertos__TORO": "-2" } }, enc, AHORA)).toMatchObject({ ok: false });
-    expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(3);
+    expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(4);
   });
 
   it("avisa los campos con encargado que no mandaron el parte de un día", async () => {
@@ -84,8 +84,11 @@ describe("FB-239: parte diario de hacienda", () => {
     const l = await prisma.lote.create({ data: { campoId: termino, nombre: "1" } });
     await prisma.usoGanadero.create({ data: { loteId: l.id, hectareas: "10", desde: new Date("2026-01-01"), hasta: new Date("2026-10-31") } });
     expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
-    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: otro } }); // ajeno: no lo puede cargar
-    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false });
+    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false }); // sin ganado: no
+    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: otro } }); // FB-292: con encargado (aunque sea otro) ya es ganadero
+    expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza", "El Trigal"]); // los suyos primero
+    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toEqual({ ok: true });
+    await prisma.parteHacienda.deleteMany({ where: { campoId: agricola } });
     await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: null } });
     expect((await camposSinParte("2026-11-19")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
     // En el informe de octubre todavía aparece el que tuvo ganado hasta el 31/10
