@@ -148,6 +148,20 @@ async function main() {
     await prisma.categoriaGasto.upsert({ where: { nombre }, update: {}, create: { nombre } });
   }
   await prisma.deposito.upsert({ where: { nombre: "Depósito principal" }, update: {}, create: { nombre: "Depósito principal" } });
+  // FB-292: una sola vez, el permiso de encargado general (parte de todos los campos) al usuario «ENCARGADOCAMPO» (por
+  // nombre o por el email antes de la @, sin espacios ni signos). Después se maneja desde Usuarios → Permisos.
+  if (!(await prisma.auditoria.findFirst({ where: { operacion: "PERMISO_ENCARGADO_GENERAL" }, select: { id: true } }))) {
+    const perm = await prisma.permiso.findUnique({ where: { codigo: "partes_hacienda_todos.crear" } });
+    const clave = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
+    const us = (await prisma.usuario.findMany({ select: { id: true, nombre: true, email: true } })).filter((u) => clave(u.nombre) === "ENCARGADOCAMPO" || clave(u.email.split("@")[0]) === "ENCARGADOCAMPO");
+    if (perm) {
+      for (const u of us) await prisma.usuarioPermiso.upsert({ where: { usuarioId_permisoId: { usuarioId: u.id, permisoId: perm.id } }, update: { tipo: "CONCEDER" }, create: { usuarioId: u.id, permisoId: perm.id, tipo: "CONCEDER" } });
+      if (us.length) {
+        await prisma.auditoria.create({ data: { operacion: "PERMISO_ENCARGADO_GENERAL", modulo: "usuarios", despues: { usuarios: us.map((u) => u.nombre) } } });
+        console.log(`Permiso de encargado general dado a: ${us.map((u) => u.nombre).join(", ")}`);
+      }
+    }
+  }
   // FB-289: los egresos sin contrato dejan de aplicarse solos. Una sola vez, a los que hoy figuran aplicados se les graba
   // el contrato, para que los saldos no cambien. Si falla, se avisa y el sistema arranca igual (se reintenta la próxima vez).
   try {

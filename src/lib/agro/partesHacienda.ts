@@ -24,24 +24,24 @@ export const conGanado = (dia: string) => ({
 });
 
 /**
- * Campos de los que este usuario puede mandar el parte. FB-292: el encargado ve TODOS los campos ganaderos (con ganado
- * hoy o con encargado), sin tener que estar asignado a cada uno; los que tiene asignados van primero.
+ * Campos de los que este usuario manda el parte: los asignados a él que tienen ganado hoy. FB-292: con el permiso
+ * «partes_hacienda_todos» (encargado general), todos los campos ganaderos; los asignados a él primero.
  */
-export async function camposDelEncargado(usuarioId: number, ahora = new Date()) {
-  const cs = await prisma.campo.findMany({ where: { activo: true, ...conGanado(hoyAr(ahora)) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargadoId: true } });
+export async function camposDelEncargado(usuarioId: number, ahora = new Date(), todos = false) {
+  const cs = await prisma.campo.findMany({ where: { activo: true, ...(todos ? {} : { encargadoId: usuarioId }), ...conGanado(hoyAr(ahora)) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, encargadoId: true } });
   return [...cs.filter((c) => c.encargadoId === usuarioId), ...cs.filter((c) => c.encargadoId !== usuarioId)].map(({ id, nombre }) => ({ id, nombre }));
 }
 
 export interface EntradaParte { campoId: number; fecha: string; nacidos?: string; observaciones?: string; /** cantidades por categoría: «muertos__VACA» → "2" */ categorias?: Record<string, string>; /** FB-247: si contó, cuántos hay: «conteo__VACA» → "40" */ conteo?: Record<string, string> | null }
 
 /**
- * Guarda (o corrige) el parte de un campo ganadero para hoy o ayer (FB-292: cualquier encargado, no solo el asignado);
- * las cantidades son números enteros de 0 a 9999.
+ * Guarda (o corrige) el parte de un campo para hoy o ayer. Solo el encargado de ese campo (FB-292: o el encargado
+ * general, con «todos»); las cantidades son números enteros de 0 a 9999.
  */
-export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = new Date()): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = new Date(), todos = false): Promise<{ ok: true } | { ok: false; error: string }> {
   if (![hoyAr(ahora), ayerAr(ahora)].includes(x.fecha)) return { ok: false, error: "Solo se puede mandar el parte de hoy o de ayer" };
-  const campo = await prisma.campo.findFirst({ where: { id: x.campoId, activo: true, ...conGanado(x.fecha) } });
-  if (!campo) return { ok: false, error: "Ese campo no existe o no tiene hacienda" };
+  const campo = await prisma.campo.findFirst({ where: { id: x.campoId, activo: true, ...(todos ? {} : { encargadoId: usuarioId }), ...conGanado(x.fecha) } });
+  if (!campo) return { ok: false, error: "Ese campo no está a tu cargo" };
   const num = (v: string | undefined) => { const t = (v ?? "").trim() || "0"; return /^\d{1,4}$/.test(t) ? Number(t) : null; };
   const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0 };
   const detalle: Detalle = {};

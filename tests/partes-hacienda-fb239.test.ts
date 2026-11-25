@@ -28,16 +28,16 @@ describe("FB-239: parte diario de hacienda", () => {
     expect(ayerAr(AHORA)).toBe("2026-11-19");
   });
 
-  it("hoy o ayer (FB-292: cualquier encargado, no solo el asignado); si lo vuelve a mandar se corrige (uno por día)", async () => {
+  it("solo el encargado de ese campo, hoy o ayer; si lo vuelve a mandar se corrige (uno por día)", async () => {
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "3", categorias: { "muertos__VACA": "1" } }, enc, AHORA)).toEqual({ ok: true });
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", nacidos: "4", observaciones: "Se cortó el alambre" }, enc, AHORA)).toEqual({ ok: true });
     const p = await prisma.parteHacienda.findMany();
     expect(p.map((x) => [x.nacidos, x.muertos, x.enfermos, x.faltantes, x.observaciones])).toEqual([[4, 0, 0, 0, "Se cortó el alambre"]]);
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, enc, AHORA)).toEqual({ ok: true }); // ayer: todo bien
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-17" }, enc, AHORA)).toMatchObject({ ok: false });
-    expect(await guardarParte({ campoId: campo, fecha: "2026-11-19" }, otro, AHORA)).toEqual({ ok: true }); // FB-292: otro encargado también
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20" }, otro, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
     expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", categorias: { "muertos__TORO": "-2" } }, enc, AHORA)).toMatchObject({ ok: false });
-    expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(4);
+    expect(await prisma.auditoria.count({ where: { modulo: "partes_hacienda" } })).toBe(3);
   });
 
   it("avisa los campos con encargado que no mandaron el parte de un día", async () => {
@@ -84,11 +84,8 @@ describe("FB-239: parte diario de hacienda", () => {
     const l = await prisma.lote.create({ data: { campoId: termino, nombre: "1" } });
     await prisma.usoGanadero.create({ data: { loteId: l.id, hectareas: "10", desde: new Date("2026-01-01"), hasta: new Date("2026-10-31") } });
     expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
-    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false }); // sin ganado: no
-    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: otro } }); // FB-292: con encargado (aunque sea otro) ya es ganadero
-    expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza", "El Trigal"]); // los suyos primero
-    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toEqual({ ok: true });
-    await prisma.parteHacienda.deleteMany({ where: { campoId: agricola } });
+    await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: otro } }); // ajeno: no lo puede cargar
+    expect(await guardarParte({ campoId: agricola, fecha: "2026-11-20" }, enc, AHORA)).toMatchObject({ ok: false });
     await prisma.campo.update({ where: { id: agricola }, data: { encargadoId: null } });
     expect((await camposSinParte("2026-11-19")).map((c) => c.nombre)).toEqual(["La Esperanza"]);
     // En el informe de octubre todavía aparece el que tuvo ganado hasta el 31/10
@@ -115,5 +112,27 @@ describe("FB-239: parte diario de hacienda", () => {
     expect((await camposDelEncargado(enc, AHORA)).map((c) => c.nombre)).toEqual(["Don Pedro", "La Esperanza"]);
     expect(await guardarParte({ campoId: sinGanado, fecha: "2026-11-20", nacidos: "1" }, enc, AHORA)).toEqual({ ok: true });
     expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["Don Pedro", "La Esperanza"]);
+  });
+});
+
+describe("FB-292: encargado general (permiso de todos los campos)", () => {
+  it("con el permiso ve y carga todos los campos ganaderos (los suyos primero); sin él, solo los suyos", async () => {
+    const encId = (await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } })).encargadoId!;
+    const general = (await prisma.usuario.create({ data: { nombre: "ENCARGADOCAMPO", email: "encargadocampo@x.com", passwordHash: "x", rolId: (await prisma.rol.findUniqueOrThrow({ where: { codigo: "ENCARGADO_CAMPO" } })).id } })).id;
+    const propio = (await prisma.campo.create({ data: { nombre: "Zeta", encargadoId: general, creadoEn: new Date("2026-01-01") } })).id;
+    const ajeno = (await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } })).id;
+    // Sin el permiso: solo el suyo
+    expect((await camposDelEncargado(general, AHORA)).map((c) => c.nombre)).toEqual(["Zeta"]);
+    expect(await guardarParte({ campoId: ajeno, fecha: "2026-11-20" }, general, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
+    // Con el permiso: todos, el suyo primero, y puede mandar el de cualquiera
+    expect((await camposDelEncargado(general, AHORA, true)).map((c) => c.nombre)).toEqual(["Zeta", "La Esperanza"]);
+    expect(await guardarParte({ campoId: ajeno, fecha: "2026-11-20", nacidos: "2" }, general, AHORA, true)).toEqual({ ok: true });
+    expect(await guardarParte({ campoId: propio, fecha: "2026-11-20" }, general, AHORA, true)).toEqual({ ok: true });
+    // El encargado del campo sigue viendo solo el suyo
+    expect((await camposDelEncargado(encId, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    // El permiso existe en el catálogo y no lo tiene ningún rol de entrada (salvo el administrador)
+    const { permisosInicialesDeRol } = await import("@/lib/permisos-catalogo");
+    for (const r of ["ENCARGADO_CAMPO", "ADMINISTRACION", "CAMPO", "LOGISTICA"]) expect(permisosInicialesDeRol(r)).not.toContain("partes_hacienda_todos.crear");
+    expect(permisosInicialesDeRol("ADMINISTRADOR")).toContain("partes_hacienda_todos.crear");
   });
 });

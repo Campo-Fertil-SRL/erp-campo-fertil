@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requerirPermisoPagina } from "@/lib/auth";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { ayerAr, camposDelEncargado, diaUtc, hoyAr, type Detalle } from "@/lib/agro/partesHacienda";
 import { FormParte } from "./FormParte";
@@ -14,9 +14,9 @@ const diaTexto = (s: string) => { const d = diaUtc(s); return `${DIAS[d.getUTCDa
 export default async function ParteHacienda({ searchParams }: { searchParams: Promise<{ campo?: string; fecha?: string }> }) {
   const u = await requerirPermisoPagina("partes_hacienda.crear");
   const sp = await searchParams;
-  const campos = await camposDelEncargado(u.id);
+  const campos = await camposDelEncargado(u.id, new Date(), tienePermiso(u, "partes_hacienda_todos.crear")); // FB-292
   if (!campos.length) {
-    return <div className="tarjeta mx-auto max-w-md p-6 text-center text-lg"><div className="text-6xl">🚜</div>No hay campos con hacienda cargados. Pedile a la oficina que cargue el ganado del campo.</div>;
+    return <div className="tarjeta mx-auto max-w-md p-6 text-center text-lg"><div className="text-6xl">🚜</div>No tenés ningún campo a cargo. Pedile a la oficina que te asigne el campo.</div>;
   }
   const hoy = hoyAr(), ayer = ayerAr();
   const fecha = sp.fecha === ayer ? ayer : hoy;
