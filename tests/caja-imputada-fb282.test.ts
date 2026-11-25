@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { anularMovimiento, egresoCajaImputado, movimientosCuenta } from "@/lib/finanzas/tesoreria";
+import { adelantosSinCaja, anularMovimiento, asociarAdelantosCaja, egresoCajaImputado, movimientosCuenta } from "@/lib/finanzas/tesoreria";
 import { anularAdelanto } from "@/lib/liquidaciones";
 import { extractoChofer } from "@/lib/choferes/cuentaCorriente";
 import { limpiar, adminId } from "./helpers";
+import { permisosInicialesDeRol } from "@/lib/permisos-catalogo";
 
 describe("FB-282: caja de la oficina con egresos imputados", () => {
   const ctx = { actor: 0, caja: 0, chofer: 0, equipo: 0, cat: 0 };
@@ -69,5 +70,33 @@ describe("FB-282: caja de la oficina con egresos imputados", () => {
     expect((await egresoCajaImputado({ ...base(), destino: "GASTO_EQUIPO", equipoId: String(ctx.equipo) }, ctx.actor)).ok).toBe(false);
     expect((await egresoCajaImputado({ ...base(), importe: "0", destino: "ADELANTO", choferId: String(ctx.chofer) }, ctx.actor)).ok).toBe(false);
     expect(await prisma.movimientoTesoreria.count()).toBe(0);
+  });
+
+  it("FB-283: asocia a la caja adelantos ya cargados, con su fecha; anular el movimiento solo los desasocia", async () => {
+    const mk = (n: number, f: string, imp: string) => prisma.adelantoChofer.create({ data: { numero: n, choferId: ctx.chofer, fecha: new Date(f), importe: imp, concepto: `Ad ${n}`, medio: "EFECTIVO" } });
+    const a1 = await mk(1, "2026-11-10", "10000"), a2 = await mk(2, "2026-11-17", "20000"), a3 = await mk(3, "2026-11-18", "5000");
+    await prisma.adelantoChofer.update({ where: { id: a3.id }, data: { anulado: true } });
+    expect((await adelantosSinCaja(new Date("2026-11-15"))).map((a) => a.id)).toEqual([a2.id]);
+    expect((await adelantosSinCaja(new Date("2026-11-01"))).map((a) => a.id)).toEqual([a1.id, a2.id]);
+
+    expect((await asociarAdelantosCaja(ctx.caja, [a1.id, a3.id], ctx.actor)).ok).toBe(false); // anulado: no asocia ninguno
+    expect(await prisma.movimientoTesoreria.count()).toBe(0);
+    const r = await asociarAdelantosCaja(ctx.caja, [a2.id, a1.id], ctx.actor);
+    expect(r).toMatchObject({ ok: true, cantidad: 2, total: "30000" });
+    const movs = await prisma.movimientoTesoreria.findMany({ orderBy: { fecha: "asc" } });
+    expect(movs.map((m) => [m.fecha.toISOString().slice(0, 10), m.importe.toString(), m.adelantoId, m.adelantoAsociado])).toEqual([["2026-11-10", "-10000", a1.id, true], ["2026-11-17", "-20000", a2.id, true]]);
+    expect((await asociarAdelantosCaja(ctx.caja, [a1.id], ctx.actor)).ok).toBe(false); // ya está en una caja
+    expect((await adelantosSinCaja(new Date("2026-11-01"))).length).toBe(0);
+    expect((await extractoChofer(ctx.chofer)).saldo.toString()).toBe("-30000"); // la cuenta del chofer no cambia
+
+    expect((await anularMovimiento(movs[0].id, "era de otra caja", ctx.actor)).ok).toBe(true);
+    expect((await prisma.adelantoChofer.findUniqueOrThrow({ where: { id: a1.id } })).anulado).toBe(false);
+    expect((await adelantosSinCaja(new Date("2026-11-01"))).map((a) => a.id)).toEqual([a1.id]); // se puede volver a asociar
+    expect((await asociarAdelantosCaja(ctx.caja, [a1.id], ctx.actor)).ok).toBe(true);
+  });
+
+  it("FB-283: asociar adelantos es solo del Administrador", () => {
+    expect(permisosInicialesDeRol("ADMINISTRADOR")).toContain("tesoreria.configurar");
+    for (const r of ["ADMINISTRACION", "LOGISTICA", "CONSULTA", "CAMPO"]) expect(permisosInicialesDeRol(r)).not.toContain("tesoreria.configurar");
   });
 });

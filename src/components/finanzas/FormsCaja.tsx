@@ -75,3 +75,48 @@ export function FormEntradaCaja({ cuentaId, transferir, ingreso, otras, ingresos
     </div>
   );
 }
+
+/** FB-283: adelantos ya cargados (sin caja) para asociar a esta caja; solo Administrador. */
+export function FormAsociarAdelantos({ cuentaId, accion, desde, adelantos }: {
+  cuentaId: number; accion: Accion; desde: string;
+  adelantos: { id: number; numero: string; fecha: string; chofer: string; concepto: string; medio: string; importe: number; importeTxt: string }[];
+}) {
+  const f = useForm(accion);
+  const [marcados, setMarcados] = useState<number[]>([]);
+  useEffect(() => { if (f.estado?.ok) setMarcados([]); }, [f.estado]);
+  const total = adelantos.filter((a) => marcados.includes(a.id)).reduce((s, a) => s + a.importe, 0);
+  const todos = adelantos.length > 0 && marcados.length === adelantos.length;
+  return (
+    <div>
+      <form className="mb-3 flex flex-wrap items-end gap-2" method="get">
+        <label className="block"><span className="etiqueta">Adelantos desde</span><input type="date" name="asociarDesde" defaultValue={desde} className="input" /></label>
+        <button className="btn-secundario">Buscar</button>
+      </form>
+      {adelantos.length === 0 ? <p className="text-sm text-gray-500">No hay adelantos sin caja desde esa fecha.</p> : (
+        <form ref={f.ref} onSubmit={f.onSubmit}>
+          <input type="hidden" name="cuentaId" value={cuentaId} />
+          <div className="overflow-x-auto">
+            <table className="tabla text-sm">
+              <thead><tr><th><input type="checkbox" aria-label="Marcar todos" checked={todos} onChange={() => setMarcados(todos ? [] : adelantos.map((a) => a.id))} /></th><th>Fecha</th><th>N°</th><th>Chofer</th><th>Concepto</th><th>Medio</th><th className="text-right">Importe</th></tr></thead>
+              <tbody>
+                {adelantos.map((a) => (
+                  <tr key={a.id} className="cursor-pointer" onClick={() => setMarcados((m) => (m.includes(a.id) ? m.filter((x) => x !== a.id) : [...m, a.id]))}>
+                    <td><input type="checkbox" name="adelantoId" value={a.id} checked={marcados.includes(a.id)} readOnly /></td>
+                    <td className="whitespace-nowrap">{a.fecha}</td><td>{a.numero}</td><td>{a.chofer}</td><td>{a.concepto}</td><td>{a.medio}</td>
+                    <td className="text-right tabular-nums whitespace-nowrap">{a.importeTxt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button className="btn-primario" disabled={f.pendiente || !marcados.length}>{f.pendiente ? "Asociando…" : `Asociar ${marcados.length || ""} a esta caja`}</button>
+            {marcados.length > 0 && <span className="text-sm text-gray-700">Total marcado: <b>{total.toLocaleString("es-AR", { style: "currency", currency: "ARS" })}</b></span>}
+            <Msj e={f.estado} />
+          </div>
+        </form>
+      )}
+      <p className="mt-2 text-xs text-gray-500">Cada adelanto marcado sale de la caja con su propia fecha e importe; el adelanto no cambia. Si después anulás ese movimiento en la caja, solo se desasocia (el adelanto sigue cargado).</p>
+    </div>
+  );
+}

@@ -1608,35 +1608,37 @@ model CuentaTesoreria {
 
 /// Movimiento de caja/banco. Los de cobranzas y pagos se generan solos; nunca se borran: se anulan.
 model MovimientoTesoreria {
-  id              Int             @id @default(autoincrement())
-  fecha           DateTime        @db.Date
-  cuentaId        Int             @map("cuenta_id")
-  cuenta          CuentaTesoreria @relation(fields: [cuentaId], references: [id])
-  tipo            String // COBRANZA | PAGO | TRANSFERENCIA | GASTO | INGRESO
-  importe         Decimal         @db.Decimal(14, 2) // con signo: + entra, − sale
-  descripcion     String
-  categoria       String? // gastos/ingresos directos: COMISION_BANCARIA, IMPUESTO, SUELDO, OTRO…
-  centroCosto     String?         @map("centro_costo")
-  liquidacionId   Int?            @map("liquidacion_id") // pago de una liquidación de chofer (no es un gasto nuevo: el costo ya está en el camión)
-  liquidacion     Liquidacion?    @relation(fields: [liquidacionId], references: [id])
-  referencia      String?
-  cobranzaId      Int?            @map("cobranza_id")
-  cobranza        Cobranza?       @relation(fields: [cobranzaId], references: [id])
-  pagoId          Int?            @map("pago_id")
-  pago            Pago?           @relation(fields: [pagoId], references: [id])
-  pagoChoferId    Int?            @map("pago_chofer_id") // orden de pago a un chofer (FB-030)
-  pagoChofer      PagoChofer?     @relation(fields: [pagoChoferId], references: [id])
-  transferenciaId String?         @map("transferencia_id")
+  id               Int             @id @default(autoincrement())
+  fecha            DateTime        @db.Date
+  cuentaId         Int             @map("cuenta_id")
+  cuenta           CuentaTesoreria @relation(fields: [cuentaId], references: [id])
+  tipo             String // COBRANZA | PAGO | TRANSFERENCIA | GASTO | INGRESO
+  importe          Decimal         @db.Decimal(14, 2) // con signo: + entra, − sale
+  descripcion      String
+  categoria        String? // gastos/ingresos directos: COMISION_BANCARIA, IMPUESTO, SUELDO, OTRO…
+  centroCosto      String?         @map("centro_costo")
+  liquidacionId    Int?            @map("liquidacion_id") // pago de una liquidación de chofer (no es un gasto nuevo: el costo ya está en el camión)
+  liquidacion      Liquidacion?    @relation(fields: [liquidacionId], references: [id])
+  referencia       String?
+  cobranzaId       Int?            @map("cobranza_id")
+  cobranza         Cobranza?       @relation(fields: [cobranzaId], references: [id])
+  pagoId           Int?            @map("pago_id")
+  pago             Pago?           @relation(fields: [pagoId], references: [id])
+  pagoChoferId     Int?            @map("pago_chofer_id") // orden de pago a un chofer (FB-030)
+  pagoChofer       PagoChofer?     @relation(fields: [pagoChoferId], references: [id])
+  transferenciaId  String?         @map("transferencia_id")
   /// FB-282: egreso de caja imputado en el momento a un adelanto de chofer o a un gasto de un equipo
-  adelantoId      Int?            @unique @map("adelanto_id")
-  adelanto        AdelantoChofer? @relation(fields: [adelantoId], references: [id])
-  gastoFlotaId    Int?            @unique @map("gasto_flota_id")
-  gastoFlota      GastoFlota?     @relation(fields: [gastoFlotaId], references: [id])
-  anulado         Boolean         @default(false)
-  motivoAnulacion String?         @map("motivo_anulacion")
-  usuarioId       Int?            @map("usuario_id")
-  esDemo          Boolean         @default(false) @map("es_demo")
-  creadoEn        DateTime        @default(now()) @map("creado_en")
+  adelantoId       Int?            @unique @map("adelanto_id")
+  adelanto         AdelantoChofer? @relation(fields: [adelantoId], references: [id])
+  /// FB-283: adelanto cargado antes y asociado después a la caja (al anular el movimiento se desasocia; el adelanto queda)
+  adelantoAsociado Boolean         @default(false) @map("adelanto_asociado")
+  gastoFlotaId     Int?            @unique @map("gasto_flota_id")
+  gastoFlota       GastoFlota?     @relation(fields: [gastoFlotaId], references: [id])
+  anulado          Boolean         @default(false)
+  motivoAnulacion  String?         @map("motivo_anulacion")
+  usuarioId        Int?            @map("usuario_id")
+  esDemo           Boolean         @default(false) @map("es_demo")
+  creadoEn         DateTime        @default(now()) @map("creado_en")
 
   @@index([cuentaId, fecha])
   @@index([fecha])

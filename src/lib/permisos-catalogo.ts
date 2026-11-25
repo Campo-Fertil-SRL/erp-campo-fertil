@@ -74,7 +74,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "comprobantes_proveedores", nombre: "Facturas de proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "pagos", nombre: "Pagos a proveedores", grupo: "Finanzas", acciones: ["ver", "crear", "anular", "exportar"] },
   { codigo: "cuentas_corrientes", nombre: "Cuentas corrientes (clientes y proveedores)", grupo: "Finanzas", acciones: ["ver", "exportar"] },
-  { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: ABM },
+  { codigo: "tesoreria", nombre: "Caja y bancos", grupo: "Finanzas", acciones: [...ABM, "configurar"] }, // configurar (FB-283): asociar adelantos ya cargados a una caja; solo Administrador
   { codigo: "reportes", nombre: "Reportes (cada reporte exige además el permiso de su módulo)", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad_flota", nombre: "Rentabilidad de flota (resultado por equipo, por viaje, cierres y ajustes)", grupo: "Costos", acciones: [...ABM, "configurar"] }, // FB-161
@@ -132,7 +132,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ADMINISTRADOR":
       return todos;
     case "ADMINISTRACION":
-      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear");
+      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear" && p !== "tesoreria.configurar");
     case "CAMPO":
       return [
         "dashboard.ver",

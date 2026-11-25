@@ -94,13 +94,15 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
   if (m.anulado) return { ok: false, error: "Ya está anulado" };
   if (m.cobranzaId || m.pagoId || m.liquidacionId) return { ok: false, error: "Este movimiento se anula desde su cobranza, pago o liquidación" };
   // FB-282: un egreso de caja imputado se anula junto con su adelanto o su gasto de equipo
-  if (m.adelantoId) {
+  if (m.adelantoId && !m.adelantoAsociado) {
     const a = await prisma.adelantoChofer.findUnique({ where: { id: m.adelantoId } });
     if (a?.liquidacionId) return { ok: false, error: "El adelanto ya está incluido en una liquidación del chofer: quitalo de esa liquidación primero" };
     if (a?.pagoId) return { ok: false, error: "El adelanto ya se descontó en una orden de pago: anulá esa orden de pago primero" };
   }
   await prisma.$transaction(async (tx) => {
-    if (m.adelantoId) await tx.adelantoChofer.update({ where: { id: m.adelantoId }, data: { anulado: true, motivoAnulacion: `Anulado desde la caja: ${motivo.trim()}`.slice(0, 300) } });
+    // FB-283: si el adelanto se había asociado después, anular el movimiento solo lo desasocia de la caja
+    if (m.adelantoId && m.adelantoAsociado) await tx.movimientoTesoreria.update({ where: { id }, data: { adelantoId: null } });
+    else if (m.adelantoId) await tx.adelantoChofer.update({ where: { id: m.adelantoId }, data: { anulado: true, motivoAnulacion: `Anulado desde la caja: ${motivo.trim()}`.slice(0, 300) } });
     if (m.gastoFlotaId) await tx.gastoFlota.update({ where: { id: m.gastoFlotaId }, data: { activo: false } });
     await tx.movimientoTesoreria.updateMany({ where: m.transferenciaId ? { transferenciaId: m.transferenciaId } : { id }, data: { anulado: true, motivoAnulacion: motivo.trim() } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "tesoreria", registroId: id, despues: { motivo: motivo.trim(), transferencia: m.transferenciaId } }, tx);
@@ -150,4 +152,43 @@ export async function egresoCajaImputado(e: {
     return mov;
   });
   return { ok: true, id: m.id };
+}
+
+/** FB-283: adelantos ya cargados (no anulados) que todavía no salieron de ninguna caja, desde una fecha. */
+export async function adelantosSinCaja(desde: Date) {
+  return prisma.adelantoChofer.findMany({
+    where: { anulado: false, movimientoTesoreria: null, fecha: { gte: desde } },
+    include: { chofer: { select: { apellido: true, nombre: true } } },
+    orderBy: [{ fecha: "asc" }, { id: "asc" }],
+  });
+}
+
+/**
+ * FB-283: asocia a una caja adelantos que ya estaban cargados (por ejemplo, de la semana anterior a empezar a llevar la
+ * caja). Cada uno genera un egreso en la caja con la fecha y el importe del adelanto; el adelanto no cambia. Solo con
+ * tesoreria.configurar (Administrador). Si alguno ya está en una caja o anulado, no se asocia ninguno.
+ */
+export async function asociarAdelantosCaja(cuentaId: number, ids: number[], usuarioId: number): Promise<{ ok: true; cantidad: number; total: string } | { ok: false; error: string }> {
+  const unicos = [...new Set(ids.filter((x) => Number.isInteger(x) && x > 0))];
+  if (!unicos.length) return { ok: false, error: "Marcá al menos un adelanto" };
+  return prisma.$transaction(async (tx) => {
+    await bloquear(tx, LOCK_TESORERIA);
+    const cuenta = await tx.cuentaTesoreria.findFirst({ where: { id: cuentaId, activo: true } });
+    if (!cuenta) return { ok: false as const, error: "La cuenta no existe o está inactiva" };
+    const ade = await tx.adelantoChofer.findMany({ where: { id: { in: unicos } }, include: { chofer: true, movimientoTesoreria: true } });
+    if (ade.length !== unicos.length) return { ok: false as const, error: "Algún adelanto ya no existe" };
+    const malo = ade.find((a) => a.anulado || a.movimientoTesoreria);
+    if (malo) return { ok: false as const, error: `El adelanto N° ${malo.numero ?? malo.id} ${malo.anulado ? "está anulado" : "ya está en una caja"}` };
+    let total = new Decimal(0);
+    for (const a of ade.sort((x, y) => x.fecha.getTime() - y.fecha.getTime() || x.id - y.id)) {
+      const mov = await tx.movimientoTesoreria.create({ data: {
+        fecha: a.fecha, cuentaId, tipo: "ADELANTO", importe: d(a.importe).neg().toString(),
+        descripcion: `Adelanto N° ${a.numero ?? a.id} a ${a.chofer.apellido}, ${a.chofer.nombre}: ${a.concepto}`.slice(0, 250),
+        adelantoId: a.id, adelantoAsociado: true, usuarioId, esDemo: a.esDemo,
+      } });
+      total = total.add(d(a.importe));
+      await auditar({ usuarioId, operacion: "ASOCIAR_ADELANTO", modulo: "tesoreria", registroId: mov.id, despues: { cuenta: cuenta.nombre, adelanto: a.numero ?? a.id, importe: a.importe.toString() } }, tx);
+    }
+    return { ok: true as const, cantidad: ade.length, total: total.toString() };
+  });
 }

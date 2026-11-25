@@ -10,7 +10,7 @@ import { numeroOrden } from "@/lib/compras/calculos";
 import { letraSegunCondicion, nombreComprobante } from "@/lib/finanzas/calculos";
 import { emitirComprobanteCliente, anularComprobanteCliente, registrarCobranza, anularCobranza, imputarCobranza, pendientesVenta, viajesFacturables, descripcionViaje, detalleViajeFactura } from "@/lib/finanzas/ventas";
 import { registrarComprobanteProveedor, anularComprobanteProveedor, registrarPago, anularPago, imputarPago, pendientesCompra } from "@/lib/finanzas/proveedores";
-import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento, egresoCajaImputado } from "@/lib/finanzas/tesoreria";
+import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento, egresoCajaImputado, asociarAdelantosCaja } from "@/lib/finanzas/tesoreria";
 import type { ImputacionEntrada, MedioEntrada } from "@/lib/finanzas/comun";
 
 export type EstadoFin = { errores?: Record<string, string>; mensaje?: string; ok?: boolean } | undefined;
@@ -164,6 +164,15 @@ export async function egresoCajaAccion(_p: EstadoFin, f: FormData): Promise<Esta
   }).catch((e) => ({ mensaje: (e as Error).message }));
   revalidatePath("/tesoreria"); revalidatePath("/adelantos"); revalidatePath("/gastos-flota");
   return simple(r, destino === "ADELANTO" ? "Adelanto registrado y descontado de la caja." : "Gasto del equipo registrado y descontado de la caja.");
+}
+
+/** FB-283: asociar a la caja adelantos ya cargados (solo Administrador: tesoreria.configurar). */
+export async function asociarAdelantosAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
+  const ids = f.getAll("adelantoId").map((x) => Number(x));
+  const r = await intentar("tesoreria.configurar", (uid) => asociarAdelantosCaja(Number(g(f, "cuentaId")), ids, uid));
+  revalidatePath("/tesoreria");
+  const x = r as { ok?: boolean; cantidad?: number };
+  return simple(r, `${x.cantidad ?? 0} adelanto${x.cantidad === 1 ? "" : "s"} asociado${x.cantidad === 1 ? "" : "s"} a la caja.`);
 }
 
 export async function anularMovimientoAccion(id: number, _p: EstadoFin, f: FormData): Promise<EstadoFin> {

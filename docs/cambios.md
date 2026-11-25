@@ -6,7 +6,8 @@
 - **Ingresar plata**: desde otra caja o banco (transferencia) o como otro ingreso (ej. reposición).
 - **Anulaciones vinculadas**: anular el movimiento de la caja anula el adelanto o el gasto; anular el adelanto anula el movimiento de la caja. Un adelanto ya descontado en una liquidación u orden de pago no se puede anular desde la caja.
 - **Caja y bancos vuelve al menú** (Finanzas → Caja y bancos): estaba deshabilitado desde FB-082; el resto de Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes) sigue deshabilitado.
-- Migración aditiva (dos columnas nuevas en los movimientos de tesorería).
+- **Asociar adelantos ya cargados a la caja** (FB-283, solo Administrador): en la caja, «Asociar adelantos ya cargados» lista los adelantos que todavía no salieron de ninguna caja desde una fecha (por defecto, los últimos 30 días); se marcan los que correspondían a esa caja y cada uno sale de la caja con su propia fecha e importe. El adelanto no cambia (sigue en la cuenta corriente del chofer). Anular ese movimiento en la caja solo lo desasocia. Para cargar la plata que entró antes, «Ingresar plata» acepta cualquier fecha. Permiso nuevo «Caja y bancos → Configurar», que se da solo al rol Administrador.
+- Migraciones aditivas (tres columnas nuevas en los movimientos de tesorería).
 
 ## v0.68.0 — El ingreso sale de la liquidación del comprador (2026-11-24)
 - **Liquidación del comprador con lo liquidado** (FB-280): en la ficha del contrato, la liquidación ahora tiene **toneladas liquidadas, precio por tonelada, moneda (US$ o $) y cotización** (vacía = dólar divisa venta del día de la liquidación). Se ve el bruto en pesos en la ficha y en Planta → Liquidaciones del comprador. Se puede cargar solo lo liquidado, solo gastos, o las dos cosas.

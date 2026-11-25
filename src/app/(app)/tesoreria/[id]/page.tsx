@@ -3,20 +3,20 @@ import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { fecha, pesos } from "@/lib/formato";
 import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA, TIPOS_MOVIMIENTO_TESORERIA, numeroOrdenPago, numeroRecibo } from "@/lib/finanzas/calculos";
-import { movimientosCuenta } from "@/lib/finanzas/tesoreria";
+import { adelantosSinCaja, movimientosCuenta } from "@/lib/finanzas/tesoreria";
 import { fechaDe } from "@/lib/finanzas/comun";
 import { prisma } from "@/lib/db";
 import { Encabezado } from "@/components/ui";
 import { AnularConMotivo } from "@/components/finanzas/Acciones";
-import { anularMovimientoAccion, egresoCajaAccion, movimientoDirectoAccion, transferenciaTesoreriaAccion } from "../../finanzas-acciones";
-import { FormEntradaCaja, FormSalidaCaja } from "@/components/finanzas/FormsCaja";
+import { anularMovimientoAccion, asociarAdelantosAccion, egresoCajaAccion, movimientoDirectoAccion, transferenciaTesoreriaAccion } from "../../finanzas-acciones";
+import { FormAsociarAdelantos, FormEntradaCaja, FormSalidaCaja } from "@/components/finanzas/FormsCaja";
 import { categoriasGastoFlota } from "@/lib/flota/categoriasGasto";
 import { centrosCosto } from "@/lib/costos/centros";
 
 export const metadata = { title: "Movimientos de la cuenta" };
 const categoria = (c: string | null) => [...CATEGORIAS_GASTO_TESORERIA, ...CATEGORIAS_INGRESO_TESORERIA].find((x) => x.valor === c)?.etiqueta;
 
-export default async function MovimientosCuenta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ desde?: string; hasta?: string }> }) {
+export default async function MovimientosCuenta({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ desde?: string; hasta?: string; asociarDesde?: string }> }) {
   const u = await requerirPermisoPagina("tesoreria.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
@@ -36,6 +36,10 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
     centrosCosto(),
   ]) : [[], [], [], [], [], []];
   const op = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
+  // FB-283: asociar adelantos ya cargados a esta caja (solo Administrador). Por defecto, los de los últimos 30 días.
+  const puedeAsociar = tienePermiso(u, "tesoreria.configurar") && r.cuenta.activo;
+  const asociarDesdeTxt = sp.asociarDesde ?? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const sinCaja = puedeAsociar ? await adelantosSinCaja(fechaDe(asociarDesdeTxt) ?? new Date(Date.now() - 30 * 86400000)) : [];
   return (
     <>
       <Encabezado titulo={r.cuenta.nombre} subtitulo={[r.cuenta.banco, r.cuenta.numero, r.cuenta.cbu].filter(Boolean).join(" · ") || undefined} volver="/tesoreria" />
@@ -59,6 +63,14 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
             <FormEntradaCaja cuentaId={id} transferir={transferenciaTesoreriaAccion} ingreso={movimientoDirectoAccion} otras={otras.map((c) => op(c.id, c.nombre))} ingresos={CATEGORIAS_INGRESO_TESORERIA} />
           </section>
         </div>
+      )}
+      {puedeAsociar && (
+        <details className="tarjeta mb-5 p-4" open={!!sp.asociarDesde}>
+          <summary className="cursor-pointer font-semibold text-marca-900">Asociar adelantos ya cargados <span className="text-xs font-normal text-gray-500">(solo administrador · {sinCaja.length} sin caja)</span></summary>
+          <div className="mt-3">
+            <FormAsociarAdelantos cuentaId={id} accion={asociarAdelantosAccion} desde={asociarDesdeTxt} adelantos={sinCaja.map((a) => ({ id: a.id, numero: a.numero ? String(a.numero) : "—", fecha: fecha(a.fecha), chofer: `${a.chofer.apellido}, ${a.chofer.nombre}`, concepto: a.concepto, medio: a.medio === "EFECTIVO" ? "Efectivo" : a.medio === "TRANSFERENCIA" ? "Transferencia" : a.medio ?? "—", importe: Number(a.importe), importeTxt: pesos(a.importe.toString()) }))} />
+          </div>
+        </details>
       )}
       <section className="tarjeta overflow-x-auto">
         {r.filas.length === 0 ? <p className="p-4 text-sm text-gray-500">Sin movimientos en el período.</p> : (
