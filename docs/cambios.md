@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.69.0 — Caja de la oficina con egresos imputados (2026-11-25)
+- **Cuenta corriente de la caja** (FB-282): en Tesorería → la caja (o cualquier cuenta), además del extracto con saldo, hay dos cuadros: **Sacar plata** e **Ingresar plata**.
+- **Sacar plata imputándola en el mismo paso**: se elige a qué va: **Adelanto a un chofer** (queda como adelanto en la cuenta corriente del chofer, para descontarlo en su orden de pago), **Gasto de un equipo** (queda como gasto del camión o equipo, con tipo de gasto, proveedor y factura opcionales; suma al resultado de camiones) u **Otro gasto** (categoría y centro de costo, como siempre).
+- **Ingresar plata**: desde otra caja o banco (transferencia) o como otro ingreso (ej. reposición).
+- **Anulaciones vinculadas**: anular el movimiento de la caja anula el adelanto o el gasto; anular el adelanto anula el movimiento de la caja. Un adelanto ya descontado en una liquidación u orden de pago no se puede anular desde la caja.
+- **Caja y bancos vuelve al menú** (Finanzas → Caja y bancos): estaba deshabilitado desde FB-082; el resto de Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes) sigue deshabilitado.
+- Migración aditiva (dos columnas nuevas en los movimientos de tesorería).
+
 ## v0.68.0 — El ingreso sale de la liquidación del comprador (2026-11-24)
 - **Liquidación del comprador con lo liquidado** (FB-280): en la ficha del contrato, la liquidación ahora tiene **toneladas liquidadas, precio por tonelada, moneda (US$ o $) y cotización** (vacía = dólar divisa venta del día de la liquidación). Se ve el bruto en pesos en la ficha y en Planta → Liquidaciones del comprador. Se puede cargar solo lo liquidado, solo gastos, o las dos cosas.
 - **Ingreso de la cosecha**: en cada contrato, las toneladas de la cosecha se valorizan primero con lo **liquidado** (a su precio); si todavía no hay liquidación, con lo **entregado** (egresos aplicados al contrato) valorizado con sus fijaciones; lo que queda, con lo fijado o, a fijar / sin contrato, a la cotización del día de la cosecha (como hasta ahora). Se recalcula solo al guardar o anular una liquidación o un egreso. En Producción se ve de dónde sale cada precio («Liquidación del contrato…», «Entregado al contrato…»).

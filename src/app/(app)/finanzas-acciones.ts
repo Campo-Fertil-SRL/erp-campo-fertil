@@ -10,7 +10,7 @@ import { numeroOrden } from "@/lib/compras/calculos";
 import { letraSegunCondicion, nombreComprobante } from "@/lib/finanzas/calculos";
 import { emitirComprobanteCliente, anularComprobanteCliente, registrarCobranza, anularCobranza, imputarCobranza, pendientesVenta, viajesFacturables, descripcionViaje, detalleViajeFactura } from "@/lib/finanzas/ventas";
 import { registrarComprobanteProveedor, anularComprobanteProveedor, registrarPago, anularPago, imputarPago, pendientesCompra } from "@/lib/finanzas/proveedores";
-import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento } from "@/lib/finanzas/tesoreria";
+import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento, egresoCajaImputado } from "@/lib/finanzas/tesoreria";
 import type { ImputacionEntrada, MedioEntrada } from "@/lib/finanzas/comun";
 
 export type EstadoFin = { errores?: Record<string, string>; mensaje?: string; ok?: boolean } | undefined;
@@ -153,6 +153,17 @@ export async function movimientoDirectoAccion(_p: EstadoFin, f: FormData): Promi
   const r = await intentar("tesoreria.crear", (uid) => registrarMovimientoDirecto({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), tipo: g(f, "tipo"), categoria: g(f, "categoria"), importe: g(f, "importe"), descripcion: g(f, "descripcion"), referencia: g(f, "referencia"), centroCosto: g(f, "centroCosto") }, uid));
   revalidatePath("/tesoreria");
   return simple(r, g(f, "tipo") === "GASTO" ? "Gasto registrado." : "Ingreso registrado.");
+}
+
+/** FB-282: sacar plata de la caja imputándola a un adelanto de chofer o a un gasto de equipo. */
+export async function egresoCajaAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
+  const destino = g(f, "destino");
+  const r = await intentar(["tesoreria.crear"], async (uid) => {
+    await requerirPermiso(destino === "ADELANTO" ? "adelantos.crear" : "gastos_flota.crear");
+    return egresoCajaImputado({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), destino, importe: g(f, "importe"), descripcion: g(f, "descripcion"), choferId: g(f, "choferId"), equipoId: g(f, "equipoId"), categoriaGastoId: g(f, "categoriaGastoId"), proveedorId: g(f, "proveedorId"), numeroFactura: g(f, "numeroFactura"), referencia: g(f, "referencia") }, uid);
+  }).catch((e) => ({ mensaje: (e as Error).message }));
+  revalidatePath("/tesoreria"); revalidatePath("/adelantos"); revalidatePath("/gastos-flota");
+  return simple(r, destino === "ADELANTO" ? "Adelanto registrado y descontado de la caja." : "Gasto del equipo registrado y descontado de la caja.");
 }
 
 export async function anularMovimientoAccion(id: number, _p: EstadoFin, f: FormData): Promise<EstadoFin> {

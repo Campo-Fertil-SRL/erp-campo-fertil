@@ -88,9 +88,9 @@ export const MODULOS: ModuloPermiso[] = [
  * Módulos deshabilitados para TODOS los usuarios, incluido el administrador (FB-082): sus permisos no se otorgan aunque
  * el rol o el usuario los tengan guardados (quedan guardados: al volver a habilitar el módulo, vuelven como estaban).
  * Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes, caja y bancos) no se lleva
- * en el ERP por ahora.
+ * en el ERP por ahora. FB-282: «Caja y bancos» (tesorería) se vuelve a habilitar para llevar la caja de la oficina.
  */
-export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes_proveedores", "pagos", "cuentas_corrientes", "tesoreria"];
+export const MODULOS_DESHABILITADOS = ["facturacion", "cobranzas", "comprobantes_proveedores", "pagos", "cuentas_corrientes"];
 export const permisoHabilitado = (codigo: string) => !MODULOS_DESHABILITADOS.includes(codigo.split(".")[0]);
 
 /** Orden de los módulos (grupos del menú). Cada módulo contiene ítems (pantallas) con sus acciones. */

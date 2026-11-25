@@ -7,6 +7,7 @@ import { auditar } from "../auditoria";
 import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA } from "./calculos";
 import { existeCentroCosto } from "../costos/centros";
 import { LOCK_TESORERIA, bloquear, d, fechaDe, numero, type Errores, type Resultado } from "./comun";
+import { siguienteNumero } from "../talonarios";
 
 /** Saldo de cada cuenta = saldo inicial + movimientos no anulados. */
 export async function saldosCuentas(incluirInactivas = false) {
@@ -92,9 +93,61 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
   if (!m) return { ok: false, error: "No existe" };
   if (m.anulado) return { ok: false, error: "Ya está anulado" };
   if (m.cobranzaId || m.pagoId || m.liquidacionId) return { ok: false, error: "Este movimiento se anula desde su cobranza, pago o liquidación" };
+  // FB-282: un egreso de caja imputado se anula junto con su adelanto o su gasto de equipo
+  if (m.adelantoId) {
+    const a = await prisma.adelantoChofer.findUnique({ where: { id: m.adelantoId } });
+    if (a?.liquidacionId) return { ok: false, error: "El adelanto ya está incluido en una liquidación del chofer: quitalo de esa liquidación primero" };
+    if (a?.pagoId) return { ok: false, error: "El adelanto ya se descontó en una orden de pago: anulá esa orden de pago primero" };
+  }
   await prisma.$transaction(async (tx) => {
+    if (m.adelantoId) await tx.adelantoChofer.update({ where: { id: m.adelantoId }, data: { anulado: true, motivoAnulacion: `Anulado desde la caja: ${motivo.trim()}`.slice(0, 300) } });
+    if (m.gastoFlotaId) await tx.gastoFlota.update({ where: { id: m.gastoFlotaId }, data: { activo: false } });
     await tx.movimientoTesoreria.updateMany({ where: m.transferenciaId ? { transferenciaId: m.transferenciaId } : { id }, data: { anulado: true, motivoAnulacion: motivo.trim() } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "tesoreria", registroId: id, despues: { motivo: motivo.trim(), transferencia: m.transferenciaId } }, tx);
   });
   return { ok: true };
+}
+
+/**
+ * FB-282: egreso de una caja imputado en el momento: un ADELANTO a un chofer (queda en su cuenta corriente para descontar
+ * en la orden de pago) o un GASTO de un equipo (va al resultado de ese camión / equipo). El movimiento de la caja y el
+ * adelanto / gasto se crean juntos y se anulan juntos (desde la caja).
+ */
+export async function egresoCajaImputado(e: {
+  fecha: string; cuentaId: string; destino: string; importe: string; descripcion: string;
+  choferId?: string; equipoId?: string; categoriaGastoId?: string; viajeId?: string; proveedorId?: string; numeroFactura?: string; referencia?: string;
+}, usuarioId: number, esDemo = false): Promise<Resultado> {
+  const errores: Errores = {};
+  const fecha = fechaDe(e.fecha);
+  if (!fecha) errores.fecha = "Fecha inválida";
+  if (e.destino !== "ADELANTO" && e.destino !== "GASTO_EQUIPO") errores.destino = "Elegí a qué se imputa";
+  const imp = numero(e.importe);
+  if (!imp || d(imp).lte(0) || d(imp).decimalPlaces() > 2) errores.importe = "Importe inválido";
+  if (!e.descripcion.trim()) errores.descripcion = "Indicá el detalle";
+  const cuenta = Number(e.cuentaId) ? await prisma.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } }) : null;
+  if (!cuenta) errores.cuentaId = "Elegí la caja";
+  const chofer = e.destino === "ADELANTO" ? (Number(e.choferId) ? await prisma.chofer.findFirst({ where: { id: Number(e.choferId) } }) : null) : null;
+  if (e.destino === "ADELANTO" && !chofer) errores.choferId = "Elegí el chofer";
+  const equipo = e.destino === "GASTO_EQUIPO" ? (Number(e.equipoId) ? await prisma.equipo.findFirst({ where: { id: Number(e.equipoId) } }) : null) : null;
+  const categoria = e.destino === "GASTO_EQUIPO" ? (Number(e.categoriaGastoId) ? await prisma.categoriaGastoFlota.findFirst({ where: { id: Number(e.categoriaGastoId), activo: true } }) : null) : null;
+  if (e.destino === "GASTO_EQUIPO" && !equipo) errores.equipoId = "Elegí el equipo";
+  if (e.destino === "GASTO_EQUIPO" && !categoria) errores.categoriaGastoId = "Elegí el tipo de gasto";
+  if (Object.keys(errores).length) return { ok: false, errores };
+  const desc = e.descripcion.trim().slice(0, 200);
+  const m = await prisma.$transaction(async (tx) => {
+    let adelantoId: number | null = null, gastoFlotaId: number | null = null, detalle = desc;
+    if (chofer) {
+      const a = await tx.adelantoChofer.create({ data: { numero: await siguienteNumero(tx, "ADELANTO"), choferId: chofer.id, fecha: fecha!, importe: imp!, concepto: desc, medio: cuenta!.tipo === "CAJA" ? "EFECTIVO" : "TRANSFERENCIA", usuarioId, esDemo } });
+      adelantoId = a.id; detalle = `Adelanto a ${chofer.apellido}, ${chofer.nombre}: ${desc}`;
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "adelantos", registroId: a.id, despues: { ...a, desdeCaja: cuenta!.nombre } }, tx);
+    } else if (equipo && categoria) {
+      const g = await tx.gastoFlota.create({ data: { fecha: fecha!, equipoId: equipo.id, categoria: categoria.codigo, categoriaId: categoria.id, descripcion: desc, importe: imp!, viajeId: Number(e.viajeId) || null, proveedorId: Number(e.proveedorId) || null, numeroFactura: e.numeroFactura?.trim() || null, esDemo } });
+      gastoFlotaId = g.id; detalle = `${categoria.nombre} · ${equipo.patente ?? equipo.interno}: ${desc}`;
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "gastos_flota", registroId: g.id, despues: { ...g, desdeCaja: cuenta!.nombre } }, tx);
+    }
+    const mov = await tx.movimientoTesoreria.create({ data: { fecha: fecha!, cuentaId: cuenta!.id, tipo: e.destino, importe: d(imp).neg().toString(), descripcion: detalle, referencia: e.referencia?.trim() || null, adelantoId, gastoFlotaId, usuarioId, esDemo } });
+    await auditar({ usuarioId, operacion: e.destino, modulo: "tesoreria", registroId: mov.id, despues: { cuenta: cuenta!.nombre, importe: imp, descripcion: detalle } }, tx);
+    return mov;
+  });
+  return { ok: true, id: m.id };
 }

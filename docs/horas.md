@@ -401,6 +401,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-24 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.68.0: FB-280 ingreso desde la liquidación del comprador (o lo entregado a contratos) |
 | 2026-11-24 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.68.0: FB-281 ingreso sobre t netas de planta y valorización parcial |
 | 2026-11-24 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.68.0 (merge PR #82) |
+| 2026-11-25 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.69.0: FB-282 caja de la oficina con egresos imputados a adelantos y gastos de equipo |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

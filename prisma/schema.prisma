@@ -1194,6 +1194,8 @@ model AdelantoChofer {
   esDemo          Boolean      @default(false) @map("es_demo")
   creadoEn        DateTime     @default(now()) @map("creado_en")
 
+  movimientoTesoreria MovimientoTesoreria? // FB-282: salió de una caja
+
   @@map("adelantos_chofer")
 }
 
@@ -1434,6 +1436,8 @@ model GastoFlota {
   creadoEn      DateTime             @default(now()) @map("creado_en")
   actualizadoEn DateTime             @updatedAt @map("actualizado_en")
 
+  movimientoTesoreria MovimientoTesoreria? // FB-282: se pagó desde una caja
+
   @@index([equipoId, fecha])
   @@index([viajeId])
   @@index([categoriaId])
@@ -1623,6 +1627,11 @@ model MovimientoTesoreria {
   pagoChoferId    Int?            @map("pago_chofer_id") // orden de pago a un chofer (FB-030)
   pagoChofer      PagoChofer?     @relation(fields: [pagoChoferId], references: [id])
   transferenciaId String?         @map("transferencia_id")
+  /// FB-282: egreso de caja imputado en el momento a un adelanto de chofer o a un gasto de un equipo
+  adelantoId      Int?            @unique @map("adelanto_id")
+  adelanto        AdelantoChofer? @relation(fields: [adelantoId], references: [id])
+  gastoFlotaId    Int?            @unique @map("gasto_flota_id")
+  gastoFlota      GastoFlota?     @relation(fields: [gastoFlotaId], references: [id])
   anulado         Boolean         @default(false)
   motivoAnulacion String?         @map("motivo_anulacion")
   usuarioId       Int?            @map("usuario_id")

@@ -58,7 +58,7 @@ describe("FB-076: secciones habilitadas por usuario", () => {
     const efectivos = async () => { const u = await prisma.usuario.findUniqueOrThrow({ where: { id: c.id }, include: { permisosPropios: { include: { permiso: true } } } }); return permisosEfectivos("LOGISTICA", delRol, u.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo }))); };
     const sec = seccionesUsuario(delRol, await efectivos());
     expect(sec.find((x) => x.grupo === "Transporte")?.habilitada).toBe(true);
-    expect(sec.some((x) => x.grupo === "Finanzas")).toBe(false); // deshabilitado para todos (FB-082)
+    expect((await efectivos()).some((p) => p.startsWith("cobranzas.") || p.startsWith("pagos."))).toBe(false); // deshabilitado para todos (FB-082; Caja y bancos se rehabilitó en FB-282)
     // Todas las que tiene, menos Transporte, y además Ganadería (que el rol no tiene)
     await guardarSeccionesUsuario(c.id, [...sec.filter((x) => x.habilitada && x.grupo !== "Transporte").map((x) => x.grupo), "Ganadería"], actor);
     const e = await efectivos();
