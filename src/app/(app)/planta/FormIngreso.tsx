@@ -5,6 +5,7 @@ import { Combo } from "@/components/Combo";
 import { calcularIngreso, mermaPropuesta, OPERACIONES, puntosHumedad } from "@/lib/planta/calculos";
 import type { OpcionesIngreso } from "@/lib/planta/consultas";
 import type { EstadoIngreso } from "./acciones";
+import { TraerArca } from "@/components/planta/TraerArca";
 
 const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
 const kg = (x: number) => x.toLocaleString("es-AR");
@@ -137,6 +138,10 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         {Campo({ k: "cartaPorte", label: "Carta de porte" })}
         {Campo({ k: "ctg", label: "CTG" })}
         {Campo({ k: "fechaCartaPorte", label: "Fecha de la carta de porte", tipo: "date" })}
+        {/* FB-285: con el CTG, trae de ARCA lo de la carta de porte (sobre todo para los directos del campo al comprador) */}
+        <TraerArca ctg={v.ctg ?? ""} uso="ingreso" valores={v}
+          aplicar={({ productoId, productorId, ...resto }) => { setV((p) => ({ ...p, ...resto })); if (productorId) elegirProductor(productorId); if (productoId) elegirCereal(productoId); }}
+          nombre={(k, x) => (k === "productoId" ? o.cereales.find((c) => c.valor === x)?.etiqueta : k === "productorId" ? o.productores.find((c) => c.valor === x)?.etiqueta : undefined) ?? x} />
       </fieldset>
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-3">
