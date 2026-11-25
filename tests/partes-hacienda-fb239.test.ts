@@ -114,3 +114,25 @@ describe("FB-239: parte diario de hacienda", () => {
     expect((await camposGanaderosEn("2026-11-01", "2026-11-20")).map((c) => c.nombre)).toEqual(["Don Pedro", "La Esperanza"]);
   });
 });
+
+describe("FB-292: encargado general (permiso de todos los campos)", () => {
+  it("con el permiso ve y carga todos los campos ganaderos (los suyos primero); sin él, solo los suyos", async () => {
+    const encId = (await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } })).encargadoId!;
+    const general = (await prisma.usuario.create({ data: { nombre: "ENCARGADOCAMPO", email: "encargadocampo@x.com", passwordHash: "x", rolId: (await prisma.rol.findUniqueOrThrow({ where: { codigo: "ENCARGADO_CAMPO" } })).id } })).id;
+    const propio = (await prisma.campo.create({ data: { nombre: "Zeta", encargadoId: general, creadoEn: new Date("2026-01-01") } })).id;
+    const ajeno = (await prisma.campo.findFirstOrThrow({ where: { nombre: "La Esperanza" } })).id;
+    // Sin el permiso: solo el suyo
+    expect((await camposDelEncargado(general, AHORA)).map((c) => c.nombre)).toEqual(["Zeta"]);
+    expect(await guardarParte({ campoId: ajeno, fecha: "2026-11-20" }, general, AHORA)).toMatchObject({ ok: false, error: expect.stringMatching(/a tu cargo/) });
+    // Con el permiso: todos, el suyo primero, y puede mandar el de cualquiera
+    expect((await camposDelEncargado(general, AHORA, true)).map((c) => c.nombre)).toEqual(["Zeta", "La Esperanza"]);
+    expect(await guardarParte({ campoId: ajeno, fecha: "2026-11-20", nacidos: "2" }, general, AHORA, true)).toEqual({ ok: true });
+    expect(await guardarParte({ campoId: propio, fecha: "2026-11-20" }, general, AHORA, true)).toEqual({ ok: true });
+    // El encargado del campo sigue viendo solo el suyo
+    expect((await camposDelEncargado(encId, AHORA)).map((c) => c.nombre)).toEqual(["La Esperanza"]);
+    // El permiso existe en el catálogo y no lo tiene ningún rol de entrada (salvo el administrador)
+    const { permisosInicialesDeRol } = await import("@/lib/permisos-catalogo");
+    for (const r of ["ENCARGADO_CAMPO", "ADMINISTRACION", "CAMPO", "LOGISTICA"]) expect(permisosInicialesDeRol(r)).not.toContain("partes_hacienda_todos.crear");
+    expect(permisosInicialesDeRol("ADMINISTRADOR")).toContain("partes_hacienda_todos.crear");
+  });
+});

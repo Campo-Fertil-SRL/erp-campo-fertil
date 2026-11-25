@@ -42,6 +42,8 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "ganaderia", nombre: "Ganadería (lotes con ganado y su costo)", grupo: "Ganadería", acciones: ["ver", "editar", "exportar"] },
   // FB-239: «crear» = el encargado manda su parte desde el celular; «ver» = ver los partes de todos los campos
   { codigo: "partes_hacienda", nombre: "Parte diario de hacienda (encargado de campo)", grupo: "Ganadería", acciones: ["ver", "crear"] },
+  // FB-292: encargado general: manda el parte de TODOS los campos (sin esto, cada encargado solo el de los campos asignados)
+  { codigo: "partes_hacienda_todos", nombre: "Parte diario de hacienda de todos los campos (encargado general)", grupo: "Ganadería", acciones: ["crear"] },
   { codigo: "insumos", nombre: "Insumos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "repuestos", nombre: "Repuestos (catálogo)", grupo: "Stock", acciones: ABM },
   { codigo: "articulos", nombre: "Artículos (todos: insumos, repuestos, cubiertas, otros)", grupo: "Stock", acciones: ABM },
@@ -132,7 +134,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ADMINISTRADOR":
       return todos;
     case "ADMINISTRACION":
-      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear" && p !== "tesoreria.configurar");
+      return todos.filter((p) => (!p.startsWith("roles.") || p === "roles.ver") && !p.startsWith("chofer_app.") && p !== "partes_hacienda.crear" && p !== "partes_hacienda_todos.crear" && p !== "tesoreria.configurar");
     case "CAMPO":
       return [
         "dashboard.ver",

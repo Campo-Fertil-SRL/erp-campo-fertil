@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.73.0 — Parte diario: encargado general de todos los campos (2026-11-26)
+- **Encargado general** (FB-292): permiso nuevo «Parte diario de hacienda de todos los campos (encargado general)». Quien lo tiene ve y manda el parte (y avisa traslados) de **todos los campos ganaderos**; sus campos asignados aparecen primero. Los demás encargados siguen viendo y cargando **solo los campos que tienen asignados**.
+- Al actualizar, una sola vez, el permiso se le da al usuario «ENCARGADOCAMPO» (por nombre o por email). Después se maneja desde Usuarios → (el usuario) → Permisos → Ganadería. No lo tiene ningún rol de entrada (salvo Administrador).
+
 ## v0.72.0 — Egresos y liquidaciones independientes: los egresos se aplican a mano (2026-11-26)
 - **Los egresos ya no se aplican solos a los contratos** (FB-289): un egreso sin N° de contrato queda **pendiente de aplicar**. En Planta → Contratos de venta hay una lista nueva, **«Egresos pendientes de aplicar»**, con lo pendiente de cada egreso y, para aplicarlo, el contrato (del mismo cereal, con saldo; primero los del mismo comprador) y las toneladas (vacío = todo lo pendiente, hasta el saldo del contrato). Se puede aplicar un egreso por partes a varios contratos.
 - Si el egreso se carga con N° de contrato (y el del excedente), se aplica a ese contrato hasta su saldo; lo que no entra queda pendiente (antes se aplicaba solo a otro contrato).
