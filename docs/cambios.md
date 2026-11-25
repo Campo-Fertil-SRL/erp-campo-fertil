@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.70.1 — Corrección: alta de cuentas de caja sin saldo inicial (2026-11-25)
+- **Corrección** (FB-287): al dar de alta una cuenta de caja o banco con el «Saldo inicial» vacío aparecía «Algo salió mal al mostrar esta pantalla». Ahora vacío = saldo 0. Lo mismo con el «Orden» de las categorías de gasto de flota (vacío = 100).
+
 ## v0.70.0 — Conexión con ARCA para traer la carta de porte por CTG (2026-11-25)
 - **Configuración → ARCA** (FB-285): por cada razón social con CUIT (Campo Fértil SRL, Jorge Neifer…) se genera el pedido de certificado, se descarga para subirlo en ARCA, se sube el certificado que devuelve ARCA y se prueba la conexión. La pantalla tiene el paso a paso. La clave privada queda solo en el servidor (carpeta de archivos), nunca en GitHub ni en la base.
 - **«Traer de ARCA»** en Planta → Ingreso (para los directos del campo al comprador) y en Planta → Egreso: con el CTG consulta la carta de porte en ARCA y completa lo que está vacío: fecha, cereal, titular / productor, comprador, kilos declarados (bruto − tara de origen), kilos descargados (cuando el comprador confirmó la descarga), transporte, chofer, patentes, destino, km y N° de carta de porte. Lo que ya estaba cargado no se pisa: se muestran las diferencias. También muestra el estado en ARCA (activa, confirmada, anulada…) y avisa si el titular o el comprador no están cargados como clientes con ese CUIT.
