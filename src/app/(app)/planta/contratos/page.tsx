@@ -66,9 +66,9 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
       {/* FB-290: por comprador y cereal: entregado, aplicado, pendiente de aplicar, saldo, liquidado y pendiente de liquidar */}
       {porComprador.length > 0 && (() => {
         const celdas = (f: Pick<FilaCompradorCereal, "pactado" | "entregado" | "aplicado" | "pendienteAplicar" | "saldo" | "liquidado" | "liquidadoArs" | "pendienteLiquidar">) => (<>
-          <td className="text-right">{tn(f.pactado)}</td><td className="text-right font-medium">{tn(f.entregado)}</td><td className="text-right">{tn(f.aplicado)}</td>
-          <td className={`text-right ${f.pendienteAplicar.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.pendienteAplicar)}</td>
-          <td className="text-right">{tn(f.saldo)}</td><td className="text-right">{tn(f.liquidado)}</td><td className="text-right">{f.liquidadoArs.gt(0) ? pesosEnteros(f.liquidadoArs) : "—"}</td>
+          <td className="text-right">{tn(f.pactado)}</td><td className="text-right font-medium">{tn(f.entregado)}</td><td className="text-right">{tn(f.saldo)}</td>
+          <td className="text-right">{tn(f.aplicado)}</td><td className={`text-right ${f.pendienteAplicar.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.pendienteAplicar)}</td>
+          <td className="text-right">{tn(f.liquidado)}{f.liquidadoArs.gt(0) && <span className="block text-xs text-gray-500">{pesosEnteros(f.liquidadoArs)}</span>}</td>
           <td className={`text-right ${f.pendienteLiquidar.gt(0) ? "font-medium text-amber-700" : ""}`}>{tn(f.pendienteLiquidar)}</td>
         </>);
         const cereales = [...new Set(porComprador.map((f) => f.cereal))];
@@ -78,7 +78,7 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
             <h2 className="mb-2 font-semibold">Resumen por comprador y cereal <span className="text-sm font-normal text-gray-500">(toneladas)</span></h2>
             <div className="tarjeta mb-4 overflow-x-auto p-0">
               <table className="tabla text-sm">
-                <thead><tr><th>Cereal</th><th>Comprador</th><th className="text-right">Pactado</th><th className="text-right">Entregado</th><th className="text-right">Aplicado a contratos</th><th className="text-right">Pendiente de aplicar</th><th className="text-right" title="Lo que les falta a los contratos">Saldo por entregar</th><th className="text-right">Liquidado</th><th className="text-right">Liquidado ($ bruto)</th><th className="text-right" title="Entregado − liquidado">Pendiente de liquidar</th></tr></thead>
+                <thead><tr><th>Cereal</th><th>Comprador</th><th className="text-right">Pactado</th><th className="text-right">Entregado</th><th className="text-right" title="Lo que les falta a los contratos (pactado − aplicado)">Pendiente de entregar</th><th className="text-right">Aplicado a contrato</th><th className="text-right">Pendiente de aplicar</th><th className="text-right" title="Toneladas y $ bruto de las liquidaciones">Liquidado</th><th className="text-right" title="Entregado − liquidado">Pendiente de liquidar</th></tr></thead>
                 <tbody>{cereales.map((cer) => {
                   const xs = porComprador.filter((f) => f.cereal === cer);
                   return [

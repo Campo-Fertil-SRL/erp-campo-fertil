@@ -346,3 +346,35 @@ describe("FB-290: resumen por comprador y cereal", () => {
     ]);
   });
 });
+
+describe("FB-291: lo entregado sin liquidar y sin precio se valoriza al promedio ponderado de los contratos", () => {
+  it("liquidación a su precio + pendiente de aplicar al ponderado; sin entregas pendientes, como antes", async () => {
+    const { asignacionCosechas } = await import("@/lib/planta/contratos");
+    const camp = await prisma.campania.create({ data: { nombre: "2026/27" } });
+    const campo = await prisma.campo.create({ data: { nombre: "La Quinta" } });
+    const lote = await prisma.lote.create({ data: { nombre: "L1", campoId: campo.id } });
+    const cultivo = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: { productoCargaId: c.soja }, create: { nombre: "Soja", productoCargaId: c.soja } });
+    const s = await prisma.siembra.create({ data: { nombre: "Soja L1", campaniaId: camp.id, loteId: lote.id, cultivoId: cultivo.id, superficieSembrada: "100" } });
+    const a = await contrato("A", "2026-09-01", "30");
+    const b = await contrato("B", "2026-09-05", "10");
+    // Fijado: A 30 t a $300.000 y B 10 t a $340.000 → ponderado (30×300.000 + 10×340.000) / 40 = $310.000
+    await agregarFijacion(a, { fecha: "2026-10-01", toneladas: "30", precio: "300000", moneda: "ARS" }, actor);
+    await agregarFijacion(b, { fecha: "2026-10-01", toneladas: "10", precio: "340000", moneda: "ARS" }, actor);
+    await prisma.cotizacion.create({ data: { tipo: "SOJA", fecha: new Date("2026-11-01"), valor: 400000, fuente: "MANUAL" } });
+    const cos = await prisma.cosecha.create({ data: { siembraId: s.id, fecha: new Date("2026-11-01"), toneladas: "60" } });
+    // 20 t aplicadas al A y liquidadas a $320.000; 15 t entregadas sin aplicar a ningún contrato
+    const e1 = await egreso("2026-11-02", "20000");
+    await aplicarEgreso(e1, a, actor);
+    expect(await guardarLiquidacion(a, { fecha: "2026-11-05", toneladas: "20", precioTn: "320000", monedaPrecio: "ARS" }, actor)).toEqual({ ok: true });
+    await egreso("2026-11-03", "15000");
+    const { porCosecha } = await asignacionCosechas();
+    const partes = porCosecha.get(cos.id)!.partes.map((p) => [p.numero, t(p.tn), t(p.precio!), p.origen ?? null]);
+    expect(partes).toEqual([
+      ["A", 20, 320000, "LIQUIDACION"], // lo liquidado
+      ["A", 10, 300000, null], // el resto del A, a lo fijado
+      ["B", 10, 340000, null], // el B fijado
+      [null, 15, 310000, "PONDERADO"], // lo entregado sin aplicar: promedio ponderado
+      [null, 5, 400000, null], // lo que no se entregó, a cotización
+    ]);
+  });
+});

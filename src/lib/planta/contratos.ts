@@ -319,8 +319,10 @@ export type OpcionesContrato = Awaited<ReturnType<typeof opcionesContrato>>;
 /** Parte de una cosecha: de qué contrato sale y a qué precio por tonelada en pesos (null = sin precio). */
 export interface ParteCosecha {
   contratoId: number | null; numero: string | null; tn: Decimal; precio: Decimal | null; fijo: boolean;
-  /** FB-280: de dónde sale el precio: lo liquidado por el comprador o lo entregado (egresos) valorizado con las fijaciones */
-  origen?: "LIQUIDACION" | "ENTREGA";
+  /** FB-280: de dónde sale el precio: lo liquidado por el comprador o lo entregado (egresos) valorizado con las fijaciones.
+   * FB-291: PONDERADO = entregado sin liquidar y sin precio (pendiente de aplicar, o aplicado a fijar): precio promedio
+   * ponderado de los contratos del cereal. */
+  origen?: "LIQUIDACION" | "ENTREGA" | "PONDERADO";
 }
 export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
 
@@ -363,6 +365,13 @@ export async function asignacionCosechas() {
     l.push({ id: k.id, numero: k.numero, tramos: ts });
     tramos.set(k.productoId, l);
   }
+  // FB-291: precio promedio ponderado de los contratos de cada cereal (lo fijado, en $, pesado por las t fijadas)
+  const ponderado = new Map<number, Decimal>();
+  for (const [pid, ks] of tramos) {
+    const fijos = ks.flatMap((k) => k.tramos.filter((t) => t.fijo && t.ars));
+    const tnF = fijos.reduce((a, t) => a.add(t.tn), new Decimal(0));
+    if (tnF.gt(0)) ponderado.set(pid, fijos.reduce((a, t) => a.add(t.tn.mul(t.ars!)), new Decimal(0)).div(tnF));
+  }
   const porCosecha = new Map<number, AsignacionCosecha>();
   for (const c of cosechas) {
     const pid = productoDe(c);
@@ -396,9 +405,10 @@ export async function asignacionCosechas() {
     resumenContratos(),
     asignarEntregas(),
   ]);
-  const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
+  const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
   const factor = new Map(egs.map((e) => [e.id, tnEgreso(e).gt(0) ? new Decimal(e.kgNetos).div(1000).div(tnEgreso(e)) : new Decimal(1)]));
-  const colas = new Map<number, { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[]>();
+  type Cola = { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" | "PONDERADO" }[];
+  const colas = new Map<number, Cola>();
   for (const k of contratos) {
     const ls = liqs.filter((l) => l.contratoId === k.id);
     const liqTn = ls.reduce((a, l) => a.add(d(l.toneladas)), new Decimal(0)), liqArs = ls.reduce((a, l) => a.add(d(l.importeBruto)), new Decimal(0));
@@ -409,12 +419,29 @@ export async function asignacionCosechas() {
     const aNetos = (tn: Decimal) => (aplicado.gt(0) ? tn.mul(netos).div(aplicado) : tn); // de t aplicadas a t netas de planta
     const porNeta = (precio: Decimal) => (aplicado.gt(0) && netos.gt(0) ? precio.mul(aplicado).div(netos) : precio); // precio por t neta
     const conPrecio = r ? Decimal.min(r.entregado, r.fijado) : new Decimal(0);
-    const cola: { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" }[] = [];
+    const cola: Cola = [];
     // Precio por t liquidada (o entregada) aplicado a las t netas que salieron de la planta
     if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: porNeta(liqArs.div(liqTn)), origen: "LIQUIDACION" });
     if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: porNeta(r.valorEntregadoArs.div(conPrecio)), origen: "ENTREGA" });
+    // FB-291: lo aplicado que no está liquidado ni tiene precio en el contrato (a fijar): al promedio ponderado del cereal
+    const sinPrecio = aplicado.sub(Decimal.max(liqTn, conPrecio));
+    const pond = ponderado.get(k.productoId);
+    if (sinPrecio.gt(0) && pond) cola.push({ tn: aNetos(sinPrecio), precio: porNeta(pond), origen: "PONDERADO" });
     if (cola.length) colas.set(k.id, cola);
   }
+  // FB-291: lo entregado pendiente de aplicar a un contrato (y sin liquidar), por cereal, en t netas de planta: va al
+  // promedio ponderado de los contratos del cereal (lo cubre la parte de la cosecha que quedaba a cotización)
+  const ponderadoNeto = new Map<number, Decimal>();
+  const pendientesCereal = new Map<number, Decimal>(), aplicadasCereal = new Map<number, Decimal>();
+  const prodEg = new Map(egs.map((e) => [e.id, e.productoId]));
+  for (const [id, partes] of asig.porEgreso) for (const p of partes) if (p.contratoId === null) {
+    const pid = prodEg.get(id);
+    if (!pid || !ponderado.has(pid)) continue;
+    pendientesCereal.set(pid, (pendientesCereal.get(pid) ?? new Decimal(0)).add(p.tn.mul(factor.get(id) ?? 1)));
+    aplicadasCereal.set(pid, (aplicadasCereal.get(pid) ?? new Decimal(0)).add(p.tn));
+  }
+  // Precio por t neta: así lo entregado vale lo aplicado (o descargado) × el promedio ponderado
+  for (const [pid, netas] of pendientesCereal) if (netas.gt(0)) ponderadoNeto.set(pid, ponderado.get(pid)!.mul(aplicadasCereal.get(pid)!).div(netas));
   for (const c of cosechas) {
     const a = porCosecha.get(c.id)!;
     const nuevas: ParteCosecha[] = [];
@@ -430,7 +457,21 @@ export async function asignacionCosechas() {
       }
       if (resto.gt(0)) nuevas.push({ ...p, tn: resto });
     }
-    a.partes = nuevas;
+    // Lo que sigue a cotización (a fijar sin entregas o sin contrato), si hay entregas pendientes de aplicar del cereal
+    const pid = a.productoId, pond = pid ? ponderadoNeto.get(pid) : undefined;
+    let pend = pid ? pendientesCereal.get(pid) ?? new Decimal(0) : new Decimal(0);
+    if (pond && pend.gt(0)) {
+      const conPond: ParteCosecha[] = [];
+      for (const p of nuevas) {
+        if (p.origen || p.fijo || pend.lte(0)) { conPond.push(p); continue; }
+        const t = Decimal.min(p.tn, pend);
+        conPond.push({ ...p, tn: t, precio: pond, fijo: true, origen: "PONDERADO" });
+        if (p.tn.gt(t)) conPond.push({ ...p, tn: p.tn.sub(t) });
+        pend = pend.sub(t);
+      }
+      pendientesCereal.set(pid!, pend);
+      a.partes = conPond;
+    } else a.partes = nuevas;
   }
   return { cosechas, porCosecha };
 }
@@ -445,7 +486,7 @@ export async function valorizarCosechas(): Promise<{ cambiadas: number; sinCotiz
     let valor = new Decimal(0), sinPrecio = false;
     for (const p of a.partes) { if (p.precio) valor = valor.add(p.tn.mul(p.precio)); else sinPrecio = true; }
     const deContrato = a.partes.some((p) => p.contratoId !== null);
-    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.origen === "LIQUIDACION" ? " (liquidado)" : p.origen === "ENTREGA" ? " (entregado)" : p.fijo ? "" : " (a fijar, cotización)"}`));
+    const partes = a.partes.map((p) => (p.contratoId === null ? `${fmt(p.tn)} t sin contrato (cotización)` : `${fmt(p.tn)} t contrato ${p.numero}${p.origen === "LIQUIDACION" ? " (liquidado)" : p.origen === "ENTREGA" ? " (entregado)" : p.origen === "PONDERADO" ? " (entregado sin liquidar: promedio ponderado)" : p.fijo ? "" : " (a fijar, cotización)"}`));
     let datos: { precioTn: string | null; ingreso: string; precioOrigen: string | null; precioDetalle: string | null };
     const tnConPrecio = a.partes.filter((p) => p.precio).reduce((x, p) => x.add(p.tn), new Decimal(0));
     if (sinPrecio) sinCotizacion++;

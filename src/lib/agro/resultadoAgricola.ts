@@ -40,8 +40,9 @@ export function partesDeCosecha(k: SiembraInfo["cosechas"][number], tabla: Tabla
   // El valor de la cosecha es tn × precio promedio redondeado (como lo guarda la valorización): el redondeo va a la última parte
   const partes = k.partes.map((p): ParteProduccion => {
     const ars = p.precio ? r2(p.tn.mul(p.precio)) : new Decimal(0);
-    const estado: EstadoComercial = !p.precio ? "SIN_PRECIO" : p.contratoId === null ? "SIN_CONTRATO" : p.fijo ? "VENDIDO" : "A_FIJAR"; // FB-281
-    const origen = p.origen === "LIQUIDACION" ? `Liquidación del contrato ${p.numero}` : p.origen === "ENTREGA" ? `Entregado al contrato ${p.numero} (valorizado con las fijaciones)` : `Precio fijado en el contrato ${p.numero}`;
+    const estado: EstadoComercial = !p.precio ? "SIN_PRECIO" : p.origen === "PONDERADO" ? "VENDIDO" : p.contratoId === null ? "SIN_CONTRATO" : p.fijo ? "VENDIDO" : "A_FIJAR"; // FB-281 / FB-291
+    const origen = p.origen === "LIQUIDACION" ? `Liquidación del contrato ${p.numero}` : p.origen === "ENTREGA" ? `Entregado al contrato ${p.numero} (valorizado con las fijaciones)`
+      : p.origen === "PONDERADO" ? `Entregado sin liquidar${p.contratoId ? ` (contrato ${p.numero}, a fijar)` : " (pendiente de aplicar a un contrato)"}: precio promedio ponderado de los contratos ($ ${fmtN(p.precio!)}/t)` : `Precio fijado en el contrato ${p.numero}`;
     return { estado, tn: p.tn, valor: { ars, usd: usd(ars) }, precioTn: p.precio, origenPrecio: estado === "VENDIDO" ? origen : `${estado === "A_FIJAR" ? `Contrato ${p.numero} a fijar: ` : ""}${cotTxt}`, contrato: p.numero, contratoId: p.contratoId, cotizacion: k.cot };
   });
   const dif = k.ingreso.sub(partes.reduce((a, p) => a.add(p.valor.ars), new Decimal(0)));
