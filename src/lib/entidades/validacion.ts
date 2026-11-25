@@ -14,6 +14,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function convertir(campo: CampoDef, crudo: string | undefined): { valor: Datos[string]; error?: string } {
   const txt = (crudo ?? "").trim();
   if (campo.tipo === "booleano") return { valor: txt === "on" || txt === "true" || txt === "1" };
+  if (txt === "" && campo.siVacio !== undefined && !campo.requerido) return convertir({ ...campo, siVacio: undefined }, campo.siVacio);
   if (txt === "") return campo.requerido ? { valor: null, error: "Campo obligatorio" } : { valor: null };
 
   const largo = campo.maxLargo ?? (campo.tipo === "textoLargo" ? 2000 : 200);
