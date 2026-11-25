@@ -7,6 +7,7 @@
 - **Anulaciones vinculadas**: anular el movimiento de la caja anula el adelanto o el gasto; anular el adelanto anula el movimiento de la caja. Un adelanto ya descontado en una liquidación u orden de pago no se puede anular desde la caja.
 - **Caja y bancos vuelve al menú** (Finanzas → Caja y bancos): estaba deshabilitado desde FB-082; el resto de Finanzas (facturación, cobranzas, facturas y pagos de proveedores, cuentas corrientes) sigue deshabilitado.
 - **Asociar adelantos ya cargados a la caja** (FB-283, solo Administrador): en la caja, «Asociar adelantos ya cargados» lista los adelantos que todavía no salieron de ninguna caja desde una fecha (por defecto, los últimos 30 días); se marcan los que correspondían a esa caja y cada uno sale de la caja con su propia fecha e importe. El adelanto no cambia (sigue en la cuenta corriente del chofer). Anular ese movimiento en la caja solo lo desasocia. Para cargar la plata que entró antes, «Ingresar plata» acepta cualquier fecha. Permiso nuevo «Caja y bancos → Configurar», que se da solo al rol Administrador.
+- **Cotizaciones del inicio en dólares** (FB-284): debajo de cada precio de pizarra (soja, maíz, trigo, girasol, sorgo) y del novillo aparece su valor en dólares (US$/t y US$/kg), al dólar divisa venta BNA del día de esa cotización (o el último anterior; si no hay divisa, el billete). Pasando el mouse se ve qué dólar se usó.
 - Migraciones aditivas (tres columnas nuevas en los movimientos de tesorería).
 
 ## v0.68.0 — El ingreso sale de la liquidación del comprador (2026-11-24)

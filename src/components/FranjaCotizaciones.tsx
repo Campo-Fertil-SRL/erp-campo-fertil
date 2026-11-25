@@ -16,6 +16,8 @@ export function finMesAnterior(hoy = new Date()) {
 /**
  * FB-237 / FB-263: últimas cotizaciones arriba del inicio, en tres grupos (dólar, pizarras, novillo), con su fecha y la
  * variación contra la anterior. Solo pizarras (los precios manuales de cereal no). El índice del novillo es el del último mes cerrado (el del mes en curso no cuenta).
+ * FB-284: cereales y novillo muestran también su valor en dólares, al dólar divisa venta (BNA) del día de esa cotización
+ * (o el último anterior; si no hay divisa, el billete).
  */
 export async function FranjaCotizaciones({ hoy = new Date() }: { hoy?: Date } = {}) {
   const leer = (ts: Tipo[]) => Promise.all(ts.map(async ([tipo, nombre, unidad]) => {
@@ -23,6 +25,13 @@ export async function FranjaCotizaciones({ hoy = new Date() }: { hoy?: Date } = 
     return a ? { tipo, nombre, unidad, fecha: a.fecha, valor: Number(a.valor), ant: b ? Number(b.valor) : null } : null;
   })).then((xs) => xs.filter((x): x is NonNullable<typeof x> => x !== null));
   const [dolar, granos, novillo] = await Promise.all([leer(DOLAR), leer(PIZARRA), leer(NOVILLO)]);
+  const enDolares = new Map<string, { usd: number; dolar: number; tipo: string; fecha: Date }>();
+  await Promise.all([...granos, ...novillo].map(async (c) => {
+    for (const tipo of ["DOLAR_DIVISA", "DOLAR"]) {
+      const d = await prisma.cotizacion.findFirst({ where: { tipo, fecha: { lte: c.fecha } }, orderBy: { fecha: "desc" }, select: { fecha: true, valor: true } });
+      if (d && Number(d.valor) > 0) { enDolares.set(c.tipo, { usd: c.valor / Number(d.valor), dolar: Number(d.valor), tipo, fecha: d.fecha }); return; }
+    }
+  }));
   if (!dolar.length && !granos.length && !novillo.length) return null;
   const grupo = (titulo: string, xs: typeof dolar) => !xs.length ? null : (
     <Link href="/cotizaciones" className="tarjeta block px-4 py-3 hover:border-marca-500" title="Ver todas las cotizaciones">
@@ -37,6 +46,10 @@ export async function FranjaCotizaciones({ hoy = new Date() }: { hoy?: Date } = 
               <p className="whitespace-nowrap text-2xl font-semibold tabular-nums text-gray-900">$ {nf(c.valor, dec)}
                 {dif !== null && Math.abs(dif) >= 0.05 && <span className={`ml-1.5 text-sm font-medium ${dif > 0 ? "text-green-700" : "text-red-700"}`}>{dif > 0 ? "▲" : "▼"} {nf(Math.abs(dif), 1)} %</span>}
               </p>
+              {enDolares.has(c.tipo) && (() => {
+                const u = enDolares.get(c.tipo)!;
+                return <p className="whitespace-nowrap text-sm font-medium tabular-nums text-marca-800" title={`Al dólar ${u.tipo === "DOLAR_DIVISA" ? "divisa" : "billete"} $ ${nf(u.dolar, 2)} del ${fecha(u.fecha)}`}>US$ {nf(u.usd, 2)}<span className="text-xs font-normal text-gray-500">{c.tipo.startsWith("CARNE") ? "/kg" : "/t"}</span></p>;
+              })()}
               <p className="text-xs text-gray-500">{fecha(c.fecha)}</p>
             </div>
           );
