@@ -3,7 +3,8 @@
 // equipo u otro gasto) o ingresar plata (desde otra cuenta o un ingreso).
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { OpcionCombo } from "@/components/Combo";
-import type { EstadoFin } from "@/app/(app)/finanzas-acciones";
+import { viajePorCtgAccion, type EstadoFin } from "@/app/(app)/finanzas-acciones";
+import type { ViajeCtg } from "@/lib/viajes/tiposGasto";
 import { CampoMonto } from "@/components/CampoMonto";
 
 type Accion = (p: EstadoFin, f: FormData) => Promise<EstadoFin>;
@@ -24,14 +25,22 @@ export function FormSalidaCaja({ cuentaId, imputar, gasto, choferes, equipos, ca
   cuentaId: number; imputar: Accion; gasto: Accion; choferes: OpcionCombo[]; equipos: OpcionCombo[]; categoriasEquipo: OpcionCombo[]; proveedores: OpcionCombo[]; gastos: OpcionCombo[]; centros: OpcionCombo[];
 }) {
   const [destino, setDestino] = useState<"ADELANTO" | "GASTO_EQUIPO" | "GASTO">("ADELANTO");
+  // FB-288: «Gastos»: tipo Peaje / Playa / Otro. Playa: el CTG busca el viaje (y su dominio); si no, dominio y chofer.
+  const [tipoGasto, setTipoGasto] = useState(categoriasEquipo[0]?.valor ?? "");
+  const [viaje, setViaje] = useState<ViajeCtg | null | "no" | "buscando">(null);
+  const buscarViaje = async (ctg: string) => {
+    if (ctg.replace(/\W/g, "").length < 3) { setViaje(null); return; }
+    setViaje("buscando");
+    setViaje((await viajePorCtgAccion(ctg).catch(() => null)) ?? "no");
+  };
   const f1 = useForm(imputar), f2 = useForm(gasto);
   const f = destino === "GASTO" ? f2 : f1;
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium text-gray-700">¿A qué va la plata?</span>
-        {([["ADELANTO", "Adelanto a un chofer"], ["GASTO_EQUIPO", "Gasto de un equipo"], ["GASTO", "Otro gasto"]] as const).map(([k, n]) => (
-          <button key={k} type="button" onClick={() => setDestino(k)} className={destino === k ? "btn-primario" : "btn-secundario"}>{n}</button>
+        {([["ADELANTO", "Adelanto a un chofer"], ["GASTO_EQUIPO", "Gastos"], ["GASTO", "Otro gasto (oficina)"]] as const).map(([k, n]) => (
+          <button key={k} type="button" onClick={() => { setDestino(k); setViaje(null); }} className={destino === k ? "btn-primario" : "btn-secundario"}>{n}</button>
         ))}
       </div>
       <form key={destino} ref={f.ref} onSubmit={f.onSubmit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-8">
@@ -39,14 +48,32 @@ export function FormSalidaCaja({ cuentaId, imputar, gasto, choferes, equipos, ca
         {destino === "GASTO" ? <input type="hidden" name="tipo" value="GASTO" /> : <input type="hidden" name="destino" value={destino} />}
         <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy()} className="input" /></label>
         {destino === "ADELANTO" && <Sel name="choferId" label="Chofer" op={choferes} />}
-        {destino === "GASTO_EQUIPO" && <><Sel name="equipoId" label="Equipo" op={equipos} /><Sel name="categoriaGastoId" label="Tipo de gasto" op={categoriasEquipo} /><Sel name="proveedorId" label="Proveedor (opcional)" op={proveedores} vacio="—" /><label className="block"><span className="etiqueta">N° de factura (opcional)</span><input name="numeroFactura" className="input" /></label></>}
+        {destino === "GASTO_EQUIPO" && <>
+          <label className="block"><span className="etiqueta">Tipo de gasto</span>
+            <select name="tipoGasto" className="input" value={tipoGasto} onChange={(e) => { setTipoGasto(e.target.value); setViaje(null); }}>{categoriasEquipo.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select>
+          </label>
+          {tipoGasto === "PLAYA" ? <>
+            <label className="block lg:col-span-2"><span className="etiqueta">CTG del viaje</span>
+              <span className="flex gap-1"><input name="ctg" className="input" placeholder="N° de CTG" onBlur={(e) => buscarViaje(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); buscarViaje(e.currentTarget.value); } }} required />
+                <button type="button" className="btn-secundario !px-2" onClick={(e) => buscarViaje((e.currentTarget.previousElementSibling as HTMLInputElement).value)}>Buscar</button></span>
+            </label>
+            <p className={`self-end pb-2 text-sm sm:col-span-2 lg:col-span-5 ${viaje === "no" ? "text-red-700" : "text-marca-800"}`}>
+              {viaje === "buscando" ? "Buscando el viaje…" : viaje === "no" ? "No hay un viaje con ese CTG (fijate el número o cargalo primero en Viajes)." : viaje ? <>Viaje <b>{viaje.numero}</b> del {viaje.fecha.split("-").reverse().join("/")} · Dominio: <b>{[viaje.camion, viaje.acoplado].filter(Boolean).join(" + ") || "sin equipo"}</b>{viaje.chofer ? ` · Chofer: ${viaje.chofer}` : ""} · {viaje.recorrido}</> : "Escribí el CTG y te muestro el viaje con su dominio."}
+            </p>
+          </> : <>
+            <Sel name="equipoId" label="Dominio (equipo)" op={equipos} />
+            <Sel name="choferId" label="Chofer (opcional)" op={choferes} vacio="—" />
+          </>}
+          <Sel name="proveedorId" label="Proveedor (opcional)" op={proveedores} vacio="—" />
+          <label className="block"><span className="etiqueta">N° de factura (opcional)</span><input name="numeroFactura" className="input" /></label>
+        </>}
         {destino === "GASTO" && <><label className="block"><span className="etiqueta">Categoría</span><select name="categoria" className="input">{gastos.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label><label className="block"><span className="etiqueta">Centro de costo</span><select name="centroCosto" className="input" defaultValue="ADMINISTRACION"><option value="">—</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label></>}
         <label className="block"><span className="etiqueta">Importe</span><CampoMonto name="importe" className="input" required /></label>
-        <label className="block lg:col-span-2"><span className="etiqueta">Detalle</span><input name="descripcion" className="input" required placeholder={destino === "ADELANTO" ? "Ej. adelanto para viaje a Rosario" : destino === "GASTO_EQUIPO" ? "Ej. gomería, peaje, lavado" : "Ej. librería, limpieza"} /></label>
+        <label className="block lg:col-span-2"><span className="etiqueta">Detalle</span><input name="descripcion" className="input" required placeholder={destino === "ADELANTO" ? "Ej. adelanto para viaje a Rosario" : destino === "GASTO_EQUIPO" ? "Ej. peaje Ruta 33, playa puerto" : "Ej. librería, limpieza"} /></label>
         <button className="btn-peligro self-end" disabled={f.pendiente}>{f.pendiente ? "Guardando…" : "Sacar de la caja"}</button>
         <Msj e={f.estado} />
       </form>
-      <p className="mt-2 text-xs text-gray-500">{destino === "ADELANTO" ? "Queda como adelanto en la cuenta corriente del chofer, para descontarlo en su orden de pago." : destino === "GASTO_EQUIPO" ? "Queda como gasto de ese camión o equipo (resultado de camiones y rentabilidad de flota)." : "Gasto de la oficina, con su categoría y centro de costo."} Si se anula desde la caja, se anula también el adelanto o el gasto.</p>
+      <p className="mt-2 text-xs text-gray-500">{destino === "ADELANTO" ? "Queda como adelanto en la cuenta corriente del chofer, para descontarlo en su orden de pago." : destino === "GASTO_EQUIPO" ? "Queda como gasto del equipo (resultado de camiones y rentabilidad de flota). No toca la cuenta del chofer. Si es Playa, queda también en el viaje del CTG." : "Gasto de la oficina, con su categoría y centro de costo."} Si se anula desde la caja, se anula también el adelanto o el gasto.</p>
     </div>
   );
 }
