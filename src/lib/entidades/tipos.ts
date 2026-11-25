@@ -42,6 +42,8 @@ export interface CampoDef {
   etiqueta: string;
   tipo: TipoCampo;
   requerido?: boolean;
+  /** Valor que se guarda si el campo queda vacío (columnas que en la base no admiten vacío y tienen un valor por defecto) */
+  siVacio?: string;
   opciones?: Opcion[];
   relacion?: Relacion;
   min?: number;

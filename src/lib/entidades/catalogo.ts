@@ -659,7 +659,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "banco", etiqueta: "Banco", tipo: "texto" },
       { nombre: "numero", etiqueta: "N.º de cuenta", tipo: "texto" },
       { nombre: "cbu", etiqueta: "CBU / alias", tipo: "texto" },
-      { nombre: "saldoInicial", etiqueta: "Saldo inicial", tipo: "dinero", ayuda: "Saldo al empezar a usar el sistema (no es un movimiento)" },
+      { nombre: "saldoInicial", etiqueta: "Saldo inicial", tipo: "dinero", siVacio: "0", ayuda: "Saldo al empezar a usar el sistema (no es un movimiento). Vacío = 0" },
       { nombre: "fechaSaldoInicial", etiqueta: "Fecha del saldo inicial", tipo: "fecha" },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],
@@ -717,7 +717,7 @@ export const ENTIDADES: EntidadDef[] = [
     campos: [
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, placeholder: "Ej. Peaje" },
       { nombre: "linea", etiqueta: "Va a la línea del resultado", tipo: "opcion", requerido: true, opciones: op(["peajes", "Peajes"], ["leyesSociales", "Leyes sociales"], ["gastosFijos", "Gastos fijos (seguro, patente, rastreo)"], ["revisionTecnica", "Revisión técnica"], ["otros", "Otros gastos"]) },
-      { nombre: "orden", etiqueta: "Orden en las listas", tipo: "entero", min: 0, ayuda: "Menor = más arriba" },
+      { nombre: "orden", etiqueta: "Orden en las listas", tipo: "entero", min: 0, siVacio: "100", ayuda: "Menor = más arriba (vacío = 100)" },
     ],
   },
   {

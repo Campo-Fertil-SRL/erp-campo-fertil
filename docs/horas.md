@@ -406,6 +406,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-25 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.69.0: FB-284 cotizaciones del inicio también en dólares |
 | 2026-11-25 | — | — | 2 h 30 m | Interactivo | Desarrollo | 10 | v0.70.0: FB-285 conexión con ARCA (certificado por razón social, consulta de CTG, «Traer de ARCA» en ingresos y egresos) |
 | 2026-11-25 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.69.0 y v0.70.0 (merge PR #83 y #84) |
+| 2026-11-25 | — | — | 0 h 25 m | Interactivo | Corrección | 10 | v0.70.1: FB-287 alta de cuenta de caja con saldo inicial vacío |
 | 2026-11-25 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | v0.71.0: FB-286 conectados ahora y aviso de actualización con cierre de sesiones |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
