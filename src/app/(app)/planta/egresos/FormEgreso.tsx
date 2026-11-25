@@ -4,6 +4,7 @@ import { useActionState, useRef, useState } from "react";
 import { Combo } from "@/components/Combo";
 import type { OpcionesEgreso } from "@/lib/planta/egresos";
 import { buscarViajeCtgAccion, type EstadoEgreso } from "./acciones";
+import { TraerArca } from "@/components/planta/TraerArca";
 
 const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
 const kg = (x: number) => x.toLocaleString("es-AR");
@@ -106,7 +107,10 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         <div className="lg:col-span-2"><Combo id="titularId" name="titularId" label="De quién es el cereal (titular de la carta de porte)" opciones={o.titulares} valor={v.titularId ?? ""} onChange={(x) => set("titularId", x)} requerido error={err.titularId} /></div>
         {Campo({ k: "romaneo", label: "N° de romaneo" })}
         {Campo({ k: "cartaPorte", label: "Carta de porte / remito", alSalir: buscarViaje })}
-        {Campo({ k: "ctg", label: "CTG (trae los datos del viaje)", alSalir: buscarViaje })}
+        {Campo({ k: "ctg", label: "CTG (trae los datos del viaje; o «Traer de ARCA»)", alSalir: buscarViaje })}
+        {/* FB-285: con el CTG, trae de ARCA lo de la carta de porte (y, cuando el comprador confirmó, los kg descargados) */}
+        <TraerArca ctg={v.ctg ?? ""} uso="egreso" valores={v} aplicar={(x) => setV((p) => ({ ...p, ...x }))}
+          nombre={(k, x) => (k === "productoId" ? o.cereales.find((c) => c.valor === x)?.etiqueta : k === "titularId" || k === "compradorId" ? o.titulares.find((c) => c.valor === x)?.etiqueta : undefined) ?? x} />
         <div className="lg:col-span-2"><Combo id="compradorId" name="compradorId" label="Se le entrega a (comprador)" opciones={compradores} valor={v.compradorId ?? ""} onChange={(x) => { set("compradorId", x); if (elegido && x && elegido.compradorId !== x) set("contrato", ""); }} error={err.compradorId} /></div>
         <label className="block lg:col-span-2"><span className="etiqueta">Contrato de venta (pendientes de cumplir)</span>
           <select name="contrato" value={elegido ? elegido.numero : v.contrato ?? ""} onChange={(e) => { const c = pendientes.find((x) => x.numero === e.target.value); set("contrato", e.target.value); if (c) set("compradorId", c.compradorId); set("contratoExcedente", ""); setRespondido(false); }} className="input">

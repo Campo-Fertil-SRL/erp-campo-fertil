@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.70.0 — Conexión con ARCA para traer la carta de porte por CTG (2026-11-25)
+- **Configuración → ARCA** (FB-285): por cada razón social con CUIT (Campo Fértil SRL, Jorge Neifer…) se genera el pedido de certificado, se descarga para subirlo en ARCA, se sube el certificado que devuelve ARCA y se prueba la conexión. La pantalla tiene el paso a paso. La clave privada queda solo en el servidor (carpeta de archivos), nunca en GitHub ni en la base.
+- **«Traer de ARCA»** en Planta → Ingreso (para los directos del campo al comprador) y en Planta → Egreso: con el CTG consulta la carta de porte en ARCA y completa lo que está vacío: fecha, cereal, titular / productor, comprador, kilos declarados (bruto − tara de origen), kilos descargados (cuando el comprador confirmó la descarga), transporte, chofer, patentes, destino, km y N° de carta de porte. Lo que ya estaba cargado no se pisa: se muestran las diferencias. También muestra el estado en ARCA (activa, confirmada, anulada…) y avisa si el titular o el comprador no están cargados como clientes con ese CUIT.
+- Se consulta con la razón social predeterminada y, si ARCA no la devuelve, con las demás que estén conectadas. Es solo consulta: el sistema no emite ni modifica cartas de porte.
+- Sin migraciones ni dependencias nuevas.
+
 ## v0.69.0 — Caja de la oficina con egresos imputados (2026-11-25)
 - **Cuenta corriente de la caja** (FB-282): en Tesorería → la caja (o cualquier cuenta), además del extracto con saldo, hay dos cuadros: **Sacar plata** e **Ingresar plata**.
 - **Sacar plata imputándola en el mismo paso**: se elige a qué va: **Adelanto a un chofer** (queda como adelanto en la cuenta corriente del chofer, para descontarlo en su orden de pago), **Gasto de un equipo** (queda como gasto del camión o equipo, con tipo de gasto, proveedor y factura opcionales; suma al resultado de camiones) u **Otro gasto** (categoría y centro de costo, como siempre).
