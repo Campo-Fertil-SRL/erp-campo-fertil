@@ -416,7 +416,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-11-26 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.70.1, v0.71.0, v0.72.0 y v0.73.0 (merge PR #85 a #88) |
 | 2026-11-26 | — | — | 0 h 25 m | Interactivo | Corrección | 10 | v0.73.1: FB-293 el pase de los contratos no corría en el servidor (faltaba tsconfig.json en la imagen) |
 | 2026-11-26 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.73.1 (merge PR #89) |
-| 2026-11-26 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.73.2: FB-294 resultado operativo e indicadores destacados en el PDF / Excel de rentabilidad de flota |
+| 2026-11-26 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.73.2: FB-294 resultado operativo e indicadores destacados; PDF con el total y una hoja por camión |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

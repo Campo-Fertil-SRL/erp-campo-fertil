@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { crearXlsx } from "@/lib/xlsx";
-import { reporteAPdf } from "@/lib/reportes/salida";
+import { reporteAPdfSecciones } from "@/lib/reportes/salida";
+import { estadoPorNivel } from "@/lib/rentabilidadFlota/agregados";
 import { textoCelda } from "@/lib/reportes/celdas";
 import type { ResultadoReporte } from "@/lib/reportes/catalogo";
 import { datosConsulta, etiquetaMes, leerConsulta } from "@/lib/rentabilidadFlota/consulta";
@@ -25,7 +26,15 @@ export async function GET(req: Request) {
   const nombre = `rentabilidad-flota-${c.vista}-${c.desde}-${c.hasta}`;
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "rentabilidad-flota", despues: { vista: c.vista, formato: sp.formato, desde: c.desde, hasta: c.hasta } });
   if (sp.formato === "pdf") {
-    const pdf = await reporteAPdf(titulo, subtitulo, r);
+    // FB-294: el estado de resultados total y, después, el mismo cuadro para cada camión (o acoplado / conjunto), una hoja
+    // por cada uno. Si ya se eligió uno solo, solo ese.
+    const secciones = [{ subtitulo, r }];
+    if (c.vista === "estado" && !(c.fila && c.nivel !== "flota")) {
+      const nivel = c.nivel === "flota" ? "camion" : c.nivel;
+      const claves = estadoPorNivel(d.meses, nivel, d.cat, c.f).filas.map((x) => x.clave).sort((a, b) => d.nombreFila(a).localeCompare(d.nombreFila(b)));
+      for (const clave of claves) secciones.push({ subtitulo: `${d.nombreFila(clave)} · ${etiquetaMes(c.desde)} a ${etiquetaMes(c.hasta)}`, r: tablaEstado({ ...c, nivel, fila: clave }, d) });
+    }
+    const pdf = await reporteAPdfSecciones(titulo, secciones);
     return new NextResponse(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${nombre}.pdf"` } });
   }
   // Excel: números como números (se pueden sumar); fechas como AAAA-MM-DD
