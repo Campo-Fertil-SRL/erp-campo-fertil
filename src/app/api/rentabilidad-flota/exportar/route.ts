@@ -6,6 +6,7 @@ import { auditar } from "@/lib/auditoria";
 import { crearXlsx } from "@/lib/xlsx";
 import { reporteAPdfSecciones } from "@/lib/reportes/salida";
 import { estadoPorNivel } from "@/lib/rentabilidadFlota/agregados";
+import { prisma } from "@/lib/db";
 import { textoCelda } from "@/lib/reportes/celdas";
 import type { ResultadoReporte } from "@/lib/reportes/catalogo";
 import { datosConsulta, etiquetaMes, leerConsulta } from "@/lib/rentabilidadFlota/consulta";
@@ -32,7 +33,21 @@ export async function GET(req: Request) {
     if (c.vista === "estado" && !(c.fila && c.nivel !== "flota")) {
       const nivel = c.nivel === "flota" ? "camion" : c.nivel;
       const claves = estadoPorNivel(d.meses, nivel, d.cat, c.f).filas.map((x) => x.clave).sort((a, b) => d.nombreFila(a).localeCompare(d.nombreFila(b)));
-      for (const clave of claves) secciones.push({ subtitulo: `${d.nombreFila(clave)} · ${etiquetaMes(c.desde)} a ${etiquetaMes(c.hasta)}`, r: tablaEstado({ ...c, nivel, fila: clave }, d) });
+      // Choferes que hicieron viajes con ese equipo en el rango de fechas del informe (para el encabezado de cada hoja)
+      const [ay, am] = c.hasta.split("-").map(Number);
+      const viajes = await prisma.viaje.findMany({
+        where: { estado: { not: "CANCELADO" }, choferId: { not: null }, fecha: { gte: new Date(`${c.desde}-01T00:00:00Z`), lt: new Date(Date.UTC(ay, am, 1)) } },
+        select: { camionId: true, acopladoId: true, chofer: { select: { apellido: true, nombre: true } } },
+      });
+      const choferes = (clave: string) => {
+        const [t, a] = clave.includes("|") ? clave.split("|").map((x) => Number(x) || null) : nivel === "acoplado" ? [null, Number(clave)] : [Number(clave), null];
+        const ns = viajes.filter((v) => (t === null || v.camionId === t) && (a === null || v.acopladoId === a) && (t !== null || a !== null)).map((v) => `${v.chofer!.apellido}, ${v.chofer!.nombre}`);
+        return [...new Set(ns)].sort();
+      };
+      for (const clave of claves) {
+        const ch = choferes(clave);
+        secciones.push({ subtitulo: `${d.nombreFila(clave)} · Chofer${ch.length > 1 ? "es" : ""}: ${ch.length ? ch.join(", ") : "sin viajes en el período"} · ${etiquetaMes(c.desde)} a ${etiquetaMes(c.hasta)}`, r: tablaEstado({ ...c, nivel, fila: clave }, d) });
+      }
     }
     const pdf = await reporteAPdfSecciones(titulo, secciones);
     return new NextResponse(new Uint8Array(pdf), { headers: { "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${nombre}.pdf"` } });
