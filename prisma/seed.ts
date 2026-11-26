@@ -165,8 +165,9 @@ async function main() {
   // FB-289: los egresos sin contrato dejan de aplicarse solos. Una sola vez, a los que hoy figuran aplicados se les graba
   // el contrato, para que los saldos no cambien. Si falla, se avisa y el sistema arranca igual (se reintenta la próxima vez).
   try {
-    const { paseAplicacionManualUnaVez } = await import("../src/lib/planta/contratos");
+    const { paseAplicacionManualUnaVez, revalorizarCosechas } = await import("../src/lib/planta/contratos");
     const r = await paseAplicacionManualUnaVez();
+    if (r) await revalorizarCosechas(); // FB-293: la cosecha se valoriza otra vez con las entregas ya aplicadas
     if (r) console.log(`Pase a aplicación manual de egresos: ${r.creadas} aplicación(es) guardadas${r.diferencias.length ? `; revisar contratos: ${r.diferencias.map((x) => x.contrato).join(", ")}` : ""}`);
   } catch (e) {
     console.error("AVISO: no se pudo hacer el pase a aplicación manual de egresos (se reintenta en el próximo arranque):", e);

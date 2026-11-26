@@ -18,7 +18,8 @@ RUN --mount=type=cache,target=/app/.next/cache npx prisma generate && npx next b
 FROM base AS runner
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 STORAGE_DIR=/app/storage
 RUN addgroup -S erp && adduser -S erp -G erp && mkdir -p /app/storage && chown erp:erp /app/storage
-COPY --from=build --chown=erp:erp /app/package.json /app/package-lock.json /app/prisma.config.ts /app/next.config.ts ./
+# tsconfig.json: el seed (tsx) lo necesita para resolver los «@/…» de src/lib (FB-293)
+COPY --from=build --chown=erp:erp /app/package.json /app/package-lock.json /app/prisma.config.ts /app/next.config.ts /app/tsconfig.json ./
 COPY --from=build --chown=erp:erp /app/node_modules ./node_modules
 COPY --from=build --chown=erp:erp /app/.next ./.next
 COPY --from=build --chown=erp:erp /app/public ./public
