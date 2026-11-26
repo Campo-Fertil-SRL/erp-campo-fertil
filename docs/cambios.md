@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.73.1 — Corrección: el pase de los contratos no corría en el servidor (2026-11-26)
+- **Corrección** (FB-293): al actualizar a la 0.72/0.73, el pase que guarda cómo estaba aplicado cada egreso a los contratos falló en el servidor («Cannot find module '@/generated/prisma/client'»): a la imagen le faltaba `tsconfig.json`, que el arranque necesita. Mientras tanto los contratos se veían sin entregas aplicadas (no se perdió ningún dato). Ahora la imagen lo incluye y el pase corre en el próximo arranque (solo para los egresos que todavía no tienen aplicaciones); después se vuelve a valorizar la cosecha.
+
 ## v0.73.0 — Parte diario: encargado general de todos los campos (2026-11-26)
 - **Encargado general** (FB-292): permiso nuevo «Parte diario de hacienda de todos los campos (encargado general)». Quien lo tiene ve y manda el parte (y avisa traslados) de **todos los campos ganaderos**; sus campos asignados aparecen primero. Los demás encargados siguen viendo y cargando **solo los campos que tienen asignados**.
 - Al actualizar, una sola vez, el permiso se le da al usuario «ENCARGADOCAMPO» (por nombre o por email). Después se maneja desde Usuarios → (el usuario) → Permisos → Ganadería. No lo tiene ningún rol de entrada (salvo Administrador).
