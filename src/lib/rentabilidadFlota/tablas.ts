@@ -56,7 +56,12 @@ export function tablaEstado(c: Consulta, d: Datos): ResultadoReporte & { general
     ...(filtraPorViaje(c.f) ? ["Con filtro de chofer, cliente, tipo de viaje o zona se muestran solo los importes de esos viajes (los costos fijos y la depreciación no son de un viaje)."] : []),
     ...(c.nivel === "conjunto" ? ["Conjunto: los importes de cada viaje van al conjunto con que se hizo; los del equipo que no son de un viaje se reparten entre sus conjuntos del mes según los días de asociación."] : []),
   ];
-  return { columnas, filas, notas, generales };
+  // FB-294: el resultado operativo (y el de después de generales) y el título de los indicadores, destacados
+  const estilos = filas.map((f) => {
+    const t = String(f[0]);
+    return /^RESULTADO|después de generales/.test(t) ? "resultado" as const : t === "INDICADORES" ? "bloque" as const : /^[A-D]\. /.test(t) ? "seccion" as const : /^Total /.test(t) ? "total" as const : null;
+  });
+  return { columnas, filas, notas, generales, estilos };
 }
 
 /** Una fila por equipo (o conjunto) del nivel elegido, de mayor a menor resultado. */

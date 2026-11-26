@@ -19,10 +19,30 @@ export function reporteACsv(r: ResultadoReporte): string {
 
 /** PDF apaisado con encabezado de la empresa, filtros aplicados, tabla (con cortes de página) y totales. */
 export async function reporteAPdf(titulo: string, subtitulo: string, r: ResultadoReporte): Promise<Buffer> {
+  return reporteAPdfSecciones(titulo, [{ subtitulo, r }]);
+}
+
+/** FB-294: varias tablas en un mismo PDF (ej. la flota y después cada camión), cada una desde una hoja nueva. */
+export async function reporteAPdfSecciones(titulo: string, secciones: { subtitulo: string; r: ResultadoReporte }[]): Promise<Buffer> {
   const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 30, bufferPages: true, info: { Title: titulo } });
   const partes: Buffer[] = [];
   doc.on("data", (c: Buffer) => partes.push(c));
   const fin = new Promise<Buffer>((ok) => doc.on("end", () => ok(Buffer.concat(partes))));
+  secciones.forEach(({ subtitulo, r }, n) => { if (n > 0) doc.addPage(); dibujarTabla(doc, titulo, subtitulo, r); });
+  const t = (v: string) => v.replace(/→/g, ">").replace(/[−–—]/g, "-").replace(/[“”]/g, '"').replace(/·/g, "-");
+  // Pie con número de página
+  const H = doc.page.height, izq = 30, ancho = doc.page.width - 60;
+  const rango = doc.bufferedPageRange();
+  for (let i = 0; i < rango.count; i++) {
+    doc.switchToPage(rango.start + i);
+    doc.page.margins.bottom = 0; // el pie va debajo del margen: sin esto pdfkit agregaría una hoja
+    doc.font("Helvetica").fontSize(7).fillColor("#888").text(`Campo Fértil - ${t(titulo)} - página ${i + 1} de ${rango.count}`, izq, H - 22, { width: ancho, align: "center", lineBreak: false });
+  }
+  doc.end();
+  return fin;
+}
+
+function dibujarTabla(doc: PDFKit.PDFDocument, titulo: string, subtitulo: string, r: ResultadoReporte) {
   const verde = "#2d4505", naranja = "#ff6600";
   // Helvetica (WinAnsi) no tiene algunos signos: se reemplazan por equivalentes.
   const t = (v: string) => v.replace(/→/g, ">").replace(/[−–—]/g, "-").replace(/[“”]/g, '"').replace(/·/g, "-");
@@ -69,17 +89,18 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
   encabezado();
   filaTitulos();
   if (!r.filas.length) doc.font("Helvetica").fontSize(9).fillColor("#666").text("Sin datos para los filtros elegidos.", izq, doc.y + 6);
-  r.filas.forEach((f, k) => fila(f.map((v, i) => t(textoCelda(v, r.columnas[i]))), { fondo: k % 2 ? "#f7f7f7" : undefined }));
+  r.filas.forEach((f, k) => {
+    const est = r.estilos?.[k] ?? null; // FB-294
+    const vals = f.map((v, i) => t(textoCelda(v, r.columnas[i])));
+    if (est === "bloque") { doc.y += 6; fila(vals, { negrita: true, fondo: "#c9dfb3" }); return; }
+    if (est === "resultado") {
+      doc.moveTo(izq, doc.y - 1).lineTo(der, doc.y - 1).strokeColor(verde).lineWidth(1).stroke();
+      fila(vals, { negrita: true, fondo: "#dcebc9" });
+      return;
+    }
+    fila(vals, { negrita: est === "seccion" || est === "total", fondo: est === "total" ? "#eef3e8" : k % 2 ? "#f7f7f7" : undefined });
+  });
   if (r.totales) fila(r.totales.map((v, i) => (v === null ? "" : t(textoCelda(v, r.columnas[i])))), { negrita: true, fondo: "#e7f1dd" });
   if (r.notas?.length) doc.moveDown(0.6).font("Helvetica").fontSize(7.5).fillColor("#555").text(t(r.notas.join("  ")), izq, doc.y, { width: ancho });
 
-  // Pie con número de página
-  const rango = doc.bufferedPageRange();
-  for (let i = 0; i < rango.count; i++) {
-    doc.switchToPage(rango.start + i);
-    doc.page.margins.bottom = 0; // el pie va debajo del margen: sin esto pdfkit agregaría una hoja
-    doc.font("Helvetica").fontSize(7).fillColor("#888").text(`Campo Fértil - ${t(titulo)} - página ${i + 1} de ${rango.count}`, izq, H - 22, { width: ancho, align: "center", lineBreak: false });
-  }
-  doc.end();
-  return fin;
 }
