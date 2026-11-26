@@ -17,7 +17,10 @@ import { camposConSuperficieRepetida } from "../agro/superficies";
 export type TipoColumna = "texto" | "numero" | "pesos" | "fecha" | "toneladas" | "porcentaje";
 export interface Columna { titulo: string; tipo?: TipoColumna }
 export type Celda = string | number | Date | null;
-export interface ResultadoReporte { columnas: Columna[]; filas: Celda[][]; totales?: Celda[]; notas?: string[] }
+/** FB-294: cómo se destaca cada fila en el PDF / Excel: resultado (fondo y línea arriba), bloque (título de un bloque, ej.
+ * INDICADORES), sección (A., B., …) o total. */
+export type EstiloFila = "resultado" | "bloque" | "seccion" | "total";
+export interface ResultadoReporte { columnas: Columna[]; filas: Celda[][]; totales?: Celda[]; notas?: string[]; estilos?: (EstiloFila | null)[] }
 
 export type FiltroId = "periodo" | "fecha" | "agronomo" | "campania" | "campo" | "lote" | "cultivo" | "cliente" | "proveedor" | "camion" | "chofer" | "viaje";
 export interface Filtros { desde: Date; hasta: Date; fecha?: Date; agronomo?: number; campania?: number; campo?: number; lote?: number; cultivo?: number; cliente?: number; proveedor?: number; camion?: number; chofer?: number; viaje?: number }

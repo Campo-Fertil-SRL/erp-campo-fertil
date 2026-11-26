@@ -31,6 +31,8 @@ export async function GET(req: Request) {
   // Excel: números como números (se pueden sumar); fechas como AAAA-MM-DD
   const celda = (v: ResultadoReporte["filas"][number][number]) => (v instanceof Date ? v.toISOString().slice(0, 10) : v);
   const filas = [r.columnas.map((x) => x.titulo), ...r.filas.map((f) => f.map(celda)), ...(r.totales ? [r.totales.map(celda)] : []), [], [titulo], [subtitulo], ...(r.notas ?? []).map((x) => [x])];
-  const xlsx = crearXlsx([{ nombre: TITULO_VISTA[c.vista].slice(0, 31), filas, titulos: true, anchos: r.columnas.map((col, i) => Math.min(48, Math.max(10, col.titulo.length + 2, ...r.filas.slice(0, 200).map((f) => textoCelda(f[i], col).length + 2)))) }]);
+  // FB-294: el resultado operativo y el título de los indicadores, resaltados también en el Excel
+  const destacar = new Set((r.estilos ?? []).flatMap((e, k) => (e === "resultado" || e === "bloque" ? [k + 1] : [])));
+  const xlsx = crearXlsx([{ nombre: TITULO_VISTA[c.vista].slice(0, 31), filas, titulos: true, destacar, anchos: r.columnas.map((col, i) => Math.min(48, Math.max(10, col.titulo.length + 2, ...r.filas.slice(0, 200).map((f) => textoCelda(f[i], col).length + 2)))) }]);
   return new NextResponse(new Uint8Array(xlsx), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${nombre}.xlsx"` } });
 }

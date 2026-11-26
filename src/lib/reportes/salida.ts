@@ -69,7 +69,17 @@ export async function reporteAPdf(titulo: string, subtitulo: string, r: Resultad
   encabezado();
   filaTitulos();
   if (!r.filas.length) doc.font("Helvetica").fontSize(9).fillColor("#666").text("Sin datos para los filtros elegidos.", izq, doc.y + 6);
-  r.filas.forEach((f, k) => fila(f.map((v, i) => t(textoCelda(v, r.columnas[i]))), { fondo: k % 2 ? "#f7f7f7" : undefined }));
+  r.filas.forEach((f, k) => {
+    const est = r.estilos?.[k] ?? null; // FB-294
+    const vals = f.map((v, i) => t(textoCelda(v, r.columnas[i])));
+    if (est === "bloque") { doc.y += 6; fila(vals, { negrita: true, fondo: "#c9dfb3" }); return; }
+    if (est === "resultado") {
+      doc.moveTo(izq, doc.y - 1).lineTo(der, doc.y - 1).strokeColor(verde).lineWidth(1).stroke();
+      fila(vals, { negrita: true, fondo: "#dcebc9" });
+      return;
+    }
+    fila(vals, { negrita: est === "seccion" || est === "total", fondo: est === "total" ? "#eef3e8" : k % 2 ? "#f7f7f7" : undefined });
+  });
   if (r.totales) fila(r.totales.map((v, i) => (v === null ? "" : t(textoCelda(v, r.columnas[i])))), { negrita: true, fondo: "#e7f1dd" });
   if (r.notas?.length) doc.moveDown(0.6).font("Helvetica").fontSize(7.5).fillColor("#555").text(t(r.notas.join("  ")), izq, doc.y, { width: ancho });
 
