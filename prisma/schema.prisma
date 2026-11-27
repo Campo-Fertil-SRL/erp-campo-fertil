@@ -2588,6 +2588,7 @@ model ParteHacienda {
   enfermos       Int      @default(0)
   faltantes      Int      @default(0)
   vacunados      Int      @default(0) // FB-240
+  movidos        Int      @default(0) // FB-298: animales movidos entre campos (informativo, no cambia el stock)
   /// FB-240: por categoría (VACA, TORO, TERNERO, TERNERA, NOVILLO) de muertos, enfermos, faltantes y vacunados:
   /// { "muertos": { "VACA": 1 }, ... }. Los totales de arriba son la suma.
   detalle        Json?

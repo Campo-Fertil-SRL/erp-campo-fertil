@@ -43,7 +43,7 @@ export async function guardarParte(x: EntradaParte, usuarioId: number, ahora = n
   const campo = await prisma.campo.findFirst({ where: { id: x.campoId, activo: true, ...(todos ? {} : { encargadoId: usuarioId }), ...conGanado(x.fecha) } });
   if (!campo) return { ok: false, error: "Ese campo no está a tu cargo" };
   const num = (v: string | undefined) => { const t = (v ?? "").trim() || "0"; return /^\d{1,4}$/.test(t) ? Number(t) : null; };
-  const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0 };
+  const n: Record<Cantidad, number> = { nacidos: 0, muertos: 0, enfermos: 0, faltantes: 0, vacunados: 0, movidos: 0 };
   const detalle: Detalle = {};
   for (const k of CON_CATEGORIA) for (const c of k === "nacidos" ? CATEGORIAS_NACIDOS : CATEGORIAS_HACIENDA) {
     const v = num(x.categorias?.[campoCategoria(k, c)]);
@@ -97,7 +97,7 @@ export const camposGanaderosEn = (desde: string, hasta: string) =>
   });
 
 // ───────── FB-246: qué se cambió al corregir un parte ─────────
-const NOMBRE_CANT: Record<Cantidad, string> = { nacidos: "Nacieron", muertos: "Murieron", enfermos: "Enfermos", faltantes: "Faltan", vacunados: "Vacunados" };
+const NOMBRE_CANT: Record<Cantidad, string> = { nacidos: "Nacieron", muertos: "Murieron", enfermos: "Enfermos", faltantes: "Faltan", vacunados: "Vacunados", movidos: "Movidos entre campos" };
 type FotoParte = Partial<Record<Cantidad, number>> & { detalle?: Detalle | null; conteo?: Record<string, number> | null; observaciones?: string | null };
 
 /** Diferencias entre dos versiones de un parte, en palabras: «Murieron · vaca: 1 → 2», «Otra cosa: “—” → “Se cortó el alambre”». */

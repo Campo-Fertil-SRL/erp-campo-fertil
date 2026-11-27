@@ -6,9 +6,9 @@ import { guardarMovimientoAccion, type EstadoMov } from "./acciones";
 const TIPOS = [["STOCK_INICIAL", "Stock inicial"], ["COMPRA", "Compra"], ["VENTA", "Venta"], ["TRASLADO", "Traslado a otro campo"]] as const;
 
 /** FB-247: alta de stock inicial, compra, venta o traslado (cantidades por categoría). */
-export function FormMovimiento({ campos, campoId, hoy }: { campos: { id: number; nombre: string }[]; campoId?: number; hoy: string }) {
+export function FormMovimiento({ campos, campoId, hoy, tipoInicial, fechaInicial }: { campos: { id: number; nombre: string }[]; campoId?: number; hoy: string; tipoInicial?: string; fechaInicial?: string }) {
   const [estado, enviar, pend] = useActionState<EstadoMov, FormData>(guardarMovimientoAccion, undefined);
-  const [tipo, setTipo] = useState("STOCK_INICIAL");
+  const [tipo, setTipo] = useState(tipoInicial && TIPOS.some(([k]) => k === tipoInicial) ? tipoInicial : "STOCK_INICIAL");
   const [origen, setOrigen] = useState(campoId ? String(campoId) : "");
   return (
     <form action={enviar} key={estado?.ok ? Date.now() : "f"} className="space-y-3">
@@ -26,7 +26,7 @@ export function FormMovimiento({ campos, campoId, hoy }: { campos: { id: number;
             <select name="campoDestinoId" required className="input w-auto"><option value="">Elegí…</option>{campos.filter((c) => String(c.id) !== origen).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
           </label>
         )}
-        <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} max={hoy} required className="input w-auto" /></label>
+        <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={fechaInicial && fechaInicial <= hoy ? fechaInicial : hoy} max={hoy} required className="input w-auto" /></label>
       </div>
       {tipo === "STOCK_INICIAL" && <p className="text-xs text-gray-600">Cuántos animales hay en el campo ese día (de cada categoría). Desde ahí el sistema va calculando el stock con los partes y los movimientos.</p>}
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">

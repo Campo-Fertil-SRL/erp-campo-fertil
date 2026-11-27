@@ -9,6 +9,8 @@ const PREGUNTAS = [
   { k: "muertos", marca: "💀", texto: "¿MURIERON?", cats: CATEGORIAS_HACIENDA, color: "border-gray-400 bg-gray-100" },
   { k: "enfermos", marca: "🤒", texto: "¿HAY ENFERMOS?", cats: CATEGORIAS_HACIENDA, color: "border-amber-300 bg-amber-50" },
   { k: "vacunados", marca: "💉", texto: "¿VACUNARON?", cats: CATEGORIAS_HACIENDA, color: "border-sky-300 bg-sky-50" },
+  // FB-298: movimientos entre campos (solo cuántos de cada tipo)
+  { k: "movidos", marca: "🚚", texto: "¿HUBO MOVIMIENTO ENTRE CAMPOS?", cats: CATEGORIAS_HACIENDA, color: "border-orange-300 bg-orange-50" },
 ] as const;
 type K = (typeof PREGUNTAS)[number]["k"];
 
@@ -38,7 +40,7 @@ const Lista = ({ cats, valores, set, prefijo, etiqueta }: { cats: readonly strin
 /**
  * FB-239/240/247/248: parte de hacienda para gente que casi no lee. 1) Conteo: cuántos hay de cada categoría (arranca
  * con lo que calcula el sistema). 2) Preguntas con SÍ / NO: nacieron (ternero / ternera), murieron, enfermos y
- * vacunados (la lista completa). Hasta contestar todo no se puede mandar.
+ * vacunados y movimiento entre campos (la lista completa). Hasta contestar todo no se puede mandar.
  */
 export function FormParte({ campoId, fecha, inicial, stockPrevio, sinClasificar }: {
   campoId: number; fecha: string; inicial: { nacidos: number; detalle: Detalle; conteo: Record<string, number> | null; observaciones?: string };

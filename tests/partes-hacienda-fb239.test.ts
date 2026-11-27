@@ -66,6 +66,14 @@ describe("FB-239: parte diario de hacienda", () => {
     expect([textoDetalle(p.detalle, "muertos"), textoDetalle(p.detalle, "vacunados"), textoDetalle(p.detalle, "faltantes")]).toEqual(["2 vaca · 1 ternero", "30 vaquillita · 15 torito tej", ""]);
   });
 
+  it("FB-298: movidos entre campos por categoría (solo informa; no cambia el stock) y se ve al corregir", async () => {
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-20", categorias: { "movidos__VACA": "12", "movidos__TORO": "1" } }, enc, AHORA)).toEqual({ ok: true });
+    const p = await prisma.parteHacienda.findFirstOrThrow();
+    expect([p.movidos, textoDetalle(p.detalle, "movidos")]).toEqual([13, "12 vaca · 1 toro"]);
+    expect(await prisma.movimientoHacienda.count()).toBe(0);
+    expect(cambiosParte({ movidos: 13, detalle: { movidos: { VACA: 12, TORO: 1 } } }, { movidos: 10, detalle: { movidos: { VACA: 10 } } })).toEqual(["Movidos entre campos · vaca: 12 → 10", "Movidos entre campos · toro: 1 → 0"]);
+  });
+
   it("FB-241: el encargado sin mail entra con un nombre de usuario", async () => {
     const rol = await prisma.rol.findUniqueOrThrow({ where: { codigo: "ENCARGADO_CAMPO" } });
     const admin = await adminId();
