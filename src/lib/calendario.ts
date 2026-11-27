@@ -6,6 +6,7 @@ import { auditar } from "./auditoria";
 import { tienePermiso } from "./auth-core";
 import { ultimosPorServicio } from "./flota/mantenimiento";
 import { CATEGORIA_A_SLUG } from "./flota/estados";
+import { separarEmails } from "./mail";
 
 export interface ItemCalendario {
   dia: string; // AAAA-MM-DD
@@ -21,7 +22,42 @@ export interface ItemCalendario {
   importe?: number | null;
   moneda?: "ARS" | "USD";
   pagado?: boolean;
+  /** FB-297: si el evento se repite (texto: «cada mes», …) y si avisa por mail */
+  repite?: string | null;
+  aviso?: string | null;
 }
+
+// ── FB-297: repetición ──
+export const REPETICIONES = { SEMANAL: "cada semana", MENSUAL: "cada mes", ANUAL: "cada año" } as const;
+export type Repeticion = keyof typeof REPETICIONES;
+const DIA = 86400000;
+const finDeMes = (a: number, m: number) => new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
+/** La n-ésima fecha de un evento (n = 0 es la original). Mensual/anual: si el día no existe en ese mes, el último. */
+export function enesimaFecha(base: Date, rep: Repeticion, n: number) {
+  if (rep === "SEMANAL") return new Date(base.getTime() + n * 7 * DIA);
+  const a = base.getUTCFullYear(), m = base.getUTCMonth(), d = base.getUTCDate();
+  const ma = rep === "MENSUAL" ? m + n : m, aa = rep === "ANUAL" ? a + n : a;
+  const x = new Date(Date.UTC(aa, ma, 1));
+  return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), Math.min(d, finDeMes(x.getUTCFullYear(), x.getUTCMonth()))));
+}
+/** Fechas del evento dentro de [desde, hasta). */
+export function fechasEvento(e: { fecha: Date; repetir: string | null; repetirHasta: Date | null }, desde: Date, hasta: Date): Date[] {
+  const rep = e.repetir && e.repetir in REPETICIONES ? (e.repetir as Repeticion) : null;
+  if (!rep) return e.fecha >= desde && e.fecha < hasta ? [e.fecha] : [];
+  const fin = e.repetirHasta && e.repetirHasta.getTime() + DIA < hasta.getTime() ? new Date(e.repetirHasta.getTime() + DIA) : hasta;
+  const out: Date[] = [];
+  // Salto directo cerca de «desde» para no recorrer años de repeticiones
+  let n = Math.max(0, rep === "SEMANAL" ? Math.floor((desde.getTime() - e.fecha.getTime()) / (7 * DIA)) - 1
+    : rep === "MENSUAL" ? (desde.getUTCFullYear() - e.fecha.getUTCFullYear()) * 12 + desde.getUTCMonth() - e.fecha.getUTCMonth() - 1
+    : desde.getUTCFullYear() - e.fecha.getUTCFullYear() - 1);
+  for (let i = 0; i < 1000; i++, n++) {
+    const f = enesimaFecha(e.fecha, rep, n);
+    if (f >= fin) break;
+    if (f >= desde) out.push(f);
+  }
+  return out;
+}
+export const textoAviso = (dias: number | null | undefined) => (dias == null ? null : dias === 0 ? "aviso por mail el mismo día" : `aviso por mail ${dias} día${dias > 1 ? "s" : ""} antes`);
 
 /** FB-296: total por pagar (lo que tiene importe y no está pagado), en pesos y en dólares. */
 export function porPagar(items: ItemCalendario[]) {
@@ -51,8 +87,16 @@ export async function itemsDelMes(mes: string, u: U, hoy = new Date()): Promise<
   const puede = (p: string) => tienePermiso(u, p);
 
   tareas.push((async () => {
-    for (const e of await prisma.eventoCalendario.findMany({ where: { anulado: false, fecha: enMes }, orderBy: [{ fecha: "asc" }, { hora: "asc" }, { id: "asc" }] }))
-      items.push({ dia: iso(e.fecha), tipo: "EVENTO", origen: e.importe ? "Pago" : "Evento", titulo: e.titulo, detalle: e.descripcion, hora: e.hora, eventoId: e.id, vencido: !!e.importe && !e.pagado && iso(e.fecha) < hoyIso, importe: e.importe ? Number(e.importe) : null, moneda: e.moneda === "USD" ? "USD" : "ARS", pagado: e.pagado });
+    // FB-297: los que se repiten aparecen en cada fecha; el «pagado» de cada fecha está en ocurrencias_evento
+    const eventos = await prisma.eventoCalendario.findMany({
+      where: { anulado: false, OR: [{ fecha: enMes }, { repetir: { not: null }, fecha: { lt: hasta }, OR: [{ repetirHasta: null }, { repetirHasta: { gte: desde } }] }] },
+      include: { ocurrencias: { where: { fecha: enMes } } }, orderBy: [{ fecha: "asc" }, { hora: "asc" }, { id: "asc" }],
+    });
+    for (const e of eventos) for (const f of fechasEvento(e, desde, hasta)) {
+      const pagado = e.repetir ? !!e.ocurrencias.find((o) => o.fecha.getTime() === f.getTime())?.pagado : e.pagado;
+      items.push({ dia: iso(f), tipo: "EVENTO", origen: e.importe ? "Pago" : "Evento", titulo: e.titulo, detalle: e.descripcion, hora: e.hora, eventoId: e.id, vencido: !!e.importe && !pagado && iso(f) < hoyIso, importe: e.importe ? Number(e.importe) : null, moneda: e.moneda === "USD" ? "USD" : "ARS", pagado,
+        repite: e.repetir ? REPETICIONES[e.repetir as Repeticion] ?? null : null, aviso: textoAviso(e.avisoDias) });
+    }
   })());
   if (puede("documentacion.ver")) tareas.push((async () => {
     // Solo el documento más reciente de cada tipo por equipo / chofer (renovar = cargar uno nuevo)
@@ -95,7 +139,7 @@ export async function itemsDelMes(mes: string, u: U, hoy = new Date()): Promise<
   return items.sort((a, b) => a.dia.localeCompare(b.dia) || (a.tipo === b.tipo ? 0 : a.tipo === "EVENTO" ? -1 : 1) || (a.hora ?? "").localeCompare(b.hora ?? "") || a.titulo.localeCompare(b.titulo));
 }
 
-export interface EntradaEvento { fecha?: string; hora?: string; titulo?: string; descripcion?: string; importe?: string; moneda?: string; pagado?: string }
+export interface EntradaEvento { fecha?: string; hora?: string; titulo?: string; descripcion?: string; importe?: string; moneda?: string; pagado?: string; repetir?: string; repetirHasta?: string; avisoDias?: string; avisoEmails?: string }
 
 function validar(x: EntradaEvento) {
   const errores: Record<string, string> = {};
@@ -109,8 +153,20 @@ function validar(x: EntradaEvento) {
   const impTxt = (x.importe ?? "").trim();
   const imp = impTxt ? parsearNumero(impTxt) : null;
   if (impTxt && (!imp || imp === "NaN" || Number(imp) <= 0 || Number(imp) > 1e13)) errores.importe = "Importe inválido";
-  return { errores, datos: { fecha: new Date(`${x.fecha}T00:00:00Z`), hora: hora || null, titulo, descripcion: (x.descripcion ?? "").trim().slice(0, 1000) || null,
-    importe: impTxt && imp && imp !== "NaN" ? imp : null, moneda: x.moneda === "USD" ? "USD" : "ARS", pagado: !!impTxt && (x.pagado === "1" || x.pagado === "on") } };
+  // FB-297: repetición y aviso por mail
+  const repetir = x.repetir && x.repetir in REPETICIONES ? x.repetir : null;
+  const hastaTxt = repetir ? (x.repetirHasta ?? "").trim() : "";
+  const repetirHasta = hastaTxt ? new Date(`${hastaTxt}T00:00:00Z`) : null;
+  if (hastaTxt && (!/^\d{4}-\d{2}-\d{2}$/.test(hastaTxt) || Number.isNaN(repetirHasta!.getTime()))) errores.repetirHasta = "Fecha «hasta» inválida";
+  else if (repetirHasta && !errores.fecha && repetirHasta < new Date(`${x.fecha}T00:00:00Z`)) errores.repetirHasta = "«Hasta» no puede ser antes de la fecha";
+  const diasTxt = (x.avisoDias ?? "").trim();
+  const avisoDias = diasTxt === "" ? null : Number(diasTxt);
+  if (avisoDias !== null && (!Number.isInteger(avisoDias) || avisoDias < 0 || avisoDias > 60)) errores.avisoDias = "Días de aviso inválidos (0 a 60)";
+  const mails = separarEmails(x.avisoEmails);
+  if (avisoDias !== null && mails.invalidos.length) errores.avisoEmails = `Mail inválido: ${mails.invalidos[0]}`;
+  else if (avisoDias !== null && !mails.validos.length) errores.avisoEmails = "Poné al menos un mail para el aviso";
+  return { errores, datos: { repetir, repetirHasta, avisoDias, avisoEmails: avisoDias !== null ? mails.validos.join(", ") : null, fecha: new Date(`${x.fecha}T00:00:00Z`), hora: hora || null, titulo, descripcion: (x.descripcion ?? "").trim().slice(0, 1000) || null,
+    importe: impTxt && imp && imp !== "NaN" ? imp : null, moneda: x.moneda === "USD" ? "USD" : "ARS", pagado: !repetir && !!impTxt && (x.pagado === "1" || x.pagado === "on") } };
 }
 
 export async function guardarEvento(x: EntradaEvento, id: number | null, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Record<string, string> }> {
@@ -136,11 +192,18 @@ export async function anularEvento(id: number, usuarioId: number) {
   return { ok: true as const, fecha: iso(e.fecha) };
 }
 
-/** FB-296: marcar un pago como pagado (o volverlo a pendiente). */
-export async function marcarPagado(id: number, pagado: boolean, usuarioId: number) {
+/** FB-296: marcar un pago como pagado (o volverlo a pendiente). FB-297: si se repite, solo esa fecha. */
+export async function marcarPagado(id: number, pagado: boolean, usuarioId: number, fecha?: string) {
   const e = await prisma.eventoCalendario.findUnique({ where: { id } });
   if (!e || e.anulado || !e.importe) return { ok: false as const, error: "No es un pago del calendario" };
-  await prisma.eventoCalendario.update({ where: { id }, data: { pagado } });
-  await auditar({ usuarioId, operacion: "EDITAR", modulo: "calendario", registroId: id, antes: { pagado: e.pagado }, despues: { pagado } });
-  return { ok: true as const, fecha: iso(e.fecha) };
+  if (!e.repetir) {
+    await prisma.eventoCalendario.update({ where: { id }, data: { pagado } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "calendario", registroId: id, antes: { pagado: e.pagado }, despues: { pagado } });
+    return { ok: true as const, fecha: iso(e.fecha) };
+  }
+  const f = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? new Date(`${fecha}T00:00:00Z`) : null;
+  if (!f || !fechasEvento(e, f, new Date(f.getTime() + DIA)).length) return { ok: false as const, error: "Esa fecha no corresponde a este pago" };
+  await prisma.ocurrenciaEvento.upsert({ where: { eventoId_fecha: { eventoId: id, fecha: f } }, update: { pagado }, create: { eventoId: id, fecha: f, pagado } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "calendario", registroId: id, despues: { fecha: iso(f), pagado } });
+  return { ok: true as const, fecha: iso(f) };
 }

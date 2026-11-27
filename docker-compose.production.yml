@@ -6,6 +6,7 @@ services:
     restart: always
     environment:
       APP_ENV: ${APP_ENV:-Producción}
+      ERP_DOMINIO: ${ERP_DOMINIO} # FB-297: para el link de los mails de recordatorio
     ports: !reset []
     expose:
       - "3000"

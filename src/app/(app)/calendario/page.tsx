@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { itemsDelMes, mesValido, porPagar, type ItemCalendario } from "@/lib/calendario";
+import { itemsDelMes, mesValido, porPagar, REPETICIONES, type ItemCalendario } from "@/lib/calendario";
+import { leerConfigMail } from "@/lib/mail";
 import { Aviso, Encabezado } from "@/components/ui";
 import { anularEventoAccion, guardarEventoAccion, marcarPagadoAccion } from "./acciones";
 
@@ -39,6 +40,8 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const fechaLarga = (d: string) => { const x = new Date(`${d}T12:00:00Z`); return `${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][x.getUTCDay()]} ${x.getUTCDate()} de ${MESES[x.getUTCMonth()].toLowerCase()}`; };
   const vencidos = items.filter((x) => x.tipo === "VENCIMIENTO" && x.vencido).length;
   const pagarMes = porPagar(items), pagarDia = porPagar(delDia); // FB-296
+  const mailListo = !!(await leerConfigMail()); // FB-297
+  const AVISOS = [[0, "El mismo día"], [1, "1 día antes"], [2, "2 días antes"], [3, "3 días antes"], [5, "5 días antes"], [7, "1 semana antes"], [15, "15 días antes"], [30, "30 días antes"]] as const;
 
   return (
     <>
@@ -90,11 +93,11 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
             {!delDia.length ? <p className="text-sm text-gray-500">No hay nada este día.</p> : (
               <ul className="space-y-2">{delDia.map((x, i) => (
                 <li key={i} className={`rounded border p-2 text-sm ${color(x)}`}>
-                  <div className="text-xs opacity-80">{x.origen}{x.hora ? ` · ${x.hora}` : x.tipo === "EVENTO" ? " · todo el día" : ""}{x.pagado ? " · pagado" : x.vencido ? " · venció" : ""}</div>
+                  <div className="text-xs opacity-80">{x.origen}{x.hora ? ` · ${x.hora}` : x.tipo === "EVENTO" ? " · todo el día" : ""}{x.pagado ? " · pagado" : x.vencido ? " · venció" : ""}{x.repite ? ` · se repite ${x.repite}` : ""}{x.aviso ? ` · ${x.aviso}` : ""}</div>
                   <div className="font-medium">{x.href ? <Link href={x.href} className="underline">{x.titulo}</Link> : x.titulo}</div>
                   {x.importe ? <div className="text-base font-semibold tabular-nums">{$(x.importe, x.moneda)}</div> : null}
                   {x.detalle && <div className="whitespace-pre-line text-xs">{x.detalle}</div>}
-                  {x.eventoId && x.importe && puedeEditar ? <form action={marcarPagadoAccion.bind(null, x.eventoId, !x.pagado)} className="mt-1 inline-block"><button className="mr-3 text-xs font-medium underline">{x.pagado ? "Volver a pendiente" : "Marcar pagado"}</button></form> : null}
+                  {x.eventoId && x.importe && puedeEditar ? <form action={marcarPagadoAccion.bind(null, x.eventoId, !x.pagado, x.dia)} className="mt-1 inline-block"><button className="mr-3 text-xs font-medium underline">{x.pagado ? "Volver a pendiente" : "Marcar pagado"}</button></form> : null}
                   {x.eventoId && (puedeEditar || puedeAnular) && <Link href={`/calendario?mes=${mes}&dia=${dia}&evento=${x.eventoId}#dia`} className="mt-1 inline-block text-xs underline">Editar</Link>}
                 </li>
               ))}</ul>
@@ -116,13 +119,21 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                   <label className="block flex-1"><span className="etiqueta">Importe, si es un pago (opcional)</span><input name="importe" inputMode="decimal" defaultValue={evento?.importe ? Number(evento.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 }) : ""} className="input text-right" placeholder="Ej. 1.250.000" /></label>
                   <label className="block w-24"><span className="etiqueta">Moneda</span><select name="moneda" defaultValue={evento?.moneda ?? "ARS"} className="input"><option value="ARS">$</option><option value="USD">US$</option></select></label>
                 </div>
-                {evento?.importe && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="pagado" value="1" defaultChecked={evento.pagado} className="h-4 w-4 accent-marca-600" /> Ya está pagado</label>}
+                {/* FB-297: repetición y aviso por mail */}
+                <div className="flex gap-2">
+                  <label className="block flex-1"><span className="etiqueta">Se repite</span><select name="repetir" defaultValue={evento?.repetir ?? ""} className="input"><option value="">No se repite</option>{Object.entries(REPETICIONES).map(([k, t]) => <option key={k} value={k}>{t[0].toUpperCase() + t.slice(1)}</option>)}</select></label>
+                  <label className="block w-40"><span className="etiqueta">Hasta (opcional)</span><input type="date" name="repetirHasta" defaultValue={evento?.repetirHasta ? evento.repetirHasta.toISOString().slice(0, 10) : ""} className="input" /></label>
+                </div>
+                <label className="block"><span className="etiqueta">Aviso por mail</span><select name="avisoDias" defaultValue={evento?.avisoDias ?? ""} className="input"><option value="">Sin aviso</option>{AVISOS.map(([d, t]) => <option key={d} value={d}>{t}</option>)}</select></label>
+                <label className="block"><span className="etiqueta">Mandar el aviso a (separados por coma)</span><input name="avisoEmails" defaultValue={evento?.avisoEmails ?? u.email} className="input" placeholder="mail@ejemplo.com, otro@ejemplo.com" /></label>
+                {!mailListo && <p className="text-xs text-amber-800">Para que salgan los avisos, primero hay que cargar la cuenta de mail en Configuración → Mail.</p>}
+                {evento?.importe && !evento.repetir && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="pagado" value="1" defaultChecked={evento.pagado} className="h-4 w-4 accent-marca-600" /> Ya está pagado</label>}
                 <label className="block"><span className="etiqueta">Detalle (opcional)</span><textarea name="descripcion" defaultValue={evento?.descripcion ?? ""} rows={3} className="input" /></label>
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-primario">{evento ? "Guardar" : "Agregar"}</button>
                   {evento && <Link href={`/calendario?mes=${mes}&dia=${dia}#dia`} className="btn-secundario">Cancelar</Link>}
                 </div>
-                <p className="text-xs text-gray-500">Sin hora = todo el día. Con importe queda como pago pendiente hasta que lo marques pagado. Lo ven todos los que tienen el calendario.</p>
+                <p className="text-xs text-gray-500">Sin hora = todo el día. Con importe queda como pago pendiente hasta que lo marques pagado (si se repite, cada fecha se marca por separado). Lo ven todos los que tienen el calendario.</p>
               </form>
               {evento && puedeAnular && (
                 <form action={anularEventoAccion.bind(null, evento.id)} className="mt-3 border-t border-gray-100 pt-3">

@@ -2689,19 +2689,41 @@ model AplicacionContrato {
 
 /// FB-295: evento cargado a mano en el calendario (reunión, pago, tarea…). Lo ven todos los que tienen el calendario.
 model EventoCalendario {
-  id          Int      @id @default(autoincrement())
-  fecha       DateTime @db.Date
-  hora        String? // HH:MM (vacío = todo el día)
-  titulo      String
-  descripcion String?
+  id           Int                @id @default(autoincrement())
+  fecha        DateTime           @db.Date
+  hora         String? // HH:MM (vacío = todo el día)
+  titulo       String
+  descripcion  String?
   /// FB-296: si es un pago: importe, moneda (ARS | USD) y si ya se pagó
-  importe     Decimal? @db.Decimal(16, 2)
-  moneda      String   @default("ARS")
-  pagado      Boolean  @default(false)
-  usuarioId   Int?     @map("usuario_id")
-  anulado     Boolean  @default(false)
-  creadoEn    DateTime @default(now()) @map("creado_en")
+  importe      Decimal?           @db.Decimal(16, 2)
+  moneda       String             @default("ARS")
+  pagado       Boolean            @default(false)
+  /// FB-297: repetición (SEMANAL | MENSUAL | ANUAL; vacío = no se repite) y hasta cuándo (vacío = sin fin)
+  repetir      String?
+  repetirHasta DateTime?          @map("repetir_hasta") @db.Date
+  /// FB-297: aviso por mail: cuántos días antes (vacío = sin aviso) y a qué direcciones (separadas por coma)
+  avisoDias    Int?               @map("aviso_dias")
+  avisoEmails  String?            @map("aviso_emails")
+  usuarioId    Int?               @map("usuario_id")
+  anulado      Boolean            @default(false)
+  creadoEn     DateTime           @default(now()) @map("creado_en")
+  ocurrencias  OcurrenciaEvento[]
 
   @@index([fecha])
   @@map("eventos_calendario")
+}
+
+/// FB-297: estado de cada fecha de un evento que se repite (si ese pago ya se pagó) y del aviso por mail de cada
+/// fecha (para no mandarlo dos veces).
+model OcurrenciaEvento {
+  id             Int              @id @default(autoincrement())
+  eventoId       Int              @map("evento_id")
+  evento         EventoCalendario @relation(fields: [eventoId], references: [id], onDelete: Cascade)
+  fecha          DateTime         @db.Date
+  pagado         Boolean          @default(false)
+  avisoEnviadoEn DateTime?        @map("aviso_enviado_en")
+  avisoError     String?          @map("aviso_error")
+
+  @@unique([eventoId, fecha])
+  @@map("ocurrencias_evento")
 }
