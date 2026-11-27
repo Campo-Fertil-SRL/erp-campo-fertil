@@ -56,21 +56,24 @@ export async function evolucionStock(campoId: number, hasta = hoyAr()) {
       if (m.tipo === "COMPRA") { sumar(stock, cant, 1); return paso(m.fecha, "Compra", texto(cant), n, extra); }
       if (m.tipo === "VENTA") { sumar(stock, cant, -1); return paso(m.fecha, "Venta", texto(cant), -n, extra); }
       if (entra) { sumar(stock, cant, 1); return paso(m.fecha, `Traslado desde ${m.campo.nombre}${quien}`, texto(cant), n, extra); }
+      const aDonde = m.campoDestino?.nombre ?? (m.destinoTercero ? `un tercero (${m.destinoTercero})` : "otro campo");
+      // FB-300: destino de lo que el encargado informó como movido en el parte: ya se descontó con el parte
+      if (m.origen === "PARTE") return paso(m.fecha, `Destino de lo movido: ${aDonde}`, `${texto(cant)} (ya descontado en el parte)`, null, extra);
       sumar(stock, cant, -1); return paso(m.fecha, `Traslado a ${m.campoDestino?.nombre ?? (m.destinoTercero ? `un tercero (${m.destinoTercero})` : "otro campo")}${quien}`, texto(cant), -n, extra);
     } });
   }
   for (const p of partes) {
     evs.push({ fecha: p.fecha, orden: 2, f: () => {
       const det = (p.detalle ?? {}) as Detalle;
-      const cambio = p.nacidos - p.muertos - p.faltantes;
-      if (!cambio) return null;
+      const cambio = p.nacidos - p.muertos - p.faltantes - p.movidos; // FB-300: lo movido a otro campo sale de este
+      if (!p.nacidos && !p.muertos && !p.faltantes && !p.movidos) return null;
       // FB-248: los nacidos con ternero/ternera van a esa categoría; los viejos, sin clasificar
       if (det.nacidos) sumar(stock, det.nacidos as Record<string, number>, 1); else sumar(stock, { NACIDOS: p.nacidos }, 1);
-      for (const k of ["muertos", "faltantes"] as const) {
+      for (const k of ["muertos", "faltantes", "movidos"] as const) {
         if (det[k]) sumar(stock, det[k] as Record<string, number>, -1);
         else if (p[k]) sumar(stock, { NACIDOS: p[k] }, -1); // parte viejo sin categoría
       }
-      const partes = [p.nacidos && `${p.nacidos} nacidos`, p.muertos && `${p.muertos} muertos`, p.faltantes && `${p.faltantes} faltan`].filter(Boolean).join(" · ");
+      const partes = [p.nacidos && `${p.nacidos} nacidos`, p.muertos && `${p.muertos} muertos`, p.faltantes && `${p.faltantes} faltan`, p.movidos && `${p.movidos} movidos a otro campo`].filter(Boolean).join(" · ");
       return paso(p.fecha, "Parte del encargado", partes, cambio, { parteId: p.id });
     } });
     if (p.conteo) evs.push({ fecha: p.fecha, orden: 3, f: () => {
@@ -123,6 +126,8 @@ export async function guardarMovimiento(x: Record<string, string | undefined>, u
   const tipo = x.tipo as TipoMov;
   if (!(tipo in TIPOS_MOV)) return { ok: false, error: "Elegí qué es" };
   if (origen === "ENCARGADO" && tipo !== "TRASLADO") return { ok: false, error: "Solo se puede avisar un traslado" };
+  // FB-300: la oficina indica a dónde fue lo que el encargado informó como movido en el parte (el origen ya se descontó)
+  const deParte = origen === "OFICINA" && tipo === "TRASLADO" && x.deParte === "1";
   const campoId = Number(x.campoId);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha ?? "")) return { ok: false, error: "Elegí la fecha" };
   if (x.fecha! > hoyAr()) return { ok: false, error: "La fecha no puede ser futura" };
@@ -142,7 +147,12 @@ export async function guardarMovimiento(x: Record<string, string | undefined>, u
     campoDestinoId = Number(x.campoDestinoId);
     if (!campoDestinoId || campoDestinoId === campoId || !(await prisma.campo.findFirst({ where: { id: campoDestinoId, activo: true } }))) return { ok: false, error: "Elegí a qué campo van (otro campo)" };
   }
-  const m = await prisma.movimientoHacienda.create({ data: { campoId, fecha: diaUtc(x.fecha!), tipo, cantidades, campoDestinoId, destinoTercero, origen, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId } });
+  if (deParte) {
+    const pend = (await movidosSinDestino(campoId)).find((p) => p.fecha === x.fecha);
+    if (!pend) return { ok: false, error: "Ese día no hay animales movidos pendientes de indicar a dónde fueron" };
+    for (const [c, v] of Object.entries(cantidades)) if (v > (pend.pendientes[c] ?? 0)) return { ok: false, error: `De ${c.toLowerCase()} quedan ${pend.pendientes[c] ?? 0} por indicar` };
+  }
+  const m = await prisma.movimientoHacienda.create({ data: { campoId, fecha: diaUtc(x.fecha!), tipo, cantidades, campoDestinoId, destinoTercero, origen: deParte ? "PARTE" : origen, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId } });
   await auditar({ usuarioId, operacion: "CREAR", modulo: "partes_hacienda", registroId: `mov-${m.id}`, despues: m });
   return { ok: true, campoId };
 }
@@ -154,6 +164,25 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
   const g = await prisma.movimientoHacienda.update({ where: { id }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
   await auditar({ usuarioId, operacion: "ANULAR", modulo: "partes_hacienda", registroId: `mov-${id}`, antes: m, despues: g });
   return { ok: true as const, campoId: m.campoId };
+}
+
+/**
+ * FB-300: animales que el encargado informó como movidos en el parte y todavía no se indicó a dónde fueron (por campo,
+ * día y categoría). Se completan cargando traslados «de lo movido» (origen PARTE).
+ */
+export async function movidosSinDestino(campoId?: number) {
+  const partes = await prisma.parteHacienda.findMany({ where: { movidos: { gt: 0 }, ...(campoId ? { campoId } : {}) }, orderBy: [{ fecha: "asc" }], select: { campoId: true, fecha: true, detalle: true, campo: { select: { nombre: true } } } });
+  if (!partes.length) return [];
+  const asignados = await prisma.movimientoHacienda.findMany({ where: { origen: "PARTE", anulado: false, campoId: { in: [...new Set(partes.map((p) => p.campoId))] } }, select: { campoId: true, fecha: true, cantidades: true } });
+  const r: { campoId: number; campo: string; fecha: string; pendientes: Record<string, number>; total: number }[] = [];
+  for (const p of partes) {
+    const pend: Record<string, number> = { ...((p.detalle as Detalle | null)?.movidos ?? {}) } as Record<string, number>;
+    for (const a of asignados) if (a.campoId === p.campoId && a.fecha.getTime() === p.fecha.getTime()) for (const [c, v] of Object.entries(a.cantidades as Record<string, number>)) pend[c] = (pend[c] ?? 0) - (v || 0);
+    for (const c of Object.keys(pend)) if (pend[c] <= 0) delete pend[c];
+    const total = Object.values(pend).reduce((a, x) => a + x, 0);
+    if (total > 0) r.push({ campoId: p.campoId, campo: p.campo.nombre, fecha: fIso(p.fecha), pendientes: pend, total });
+  }
+  return r;
 }
 
 /** FB-247: el aviso de traslado del encargado está armado pero oculto hasta habilitarlo (parámetro en 1). */
