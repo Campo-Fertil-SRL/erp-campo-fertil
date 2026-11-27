@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.75.0 — Traslado a un tercero (2026-11-27)
+- **Traslado de hacienda a un tercero** (FB-299): al cargar un traslado (Ganadería → Stock, o desde «Cargar a dónde fueron» en Partes diarios), en «Va a» se puede elegir otro campo o **«Un tercero (fuera de la empresa)»**, con el nombre de a quién. Los animales salen del campo y no entran en ningún otro; en la evolución del stock se ve «Traslado a un tercero (nombre)». Si fueron a varios destinos, se carga un traslado por cada uno. Migración aditiva: columna `destino_tercero`.
+
 ## v0.74.0 — Calendario (2026-11-27)
 - **Calendario** (FB-295), en el menú debajo de Alertas: vista mensual (de lunes a domingo) con **los vencimientos que ya están en el sistema** y **eventos cargados a mano**. Se pasa de mes con ‹ ›, «Hoy» vuelve al mes actual, y al tocar un día se ve todo lo de ese día a la derecha.
 - Vencimientos, según lo que cada usuario puede ver: documentación de camiones y choferes (VTV, seguros…), licencias de conducir, contratos de arrendamiento de los campos, insumos con vencimiento, services por fecha, fecha límite de entrega de los contratos de venta y vencimiento de las facturas de flete de los egresos. Ámbar = vence ese día; rojo = ya venció. Cada uno abre su ficha.

@@ -13,7 +13,7 @@ import { diaUtc, hoyAr } from "./partesHacienda";
 export type Categoria = (typeof CATEGORIAS_HACIENDA)[number];
 /** Cantidades por categoría; «NACIDOS» son los nacidos todavía sin clasificar (hasta el próximo conteo). */
 export type Stock = Partial<Record<Categoria | "NACIDOS", number>>;
-export const TIPOS_MOV = { STOCK_INICIAL: "Stock inicial", COMPRA: "Compra", VENTA: "Venta", TRASLADO: "Traslado a otro campo" } as const;
+export const TIPOS_MOV = { STOCK_INICIAL: "Stock inicial", COMPRA: "Compra", VENTA: "Venta", TRASLADO: "Traslado a otro campo o a un tercero" } as const;
 export type TipoMov = keyof typeof TIPOS_MOV;
 
 export const totalStock = (s: Stock) => Object.values(s).reduce((a, x) => a + (x ?? 0), 0);
@@ -56,7 +56,7 @@ export async function evolucionStock(campoId: number, hasta = hoyAr()) {
       if (m.tipo === "COMPRA") { sumar(stock, cant, 1); return paso(m.fecha, "Compra", texto(cant), n, extra); }
       if (m.tipo === "VENTA") { sumar(stock, cant, -1); return paso(m.fecha, "Venta", texto(cant), -n, extra); }
       if (entra) { sumar(stock, cant, 1); return paso(m.fecha, `Traslado desde ${m.campo.nombre}${quien}`, texto(cant), n, extra); }
-      sumar(stock, cant, -1); return paso(m.fecha, `Traslado a ${m.campoDestino?.nombre ?? "otro campo"}${quien}`, texto(cant), -n, extra);
+      sumar(stock, cant, -1); return paso(m.fecha, `Traslado a ${m.campoDestino?.nombre ?? (m.destinoTercero ? `un tercero (${m.destinoTercero})` : "otro campo")}${quien}`, texto(cant), -n, extra);
     } });
   }
   for (const p of partes) {
@@ -133,11 +133,16 @@ export async function guardarMovimiento(x: Record<string, string | undefined>, u
   const campo = await prisma.campo.findFirst({ where: { id: campoId, activo: true, ...(origen === "ENCARGADO" && !todos ? { encargadoId: usuarioId } : {}) } });
   if (!campo) return { ok: false, error: origen === "ENCARGADO" ? "Ese campo no está a tu cargo" : "Elegí el campo" };
   let campoDestinoId: number | null = null;
-  if (tipo === "TRASLADO") {
+  let destinoTercero: string | null = null;
+  if (tipo === "TRASLADO" && x.campoDestinoId === "TERCERO") {
+    // FB-299: a un tercero (fuera de la empresa)
+    destinoTercero = (x.destinoTercero ?? "").trim().slice(0, 120);
+    if (!destinoTercero) return { ok: false, error: "Escribí a qué tercero fueron" };
+  } else if (tipo === "TRASLADO") {
     campoDestinoId = Number(x.campoDestinoId);
     if (!campoDestinoId || campoDestinoId === campoId || !(await prisma.campo.findFirst({ where: { id: campoDestinoId, activo: true } }))) return { ok: false, error: "Elegí a qué campo van (otro campo)" };
   }
-  const m = await prisma.movimientoHacienda.create({ data: { campoId, fecha: diaUtc(x.fecha!), tipo, cantidades, campoDestinoId, origen, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId } });
+  const m = await prisma.movimientoHacienda.create({ data: { campoId, fecha: diaUtc(x.fecha!), tipo, cantidades, campoDestinoId, destinoTercero, origen, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId } });
   await auditar({ usuarioId, operacion: "CREAR", modulo: "partes_hacienda", registroId: `mov-${m.id}`, despues: m });
   return { ok: true, campoId };
 }

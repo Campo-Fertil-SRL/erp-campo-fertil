@@ -78,3 +78,15 @@ describe("FB-247: stock de hacienda", () => {
     expect((await prisma.parteHacienda.findFirstOrThrow()).nacidos).toBe(0);
   });
 });
+
+describe("FB-299: traslado a un tercero", () => {
+  it("sale del campo y no entra en ningún otro; pide a quién", async () => {
+    await guardarMovimiento({ tipo: "STOCK_INICIAL", campoId: String(campo), fecha: "2026-11-20", "cant__VACA": "10" }, admin);
+    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: "TERCERO", destinoTercero: " ", fecha: "2026-11-21", "cant__VACA": "3" }, admin)).toMatchObject({ ok: false, error: expect.stringMatching(/tercero/) });
+    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: "TERCERO", destinoTercero: "Pérez (capitalización)", fecha: "2026-11-21", "cant__VACA": "3" }, admin)).toMatchObject({ ok: true });
+    const ev = await evolucionStock(campo, "2026-11-22");
+    expect(ev.stock.VACA).toBe(7);
+    expect(ev.pasos.at(-1)).toMatchObject({ que: "Traslado a un tercero (Pérez (capitalización))", cambio: -3 });
+    expect((await evolucionStock(otro, "2026-11-22")).pasos).toEqual([]);
+  });
+});
