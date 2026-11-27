@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.74.0 — Calendario (2026-11-27)
+- **Calendario** (FB-295), en el menú debajo de Alertas: vista mensual (de lunes a domingo) con **los vencimientos que ya están en el sistema** y **eventos cargados a mano**. Se pasa de mes con ‹ ›, «Hoy» vuelve al mes actual, y al tocar un día se ve todo lo de ese día a la derecha.
+- Vencimientos, según lo que cada usuario puede ver: documentación de camiones y choferes (VTV, seguros…), licencias de conducir, contratos de arrendamiento de los campos, insumos con vencimiento, services por fecha, fecha límite de entrega de los contratos de venta y vencimiento de las facturas de flete de los egresos. Ámbar = vence ese día; rojo = ya venció. Cada uno abre su ficha.
+- Eventos: fecha, hora (opcional: sin hora es todo el día), qué es y detalle. Se editan y se eliminan desde el día. Los ven todos los que tienen el calendario. Quedan en la auditoría.
+- Permiso nuevo «Calendario» (ver, crear, editar, anular): lo tienen Administración, Campo, Logística y Mantenimiento (ver, crear y editar) y Consulta (ver). Migración aditiva: tabla de eventos.
+
 ## v0.73.2 — Rentabilidad de flota: resultado e indicadores destacados en el PDF y el Excel (2026-11-26)
 - **PDF y Excel del estado de resultados de la flota** (FB-294): el **resultado operativo (EBIT)** y el **resultado después de generales** salen en negrita, con fondo verde y una línea arriba; **INDICADORES** sale como título de bloque (fondo verde, con un espacio antes). Las secciones (A–D) y los totales, en negrita. En el Excel, esas filas en negrita con fondo verde claro.
 - **PDF del estado de resultados con una hoja por camión** (FB-294): al tocar «PDF», la primera hoja es el estado de resultados total (la flota o todos los tractores) y después el mismo cuadro para **cada camión** (o acoplado / conjunto, según lo elegido), una hoja por cada uno, con su dominio y el chofer (o los choferes) que hicieron viajes con ese equipo en el rango de fechas en el encabezado. Si ya se eligió un camión, sale solo ese.

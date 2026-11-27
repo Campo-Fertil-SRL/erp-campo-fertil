@@ -2686,3 +2686,18 @@ model AplicacionContrato {
   @@index([contratoId])
   @@map("aplicaciones_contrato")
 }
+
+/// FB-295: evento cargado a mano en el calendario (reunión, pago, tarea…). Lo ven todos los que tienen el calendario.
+model EventoCalendario {
+  id          Int      @id @default(autoincrement())
+  fecha       DateTime @db.Date
+  hora        String? // HH:MM (vacío = todo el día)
+  titulo      String
+  descripcion String?
+  usuarioId   Int?     @map("usuario_id")
+  anulado     Boolean  @default(false)
+  creadoEn    DateTime @default(now()) @map("creado_en")
+
+  @@index([fecha])
+  @@map("eventos_calendario")
+}
