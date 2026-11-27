@@ -2694,6 +2694,10 @@ model EventoCalendario {
   hora        String? // HH:MM (vacío = todo el día)
   titulo      String
   descripcion String?
+  /// FB-296: si es un pago: importe, moneda (ARS | USD) y si ya se pagó
+  importe     Decimal? @db.Decimal(16, 2)
+  moneda      String   @default("ARS")
+  pagado      Boolean  @default(false)
   usuarioId   Int?     @map("usuario_id")
   anulado     Boolean  @default(false)
   creadoEn    DateTime @default(now()) @map("creado_en")

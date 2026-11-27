@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { itemsDelMes, mesValido, type ItemCalendario } from "@/lib/calendario";
+import { itemsDelMes, mesValido, porPagar, type ItemCalendario } from "@/lib/calendario";
 import { Aviso, Encabezado } from "@/components/ui";
-import { anularEventoAccion, guardarEventoAccion } from "./acciones";
+import { anularEventoAccion, guardarEventoAccion, marcarPagadoAccion } from "./acciones";
 
 export const metadata = { title: "Calendario" };
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-const MSJ: Record<string, string> = { creado: "Evento agregado.", editado: "Evento guardado.", anulado: "Evento eliminado." };
+const MSJ: Record<string, string> = { creado: "Evento agregado.", editado: "Evento guardado.", anulado: "Evento eliminado.", pagado: "Marcado como pagado.", pendiente: "Volvió a pendiente de pago." };
+const $ = (v: number, m: "ARS" | "USD" = "ARS") => `${m === "USD" ? "US$" : "$"} ${v.toLocaleString("es-AR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const totalTxt = (t: { ars: number; usd: number }) => [t.ars ? $(t.ars) : "", t.usd ? $(t.usd, "USD") : ""].filter(Boolean).join(" + ");
 
 /** Color de cada cosa del calendario: eventos azules; vencimientos ámbar (rojo si ya venció). */
-const color = (x: ItemCalendario) => (x.tipo === "EVENTO" ? "bg-blue-100 text-blue-900 border-blue-200" : x.vencido ? "bg-red-100 text-red-900 border-red-200" : "bg-amber-100 text-amber-900 border-amber-200");
+const color = (x: ItemCalendario) => (x.pagado ? "bg-green-50 text-green-900 border-green-200" : x.vencido ? "bg-red-100 text-red-900 border-red-200" : x.importe ? "bg-violet-100 text-violet-900 border-violet-200" : x.tipo === "EVENTO" ? "bg-blue-100 text-blue-900 border-blue-200" : "bg-amber-100 text-amber-900 border-amber-200");
 
 /** FB-295: calendario mensual con los vencimientos del sistema (según los permisos) y los eventos cargados a mano. */
 export default async function Calendario({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -36,6 +38,7 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
   const delDia = porDia.get(dia) ?? [];
   const fechaLarga = (d: string) => { const x = new Date(`${d}T12:00:00Z`); return `${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][x.getUTCDay()]} ${x.getUTCDate()} de ${MESES[x.getUTCMonth()].toLowerCase()}`; };
   const vencidos = items.filter((x) => x.tipo === "VENCIMIENTO" && x.vencido).length;
+  const pagarMes = porPagar(items), pagarDia = porPagar(delDia); // FB-296
 
   return (
     <>
@@ -50,7 +53,10 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
       <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">
         <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-blue-200 bg-blue-100" /> Evento</span>
         <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-amber-200 bg-amber-100" /> Vencimiento</span>
+        <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-violet-200 bg-violet-100" /> Pago pendiente</span>
+        <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-green-200 bg-green-50" /> Pagado</span>
         <span className="flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-red-200 bg-red-100" /> Ya venció</span>
+        {pagarMes.cantidad > 0 && <span className="rounded-md bg-violet-100 px-2 py-1 text-sm font-semibold text-violet-900">Por pagar en el mes: {totalTxt(pagarMes)}</span>}
         <span className="ml-auto">{items.filter((x) => x.tipo === "EVENTO").length} evento(s) · {items.filter((x) => x.tipo === "VENCIMIENTO").length} vencimiento(s){vencidos ? ` (${vencidos} ya vencido${vencidos > 1 ? "s" : ""})` : ""}</span>
       </div>
 
@@ -63,9 +69,12 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
               const fuera = !d.startsWith(mes);
               return (
                 <Link key={d} href={`/calendario?mes=${d.slice(0, 7)}&dia=${d}#dia`} className={`min-h-24 border-b border-r border-gray-100 p-1 text-left align-top hover:bg-marca-50 sm:min-h-28 ${fuera ? "bg-gray-50/60 text-gray-400" : ""} ${d === dia ? "ring-2 ring-inset ring-marca-500" : ""}`}>
-                  <div className={`mb-1 text-xs font-semibold ${d === hoy ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-marca-700 text-white" : ""}`}>{Number(d.slice(8))}</div>
+                  <div className="mb-1 flex items-start justify-between gap-1">
+                    <span className={`text-xs font-semibold ${d === hoy ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-marca-700 text-white" : ""}`}>{Number(d.slice(8))}</span>
+                    {porPagar(xs).cantidad > 0 && <span className="truncate text-[11px] font-semibold text-violet-800" title="Por pagar ese día">{totalTxt(porPagar(xs))}</span>}
+                  </div>
                   <div className="space-y-0.5">
-                    {xs.slice(0, 3).map((x, i) => <div key={i} className={`truncate rounded border px-1 text-[11px] leading-4 ${color(x)}`} title={`${x.origen}: ${x.titulo}`}>{x.hora ? `${x.hora} ` : ""}{x.titulo}</div>)}
+                    {xs.slice(0, 3).map((x, i) => <div key={i} className={`truncate rounded border px-1 text-[11px] leading-4 ${color(x)} ${x.pagado ? "line-through" : ""}`} title={`${x.origen}: ${x.titulo}${x.importe ? ` · ${$(x.importe, x.moneda)}` : ""}`}>{x.hora ? `${x.hora} ` : ""}{x.titulo}</div>)}
                     {xs.length > 3 && <div className="text-[11px] text-gray-500">+{xs.length - 3} más</div>}
                   </div>
                 </Link>
@@ -77,12 +86,15 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
         <aside id="dia" className="scroll-mt-20 space-y-4">
           <section className="tarjeta p-4">
             <h2 className="mb-2 font-semibold">{fechaLarga(dia)}</h2>
+            {pagarDia.cantidad > 0 && <p className="mb-2 rounded-md bg-violet-100 px-2 py-1.5 text-sm text-violet-900">Por pagar este día: <b>{totalTxt(pagarDia)}</b> ({pagarDia.cantidad} pago{pagarDia.cantidad > 1 ? "s" : ""})</p>}
             {!delDia.length ? <p className="text-sm text-gray-500">No hay nada este día.</p> : (
               <ul className="space-y-2">{delDia.map((x, i) => (
                 <li key={i} className={`rounded border p-2 text-sm ${color(x)}`}>
-                  <div className="text-xs opacity-80">{x.origen}{x.hora ? ` · ${x.hora}` : x.tipo === "EVENTO" ? " · todo el día" : ""}{x.vencido ? " · venció" : ""}</div>
+                  <div className="text-xs opacity-80">{x.origen}{x.hora ? ` · ${x.hora}` : x.tipo === "EVENTO" ? " · todo el día" : ""}{x.pagado ? " · pagado" : x.vencido ? " · venció" : ""}</div>
                   <div className="font-medium">{x.href ? <Link href={x.href} className="underline">{x.titulo}</Link> : x.titulo}</div>
+                  {x.importe ? <div className="text-base font-semibold tabular-nums">{$(x.importe, x.moneda)}</div> : null}
                   {x.detalle && <div className="whitespace-pre-line text-xs">{x.detalle}</div>}
+                  {x.eventoId && x.importe && puedeEditar ? <form action={marcarPagadoAccion.bind(null, x.eventoId, !x.pagado)} className="mt-1 inline-block"><button className="mr-3 text-xs font-medium underline">{x.pagado ? "Volver a pendiente" : "Marcar pagado"}</button></form> : null}
                   {x.eventoId && (puedeEditar || puedeAnular) && <Link href={`/calendario?mes=${mes}&dia=${dia}&evento=${x.eventoId}#dia`} className="mt-1 inline-block text-xs underline">Editar</Link>}
                 </li>
               ))}</ul>
@@ -99,12 +111,18 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
                   <label className="block w-28"><span className="etiqueta">Hora</span><input type="time" name="hora" defaultValue={evento?.hora ?? ""} className="input" /></label>
                 </div>
                 <label className="block"><span className="etiqueta">Qué es</span><input name="titulo" defaultValue={evento?.titulo ?? ""} maxLength={120} className="input" placeholder="Ej. Reunión con el contador" required /></label>
+                {/* FB-296: si es un pago, el importe (así se ve cuánto hay por pagar cada día) */}
+                <div className="flex gap-2">
+                  <label className="block flex-1"><span className="etiqueta">Importe, si es un pago (opcional)</span><input name="importe" inputMode="decimal" defaultValue={evento?.importe ? Number(evento.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 }) : ""} className="input text-right" placeholder="Ej. 1.250.000" /></label>
+                  <label className="block w-24"><span className="etiqueta">Moneda</span><select name="moneda" defaultValue={evento?.moneda ?? "ARS"} className="input"><option value="ARS">$</option><option value="USD">US$</option></select></label>
+                </div>
+                {evento?.importe && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="pagado" value="1" defaultChecked={evento.pagado} className="h-4 w-4 accent-marca-600" /> Ya está pagado</label>}
                 <label className="block"><span className="etiqueta">Detalle (opcional)</span><textarea name="descripcion" defaultValue={evento?.descripcion ?? ""} rows={3} className="input" /></label>
                 <div className="flex flex-wrap gap-2">
                   <button className="btn-primario">{evento ? "Guardar" : "Agregar"}</button>
                   {evento && <Link href={`/calendario?mes=${mes}&dia=${dia}#dia`} className="btn-secundario">Cancelar</Link>}
                 </div>
-                <p className="text-xs text-gray-500">Sin hora = todo el día. Lo ven todos los que tienen el calendario.</p>
+                <p className="text-xs text-gray-500">Sin hora = todo el día. Con importe queda como pago pendiente hasta que lo marques pagado. Lo ven todos los que tienen el calendario.</p>
               </form>
               {evento && puedeAnular && (
                 <form action={anularEventoAccion.bind(null, evento.id)} className="mt-3 border-t border-gray-100 pt-3">
