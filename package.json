@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.73.2",
+  "version": "0.74.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -29,6 +29,7 @@
     "decimal.js": "^10.6.0",
     "dotenv": "^18.0.4",
     "next": "^16.4.5",
+    "nodemailer": "^10.6.1",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.0",
     "prisma": "^7.10.1",
@@ -42,6 +43,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.20.4",
+    "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.6",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",

@@ -28,6 +28,7 @@ export default async function Configuracion() {
     { href: "/reglas-comision-agricola", titulo: "Reglas de comisión agrícola", desc: "Escalas por rendimiento." },
     { href: "/configuracion/talonarios", titulo: "Talonarios", desc: "Numeración de liquidaciones, adelantos, ajustes, órdenes de pago, órdenes de compra, recibos…" },
     { href: "/configuracion/arca", titulo: "ARCA (carta de porte)", desc: "Conexión con ARCA por razón social para traer los datos de cada CTG en ingresos y egresos de planta." },
+    { href: "/configuracion/mail", titulo: "Mail para recordatorios", desc: "Cuenta de correo con la que el sistema manda los avisos del calendario." },
     { href: "/configuracion/backups", titulo: "Backups", desc: "Estado de las copias de seguridad automáticas y manuales." },
     { href: "/auditoria", titulo: "Auditoría", desc: "Quién hizo qué y cuándo (altas, cambios, anulaciones, ingresos)." },
     { href: "/roles", titulo: "Roles y permisos", desc: "Qué puede ver y hacer cada rol." },

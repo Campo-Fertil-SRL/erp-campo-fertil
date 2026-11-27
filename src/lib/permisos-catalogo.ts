@@ -27,6 +27,7 @@ const ABM: Accion[] = ["ver", "crear", "editar", "anular", "exportar"];
 
 export const MODULOS: ModuloPermiso[] = [
   { codigo: "dashboard", nombre: "Dashboard", grupo: "General", acciones: ["ver"] },
+  { codigo: "calendario", nombre: "Calendario (vencimientos y eventos)", grupo: "General", acciones: ["ver", "crear", "editar", "anular"] }, // FB-295
   { codigo: "clientes", nombre: "Clientes", grupo: "Comercial", acciones: ABM },
   { codigo: "proveedores", nombre: "Proveedores", grupo: "Comercial", acciones: ABM },
   { codigo: "campos", nombre: "Campos", grupo: "Agricultura", acciones: ABM },
@@ -138,6 +139,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "CAMPO":
       return [
         "dashboard.ver",
+        "calendario.ver", "calendario.crear", "calendario.editar", // FB-295
         ...conAcciones(["campos", "lotes", "campanias", "siembras", "labores", "cosechas", "gastos_agricolas", "insumos"], ["ver", "crear", "editar", "exportar"]),
         ...conAcciones(["rendimientos", "stock", "comisiones_agricolas"], ["ver", "crear", "exportar"]),
         ...conAcciones(["compras", "recepciones"], ["ver", "crear"]),
@@ -147,6 +149,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "LOGISTICA":
       return [
         "dashboard.ver",
+        "calendario.ver", "calendario.crear", "calendario.editar", // FB-295
         ...conAcciones(["unidades", "camiones", "acoplados", "equipos", "choferes", "viajes", "lugares", "documentacion", "gastos_flota"], ["ver", "crear", "editar", "exportar"]),
         ...conAcciones(["combustible"], ["ver", "crear", "exportar"]),
         ...conAcciones(["mantenimiento", "cubiertas"], ["ver"]),
@@ -160,6 +163,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "MANTENIMIENTO":
       return [
         "dashboard.ver",
+        "calendario.ver", "calendario.crear", "calendario.editar", // FB-295
         ...conAcciones(["unidades", "camiones", "acoplados", "equipos"], ["ver", "editar"]),
         ...conAcciones(["mantenimiento", "cubiertas", "repuestos", "combustible", "documentacion", "gastos_flota"], ["ver", "crear", "editar", "anular", "exportar"]),
         "stock.crear", "stock.editar",

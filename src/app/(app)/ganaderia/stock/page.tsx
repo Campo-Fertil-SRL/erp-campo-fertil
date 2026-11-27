@@ -17,7 +17,7 @@ const nombre = (c: string) => c.charAt(0) + c.slice(1).toLowerCase();
  * FB-247: stock de hacienda de cada campo por categoría (calculado desde el stock inicial o el último conteo, con los
  * partes, compras, ventas y traslados), su evolución día por día y las diferencias de los conteos del encargado.
  */
-export default async function StockHacienda({ searchParams }: { searchParams: Promise<{ campo?: string; error?: string }> }) {
+export default async function StockHacienda({ searchParams }: { searchParams: Promise<{ campo?: string; error?: string; tipo?: string; fecha?: string }> }) {
   const u = await requerirPermisoPagina("partes_hacienda.ver");
   const sp = await searchParams;
   const hoy = hoyAr();
@@ -75,9 +75,9 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
       </div>
 
       {puede && (
-        <section className="tarjeta mb-6 p-4">
+        <section id="cargar" className="tarjeta mb-6 scroll-mt-20 p-4">
           <h2 className="mb-2 font-semibold">Cargar stock inicial, compra, venta o traslado</h2>
-          <FormMovimiento campos={todos} campoId={campoId ?? undefined} hoy={hoy} />
+          <FormMovimiento campos={todos} campoId={campoId ?? undefined} hoy={hoy} tipoInicial={sp.tipo} fechaInicial={sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : undefined} />
         </section>
       )}
 
