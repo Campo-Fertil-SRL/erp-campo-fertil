@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarParte } from "@/lib/agro/partesHacienda";
-import { anularMovimiento, diferenciasSinRevisar, evolucionStock, guardarMovimiento, marcarConteoRevisado } from "@/lib/agro/stockHacienda";
+import { anularMovimiento, diferenciasSinRevisar, evolucionStock, guardarMovimiento, marcarConteoRevisado, movidosSinDestino } from "@/lib/agro/stockHacienda";
 import { obtenerAlertas } from "@/lib/alertas";
 import { adminId, limpiar } from "./helpers";
 
@@ -76,5 +76,40 @@ describe("FB-247: stock de hacienda", () => {
     // No acepta nacidos de otra categoría
     await guardarParte({ campoId: campo, fecha: "2026-11-21", categorias: { "nacidos__TORO": "5" } }, enc, dia("2026-11-21"));
     expect((await prisma.parteHacienda.findFirstOrThrow()).nacidos).toBe(0);
+  });
+});
+
+describe("FB-299: traslado a un tercero", () => {
+  it("sale del campo y no entra en ningún otro; pide a quién", async () => {
+    await guardarMovimiento({ tipo: "STOCK_INICIAL", campoId: String(campo), fecha: "2026-11-20", "cant__VACA": "10" }, admin);
+    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: "TERCERO", destinoTercero: " ", fecha: "2026-11-21", "cant__VACA": "3" }, admin)).toMatchObject({ ok: false, error: expect.stringMatching(/tercero/) });
+    expect(await guardarMovimiento({ tipo: "TRASLADO", campoId: String(campo), campoDestinoId: "TERCERO", destinoTercero: "Pérez (capitalización)", fecha: "2026-11-21", "cant__VACA": "3" }, admin)).toMatchObject({ ok: true });
+    const ev = await evolucionStock(campo, "2026-11-22");
+    expect(ev.stock.VACA).toBe(7);
+    expect(ev.pasos.at(-1)).toMatchObject({ que: "Traslado a un tercero (Pérez (capitalización))", cambio: -3 });
+    expect((await evolucionStock(otro, "2026-11-22")).pasos).toEqual([]);
+  });
+});
+
+describe("FB-300: lo movido en el parte descuenta del campo; la oficina indica a dónde fue", () => {
+  it("descuenta con el parte, suma en el destino sin descontar dos veces, y avisa lo pendiente", async () => {
+    await guardarMovimiento({ tipo: "STOCK_INICIAL", campoId: String(campo), fecha: "2026-11-20", "cant__VACA": "174", "cant__TORO": "6" }, admin);
+    // Nacen 2 terneros, se mueven 2 vacas y el encargado cuenta 172 vacas + 6 toros + 2 terneros: da OK
+    expect(await guardarParte({ campoId: campo, fecha: "2026-11-21", categorias: { "nacidos__TERNERO": "2", "movidos__VACA": "2" }, conteo: { "conteo__VACA": "172", "conteo__TORO": "6", "conteo__TERNERO": "2" } }, enc, dia("2026-11-21"))).toEqual({ ok: true });
+    let ev = await evolucionStock(campo, "2026-11-22");
+    expect(ev.pasos.find((p) => p.que === "Conteo del encargado")).toMatchObject({ esperado: 180, contado: 180, diferencia: 0 });
+    expect(ev.pasos.find((p) => p.que === "Parte del encargado")).toMatchObject({ cambio: 0, detalle: "2 nacidos · 2 movidos a otro campo" });
+    expect(await movidosSinDestino()).toMatchObject([{ campoId: campo, fecha: "2026-11-21", pendientes: { VACA: 2 }, total: 2 }]);
+    // No se puede indicar más de lo pendiente
+    expect(await guardarMovimiento({ tipo: "TRASLADO", deParte: "1", campoId: String(campo), campoDestinoId: String(otro), fecha: "2026-11-21", "cant__VACA": "3" }, admin)).toMatchObject({ ok: false });
+    expect(await guardarMovimiento({ tipo: "TRASLADO", deParte: "1", campoId: String(campo), campoDestinoId: String(otro), fecha: "2026-11-21", "cant__VACA": "1" }, admin)).toMatchObject({ ok: true });
+    expect(await guardarMovimiento({ tipo: "TRASLADO", deParte: "1", campoId: String(campo), campoDestinoId: "TERCERO", destinoTercero: "Gómez", fecha: "2026-11-21", "cant__VACA": "1" }, admin)).toMatchObject({ ok: true });
+    expect(await movidosSinDestino()).toEqual([]);
+    ev = await evolucionStock(campo, "2026-11-22");
+    expect(ev.total).toBe(180); // no se descontó dos veces
+    expect(ev.pasos.filter((p) => p.que.startsWith("Destino de lo movido")).map((p) => p.que)).toEqual(["Destino de lo movido: El Ombú", "Destino de lo movido: un tercero (Gómez)"]);
+    expect((await evolucionStock(otro, "2026-11-22")).pasos.map((p) => [p.que, p.cambio])).toEqual([["Traslado desde La Elvira", 1]]);
+    // Sin movidos ese día no deja
+    expect(await guardarMovimiento({ tipo: "TRASLADO", deParte: "1", campoId: String(campo), campoDestinoId: String(otro), fecha: "2026-11-20", "cant__VACA": "1" }, admin)).toMatchObject({ ok: false });
   });
 });

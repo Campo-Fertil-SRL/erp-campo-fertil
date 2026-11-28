@@ -3,6 +3,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Encabezado, Kpi, Vacio } from "@/components/ui";
 import { fecha, num } from "@/lib/formato";
+import { movidosSinDestino } from "@/lib/agro/stockHacienda";
 import { CATEGORIAS_HACIENDA, CON_CATEGORIA, ayerAr, camposGanaderosEn, camposSinParte, diaUtc, historialPartes, hoyAr, textoDetalle, type Detalle } from "@/lib/agro/partesHacienda";
 
 export const metadata = { title: "Ganadería · Partes diarios de hacienda" };
@@ -12,6 +13,7 @@ const dIso = (s: string | undefined) => (/^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? s
 export default async function PartesHacienda({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requerirPermisoPagina("partes_hacienda.ver");
   const cargaTraslado = tienePermiso(u, "ganaderia.editar"); // FB-298
+  const sinDestino = await movidosSinDestino(); // FB-300
   const sp = await searchParams;
   const hoy = hoyAr(), ayer = ayerAr();
   const hasta = dIso(sp.hasta) ?? hoy;
@@ -96,7 +98,7 @@ export default async function PartesHacienda({ searchParams }: { searchParams: P
                 <tr key={p.id}>
                   <td className="whitespace-nowrap">{fecha(p.fecha)}</td>
                   <td><Link className="text-marca-700 hover:underline" href={`/ganaderia/partes?campo=${p.campoId}&desde=${desde}&hasta=${hasta}`}>{p.campo.nombre}</Link></td>
-                  {c(p.nacidos, false, "nacidos")}{c(p.muertos, true, "muertos")}{c(p.enfermos, true, "enfermos")}{conFaltan && c(p.faltantes, true, "faltantes")}{c(p.vacunados, false, "vacunados")}{p.movidos > 0 ? <td className="text-right tabular-nums font-semibold">{p.movidos}<span className="block whitespace-nowrap text-xs font-normal text-gray-600">{textoDetalle(p.detalle, "movidos")}</span>{cargaTraslado && <Link className="block whitespace-nowrap text-xs font-normal text-marca-700 underline" href={`/ganaderia/stock?campo=${p.campoId}&tipo=TRASLADO&fecha=${p.fecha.toISOString().slice(0, 10)}#cargar`}>Cargar a dónde fueron</Link>}</td> : c(0)}
+                  {c(p.nacidos, false, "nacidos")}{c(p.muertos, true, "muertos")}{c(p.enfermos, true, "enfermos")}{conFaltan && c(p.faltantes, true, "faltantes")}{c(p.vacunados, false, "vacunados")}{p.movidos > 0 ? <td className="text-right tabular-nums font-semibold">{p.movidos}<span className="block whitespace-nowrap text-xs font-normal text-gray-600">{textoDetalle(p.detalle, "movidos")}</span>{(() => { const pend = sinDestino.find((d) => d.campoId === p.campoId && d.fecha === p.fecha.toISOString().slice(0, 10)); return pend ? (cargaTraslado ? <Link className="block whitespace-nowrap text-xs font-normal text-orange-700 underline" href={`/ganaderia/stock?campo=${p.campoId}&tipo=TRASLADO&fecha=${pend.fecha}&deParte=1#cargar`}>Falta indicar a dónde fueron {pend.total}</Link> : <span className="block text-xs font-normal text-orange-700">Falta indicar a dónde fueron {pend.total}</span>) : <span className="block text-xs font-normal text-green-700">✓ destino indicado</span>; })()}</td> : c(0)}
                   {/* FB-298: el encargado solo dice cuántos movió; a qué campo(s) fueron lo carga la oficina como traslado */}
                   <td className="text-xs">{bien && !p.observaciones ? <span className="text-green-700">👍 Todo bien</span> : p.observaciones ?? ""}</td>
                   <td className="text-xs text-gray-600">{(p.usuarioId && usuarios.get(p.usuarioId)) ?? "—"}<span className="block text-gray-500">{hora(p.creadoEn)}</span></td>

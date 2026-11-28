@@ -2618,6 +2618,8 @@ model MovimientoHacienda {
   cantidades      Json // { "VACA": 10, "TORO": 1 }
   campoDestinoId  Int?     @map("campo_destino_id") // traslado: a qué campo va
   campoDestino    Campo?   @relation("MovHaciendaDestino", fields: [campoDestinoId], references: [id])
+  /// FB-299: traslado a un tercero (fuera de la empresa): a quién. Sale del campo y no entra en ningún otro.
+  destinoTercero  String?  @map("destino_tercero")
   origen          String   @default("OFICINA") // OFICINA | ENCARGADO
   observaciones   String?
   anulado         Boolean  @default(false)

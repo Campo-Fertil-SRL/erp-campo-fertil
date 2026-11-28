@@ -6,7 +6,7 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { fecha, num } from "@/lib/formato";
 import { CATEGORIAS_HACIENDA } from "@/lib/agro/haciendaCategorias";
 import { camposGanaderosEn, hoyAr } from "@/lib/agro/partesHacienda";
-import { diferenciasSinRevisar, evolucionStock } from "@/lib/agro/stockHacienda";
+import { diferenciasSinRevisar, evolucionStock, movidosSinDestino } from "@/lib/agro/stockHacienda";
 import { FormMovimiento } from "./FormMovimiento";
 import { anularMovimientoAccion, marcarRevisadoAccion } from "./acciones";
 
@@ -17,7 +17,7 @@ const nombre = (c: string) => c.charAt(0) + c.slice(1).toLowerCase();
  * FB-247: stock de hacienda de cada campo por categoría (calculado desde el stock inicial o el último conteo, con los
  * partes, compras, ventas y traslados), su evolución día por día y las diferencias de los conteos del encargado.
  */
-export default async function StockHacienda({ searchParams }: { searchParams: Promise<{ campo?: string; error?: string; tipo?: string; fecha?: string }> }) {
+export default async function StockHacienda({ searchParams }: { searchParams: Promise<{ campo?: string; error?: string; tipo?: string; fecha?: string; deParte?: string }> }) {
   const u = await requerirPermisoPagina("partes_hacienda.ver");
   const sp = await searchParams;
   const hoy = hoyAr();
@@ -26,7 +26,8 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
   // También los campos que ya tienen movimientos de hacienda aunque hoy no figuren como ganaderos
   const conMov = await prisma.campo.findMany({ where: { activo: true, id: { notIn: ganaderos.map((c) => c.id) }, OR: [{ movimientosHacienda: { some: {} } }, { trasladosRecibidos: { some: {} } }] }, select: { id: true, nombre: true, encargado: { select: { nombre: true } } } });
   const campos = [...ganaderos, ...conMov].sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const [stocks, difs] = await Promise.all([Promise.all(campos.map(async (c) => ({ c, ev: await evolucionStock(c.id) }))), diferenciasSinRevisar()]);
+  const [stocks, difs, sinDestino] = await Promise.all([Promise.all(campos.map(async (c) => ({ c, ev: await evolucionStock(c.id) }))), diferenciasSinRevisar(), movidosSinDestino()]);
+  const textoCant = (c: Record<string, number>) => Object.entries(c).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(" · ");
   const campoId = sp.campo && /^\d+$/.test(sp.campo) ? Number(sp.campo) : null;
   const sel = stocks.find((x) => x.c.id === campoId);
   const todos = await prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
@@ -50,6 +51,18 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {sinDestino.length > 0 && (
+        <div className="tarjeta mb-4 border-orange-300 bg-orange-50 p-3 text-sm">
+          <p className="mb-1 font-semibold text-orange-900">🚚 Animales movidos por el encargado sin indicar a dónde fueron:</p>
+          <ul className="space-y-1">{sinDestino.map((d) => (
+            <li key={`${d.campoId}-${d.fecha}`} className="flex flex-wrap items-center gap-2">
+              <span><b>{d.campo}</b> · {fecha(new Date(`${d.fecha}T00:00:00Z`))}: {textoCant(d.pendientes)}</span>
+              {puede && <Link className="text-marca-700 underline" href={`/ganaderia/stock?campo=${d.campoId}&tipo=TRASLADO&fecha=${d.fecha}&deParte=1#cargar`}>Indicar a dónde fueron</Link>}
+            </li>
+          ))}</ul>
         </div>
       )}
 
@@ -77,7 +90,10 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
       {puede && (
         <section id="cargar" className="tarjeta mb-6 scroll-mt-20 p-4">
           <h2 className="mb-2 font-semibold">Cargar stock inicial, compra, venta o traslado</h2>
-          <FormMovimiento campos={todos} campoId={campoId ?? undefined} hoy={hoy} tipoInicial={sp.tipo} fechaInicial={sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : undefined} />
+          {(() => {
+            const pend = sp.deParte === "1" ? sinDestino.find((d) => d.campoId === campoId && d.fecha === sp.fecha) : undefined;
+            return <FormMovimiento key={pend ? `p-${pend.campoId}-${pend.fecha}-${pend.total}` : "f"} campos={todos} campoId={campoId ?? undefined} hoy={hoy} tipoInicial={sp.tipo} fechaInicial={sp.fecha && /^\d{4}-\d{2}-\d{2}$/.test(sp.fecha) ? sp.fecha : undefined} deParte={pend ? { texto: textoCant(pend.pendientes) } : undefined} />;
+          })()}
         </section>
       )}
 
