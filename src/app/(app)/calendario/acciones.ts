@@ -12,7 +12,7 @@ export async function guardarEventoAccion(f: FormData) {
   const u = await requerirPermiso(id ? "calendario.editar" : "calendario.crear");
   const r = await guardarEvento({ fecha: v(f, "fecha"), hora: v(f, "hora"), titulo: v(f, "titulo"), descripcion: v(f, "descripcion"), importe: v(f, "importe"), moneda: v(f, "moneda"), pagado: v(f, "pagado"), repetir: v(f, "repetir"), repetirHasta: v(f, "repetirHasta"), avisoDias: v(f, "avisoDias"), avisoEmails: v(f, "avisoEmails") }, id, u.id);
   const fecha = v(f, "fecha");
-  if (!r.ok) redirect(`/calendario?mes=${fecha.slice(0, 7)}&dia=${fecha}${id ? `&evento=${id}` : ""}&error=${encodeURIComponent(Object.values(r.errores)[0])}#dia`);
+  if (!r.ok) redirect(`/calendario?mes=${fecha.slice(0, 7)}&dia=${fecha}${id ? `&evento=${id}` : "&nuevo=1"}&error=${encodeURIComponent(Object.values(r.errores)[0])}#dia`);
   revalidatePath("/calendario");
   redirect(`/calendario?mes=${fecha.slice(0, 7)}&dia=${fecha}&ok=${id ? "editado" : "creado"}#dia`);
 }
