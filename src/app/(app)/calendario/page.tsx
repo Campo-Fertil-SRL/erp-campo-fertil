@@ -5,6 +5,7 @@ import { itemsDelMes, mesValido, porPagar, REPETICIONES, type ItemCalendario } f
 import { leerConfigMail } from "@/lib/mail";
 import { Aviso, Encabezado } from "@/components/ui";
 import { anularEventoAccion, guardarEventoAccion, marcarPagadoAccion } from "./acciones";
+import { DiaDestino, EventoArrastrable } from "./Arrastre";
 
 export const metadata = { title: "Calendario" };
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
@@ -91,16 +92,24 @@ export default async function Calendario({ searchParams }: { searchParams: Promi
               const xs = porDia.get(d) ?? [];
               const fuera = !d.startsWith(mes);
               return (
-                <Link key={d} href={`/calendario?mes=${d.slice(0, 7)}&dia=${d}#dia`} className={`min-h-24 border-b border-r border-gray-100 p-1 text-left align-top hover:bg-marca-50 sm:min-h-28 ${fuera ? "bg-gray-50/60 text-gray-400" : ""} ${d === dia ? "ring-2 ring-inset ring-marca-500" : ""}`}>
+                <DiaDestino key={d} fecha={d}>
+                <Link draggable={false} href={`/calendario?mes=${d.slice(0, 7)}&dia=${d}#dia`} className={`block h-full min-h-24 border-b border-r border-gray-100 p-1 text-left align-top hover:bg-marca-50 sm:min-h-28 ${fuera ? "bg-gray-50/60 text-gray-400" : ""} ${d === dia ? "ring-2 ring-inset ring-marca-500" : ""}`}>
                   <div className="mb-1 flex items-start justify-between gap-1">
                     <span className={`text-xs font-semibold ${d === hoy ? "inline-flex h-6 w-6 items-center justify-center rounded-full bg-marca-700 text-white" : ""}`}>{Number(d.slice(8))}</span>
                     {porPagar(xs).cantidad > 0 && <span className="truncate text-[11px] font-semibold text-violet-800" title="Por pagar ese día">{totalTxt(porPagar(xs))}</span>}
                   </div>
                   <div className="space-y-0.5">
-                    {xs.slice(0, 3).map((x, i) => <div key={i} className={`truncate rounded border px-1 text-[11px] leading-4 ${color(x)} ${x.pagado ? "line-through" : ""}`} title={`${x.origen}: ${x.titulo}${x.importe ? ` · ${$(x.importe, x.moneda)}` : ""}`}>{x.hora ? `${x.hora} ` : ""}{x.titulo}</div>)}
+                    {xs.slice(0, 3).map((x, i) => {
+                      const clase = `truncate rounded border px-1 text-[11px] leading-4 ${color(x)} ${x.pagado ? "line-through" : ""}`;
+                      const titulo = `${x.origen}: ${x.titulo}${x.importe ? ` · ${$(x.importe, x.moneda)}` : ""}`;
+                      const texto = <>{x.hora ? `${x.hora} ` : ""}{x.titulo}</>;
+                      // FB-302: los eventos cargados a mano (que no se repiten) se pueden arrastrar a otro día
+                      return x.eventoId && !x.repite && puedeEditar ? <EventoArrastrable key={i} id={x.eventoId} className={clase} title={titulo}>{texto}</EventoArrastrable> : <div key={i} className={clase} title={titulo}>{texto}</div>;
+                    })}
                     {xs.length > 3 && <div className="text-[11px] text-gray-500">+{xs.length - 3} más</div>}
                   </div>
                 </Link>
+                </DiaDestino>
               );
             })}
           </div>

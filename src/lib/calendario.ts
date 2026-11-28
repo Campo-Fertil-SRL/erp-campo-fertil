@@ -192,6 +192,19 @@ export async function anularEvento(id: number, usuarioId: number) {
   return { ok: true as const, fecha: iso(e.fecha) };
 }
 
+/** FB-302: mover un evento cargado a mano a otro día (arrastrándolo en la grilla). Los que se repiten, desde «Editar». */
+export async function moverEvento(id: number, fecha: string, usuarioId: number) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(new Date(`${fecha}T00:00:00Z`).getTime())) return { ok: false as const, error: "Fecha inválida" };
+  const e = await prisma.eventoCalendario.findUnique({ where: { id } });
+  if (!e || e.anulado) return { ok: false as const, error: "El evento no existe o está anulado" };
+  if (e.repetir) return { ok: false as const, error: "Este evento se repite: cambiale la fecha desde «Editar»." };
+  const nueva = new Date(`${fecha}T00:00:00Z`);
+  if (nueva.getTime() === e.fecha.getTime()) return { ok: true as const };
+  await prisma.eventoCalendario.update({ where: { id }, data: { fecha: nueva } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "calendario", registroId: id, antes: { fecha: iso(e.fecha) }, despues: { fecha } });
+  return { ok: true as const };
+}
+
 /** FB-296: marcar un pago como pagado (o volverlo a pendiente). FB-297: si se repite, solo esa fecha. */
 export async function marcarPagado(id: number, pagado: boolean, usuarioId: number, fecha?: string) {
   const e = await prisma.eventoCalendario.findUnique({ where: { id } });

@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularEvento, guardarEvento, marcarPagado } from "@/lib/calendario";
+import { anularEvento, guardarEvento, marcarPagado, moverEvento } from "@/lib/calendario";
 
 const v = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -23,6 +23,16 @@ export async function anularEventoAccion(id: number) {
   if (!r.ok) redirect(`/calendario?error=${encodeURIComponent(r.error)}`);
   revalidatePath("/calendario");
   redirect(`/calendario?mes=${r.fecha.slice(0, 7)}&dia=${r.fecha}&ok=anulado#dia`);
+}
+
+/** FB-302: mover un evento a otro día (arrastrar y soltar en la grilla). */
+export async function moverEventoAccion(id: number, fecha: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const u = await requerirPermiso("calendario.editar");
+    const r = await moverEvento(id, fecha, u.id);
+    if (r.ok) revalidatePath("/calendario");
+    return r;
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
 /** FB-296: marcar un pago como pagado (o volverlo a pendiente). */

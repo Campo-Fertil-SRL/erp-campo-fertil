@@ -6,7 +6,7 @@ import { fechasEvento } from "@/lib/calendario";
 import { fijarTransporteMail, guardarConfigMail, separarEmails, type Mensaje } from "@/lib/mail";
 import { enviarRecordatorios } from "@/lib/recordatorios";
 import { prisma } from "@/lib/db";
-import { anularEvento, guardarEvento, itemsDelMes, marcarPagado, mesValido, porPagar, rangoMes } from "@/lib/calendario";
+import { anularEvento, guardarEvento, itemsDelMes, marcarPagado, mesValido, moverEvento, porPagar, rangoMes } from "@/lib/calendario";
 import { adminId, limpiar } from "./helpers";
 
 describe("FB-295: calendario", () => {
@@ -136,6 +136,16 @@ describe("FB-297: eventos que se repiten y avisos por mail", () => {
     expect(await enviarRecordatorios(new Date("2026-12-26T12:00:00Z"))).toMatchObject({ enviados: 1 });
     const err = await prisma.ocurrenciaEvento.findFirst({ where: { avisoError: { not: null } } });
     expect(err?.avisoError).toContain("buzón inexistente");
+  });
+
+  it("FB-302: mover un evento a otro día; los que se repiten no", async () => {
+    const r = await guardarEvento({ fecha: "2026-11-30", titulo: "INTERNET", importe: "190000" }, null, actor);
+    const rep = await guardarEvento({ fecha: "2026-11-10", titulo: "Alquiler", repetir: "MENSUAL" }, null, actor);
+    if (!r.ok || !rep.ok) throw new Error();
+    expect(await moverEvento(r.id, "2026-12-02", actor)).toEqual({ ok: true });
+    expect((await prisma.eventoCalendario.findUniqueOrThrow({ where: { id: r.id } })).fecha.toISOString().slice(0, 10)).toBe("2026-12-02");
+    expect(await moverEvento(r.id, "fecha", actor)).toMatchObject({ ok: false });
+    expect(await moverEvento(rep.id, "2026-11-11", actor)).toMatchObject({ ok: false, error: expect.stringMatching(/Editar/) });
   });
 
   it("cuenta de mail: valida y conserva la contraseña si se deja vacía", async () => {
