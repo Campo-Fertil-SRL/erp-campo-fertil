@@ -766,6 +766,8 @@ model Viaje {
   turnoFecha       DateTime?  @map("turno_fecha") @db.Date
   turnoHora        String?    @map("turno_hora")
   turnoCupo        String?    @map("turno_cupo")
+  /// FB-305: N° de turno correlativo por día y por origen (1, 2, 3… en cada origen)
+  turnoNumero      Int?       @map("turno_numero")
 
   cartaPorte        String?  @map("carta_porte") // N° de CTG (carta de porte electrónica) o de remito (FB-026)
   // FB-130: tarifa llena (el chofer/fletero cobra la tarifa del cliente) o un % de ella; null = viajes anteriores

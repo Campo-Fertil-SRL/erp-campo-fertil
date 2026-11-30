@@ -2,16 +2,26 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { guardarTurno } from "@/lib/viajes/turnos";
+import { guardarTurnosOrigen, numerarOrigen } from "@/lib/viajes/turnos";
 
-/** FB-304: guardar el turno / cupo de un viaje desde el listado de turnos. */
-export async function guardarTurnoAccion(id: number, f: FormData) {
-  const u = await requerirPermiso("viajes.editar");
-  const r = await guardarTurno(id, { fecha: String(f.get("fecha") ?? ""), hora: String(f.get("hora") ?? ""), cupo: String(f.get("cupo") ?? "") }, u.id);
-  const volver = String(f.get("volver") ?? "").replace(/^[^?]*/, "");
-  revalidatePath("/viajes/turnos");
-  const q = new URLSearchParams(volver.slice(1));
+const volverA = (f: FormData, origenId: number, r: { ok: true } | { ok: false; error: string }, msj: string) => {
+  const q = new URLSearchParams(String(f.get("volver") ?? "").replace(/^\?/, ""));
   q.delete("ok"); q.delete("error");
-  if (r.ok) q.set("ok", String(id)); else q.set("error", r.error);
-  redirect(`/viajes/turnos?${q.toString()}#v${id}`);
+  if (r.ok) q.set("ok", msj); else q.set("error", r.error);
+  revalidatePath("/viajes/turnos");
+  redirect(`/viajes/turnos?${q.toString()}#o${origenId}`);
+};
+
+/** FB-305: guardar los turnos (N°, hora, cupo) de los viajes de un origen en el día. */
+export async function guardarTurnosAccion(dia: string, origenId: number, f: FormData) {
+  const u = await requerirPermiso("viajes.editar");
+  const ids = f.getAll("id").map((x) => Number(x));
+  const filas = ids.map((id) => ({ id, numero: String(f.get(`numero_${id}`) ?? ""), hora: String(f.get(`hora_${id}`) ?? ""), cupo: String(f.get(`cupo_${id}`) ?? "") }));
+  volverA(f, origenId, await guardarTurnosOrigen(dia, origenId, filas, u.id), "guardado");
+}
+
+/** FB-305: numerar 1, 2, 3… los viajes de un origen en el día. */
+export async function numerarAccion(dia: string, origenId: number, f: FormData) {
+  const u = await requerirPermiso("viajes.editar");
+  volverA(f, origenId, await numerarOrigen(dia, origenId, u.id), "numerado");
 }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarViaje, cambiarEstadoViaje } from "@/lib/viajes/servicio";
-import { filasTurnos, guardarTurno, viajesParaTurnos } from "@/lib/viajes/turnos";
+import { filasTurnos, guardarTurnosOrigen, numerarOrigen, porOrigen, viajesDelDia } from "@/lib/viajes/turnos";
 import { adminId, limpiar } from "./helpers";
 
 describe("FB-303/304: fletero a mano y turnos / cupos", () => {
@@ -27,27 +27,39 @@ describe("FB-303/304: fletero a mano y turnos / cupos", () => {
     expect([w.fleteroDominio, w.fleteroChofer]).toEqual([null, null]);
   });
 
-  it("FB-304: turno por viaje (valida), listado de viajes sin terminar y Excel", async () => {
-    const a = await guardarViaje({ ...base, fleteroDominio: "AB123CD", fleteroChofer: "Juan Pérez" } as never, null, actor);
-    const b = await guardarViaje({ ...base } as never, null, actor);
-    if (!a.ok || !b.ok) throw new Error();
-    const [va, vb] = await prisma.viaje.findMany({ orderBy: { id: "asc" } });
-    expect(await guardarTurno(va.id, { hora: "08:00" }, actor)).toMatchObject({ ok: false });
-    expect(await guardarTurno(va.id, { fecha: "2026-12-02", hora: "25:00" }, actor)).toMatchObject({ ok: false });
-    expect(await guardarTurno(va.id, { fecha: "2026-12-02", hora: "08:30", cupo: " CUP-123 " }, actor)).toEqual({ ok: true });
-    let vs = await viajesParaTurnos();
-    expect(vs.map((v) => [v.id, v.turnoCupo])).toEqual([[va.id, "CUP-123"], [vb.id, null]]); // primero los que tienen turno
-    expect((await viajesParaTurnos({ sinTurno: "1" })).map((v) => v.id)).toEqual([vb.id]);
-    expect((await viajesParaTurnos({ turnoDesde: "2026-12-03" })).map((v) => v.id)).toEqual([]);
+  it("FB-304/305: turnos correlativos por día y por origen; se corrigen a mano sin repetir; Excel", async () => {
+    const otroOrigen = await prisma.lugar.create({ data: { nombre: "Acopio Norte" } });
+    const crear = async (extra: Record<string, string> = {}) => { const r = await guardarViaje({ ...base, ...extra } as never, null, actor); if (!r.ok) throw new Error(JSON.stringify(r)); };
+    await crear({ fleteroDominio: "AB123CD", fleteroChofer: "Juan Pérez" }); await crear(); await crear();
+    await crear({ origenId: String(otroOrigen.id) }); await crear({ origenId: String(otroOrigen.id) });
+    await crear({ fecha: "2026-12-01" }); // otro día: no entra
+    const ids = (await prisma.viaje.findMany({ orderBy: { id: "asc" } })).map((v) => v.id);
+    const oCampo = Number(base.origenId);
+    let grupos = porOrigen(await viajesDelDia("2026-11-30"));
+    expect(grupos.map((g) => [g.origen, g.viajes.length])).toEqual([["Acopio Norte", 2], ["Campo X", 3]]);
+    // Numerar cada origen: 1, 2, 3 y 1, 2
+    expect(await numerarOrigen("2026-11-30", oCampo, actor)).toEqual({ ok: true });
+    expect(await numerarOrigen("2026-11-30", otroOrigen.id, actor)).toEqual({ ok: true });
+    grupos = porOrigen(await viajesDelDia("2026-11-30"));
+    expect(grupos.map((g) => g.viajes.map((v) => v.turnoNumero))).toEqual([[1, 2], [1, 2, 3]]);
+    // A mano: invertir el orden en Campo X; repetido no deja
+    expect(await guardarTurnosOrigen("2026-11-30", oCampo, [{ id: ids[0], numero: "2" }, { id: ids[1], numero: "2" }, { id: ids[2], numero: "1" }], actor)).toMatchObject({ ok: false, error: expect.stringMatching(/repetido/) });
+    expect(await guardarTurnosOrigen("2026-11-30", oCampo, [{ id: ids[0], numero: "x" }, { id: ids[1], numero: "1" }, { id: ids[2], numero: "2" }], actor)).toMatchObject({ ok: false });
+    expect(await guardarTurnosOrigen("2026-11-30", oCampo, [{ id: ids[0], numero: "3", hora: "10:00", cupo: "CUP-9" }, { id: ids[1], numero: "2" }, { id: ids[2], numero: "1" }], actor)).toEqual({ ok: true });
+    // Un viaje de otro origen no se puede mezclar
+    expect(await guardarTurnosOrigen("2026-11-30", oCampo, [{ id: ids[3], numero: "4" }], actor)).toMatchObject({ ok: false });
+    const vs = await viajesDelDia("2026-11-30");
+    expect(porOrigen(vs)[1].viajes.map((v) => [v.id, v.turnoNumero])).toEqual([[ids[2], 1], [ids[1], 2], [ids[0], 3]]);
+    // «Numerar» respeta el orden actual
+    expect(await numerarOrigen("2026-11-30", oCampo, actor)).toEqual({ ok: true });
+    expect(porOrigen(await viajesDelDia("2026-11-30"))[1].viajes.map((v) => v.id)).toEqual([ids[2], ids[1], ids[0]]);
     const filas = filasTurnos(vs);
-    expect(filas[0][0]).toBe("Fecha turno");
-    expect(filas[1].slice(0, 3)).toEqual(["02/12/2026", "08:30", "CUP-123"]);
-    expect(filas[1]).toContain("AB123CD");
-    expect(filas[1]).toContain("Juan Pérez");
-    // Borrar el turno; los anulados no aparecen
-    expect(await guardarTurno(va.id, {}, actor)).toEqual({ ok: true });
-    await cambiarEstadoViaje(vb.id, "CANCELADO", actor);
-    vs = await viajesParaTurnos();
-    expect(vs.map((v) => [v.id, v.turnoFecha])).toEqual([[va.id, null]]);
+    expect(filas[0].slice(0, 3)).toEqual(["Fecha", "Origen", "Turno N°"]);
+    expect(filas.slice(1).map((f) => [f[1], f[2]])).toEqual([["Acopio Norte", 1], ["Acopio Norte", 2], ["Campo X", 1], ["Campo X", 2], ["Campo X", 3]]);
+    expect(filas[5]).toEqual(expect.arrayContaining(["10:00", "CUP-9", "AB123CD", "Juan Pérez"]));
+    // Un N° vacío saca el turno; los anulados no aparecen
+    expect(await guardarTurnosOrigen("2026-11-30", otroOrigen.id, [{ id: ids[3], numero: "" }, { id: ids[4], numero: "1" }], actor)).toEqual({ ok: true });
+    await cambiarEstadoViaje(ids[4], "CANCELADO", actor);
+    expect(porOrigen(await viajesDelDia("2026-11-30"))[0].viajes.map((v) => [v.id, v.turnoNumero])).toEqual([[ids[3], null]]);
   });
 });
