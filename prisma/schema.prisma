@@ -758,6 +758,14 @@ model Viaje {
   tipoTransporte   String     @default("PROPIO") @map("tipo_transporte") // PROPIO | CONTRATADO
   transportistaId  Int?       @map("transportista_id")
   transportista    Proveedor? @relation("ViajeTransportista", fields: [transportistaId], references: [id])
+  /// FB-303: equipo y chofer del fletero, escritos a mano (no están en la flota propia)
+  fleteroDominio   String?    @map("fletero_dominio")
+  fleteroAcoplado  String?    @map("fletero_acoplado")
+  fleteroChofer    String?    @map("fletero_chofer")
+  /// FB-304: turno / cupo de descarga asignado al viaje
+  turnoFecha       DateTime?  @map("turno_fecha") @db.Date
+  turnoHora        String?    @map("turno_hora")
+  turnoCupo        String?    @map("turno_cupo")
 
   cartaPorte        String?  @map("carta_porte") // N° de CTG (carta de porte electrónica) o de remito (FB-026)
   // FB-130: tarifa llena (el chofer/fletero cobra la tarifa del cliente) o un % de ella; null = viajes anteriores

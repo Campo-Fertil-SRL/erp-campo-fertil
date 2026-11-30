@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.76.0 — Fletero a mano y turnos / cupos (2026-11-30)
+- **Viaje con fletero** (FB-303): con «Equipo de tercero (fletero)» ahora se escriben a mano el **dominio del camión**, el **dominio del acoplado** (opcional) y el **chofer**. Se ven en el detalle del viaje, en el listado (columnas Tractor / Acoplado y Chofer / fletero), en el tablero de transporte y en el CSV de viajes; el retorno automático los copia.
+- **Turnos / cupos** (FB-304): pantalla nueva en Transporte (y botón en Viajes) con todos los viajes que todavía no terminaron. A cada uno se le carga el **turno**: fecha, hora y N° de cupo. Filtros por destino, cliente, fechas de turno y «solo sin turno». **Descargar Excel** baja el listado con turno, viaje, cliente, recorrido, producto, CTG, dominios, chofer y DNI. Migración aditiva: columnas del fletero y del turno en viajes.
+
 ## v0.75.0 — Movimientos entre campos en el stock (2026-11-27)
 - **Arrastrar en el calendario** (FB-302): los eventos y pagos cargados a mano se pueden **arrastrar de un día a otro** en la grilla (en la compu). Los vencimientos del sistema no se mueven (su fecha sale del documento, la licencia, etc.) y los que se repiten se cambian desde «Editar». En el celular, la fecha se cambia desde «Editar».
 - **Calendario más simple** (FB-301): botón **«+ Nuevo evento»** arriba, que abre una ventana para cargar los datos (también al tocar «Editar»). La columna de la derecha muestra **solo lo pendiente**: pagos sin pagar, vencimientos y eventos que todavía no pasaron, del mes o del día que se toque en la grilla («Ver todo el mes» vuelve al mes). Lo ya pagado o pasado de ese día queda plegado debajo.

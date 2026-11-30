@@ -194,7 +194,15 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={contratado} onChange={() => tocar("tipoTransporte", "CONTRATADO")} /> Equipo de tercero (fletero)</label>
         </div>
         {contratado ? (
-          <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
+            {/* FB-303: el equipo y el chofer del fletero se escriben a mano */}
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: "Ej. AB123CD" })}
+              {Inp({ k: "fleteroAcoplado", label: "Dominio del acoplado (opcional)", ph: "Ej. AC456EF" })}
+              {Inp({ k: "fleteroChofer", label: "Chofer", ph: "Nombre y apellido" })}
+            </div>
+          </>
         ) : (
           <>
             <div className="grid gap-4 sm:grid-cols-2">

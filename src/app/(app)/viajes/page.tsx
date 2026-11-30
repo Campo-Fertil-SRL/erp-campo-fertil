@@ -83,6 +83,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.exportar") && <a className="btn-secundario" href={`/api/exportar-viajes${qs(1)}`}>Exportar CSV</a>}
         {tienePermiso(u, "viajes.crear") && <Link href="/importar/viajes" className="btn-secundario">Importar viajes</Link>}
         <Link href="/transporte/prioridad" className="btn-secundario">Estado y prioridad de carga</Link>
+        <Link href="/viajes/turnos" className="btn-secundario">Turnos / cupos</Link>
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
@@ -139,8 +140,8 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         filas={viajes.map((v) => {
           const e = infoEstado(v.estado);
           const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
-          const equipo = v.tipoTransporte === "CONTRATADO" ? "Tercero" : v.unidad?.nombre ?? v.camion?.patente ?? v.camion?.interno ?? null;
-          const chofer = v.tipoTransporte === "CONTRATADO" ? v.transportista?.razonSocial ?? null : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : null;
+          const equipo = v.tipoTransporte === "CONTRATADO" ? (v.fleteroDominio ? `Tercero · ${v.fleteroDominio}` : "Tercero") : v.unidad?.nombre ?? v.camion?.patente ?? v.camion?.interno ?? null;
+          const chofer = v.tipoTransporte === "CONTRATADO" ? [v.transportista?.razonSocial, v.fleteroChofer].filter(Boolean).join(" · ") || null : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : null;
           return {
             id: v.id, clase: v.estado === "CANCELADO" ? "opacity-60" : undefined,
             celdas: {
@@ -163,8 +164,8 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
               fletero: cel(pesos(v.fleteroImporte), v.fleteroImporte),
               estado: cel(<Insignia color={e.color}>{e.nombre}</Insignia>, e.nombre),
               unidad: cel(v.unidad?.nombre ?? "—", v.unidad?.nombre ?? null),
-              camion: cel(v.camion?.patente ?? v.camion?.interno ?? "—", v.camion?.patente ?? null),
-              acoplado: cel(v.acoplado?.patente ?? v.acoplado?.interno ?? "—", v.acoplado?.patente ?? null),
+              camion: cel(v.camion?.patente ?? v.camion?.interno ?? v.fleteroDominio ?? "—", v.camion?.patente ?? v.fleteroDominio ?? null),
+              acoplado: cel(v.acoplado?.patente ?? v.acoplado?.interno ?? v.fleteroAcoplado ?? "—", v.acoplado?.patente ?? v.fleteroAcoplado ?? null),
               kmCargados: cel(v.kmCargados != null ? num(v.kmCargados) : "—", v.kmCargados), kmReales: cel(v.kmReales != null ? num(v.kmReales) : "—", v.kmReales),
               kmVacios: cel(v.kmVacios != null ? num(v.kmVacios) : "—", v.kmVacios), kmEstimados: cel(v.kmEstimados != null ? num(v.kmEstimados) : "—", v.kmEstimados),
               kmRegreso: cel(v.kmVaciosRegreso != null ? num(v.kmVaciosRegreso) : "—", v.kmVaciosRegreso),
