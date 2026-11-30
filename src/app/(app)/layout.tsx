@@ -2,7 +2,7 @@ import Link from "next/link";
 import { after } from "next/server";
 import { actualizarCotizaciones } from "@/lib/cotizaciones";
 import { requerirUsuario, tienePermiso } from "@/lib/auth";
-import { NAVEGACION, PROXIMAMENTE } from "@/lib/nav";
+import { NAVEGACION } from "@/lib/nav";
 import { etiquetaVersion, esProduccion } from "@/lib/version";
 import { Sidebar } from "@/components/Sidebar";
 import { TamanoLetra } from "@/components/TamanoLetra";
@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen">
       {/* Menú oculto recordado (FB-068): se aplica antes de dibujar la página para que no parpadee */}
       <script dangerouslySetInnerHTML={{ __html: "try{if(localStorage.getItem('menu-oculto')==='1')document.documentElement.dataset.menu='oculto'}catch(e){}" }} />
-      <Sidebar grupos={grupos} version={etiquetaVersion()} proximamente={PROXIMAMENTE} />
+      <Sidebar grupos={grupos} version={etiquetaVersion()} />
       <div className="contenido-app md:pl-60">
         <header className="encabezado-app sticky top-0 z-20 flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white/90 px-4 backdrop-blur">
           {!esProduccion() && (

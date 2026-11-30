@@ -140,9 +140,3 @@ export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
 ];
 /** Maestros cuyo listado se muestra dentro de Flota (su ruta propia redirige a la solapa). */
 export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos" };
-
-/** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
-export const PROXIMAMENTE = [
-  "Dashboard y reportes (Etapa 9)",
-  "Optimización, seguridad y backups (Etapa 10)",
-];

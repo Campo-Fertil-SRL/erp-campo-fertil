@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.76.0 — Fletero a mano y turnos / cupos (2026-11-30)
+- **Menú**: se sacó el recuadro «Próximas etapas» de abajo del menú (las etapas 9 y 10 ya estaban hechas desde la v0.9.0 y la v0.10.0).
 - **Viaje con fletero** (FB-303): con «Equipo de tercero (fletero)» ahora se escriben a mano el **dominio del camión**, el **dominio del acoplado** (opcional) y el **chofer**. Se ven en el detalle del viaje, en el listado (columnas Tractor / Acoplado y Chofer / fletero), en el tablero de transporte y en el CSV de viajes; el retorno automático los copia.
 - **Turnos / cupos** (FB-304/305): pantalla nueva en Transporte (y botón en Viajes). Se elige el **día** y los viajes de ese día aparecen **agrupados por origen**: en cada origen los turnos son **correlativos (1, 2, 3…)** según cuántos viajes tenga. «Numerar 1, 2, 3…» los numera solo; después se pueden cambiar a mano (sin repetir en el mismo origen) y agregar hora y N° de cupo (opcionales). **Descargar Excel** baja el día por origen y turno, con viaje, cliente, destino, producto, CTG, dominios, chofer y DNI. Migración aditiva: columnas del fletero y del turno en viajes.
 
