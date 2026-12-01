@@ -29,8 +29,8 @@ export async function GET(req: Request) {
     viajes.map((v) => [
       numeroViaje(v.numero), fecha(v.fecha), infoEstado(v.estado).nombre, v.cartaPorte ?? "", v.cliente.razonSocial, v.origen.nombre, v.destino.nombre, v.producto?.nombre ?? "",
       n(v.toneladas), n(v.toneladasDestino), v.toneladas != null && v.toneladasDestino != null ? n((Number(v.toneladasDestino) - Number(v.toneladas)).toFixed(3)) : "",
-      v.tipoTransporte === "CONTRATADO" ? "Tercero" : "Propio", v.unidad?.nombre ?? "", v.camion?.patente ?? v.camion?.interno ?? "", v.acoplado?.patente ?? v.acoplado?.interno ?? "",
-      v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : "", v.transportista?.razonSocial ?? "", v.kmCargados ?? "", v.kmReales ?? "",
+      v.tipoTransporte === "CONTRATADO" ? "Tercero" : "Propio", v.unidad?.nombre ?? "", v.camion?.patente ?? v.camion?.interno ?? v.fleteroDominio ?? "", v.acoplado?.patente ?? v.acoplado?.interno ?? v.fleteroAcoplado ?? "",
+      v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : v.fleteroChofer ?? "", v.transportista?.razonSocial ?? "", v.kmCargados ?? "", v.kmReales ?? "",
       v.tarifaValor ? `${n(v.tarifaValor)} ${v.tarifaModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : "", n(v.importe), n(conIva(v.importe, ivaFletes).total.toString()),
       v.fleteroValor ? `${n(v.fleteroValor)} ${v.fleteroModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : "", n(v.fleteroImporte), n(conIva(v.fleteroImporte, alicuotaFletero(v.transportista?.condicionFiscal, ivaFletes)).total.toString()),
       v.tarifaChoferValor ? `${n(v.tarifaChoferValor)} ${v.tarifaChoferModalidad === "POR_VIAJE" ? "por viaje" : "por t"}` : v.comisionValor ? `${n(v.comisionValor)} ${{ TONELADA: "por t", FACTURACION: "%", VIAJE: "por viaje", KM: "por km" }[v.comisionBase ?? ""] ?? ""}` : "",

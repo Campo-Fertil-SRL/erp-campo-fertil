@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { GrupoNav } from "@/lib/nav";
 
-export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[]; version: string; proximamente: string[] }) {
+export function Sidebar({ grupos, version }: { grupos: GrupoNav[]; version: string }) {
   const path = usePathname();
   const [abierto, setAbierto] = useState(false);
   const coincide = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
@@ -75,10 +75,6 @@ export function Sidebar({ grupos, version, proximamente }: { grupos: GrupoNav[];
           </div>
           );
         })}
-        <details className="mt-4 px-3 text-xs text-marca-100/80">
-          <summary className="cursor-pointer">Próximas etapas</summary>
-          <ul className="mt-2 list-disc space-y-1 pl-4">{proximamente.map((p) => <li key={p}>{p}</li>)}</ul>
-        </details>
       </div>
       <div className="border-t border-white/10 px-4 py-3 text-xs text-marca-100/80">{version}</div>
     </nav>

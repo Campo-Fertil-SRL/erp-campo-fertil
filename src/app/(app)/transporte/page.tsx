@@ -115,7 +115,7 @@ export default async function TableroTransporte({ searchParams }: { searchParams
                 <tr key={x.id}>
                   <td className="whitespace-nowrap">{fecha(x.fecha)}</td>
                   <td className="whitespace-nowrap"><Link className="text-marca-700 hover:underline" href={`/viajes/${x.id}`}>{numeroViaje(x.numero)}</Link>{x.camion && <span className="block text-xs text-gray-500">{x.camion.patente ?? x.camion.interno}</span>}</td>
-                  <td>{x.chofer ? `${x.chofer.apellido}, ${x.chofer.nombre}` : x.transportista ? <>{x.transportista.razonSocial} <span className="text-xs text-gray-500">(fletero)</span></> : "—"}</td>
+                  <td>{x.chofer ? `${x.chofer.apellido}, ${x.chofer.nombre}` : x.transportista ? <>{x.transportista.razonSocial}{x.fleteroChofer ? ` · ${x.fleteroChofer}` : ""} <span className="text-xs text-gray-500">(fletero{x.fleteroDominio ? ` · ${x.fleteroDominio}` : ""})</span></> : "—"}</td>
                   <td>{x.origen.nombre}</td>
                   <td>{x.destino.nombre}</td>
                   <td className="text-amber-800">{falta.join(", ")}</td>

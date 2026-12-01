@@ -21,6 +21,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/transporte", etiqueta: "Tablero de transporte", permiso: "viajes.ver" },
       { href: "/viajes", etiqueta: "Viajes", permiso: "viajes.ver" },
+      { href: "/viajes/turnos", etiqueta: "Turnos / cupos", permiso: "viajes.ver" }, // FB-304
       { href: "/fleteros", etiqueta: "Fleteros", permiso: "proveedores.ver" },
       { href: "/lugares", etiqueta: "Orígenes y destinos", permiso: "lugares.ver" },
       { href: "/distancias", etiqueta: "Distancias", permiso: "lugares.ver" },
@@ -139,9 +140,3 @@ export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
 ];
 /** Maestros cuyo listado se muestra dentro de Flota (su ruta propia redirige a la solapa). */
 export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos" };
-
-/** Módulos del plan que todavía no están disponibles (se muestran como referencia). */
-export const PROXIMAMENTE = [
-  "Dashboard y reportes (Etapa 9)",
-  "Optimización, seguridad y backups (Etapa 10)",
-];

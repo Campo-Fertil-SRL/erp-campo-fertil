@@ -96,7 +96,12 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             <Dato t="Toneladas en destino">{tn(v.toneladasDestino)}</Dato>
             <Dato t="Diferencia destino − origen">{dif ? <span className={dif.diferencia.isNegative() ? "text-red-700" : ""}>{tn(dif.diferencia.toString())} t</span> : "—"}</Dato>
             {v.tipoTransporte === "CONTRATADO" ? (
-              <Dato t="Equipo de tercero · fletero">{v.transportista?.razonSocial ?? "—"}</Dato>
+              <>
+                <Dato t="Equipo de tercero · fletero">{v.transportista?.razonSocial ?? "—"}</Dato>
+                {/* FB-303 */}
+                <Dato t="Dominio (camión / acoplado)">{[v.fleteroDominio, v.fleteroAcoplado].filter(Boolean).join(" / ") || "—"}</Dato>
+                <Dato t="Chofer del fletero">{v.fleteroChofer ?? "—"}</Dato>
+              </>
             ) : (
               <>
                 <Dato t="Equipo">{v.unidad ? <Link className="text-marca-700 hover:underline" href={`/unidades/${v.unidad.id}`}>{v.unidad.nombre}</Link> : "—"}</Dato>
