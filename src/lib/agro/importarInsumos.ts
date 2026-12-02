@@ -14,19 +14,59 @@ import { dec, norm, MAX_FILAS_CAMPOS_LOTES } from "./importarCamposLotes";
 import { CATEGORIAS_INSUMO, UNIDADES_INSUMO, type FilaInsumo, type PreviaInsumos, type ResultadoInsumos } from "./insumosTipos";
 export { CATEGORIAS_INSUMO, UNIDADES_INSUMO, type FilaInsumo, type PreviaInsumos, type ResultadoInsumos };
 
-type Col = "codigo" | "nombre" | "categoria" | "unidad" | "costo" | "venta" | "moneda" | "minimo" | "observaciones";
+type Col = "codigo" | "nombre" | "categoria" | "unidad" | "costo" | "venta" | "moneda" | "minimo" | "observaciones" | "deposito" | "cantidad" | "ignorar";
 const SINONIMOS: [Col, RegExp][] = [
   ["codigo", /^(codigo|cod|articulo|art|sku)( del articulo)?$/],
   ["nombre", /^(producto|denominacion|descripcion|nombre|insumo)/],
   ["categoria", /^(grupo|categoria|rubro|familia|tipo)/],
   ["unidad", /^(unidad|um|u m|unid)/],
+  ["ignorar", /valorizad|^total/], // «Stock valorizado»: se calcula, no se importa
   ["costo", /^(precio (de )?costo|costo)/],
-  ["venta", /^(precio (de )?venta|venta|precio)$|^precio (de )?venta/],
+  ["venta", /^(precio (de )?venta|venta|precio)( (usd|u s d|ars|pesos|dolares))?$|^precio (de )?venta/],
+  // FB-311: formato «un renglón por producto y depósito» (inventario): depósito y existencia
+  ["deposito", /^(deposito|sucursal|almacen)$/],
+  ["cantidad", /^(ex fisica|existencia( fisica)?|cantidad|stock|cant|stock fisico)$/],
   ["moneda", /^moneda/],
   ["minimo", /^(stock )?minimo/],
   ["observaciones", /^(observ|nota|coment)/],
 ];
-const NOMBRES: Record<Col, string> = { codigo: "Código", nombre: "Producto", categoria: "Grupo / categoría", unidad: "Unidad", costo: "Precio de costo", venta: "Precio de venta", moneda: "Moneda", minimo: "Stock mínimo", observaciones: "Observaciones" };
+const NOMBRES: Record<Col, string> = { codigo: "Código", nombre: "Producto", categoria: "Grupo / categoría", unidad: "Unidad", costo: "Precio de costo", venta: "Precio de venta", moneda: "Moneda", minimo: "Stock mínimo", observaciones: "Observaciones", deposito: "Depósito", cantidad: "Cantidad (existencia)", ignorar: "no se usa (se calcula)" };
+
+/** Número de la celda tal como lo deja Excel («48.23», «57.875999999999998») → con coma decimal, redondeado. */
+const comaDecimal = (t: string, decimales: number) => (/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(t.trim()) ? new Decimal(t.trim()).toDecimalPlaces(decimales).toString().replace(".", ",") : t);
+
+/**
+ * FB-311: el inventario viene con un renglón por producto y depósito (Artículo, Denominación, Ex. física, Depósito,
+ * Grupo, Costo, Venta): se junta en un renglón por producto con una columna por depósito.
+ */
+function aAncho(enc: string[], cols: (Col | null)[], datos: { f: string[]; n: number }[]) {
+  const j = (c: Col) => cols.indexOf(c);
+  const v = (f: string[], c: Col) => (j(c) < 0 ? "" : f[j(c)] ?? "");
+  const usd = [j("costo"), j("venta")].some((k) => k >= 0 && /usd|u\$s|us\$|dolar/i.test(enc[k]));
+  const deps: string[] = [];
+  const grupos = new Map<string, { filas: { f: string[]; n: number }[]; cant: Map<string, string> }>();
+  const sueltas: { f: string[]; n: number; dep: string }[] = [];
+  for (const d of datos) {
+    const dep = v(d.f, "deposito").trim();
+    if (dep && !deps.some((x) => norm(x) === norm(dep))) deps.push(dep);
+    const k = v(d.f, "codigo").replace(/\s+/g, "").toUpperCase() || `n:${norm(limpiarNombre(v(d.f, "nombre")))}`;
+    const g = grupos.get(k) ?? { filas: [] as { f: string[]; n: number }[], cant: new Map<string, string>() };
+    if (dep && g.cant.has(norm(dep))) { sueltas.push({ ...d, dep }); continue; } // mismo producto y depósito dos veces: queda aparte (repetida)
+    g.filas.push(d);
+    if (dep) g.cant.set(norm(dep), comaDecimal(v(d.f, "cantidad"), 3));
+    grupos.set(k, g);
+  }
+  const primero = (fs: { f: string[] }[], c: Col) => fs.map((x) => v(x.f, c).trim()).find((t) => t && !/^0+([.,]0+)?$/.test(t)) ?? "";
+  const filas: number[] = [], juntadas: number[] = [];
+  const matriz: string[][] = [["Código", "Producto", "Grupo", "Unidad", "Precio de costo", "Precio de venta", "Moneda", "Stock mínimo", "Observaciones", ...deps]];
+  const fila = (fs: { f: string[]; n: number }[], cant: (d: string) => string) => {
+    matriz.push([v(fs[0].f, "codigo"), primero(fs, "nombre"), primero(fs, "categoria"), primero(fs, "unidad"), comaDecimal(primero(fs, "costo"), 4), comaDecimal(primero(fs, "venta"), 4), v(fs[0].f, "moneda") || (usd ? "USD" : ""), comaDecimal(primero(fs, "minimo"), 3), primero(fs, "observaciones"), ...deps.map(cant)]);
+    filas.push(fs[0].n); juntadas.push(fs.length);
+  };
+  for (const g of grupos.values()) fila(g.filas, (d) => g.cant.get(norm(d)) ?? "");
+  for (const x of sueltas) fila([x], (d) => (norm(d) === norm(x.dep) ? comaDecimal(v(x.f, "cantidad"), 3) : ""));
+  return { matriz, filas, juntadas };
+}
 
 /** Grupo de la planilla → categoría del sistema («HERBICIDAS» → HERBICIDA, «INOCULANTES/CURASEMI» → INOCULANTE). */
 export function categoriaDe(t: string): string | null {
@@ -55,7 +95,7 @@ export function unidadDe(t: string): string | null {
   if (/^(tn|t|toneladas?)$/.test(n)) return "TN";
   return null;
 }
-/** Unidad deducida del nombre del producto: «x20lt», «x 5 lts», «x500cc» → litros; «x20kg», «x100g» → kg. */
+/** Qué trae el envase según el nombre: «x20lt», «x 5 lts», «x500cc» → litros; «x20kg», «x100g» → kg (solo como aviso). */
 export function unidadDelNombre(nombre: string): string {
   const s = nombre.toLowerCase();
   if (/\d\s*(lt|lts|l|litros?|cc|ml)\b/.test(s) || /\bx\s*(lt|lts)\b/.test(s)) return "L";
@@ -91,11 +131,21 @@ export async function prepararImportacionInsumos(matriz: string[][]): Promise<Pr
   const cols = detectar(enc);
   const datos = utiles.slice(iEnc + 1).filter(({ f }) => !f.some((c) => c.toLowerCase().includes("borrar esta fila")));
   if (datos.length > MAX_FILAS_CAMPOS_LOTES) throw new Error(`El archivo tiene ${datos.length} filas: el máximo por importación es ${MAX_FILAS_CAMPOS_LOTES}`);
+  // FB-311: un renglón por producto y depósito → un renglón por producto con una columna por depósito
+  if (cols.includes("deposito") && cols.includes("cantidad")) {
+    const a = aAncho(enc, cols, datos);
+    const previa = await prepararImportacionInsumos(a.matriz);
+    previa.filas.forEach((f, i) => { f.n = a.filas[i]; if (a.juntadas[i] > 1) f.avisos.unshift(`Junta ${a.juntadas[i]} renglones (uno por depósito)`); });
+    previa.columnas = enc.map((t, k) => ({ titulo: t || "(sin título)", uso: cols[k] ? NOMBRES[cols[k]!] : "no se usa" }));
+    previa.resumen[0] = `${datos.length} renglón(es) → ${previa.filas.length} producto(s)`;
+    return previa;
+  }
   // Las columnas que no son de un dato del insumo son depósitos (sucursales) con la cantidad
   const existentes = await prisma.deposito.findMany({ select: { id: true, nombre: true, activo: true } });
   const depCols: { j: number; nombre: string; nuevo: boolean }[] = [];
   enc.forEach((t, j) => {
     if (cols[j] || !t) return;
+    if (/valorizad|^total/i.test(norm(t))) return;
     const limpio = t.replace(/^(stock|cantidad|cant\.?|existencia)\s*[-:·]?\s*/i, "").replace(/\s*\((cantidad|stock)\)\s*$/i, "").trim();
     if (!limpio) return;
     const dep = existentes.find((d) => norm(d.nombre) === norm(limpio));
@@ -118,11 +168,12 @@ export async function prepararImportacionInsumos(matriz: string[][]): Promise<Pr
     const uniTxt = val(f, "unidad");
     let unidad = uniTxt ? unidadDe(uniTxt) : null;
     if (uniTxt && !unidad) errores.push(`Unidad «${uniTxt}» no reconocida (kg, litros, bolsa, unidad, toneladas)`);
-    const precio = (c: Col) => { const t = val(f, c); const p = dec(t); if (p === "NaN") errores.push(`${NOMBRES[c]} inválido: «${t}»`); return p && p !== "NaN" ? p : null; };
+    // Un precio en 0 es «sin precio» (no pisa el que ya tenía)
+    const precio = (c: Col) => { const t = val(f, c); const p = dec(t); if (p === "NaN") errores.push(`${NOMBRES[c]} inválido: «${t}»`); return p && p !== "NaN" && Number(p) !== 0 ? p : null; };
     const precioCosto = precio("costo"), precioVenta = precio("venta"), stockMinimo = precio("minimo");
     if ((precioCosto && Number(precioCosto) < 0) || (precioVenta && Number(precioVenta) < 0)) errores.push("Los precios no pueden ser negativos");
     const monTxt = val(f, "moneda");
-    const moneda = (monTxt ? monedaDe(monTxt) : null) ?? (/u\$s|us\$|usd/i.test(`${val(f, "costo")} ${val(f, "venta")}`) ? "USD" : "ARS");
+    const moneda = (monTxt ? monedaDe(monTxt) : null) ?? (/u\$s|us\$|usd/i.test(`${val(f, "costo")} ${val(f, "venta")}`) || [cols.indexOf("costo"), cols.indexOf("venta")].some((k) => k >= 0 && /usd|u\$s|us\$|dolar/i.test(enc[k])) ? "USD" : "ARS");
     if (monTxt && !monedaDe(monTxt)) errores.push(`Moneda «${monTxt}» no reconocida (pesos o USD)`);
     const cantidades: FilaInsumo["cantidades"] = [];
     for (const d of depCols) {
@@ -148,7 +199,8 @@ export async function prepararImportacionInsumos(matriz: string[][]): Promise<Pr
     if (ex && norm(ex.nombre) !== norm(nombre) && porNombre.has(norm(nombre))) errores.push(`Ya hay otro artículo llamado «${nombre}»`);
     if (!ex) {
       if (!categoria && !errores.length) errores.push("Falta el grupo / categoría");
-      if (!unidad) { unidad = unidadDelNombre(nombre); avisos.push(`Unidad sacada del nombre: ${UNIDADES_INSUMO[unidad]}`); }
+      // La cantidad cuenta envases (bidones, bolsas, cajas): sin columna «Unidad» queda en unidad (envase)
+      if (!unidad) { unidad = "UNIDAD"; const cont = unidadDelNombre(nombre); avisos.push(`Unidad: envase${cont !== "UNIDAD" ? ` (cada uno trae ${UNIDADES_INSUMO[cont]}, según el nombre)` : ""}`); }
     } else avisos.push(norm(ex.nombre) === norm(nombre) ? "Ya existe: se actualiza" : `Ya existe como «${ex.nombre}» (mismo código): se actualiza el nombre`);
     if (cantidades.some((c) => Number(c.cantidad) > 0) && !precioCosto) avisos.push("Sin precio de costo: el stock entra a costo 0 (o al promedio que ya tenía)");
     return { n, codigo, nombre, categoria, unidad, unidadDeducida: !uniTxt && !ex, precioCosto, precioVenta, moneda, stockMinimo, observaciones: val(f, "observaciones").slice(0, 500) || null, cantidades, existente: ex ? { id: ex.id, nombre: ex.nombre } : null, errores, avisos };

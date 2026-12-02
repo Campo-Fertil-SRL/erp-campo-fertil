@@ -16,7 +16,8 @@ export default async function ImportarInsumos() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Obligatorios: <b>Producto</b> (o Denominación) y, si el insumo es nuevo, el <b>Grupo</b> (coadyuvantes, fertilizantes, herbicidas, fungicidas, insecticidas, inoculantes / curasemillas, semillas o varios).</li>
           <li><b>Código</b>: el del artículo (ej. H00010). Con él se reconoce el insumo cuando volvés a subir la planilla. Sin código, se busca por el nombre.</li>
-          <li><b>Unidad</b>: si falta, se saca del nombre («x20lt» → litros, «x20kg» → kg; si no, unidad).</li>
+          <li><b>Unidad</b>: si falta, el insumo queda en <b>unidad (envase)</b>: la cantidad cuenta bidones, bolsas o cajas (ej. 427 de «x 5lt» son 427 bidones).</li>
+          <li>También sirve el <b>inventario con un renglón por producto y depósito</b> (Artículo, Denominación, Ex. física, Depósito, Grupo, Costo, Venta): se juntan los renglones de cada producto. Si los títulos dicen USD, los precios se toman en dólares.</li>
           <li><b>Precio de costo</b> y <b>Precio de venta</b>, con la <b>Moneda</b> (pesos o USD).</li>
           <li><b>Una columna por depósito (sucursal)</b> con la cantidad: queda como el stock de ese depósito (si sube, entra la diferencia al precio de costo; si baja, sale como ajuste). Celda vacía = no se toca. Un depósito que no existe se crea.</li>
           <li>Los renglones repetidos (mismo código y producto) se importan una sola vez.</li>

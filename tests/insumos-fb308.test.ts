@@ -34,7 +34,8 @@ describe("FB-308: importación de insumos con stock por depósito y precios", ()
       ["T308-H1", "CLORIMURON 75 x100g", "HERBICIDAS"],
       ["T308-X1", "PRODUCTO RARO", "ZAPATOS"],
     ]);
-    expect(p1.filas.slice(0, 3).map((f) => [f.codigo, f.categoria, f.unidad, f.errores.length])).toEqual([["T308-C1", "COADYUVANTE", "L", 0], ["T308-C1", "COADYUVANTE", "L", 1], ["T308-H1", "HERBICIDA", "KG", 0]]);
+    expect(p1.filas.slice(0, 3).map((f) => [f.codigo, f.categoria, f.unidad, f.errores.length])).toEqual([["T308-C1", "COADYUVANTE", "UNIDAD", 0], ["T308-C1", "COADYUVANTE", "UNIDAD", 1], ["T308-H1", "HERBICIDA", "UNIDAD", 0]]);
+    expect(p1.filas[0].avisos).toContain("Unidad: envase (cada uno trae litros, según el nombre)");
     expect(p1.filas[1].errores[0]).toMatch(/Repetida/);
     expect(p1.filas[3].errores[0]).toMatch(/ZAPATOS/);
     const ok1 = p1.filas.filter((f) => !f.errores.length);
@@ -62,6 +63,29 @@ describe("FB-308: importación de insumos con stock por depósito y precios", ()
     const s = await prisma.stockArticulo.findMany({ where: { articuloId: c1.id }, include: { deposito: true } });
     expect(s.map((x) => [x.deposito.nombre, Number(x.cantidad)]).sort()).toEqual([["Sucursal 308 Norte", 12], ["Sucursal 308 Sur", 5]]);
     expect(await prisma.movimientoStock.count({ where: { articuloId: c1.id, tipo: "AJUSTE" } })).toBe(1);
+    await prisma.cotizacion.deleteMany({ where: { tipo: "DOLAR", valor: "1000" } });
+  });
+
+  it("FB-311: inventario con un renglón por producto y depósito (precios en USD; 0 = sin precio)", async () => {
+    const p = await prepararImportacionInsumos([
+      ["Articulo", "Denominacion", "Ex.Fisica", "Deposito", "Grupo", "Costo (USD)", "Stock Valorizado (USD)", "VENTA USD "],
+      ["T308-B1", "BIOFUSIÓN LECITINA DE SOJA 30% x 5lt", "427", "Sucursal 308 Norte", "COADYUVANTES", "48.23", "20594.21", "57.875999999999998"],
+      ["T308-A1", "ABSOLUT ME", "9", "Sucursal 308 Norte", "COADYUVANTES", "0", "0", "0"],
+      ["T308-B1", "BIOFUSIÓN LECITINA DE SOJA 30% x 5lt", "32", "Sucursal 308 Sur", "COADYUVANTES", "48.23", "1543.36", ""],
+      ["T308-S1", "SEM. SOJA NEO 64S25 x40kg", "1678", "Sucursal 308 Norte", "SEMILLAS- SOJA", "", "", ""],
+    ]);
+    expect(p.resumen[0]).toBe("4 renglón(es) → 3 producto(s)");
+    expect(p.columnas.find((c) => c.titulo.startsWith("Stock Valorizado"))?.uso).toMatch(/no se usa/);
+    const b = p.filas.find((f) => f.codigo === "T308-B1")!;
+    expect([b.n, b.categoria, b.unidad, b.precioCosto, b.precioVenta, b.moneda, b.cantidades]).toEqual([2, "COADYUVANTE", "UNIDAD", "48.23", "57.876", "USD", [{ deposito: "Sucursal 308 Norte", cantidad: "427" }, { deposito: "Sucursal 308 Sur", cantidad: "32" }]]);
+    expect(b.avisos[0]).toBe("Junta 2 renglones (uno por depósito)");
+    const a = p.filas.find((f) => f.codigo === "T308-A1")!;
+    expect([a.precioCosto, a.precioVenta]).toEqual([null, null]);
+    expect(p.filas.find((f) => f.codigo === "T308-S1")!.categoria).toBe("SEMILLA");
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR", fecha: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), valor: "1000", fuente: "MANUAL" } as never });
+    expect(await confirmarImportacionInsumos(p.filas, actor)).toEqual({ ok: true, r: { creados: 3, actualizados: 0, depositos: 2, movimientos: 4 } });
+    const s = await prisma.stockArticulo.findMany({ where: { articulo: { codigo: "T308-B1" } }, include: { deposito: true } });
+    expect(s.map((x) => [x.deposito.nombre, Number(x.cantidad), Number(x.costoPromedio)]).sort()).toEqual([["Sucursal 308 Norte", 427, 48230], ["Sucursal 308 Sur", 32, 48230]]);
     await prisma.cotizacion.deleteMany({ where: { tipo: "DOLAR", valor: "1000" } });
   });
 });
