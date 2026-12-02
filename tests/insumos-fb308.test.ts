@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { categoriaDe, confirmarImportacionInsumos, limpiarNombre, prepararImportacionInsumos, unidadDelNombre } from "@/lib/agro/importarInsumos";
+import { adminId, limpiar } from "./helpers";
+
+const limpiarInsumos = async () => {
+  const arts = await prisma.articulo.findMany({ where: { codigo: { startsWith: "T308-" } }, select: { id: true } });
+  const ids = arts.map((a) => a.id);
+  await prisma.movimientoStock.deleteMany({ where: { articuloId: { in: ids } } });
+  await prisma.stockArticulo.deleteMany({ where: { articuloId: { in: ids } } });
+  await prisma.articulo.deleteMany({ where: { id: { in: ids } } });
+  await prisma.deposito.deleteMany({ where: { nombre: { startsWith: "Sucursal 308" } } });
+};
+
+describe("FB-308: importación de insumos con stock por depósito y precios", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); await limpiarInsumos(); actor = await adminId(); });
+
+  it("grupos y unidades", () => {
+    expect(["COADYUVANTES", "FERTILIZANTES", "HERBICIDAS", "FUNGUICIDAS", "INSECTICIDAS", "INOCULANTES/CURASEMI", "SEMILLAS- SORGO", "VARIOS"].map(categoriaDe))
+      .toEqual(["COADYUVANTE", "FERTILIZANTE", "HERBICIDA", "FUNGICIDA", "INSECTICIDA", "INOCULANTE", "SEMILLA", "OTRO"]);
+    expect(["ACEITE VEG DASH HC x5lt", "BIFENTRIN 25% \"PHILTRIN\" x 5 lts", "CORAGEN EVO 60% x500cc", "FERTISTART x20kg", "CLORIMURON 75 x100g", "HUSSAR PACK", "SILO BOLSA 6*60"].map(unidadDelNombre))
+      .toEqual(["L", "L", "L", "KG", "KG", "UNIDAD", "UNIDAD"]);
+    expect(limpiarNombre('"ACEITE VEGETAL ""DEGSER OIL"" x20lt"')).toBe('ACEITE VEGETAL "DEGSER OIL" x20lt');
+    expect(limpiarNombre('RIZOSPRAY "INTEGRUM"  x10lt')).toBe('RIZOSPRAY "INTEGRUM" x10lt');
+  });
+
+  it("primero solo los nombres (formato de la planilla del proveedor), después con precios y stock por depósito", async () => {
+    // Como el Excel que pasaron: Articulo (código), Denominacion y Grupo, con un renglón repetido
+    const p1 = await prepararImportacionInsumos([
+      ["Articulo", "Denominacion", "Grupo"],
+      ["T308-C1", "ABSOLUT ME x5lt", "COADYUVANTES"],
+      ["T308-C1", "ABSOLUT ME x5lt", "COADYUVANTES"],
+      ["T308-H1", "CLORIMURON 75 x100g", "HERBICIDAS"],
+      ["T308-X1", "PRODUCTO RARO", "ZAPATOS"],
+    ]);
+    expect(p1.filas.slice(0, 3).map((f) => [f.codigo, f.categoria, f.unidad, f.errores.length])).toEqual([["T308-C1", "COADYUVANTE", "L", 0], ["T308-C1", "COADYUVANTE", "L", 1], ["T308-H1", "HERBICIDA", "KG", 0]]);
+    expect(p1.filas[1].errores[0]).toMatch(/Repetida/);
+    expect(p1.filas[3].errores[0]).toMatch(/ZAPATOS/);
+    const ok1 = p1.filas.filter((f) => !f.errores.length);
+    const r1 = await confirmarImportacionInsumos(ok1, actor);
+    expect(r1).toEqual({ ok: true, r: { creados: 2, actualizados: 0, depositos: 0, movimientos: 0 } });
+
+    // Ahora completa: precios en USD y cantidades por sucursal (una sucursal nueva)
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR", fecha: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), valor: "1000", fuente: "MANUAL" } as never });
+    const p2 = await prepararImportacionInsumos([
+      ["Código", "Producto", "Grupo", "Unidad", "Precio de costo", "Precio de venta", "Moneda", "Sucursal 308 Norte", "Sucursal 308 Sur"],
+      ["T308-C1", "ABSOLUT ME x5lt", "", "", "10,5", "14", "USD", "20", "5"],
+      ["T308-H1", "CLORIMURON 75 x100g", "", "kg", "8000", "11000", "Pesos", "3", ""],
+    ]);
+    expect(p2.depositos).toEqual([{ nombre: "Sucursal 308 Norte", nuevo: true }, { nombre: "Sucursal 308 Sur", nuevo: true }]);
+    expect(p2.filas.every((f) => !f.errores.length && f.existente)).toBe(true);
+    const r2 = await confirmarImportacionInsumos(p2.filas, actor);
+    expect(r2).toEqual({ ok: true, r: { creados: 0, actualizados: 2, depositos: 2, movimientos: 3 } });
+    const c1 = await prisma.articulo.findUniqueOrThrow({ where: { codigo: "T308-C1" }, include: { stock: { include: { deposito: true } } } });
+    expect([Number(c1.precioCosto), Number(c1.precioVenta), c1.monedaPrecio]).toEqual([10.5, 14, "USD"]);
+    expect(c1.stock.map((s) => [s.deposito.nombre, Number(s.cantidad), Number(s.costoPromedio)]).sort()).toEqual([["Sucursal 308 Norte", 20, 10500], ["Sucursal 308 Sur", 5, 10500]]);
+
+    // Volver a subir con menos cantidad: sale como ajuste; la celda vacía no toca
+    const p3 = await prepararImportacionInsumos([["Código", "Producto", "Sucursal 308 Norte", "Sucursal 308 Sur"], ["T308-C1", "ABSOLUT ME x5lt", "12", ""]]);
+    expect(await confirmarImportacionInsumos(p3.filas, actor)).toMatchObject({ ok: true, r: { movimientos: 1 } });
+    const s = await prisma.stockArticulo.findMany({ where: { articuloId: c1.id }, include: { deposito: true } });
+    expect(s.map((x) => [x.deposito.nombre, Number(x.cantidad)]).sort()).toEqual([["Sucursal 308 Norte", 12], ["Sucursal 308 Sur", 5]]);
+    expect(await prisma.movimientoStock.count({ where: { articuloId: c1.id, tipo: "AJUSTE" } })).toBe(1);
+    await prisma.cotizacion.deleteMany({ where: { tipo: "DOLAR", valor: "1000" } });
+  });
+});

@@ -897,6 +897,11 @@ model Articulo {
   medida        String? // cubiertas: medida (ej. 295/80 R22.5); al recibirlas se individualizan
   stockMinimo   Decimal? @map("stock_minimo") @db.Decimal(14, 3)
   observaciones String?
+  /// FB-308: código del artículo (el de la planilla del proveedor / de la empresa), precio de costo y de venta de lista
+  codigo        String?  @unique
+  precioCosto   Decimal? @map("precio_costo") @db.Decimal(16, 4)
+  precioVenta   Decimal? @map("precio_venta") @db.Decimal(16, 4)
+  monedaPrecio  String   @default("ARS") @map("moneda_precio") // ARS | USD (precio de costo y de venta)
   activo        Boolean  @default(true)
   esDemo        Boolean  @default(false) @map("es_demo")
   creadoEn      DateTime @default(now()) @map("creado_en")

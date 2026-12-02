@@ -565,10 +565,11 @@ export const ENTIDADES: EntidadDef[] = [
     datosFijos: { tipo: "INSUMO_AGRO" },
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
-    busqueda: ["nombre"],
-    columnas: ["nombre", "categoria", "unidad", "stockMinimo"],
+    busqueda: ["nombre", "codigo"],
+    columnas: ["codigo", "nombre", "categoria", "unidad", "precioVenta", "stockMinimo"],
     descripcion: "Semillas, fertilizantes, herbicidas, fungicidas, insecticidas, inoculantes. Entran al stock al recibir una orden de compra (o por ingreso directo) y salen al cargar labores.",
     campos: [
+      { nombre: "codigo", etiqueta: "Código", tipo: "texto", maxLargo: 30, placeholder: "Ej. H00010", ayuda: "El código del artículo (el de la planilla de stock)" },
       { nombre: "nombre", etiqueta: "Producto", tipo: "texto", requerido: true, placeholder: "Ej. Glifosato 66,2 %" },
       {
         nombre: "categoria", etiqueta: "Categoría", tipo: "opcion", requerido: true,
@@ -576,6 +577,10 @@ export const ENTIDADES: EntidadDef[] = [
       },
       { nombre: "unidad", etiqueta: "Unidad", tipo: "opcion", requerido: true, opciones: op(["KG", "kg"], ["L", "litros"], ["BOLSA", "bolsa"], ["UNIDAD", "unidad"], ["TN", "toneladas"]) },
       { nombre: "stockMinimo", etiqueta: "Stock mínimo", tipo: "decimal", min: 0, ayuda: "Por debajo de este total se genera una alerta" },
+      // FB-308: precios de lista (se venden insumos a terceros)
+      { nombre: "precioCosto", etiqueta: "Precio de costo", tipo: "decimal", min: 0 },
+      { nombre: "precioVenta", etiqueta: "Precio de venta", tipo: "decimal", min: 0 },
+      { nombre: "monedaPrecio", etiqueta: "Moneda de los precios", tipo: "opcion", siVacio: "ARS", opciones: op(["ARS", "Pesos"], ["USD", "Dólares"]) },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],
   },
