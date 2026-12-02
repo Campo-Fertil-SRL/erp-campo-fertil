@@ -93,7 +93,7 @@ export const ENTIDADES: EntidadDef[] = [
     filtroBase: { esFletero: false }, // FB-204: los fleteros van en su propia pantalla
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
-      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
+      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9", unico: "Ya hay un proveedor o fletero con este CUIT" },
       { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
       {
         nombre: "rubro", etiqueta: "Rubro", tipo: "opcion", seccion: "Datos fiscales",
@@ -123,7 +123,7 @@ export const ENTIDADES: EntidadDef[] = [
     descripcion: "Transportistas con equipos de terceros. Se eligen en el viaje («Equipo de tercero»); sus facturas y pagos se cargan como los de cualquier proveedor.",
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
-      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
+      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9", unico: "Ya hay un fletero o proveedor con este CUIT" },
       { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
       { nombre: "condicionesPago", etiqueta: "Condiciones de pago", tipo: "texto", placeholder: "Ej. 30 días fecha factura", seccion: "Datos fiscales" },
       ...datosContacto,
@@ -332,7 +332,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "apellido", etiqueta: "Apellido", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "dni", etiqueta: "DNI", tipo: "texto", requerido: true, seccion: "Datos personales" },
-      { nombre: "cuil", etiqueta: "CUIL", tipo: "cuit", seccion: "Datos personales" },
+      { nombre: "cuil", etiqueta: "CUIL", tipo: "cuit", seccion: "Datos personales", unico: "Ya hay un chofer con este CUIL" },
       { nombre: "fechaIngreso", etiqueta: "Fecha de ingreso", tipo: "fecha", seccion: "Datos personales" },
       { nombre: "estado", etiqueta: "Estado", tipo: "opcion", requerido: true, opciones: op(["ACTIVO", "Activo"], ["LICENCIA", "De licencia"], ["INACTIVO", "Inactivo"]), seccion: "Datos personales" },
       { nombre: "licenciaNumero", etiqueta: "N° de licencia", tipo: "texto", seccion: "Licencia" },
@@ -565,10 +565,11 @@ export const ENTIDADES: EntidadDef[] = [
     datosFijos: { tipo: "INSUMO_AGRO" },
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
-    busqueda: ["nombre"],
-    columnas: ["nombre", "categoria", "unidad", "stockMinimo"],
+    busqueda: ["nombre", "codigo"],
+    columnas: ["codigo", "nombre", "categoria", "unidad", "precioVenta", "stockMinimo"],
     descripcion: "Semillas, fertilizantes, herbicidas, fungicidas, insecticidas, inoculantes. Entran al stock al recibir una orden de compra (o por ingreso directo) y salen al cargar labores.",
     campos: [
+      { nombre: "codigo", etiqueta: "Código", tipo: "texto", maxLargo: 30, placeholder: "Ej. H00010", ayuda: "El código del artículo (el de la planilla de stock)" },
       { nombre: "nombre", etiqueta: "Producto", tipo: "texto", requerido: true, placeholder: "Ej. Glifosato 66,2 %" },
       {
         nombre: "categoria", etiqueta: "Categoría", tipo: "opcion", requerido: true,
@@ -576,6 +577,10 @@ export const ENTIDADES: EntidadDef[] = [
       },
       { nombre: "unidad", etiqueta: "Unidad", tipo: "opcion", requerido: true, opciones: op(["KG", "kg"], ["L", "litros"], ["BOLSA", "bolsa"], ["UNIDAD", "unidad"], ["TN", "toneladas"]) },
       { nombre: "stockMinimo", etiqueta: "Stock mínimo", tipo: "decimal", min: 0, ayuda: "Por debajo de este total se genera una alerta" },
+      // FB-308: precios de lista (se venden insumos a terceros)
+      { nombre: "precioCosto", etiqueta: "Precio de costo", tipo: "decimal", min: 0 },
+      { nombre: "precioVenta", etiqueta: "Precio de venta", tipo: "decimal", min: 0 },
+      { nombre: "monedaPrecio", etiqueta: "Moneda de los precios", tipo: "opcion", siVacio: "ARS", opciones: op(["ARS", "Pesos"], ["USD", "Dólares"]) },
       { nombre: "observaciones", etiqueta: "Observaciones", tipo: "textoLargo", ancho: true },
     ],
   },

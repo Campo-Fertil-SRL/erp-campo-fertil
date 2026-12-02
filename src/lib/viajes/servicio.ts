@@ -4,10 +4,11 @@ import { Decimal } from "decimal.js";
 import { aprenderDistancia } from "./distancias";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
-import { normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
+import { cuitValido, normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
+import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, estadoEquipoDeViaje, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, estadoEquipoDeViaje, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje, esCtg, claveCartaPorte,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -28,6 +29,7 @@ export interface EntradaViaje {
   fleteroDominio?: string; // FB-303: dominio del camión del fletero (a mano)
   fleteroAcoplado?: string;
   fleteroChofer?: string;
+  fleteroChoferCuil?: string; // FB-313
   tarifaClienteModalidad?: string;
   tarifaClienteValor?: string;
   tarifaFleteroModalidad?: string;
@@ -65,6 +67,7 @@ type Datos = {
   fleteroDominio: string | null;
   fleteroAcoplado: string | null;
   fleteroChofer: string | null;
+  fleteroChoferCuil: string | null;
   tarifaClienteModalidad: string | null;
   tarifaClienteValor: string | null;
   tarifaFleteroModalidad: string | null;
@@ -134,6 +137,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     fleteroDominio: normalizarPatente(x.fleteroDominio ?? "").slice(0, 12) || null,
     fleteroAcoplado: normalizarPatente(x.fleteroAcoplado ?? "").slice(0, 12) || null,
     fleteroChofer: (x.fleteroChofer ?? "").trim().replace(/\s+/g, " ").slice(0, 80) || null,
+    fleteroChoferCuil: (x.fleteroChoferCuil ?? "").replace(/\D/g, "").slice(0, 11) || null,
     tarifaClienteModalidad: unaDe(x.tarifaClienteModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaClienteValor: decimal(x.tarifaClienteValor, "tarifaClienteValor", e),
     tarifaFleteroModalidad: unaDe(x.tarifaFleteroModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
@@ -141,7 +145,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     // Monto del chofer (FB-033): $ por tonelada o $ por viaje (acepta los códigos viejos TONELADA / VIAJE)
     tarifaChoferModalidad: unaDe({ TONELADA: "POR_TONELADA", VIAJE: "POR_VIAJE" }[x.tarifaChoferModalidad ?? ""] ?? x.tarifaChoferModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaChoferValor: decimal(x.tarifaChoferValor, "tarifaChoferValor", e),
-    cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
+    cartaPorte: (() => { const t = (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40); return t ? (esCtg(t) ? t.replace(/\D/g, "") : t) : null; })(), // FB-312: la CTG, solo dígitos
     kmCargados: entero(x.kmCargados, "kmCargados", e),
     kmReales: entero(x.kmReales, "kmReales", e),
     tarifaLlena: x.tarifaLlena === "SI" ? true : x.tarifaLlena === "NO" ? false : null,
@@ -160,13 +164,14 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     if (!datos.transportistaId) e.transportistaId = "Elegí el fletero (transportista)";
     if (datos.fleteroDominio && !patenteValida(datos.fleteroDominio)) e.fleteroDominio = "Dominio inválido";
     if (datos.fleteroAcoplado && !patenteValida(datos.fleteroAcoplado)) e.fleteroAcoplado = "Dominio del acoplado inválido";
+    if (datos.fleteroChoferCuil && !cuitValido(datos.fleteroChoferCuil)) e.fleteroChoferCuil = "CUIL inválido";
     datos.unidadId = null;
     datos.choferId = null;
     datos.tarifaChoferValor = null;
   } else {
     datos.transportistaId = null;
     datos.tarifaFleteroValor = null;
-    datos.fleteroDominio = datos.fleteroAcoplado = datos.fleteroChofer = null;
+    datos.fleteroDominio = datos.fleteroAcoplado = datos.fleteroChofer = datos.fleteroChoferCuil = null;
   }
   // FB-130: con «tarifa llena» el chofer (o el fletero) cobra la tarifa del cliente; si no, el % indicado de ella
   if (datos.tarifaLlena !== null) {
@@ -308,6 +313,26 @@ export async function comisionVigente(db: Tx | typeof prisma, c: { choferId: num
   return null;
 }
 
+/** FB-312: otro viaje (no anulado) con la misma CTG (cualquier cliente) o el mismo remito del mismo cliente. */
+export async function cartaPorteRepetida(db: Tx | typeof prisma, cartaPorte: string, clienteId: number, excluirId: number | null) {
+  const clave = claveCartaPorte(cartaPorte);
+  const filas = esCtg(cartaPorte)
+    ? await db.$queryRaw<{ numero: number; cliente: string }[]>`SELECT v.numero, c.razon_social AS cliente FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND v.id <> ${excluirId ?? 0} AND regexp_replace(coalesce(v.carta_porte, ''), '[^0-9]', '', 'g') = ${clave} LIMIT 1`
+    : await db.$queryRaw<{ numero: number; cliente: string }[]>`SELECT v.numero, c.razon_social AS cliente FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND v.id <> ${excluirId ?? 0} AND v.cliente_id = ${clienteId} AND upper(regexp_replace(trim(coalesce(v.carta_porte, '')), '[[:space:]]+', ' ', 'g')) = ${clave} LIMIT 1`;
+  return filas[0] ?? null;
+}
+
+/** FB-312: CTG o remitos que ya estaban repetidos (de antes del control), para corregirlos. */
+export async function cartasPorteRepetidas() {
+  return prisma.$queryRaw<{ clave: string; tipo: string; viajes: string; cantidad: number }[]>`
+    SELECT clave, tipo, string_agg('V-' || lpad(numero::text, 5, '0'), ', ' ORDER BY numero) AS viajes, count(*)::int AS cantidad FROM (
+      SELECT v.numero, CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN 'CTG' ELSE 'Remito' END AS tipo,
+        CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g')
+          ELSE upper(regexp_replace(trim(v.carta_porte), '[[:space:]]+', ' ', 'g')) || ' · ' || c.razon_social END AS clave
+      FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND coalesce(trim(v.carta_porte), '') <> ''
+    ) x GROUP BY clave, tipo HAVING count(*) > 1 ORDER BY clave LIMIT 50`;
+}
+
 export async function guardarViaje(entrada: EntradaViaje, id: number | null, usuarioId: number): Promise<Resultado> {
   const { datos, errores } = parsearViaje(entrada);
   if (Object.keys(errores).length) return { ok: false, errores };
@@ -319,6 +344,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       return { ok: false as const, errores: { _: "El viaje está cerrado (finalizado o cancelado): no se puede modificar" } };
     if (actual && actual.estado !== "PENDIENTE" && datos.tipoTransporte === "PROPIO" && (!datos.unidadId || !datos.choferId))
       return { ok: false as const, errores: { _: "Un viaje asignado debe tener equipo y chofer" } };
+    // FB-309: un viaje creado desde una orden de carga se completa eligiendo el cliente real
+    if (actual?.aCompletar && (await tx.cliente.findUnique({ where: { id: datos.clienteId } }))?.razonSocial === CLIENTE_A_COMPLETAR)
+      return { ok: false as const, errores: { clienteId: "Elegí el cliente del viaje (lo cargado desde la orden de carga es provisorio)" } };
 
     const e: Errores = {};
     const { destino, unidad } = await validarReferencias(tx, datos, id, e);
@@ -371,6 +399,11 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     // marcarlo (o si quedó sin número); después se respeta el que tenga
     let cartaPorte = entrada.cartaPorte === undefined && actual ? actual.cartaPorte : datos.cartaPorte; // sin el campo, no se borra
     if (entrada.movimientoInterno !== undefined && datos.movimientoInterno && (!actual?.movimientoInterno || !cartaPorte)) cartaPorte = await siguienteRtoInterno(tx, datos.fecha);
+    // FB-312: la CTG no se repite en ningún viaje; el remito, no para el mismo cliente (sin contar los anulados)
+    if (cartaPorte) {
+      const otro = await cartaPorteRepetida(tx, cartaPorte, datos.clienteId, actual?.id ?? null);
+      if (otro) return { ok: false as const, errores: { cartaPorte: esCtg(cartaPorte) ? `La CTG ${cartaPorte} ya está cargada en el viaje ${numeroViaje(otro.numero)} (${otro.cliente})` : `El remito ${cartaPorte} ya está cargado para este cliente en el viaje ${numeroViaje(otro.numero)}` } };
+    }
 
     const data = {
       fecha: datos.fecha, clienteId: datos.clienteId, origenId: datos.origenId, destinoId: datos.destinoId, productoId: datos.productoId,
@@ -390,8 +423,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       ...(entrada.vaAPlanta !== undefined ? { vaAPlanta: datos.vaAPlanta } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
+      ...(actual?.aCompletar ? { aCompletar: false } : {}), // FB-309: al guardarlo con el cliente real deja de estar «a completar»
       // FB-303: si el formulario no manda el campo, no se tocan
-      ...(entrada.fleteroDominio !== undefined || datos.tipoTransporte !== "CONTRATADO" ? { fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer } : {}),
+      ...(entrada.fleteroDominio !== undefined || datos.tipoTransporte !== "CONTRATADO" ? { fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer, fleteroChoferCuil: datos.fleteroChoferCuil } : {}),
     };
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
@@ -417,7 +451,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
         const ret = await tx.viaje.create({ data: {
           fecha: datos.fecha, clienteId: datos.clienteId, origenId: origenRet, destinoId: datos.retornoDestinoId, productoId: null,
           unidadId: datos.unidadId, camionId, acopladoId, choferId: datos.choferId, tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
-          fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer,
+          fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer, fleteroChoferCuil: datos.fleteroChoferCuil,
           importe: "0", fleteroImporte: "0", importeChofer: "0", comisionImporte: "0",
           viajeIdaId: viaje.id, retornoEstado: "NO_APLICA", estado: "PENDIENTE",
           observaciones: "Retorno creado automáticamente: completá cliente, carga, tarifas y las toneladas de origen.",

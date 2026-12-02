@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { fecha, num, pesos } from "@/lib/formato";
+import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { opcionesCarga } from "@/lib/flota/consultas";
+import { FormMovimientoAcopio } from "../FormAcopio";
+import { BotonAnularMovAcopio } from "../BotonAnular";
+
+export const metadata = { title: "Acopio de combustible" };
+const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
+
+export default async function Acopio({ params }: { params: Promise<{ id: string }> }) {
+  const u = await requerirPermisoPagina("combustible.ver");
+  const { id } = await params;
+  const a = /^\d+$/.test(id) ? await prisma.acopioCombustible.findUnique({ where: { id: Number(id) } }) : null;
+  if (!a) notFound();
+  const [movs, op, campos] = await Promise.all([
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
+    opcionesCarga(),
+    prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+  ]);
+  const [equipos, provs] = await Promise.all([
+    prisma.equipo.findMany({ where: { id: { in: movs.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } }),
+    prisma.proveedor.findMany({ where: { id: { in: movs.map((m) => m.proveedorId).filter((x): x is number => !!x) } }, select: { id: true, razonSocial: true } }),
+  ]);
+  const nombreCampo = new Map(campos.map((c) => [c.id, c.nombre]));
+  const destinoDe = (m: (typeof movs)[number]) => {
+    if (m.tipo === "INGRESO") return provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? "";
+    if (m.tipo === "AJUSTE") return m.observaciones ?? "";
+    if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
+    if (m.destino === "CAMPO") return `Campo ${m.campoId ? nombreCampo.get(m.campoId) ?? `#${m.campoId}` : ""}`;
+    return m.destinoTexto ?? "";
+  };
+  const puedeAnular = tienePermiso(u, "combustible.anular");
+  return (
+    <>
+      <Encabezado titulo={a.nombre} subtitulo={`${num(a.litros.toString())} l en el acopio · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
+      {tienePermiso(u, "combustible.crear") && a.activo && (
+        <div className="mb-5">
+          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })) }} />
+        </div>
+      )}
+      <section className="tarjeta overflow-x-auto p-4">
+        <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
+        {movs.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
+          <table className="tabla">
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{puedeAnular && <th></th>}</tr></thead>
+            <tbody>
+              {movs.map((m) => (
+                <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
+                  <td>{fecha(m.fecha)}</td>
+                  <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>
+                  <td>{destinoDe(m)}{m.cargaCombustibleId && <Link href="/flota/combustible" className="ml-1 text-xs text-marca-700 underline">(carga)</Link>}{m.gastoAgricolaId && <span className="ml-1 text-xs text-gray-500">(gasto del campo)</span>}</td>
+                  <td className="text-right">{num(m.litros.toString())}</td>
+                  <td className="text-right">{pesos(m.precioLitro.toString())}</td>
+                  <td className="text-right">{pesos(m.importe.toString())}</td>
+                  <td className="text-right">{num(m.saldoLitros.toString())}</td>
+                  <td className="text-xs">{m.tipo !== "AJUSTE" ? m.comprobante ?? m.observaciones ?? "" : ""}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
+                  {puedeAnular && <td>{!m.anulado && <BotonAnularMovAcopio id={m.id} />}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </>
+  );
+}

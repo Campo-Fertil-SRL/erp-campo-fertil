@@ -58,6 +58,8 @@ export interface CampoDef {
   soloLectura?: boolean;
   /** Ocupa el ancho completo en el formulario */
   ancho?: boolean;
+  /** FB-313: no puede haber dos registros con el mismo valor (el texto es el aviso, ej. «Ya hay un chofer con este CUIL») */
+  unico?: string;
 }
 
 export interface EntidadDef {

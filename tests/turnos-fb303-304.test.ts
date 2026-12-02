@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { guardarViaje, cambiarEstadoViaje } from "@/lib/viajes/servicio";
-import { filasTurnos, guardarTurnosOrigen, numerarOrigen, porOrigen, viajesDelDia } from "@/lib/viajes/turnos";
+import { filasTurnos, guardarTurnosOrigen, numerarOrigen, porOrigen, rangoTurnos, viajesDelDia, viajesTurnos } from "@/lib/viajes/turnos";
 import { adminId, limpiar } from "./helpers";
 
 describe("FB-303/304: fletero a mano y turnos / cupos", () => {
@@ -61,5 +61,28 @@ describe("FB-303/304: fletero a mano y turnos / cupos", () => {
     expect(await guardarTurnosOrigen("2026-11-30", otroOrigen.id, [{ id: ids[3], numero: "" }, { id: ids[4], numero: "1" }], actor)).toEqual({ ok: true });
     await cambiarEstadoViaje(ids[4], "CANCELADO", actor);
     expect(porOrigen(await viajesDelDia("2026-11-30"))[0].viajes.map((v) => [v.id, v.turnoNumero])).toEqual([[ids[3], null]]);
+  });
+
+  it("FB-310: rango de fechas y filtros por cliente, campo y producto", async () => {
+    expect(rangoTurnos({}, "2026-12-03")).toEqual({ desde: "2026-12-03", hasta: "2026-12-03" });
+    expect(rangoTurnos({ dia: "2026-12-01" }, "2026-12-03")).toEqual({ desde: "2026-12-01", hasta: "2026-12-01" });
+    expect(rangoTurnos({ desde: "2026-12-05", hasta: "2026-12-01" }, "2026-12-03")).toEqual({ desde: "2026-12-05", hasta: "2026-12-05" });
+    expect(rangoTurnos({ desde: "2026-01-01", hasta: "2026-12-31" }, "2026-12-03").hasta).toBe("2026-04-02");
+    const campo = await prisma.campo.create({ data: { nombre: "Campo X" } }); // mismo nombre que el origen
+    const maiz = await prisma.productoCarga.upsert({ where: { nombre: "Maíz" }, update: {}, create: { nombre: "Maíz" } });
+    const otroCli = await prisma.cliente.create({ data: { razonSocial: "ACA" } });
+    const crear = async (extra: Record<string, string>) => { const r = await guardarViaje({ ...base, ...extra } as never, null, actor); if (!r.ok) throw new Error(JSON.stringify(r)); };
+    await crear({ fecha: "2026-12-01" });
+    await crear({ fecha: "2026-12-02", productoId: String(maiz.id) });
+    await crear({ fecha: "2026-12-02", clienteId: String(otroCli.id) });
+    await crear({ fecha: "2026-12-10" });
+    const r = { desde: "2026-12-01", hasta: "2026-12-05" };
+    expect((await viajesTurnos(r)).length).toBe(3);
+    expect(porOrigen(await viajesTurnos(r)).map((g) => [g.dia, g.viajes.length])).toEqual([["2026-12-01", 1], ["2026-12-02", 2]]);
+    expect((await viajesTurnos({ ...r, producto: String(maiz.id) })).length).toBe(1);
+    expect((await viajesTurnos({ ...r, cliente: String(otroCli.id) })).length).toBe(1);
+    expect((await viajesTurnos({ ...r, campo: String(campo.id) })).length).toBe(3); // por el nombre del origen
+    const otroCampo = await prisma.campo.create({ data: { nombre: "Otro" } });
+    expect((await viajesTurnos({ ...r, campo: String(otroCampo.id) })).length).toBe(0);
   });
 });

@@ -1,9 +1,11 @@
+import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { prisma } from "../db";
+import { datosFleteros } from "../flota/fleteros";
 import { ESTADOS_ACTIVOS, numeroViaje } from "./calculos";
 
 export async function opcionesViaje() {
   const [clientes, lugares, productos, unidades, choferes, proveedores] = await Promise.all([
-    prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
+    prisma.cliente.findMany({ where: { activo: true, razonSocial: { not: CLIENTE_A_COMPLETAR } }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { camion: { include: { estado: true } }, acoplado: true } }),
@@ -25,6 +27,7 @@ export async function opcionesViaje() {
       unidad: String(unidades.find((u) => u.choferId === c.id)?.id ?? unidades.find((u) => !u.choferId && u.camion.choferHabitualId === c.id)?.id ?? ""),
     })),
     transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),
+    datosFleteros: await datosFleteros(), // FB-313: choferes y equipos de cada fletero
   };
 }
 export type OpcionesViaje = Awaited<ReturnType<typeof opcionesViaje>>;

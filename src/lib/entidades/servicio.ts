@@ -274,9 +274,22 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
   }
 }
 
+/** FB-313: campos que no se pueden repetir (CUIT de fleteros y proveedores, CUIL de choferes), con o sin guiones. */
+async function validarUnicos(def: EntidadDef, datos: Datos, actualId: number | null, errores: Errores) {
+  for (const c of def.campos) {
+    const v = datos[c.nombre];
+    if (!c.unico || errores[c.nombre] || v === null || v === undefined || v === "") continue;
+    const s = String(v), d = s.replace(/\D/g, "");
+    const variantes = c.tipo === "cuit" && d.length === 11 ? [d, `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`] : [s];
+    const otro = await delegate(prisma, def.modelo).findFirst({ where: { [c.nombre]: { in: variantes }, ...(actualId ? { id: { not: actualId } } : {}) } }) as Record<string, unknown> | null;
+    if (otro) errores[c.nombre] = `${c.unico}${otro.razonSocial ? ` (${otro.razonSocial})` : otro.apellido ? ` (${otro.apellido}, ${otro.nombre})` : ""}`;
+  }
+}
+
 export async function crear(def: EntidadDef, valores: Valores, usuarioId: number): Promise<ResultadoGuardar> {
   const { datos, errores } = validarEntidad(def, valores, "alta");
   await validarRelaciones(def, datos, null, errores);
+  await validarUnicos(def, datos, null, errores);
   await antesDeGuardar(def, datos, null, errores);
   if (Object.keys(errores).length) return { ok: false, errores };
   try {
@@ -301,6 +314,7 @@ export async function actualizar(def: EntidadDef, id: number, valores: Valores, 
   // Un valor de lista que ya estaba guardado (importado o de una versión anterior) no impide editar el resto de la ficha.
   for (const c of def.campos) if (c.tipo === "opcion" && errores[c.nombre] === "Opción inválida" && valores[c.nombre] === actual[c.nombre]) delete errores[c.nombre];
   await validarRelaciones(def, datos, actual, errores);
+  await validarUnicos(def, datos, id, errores);
   await antesDeGuardar(def, datos, actual, errores);
   if (Object.keys(errores).length) return { ok: false, errores };
   // Guardar la ficha desde su maestro la da por revisada (alta rápida desde un viaje).

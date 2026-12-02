@@ -1,0 +1,81 @@
+"use client";
+// FB-309: formulario de la orden de carga.
+import { useActionState, useState } from "react";
+import Link from "next/link";
+import { crearOrdenAccion, type EstadoOrden } from "./acciones";
+import { TIPOS_EQUIPO_ORDEN } from "@/lib/viajes/ordenCargaTipos";
+
+type Op = { valor: string; etiqueta: string };
+export interface OpcionesOrden { campos: Op[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[]; datosFleteros: Record<string, { choferes: { nombre: string; cuil: string }[]; equipos: { dominio: string; acoplado: string }[] }> }
+
+/** Etiqueta + control + error (fuera del componente: si no, el campo se rearma en cada tecla y pierde el foco). */
+function Campo({ label, children, req, error }: { label: string; children: React.ReactNode; req?: boolean; error?: string }) {
+  return <label className="block"><span className="etiqueta">{label}{req && <span className="text-red-500"> *</span>}</span>{children}{error && <span className="mt-1 block text-xs text-red-600">{error}</span>}</label>;
+}
+
+export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<string, string> }) {
+  const [estado, enviar, pend] = useActionState<EstadoOrden, FormData>(crearOrdenAccion, undefined);
+  const [v, setV] = useState<Record<string, string>>(estado?.valores ?? inicial);
+  const err = estado?.errores ?? {};
+  const poner = (k: string, val: string) => setV((p) => {
+    const n = { ...p, [k]: val };
+    if (k === "unidadId" && !p.choferId) n.choferId = op.unidades.find((u) => u.valor === val)?.chofer ?? "";
+    if (k === "choferId" && !p.unidadId) n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad ?? "";
+    return n;
+  });
+  const propio = v.tipoTransporte !== "CONTRATADO";
+  const Sel = ({ k, label, lista, req, vacio = "Elegí…" }: { k: string; label: string; lista: Op[]; req?: boolean; vacio?: string }) => (
+    <Campo label={label} req={req} error={err[k]}><select name={k} value={v[k] ?? ""} onChange={(e) => poner(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`}><option value="">{vacio}</option>{lista.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></Campo>
+  );
+  const Txt = ({ k, label, tipo = "text", ph, modo, req }: { k: string; label: string; tipo?: string; ph?: string; modo?: "numeric" | "decimal"; req?: boolean }) => (
+    <Campo label={label} req={req} error={err[k]}><input name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => poner(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} /></Campo>
+  );
+  return (
+    <form action={enviar} className="space-y-5">
+      {estado?.mensaje && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</p>}
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Carga</legend>
+        {Txt({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
+        {Sel({ k: "campoId", label: "Campo (origen)", lista: op.campos, req: true })}
+        {Txt({ k: "contratista", label: "Contratista", ph: "Quién cosecha" })}
+        {Sel({ k: "productoId", label: "Cereal", lista: op.productos, req: true })}
+        {Sel({ k: "destinoId", label: "Destino", lista: op.lugares, req: true })}
+      </fieldset>
+      <fieldset className="tarjeta space-y-4 p-4">
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Transporte</legend>
+        <div className="flex flex-wrap gap-4 text-sm">
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="PROPIO" checked={propio} onChange={() => poner("tipoTransporte", "PROPIO")} /> Propio</label>
+          <label className="flex items-center gap-1"><input type="radio" name="tipoTransporte" value="CONTRATADO" checked={!propio} onChange={() => poner("tipoTransporte", "CONTRATADO")} /> Tercero (fletero)</label>
+          {err.tipoTransporte && <span className="text-xs text-red-600">{err.tipoTransporte}</span>}
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {propio ? (<>
+            {Sel({ k: "unidadId", label: "Patente chasis (equipo)", lista: op.unidades })}
+            {Sel({ k: "choferId", label: "Chofer", lista: op.choferes })}
+          </>) : (<>
+            {Sel({ k: "transportistaId", label: "Transporte (fletero)", lista: op.transportistas, req: true })}
+            {/* FB-313: elegir de los equipos y choferes del fletero */}
+            {(op.datosFleteros[v.transportistaId ?? ""]?.equipos.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Equipo del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].equipos[Number(e.target.value)]; if (q) setV((p) => ({ ...p, patente: q.dominio, acoplado: q.acoplado })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].equipos.map((q, i) => <option key={i} value={i}>{q.dominio}{q.acoplado ? ` + ${q.acoplado}` : ""}</option>)}</select></label>}
+            {(op.datosFleteros[v.transportistaId ?? ""]?.choferes.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Chofer del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].choferes[Number(e.target.value)]; if (q) setV((p) => ({ ...p, choferTexto: q.nombre, choferCuil: q.cuil })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].choferes.map((q, i) => <option key={i} value={i}>{q.nombre}{q.cuil ? ` · CUIL ${q.cuil}` : ""}</option>)}</select></label>}
+            {Txt({ k: "patente", label: "Patente chasis", ph: "Ej. AB123CD" })}
+            {Txt({ k: "acoplado", label: "Patente acoplado", ph: "opcional" })}
+            {Txt({ k: "choferTexto", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
+            {Txt({ k: "choferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
+          </>)}
+          <Campo label="Tipo" req error={err.tipoEquipo}><select name="tipoEquipo" value={v.tipoEquipo ?? ""} onChange={(e) => poner("tipoEquipo", e.target.value)} className={`input ${err.tipoEquipo ? "!border-red-400" : ""}`}><option value="">Elegí…</option>{Object.entries(TIPOS_EQUIPO_ORDEN).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
+        </div>
+      </fieldset>
+      <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-3">
+        <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Turno</legend>
+        {Txt({ k: "hora", label: "Hora", tipo: "time" })}
+        {Txt({ k: "turno", label: "Turno N°", modo: "numeric", ph: "1, 2, 3…" })}
+        {Txt({ k: "observaciones", label: "Observaciones" })}
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Guardar orden y crear el viaje"}</button>
+        <Link href={`/viajes/turnos?dia=${v.fecha ?? ""}`} className="btn-secundario">Cancelar</Link>
+        <span className="text-xs text-gray-500">El viaje se crea con su número y queda «a completar»: el cliente, los kilos de origen y las tarifas se completan después en el viaje.</span>
+      </div>
+    </form>
+  );
+}

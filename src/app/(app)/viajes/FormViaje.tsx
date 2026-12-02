@@ -197,10 +197,22 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           <>
             <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
             {/* FB-303: el equipo y el chofer del fletero se escriben a mano */}
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            {/* FB-313: elegir de los choferes y equipos cargados en la ficha del fletero */}
+            {(() => {
+              const df = opciones.datosFleteros[v.transportistaId ?? ""];
+              if (!df || (!df.choferes.length && !df.equipos.length)) return null;
+              return (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  {df.equipos.length > 0 && <label className="block"><span className="etiqueta">Equipo del fletero</span><select className="input" value="" onChange={(e) => { const q = df.equipos[Number(e.target.value)]; if (q) { tocar("fleteroDominio", q.dominio); tocar("fleteroAcoplado", q.acoplado); } }}><option value="">Elegí para completar…</option>{df.equipos.map((q, i) => <option key={i} value={i}>{q.dominio}{q.acoplado ? ` + ${q.acoplado}` : ""}</option>)}</select></label>}
+                  {df.choferes.length > 0 && <label className="block"><span className="etiqueta">Chofer del fletero</span><select className="input" value="" onChange={(e) => { const q = df.choferes[Number(e.target.value)]; if (q) { tocar("fleteroChofer", q.nombre); tocar("fleteroChoferCuil", q.cuil); } }}><option value="">Elegí para completar…</option>{df.choferes.map((q, i) => <option key={i} value={i}>{q.nombre}{q.cuil ? ` · CUIL ${q.cuil}` : ""}</option>)}</select></label>}
+                </div>
+              );
+            })()}
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: "Ej. AB123CD" })}
               {Inp({ k: "fleteroAcoplado", label: "Dominio del acoplado (opcional)", ph: "Ej. AC456EF" })}
-              {Inp({ k: "fleteroChofer", label: "Chofer", ph: "Nombre y apellido" })}
+              {Inp({ k: "fleteroChofer", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
+              {Inp({ k: "fleteroChoferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
             </div>
           </>
         ) : (

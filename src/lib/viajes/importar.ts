@@ -14,7 +14,7 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
-import { calcularImporte, numeroViaje } from "./calculos";
+import { calcularImporte, claveCartaPorte, esCtg, numeroViaje } from "./calculos";
 import { PORCENTAJE_TARIFA, comisionSobreTarifa } from "./servicio";
 import { aprenderDistancia } from "./distancias";
 
@@ -181,7 +181,9 @@ async function analizar(filas: FilaViaje[], db: Db) {
     await db.productoCarga.findMany({ select: { nombre: true } }),
   ];
   const cartas = filas.map((f) => f.cartaPorte).filter((c): c is string => !!c);
-  const yaCargados = cartas.length ? await db.viaje.findMany({ where: { cartaPorte: { in: cartas }, estado: { not: "CANCELADO" } }, select: SELECT_EXISTENTE }) : [];
+  // FB-312: también las CTG escritas con guiones o espacios (se comparan solo los dígitos)
+  const ctgs = cartas.filter(esCtg).map(claveCartaPorte);
+  const yaCargados = cartas.length ? await db.viaje.findMany({ where: { OR: [{ cartaPorte: { in: [...new Set([...cartas, ...ctgs])] } }, ...ctgs.map((c) => ({ cartaPorte: { contains: c.slice(-6) } }))], estado: { not: "CANCELADO" } }, select: SELECT_EXISTENTE }) : [];
   // Viajes ya cargados del mismo chofer en esas fechas: una fila sin carta de porte con igual fecha, chofer y toneladas se toma como repetida
   const fechasArchivo = filas.map((f) => (f.fechaTexto ? fechaIsoImport(f.fechaTexto) : null)).filter((x): x is string => !!x);
   const mismosDias = fechasArchivo.length ? await db.viaje.findMany({ where: { fecha: { in: [...new Set(fechasArchivo)].map((x) => new Date(`${x}T00:00:00.000Z`)) }, estado: { not: "CANCELADO" } }, select: SELECT_EXISTENTE }) : [];
@@ -220,8 +222,20 @@ async function analizar(filas: FilaViaje[], db: Db) {
       if (u) f.unidad = u.nombre;
       else f.avisos.push("el chofer no tiene unidad asignada: el viaje queda Pendiente hasta asignarla");
     }
-    if (f.cartaPorte) {
-      // FB-062: el N° de carta de porte / remito se repite entre clientes distintos; solo es duplicado con el MISMO cliente
+    if (f.cartaPorte && esCtg(f.cartaPorte)) {
+      // FB-312: la CTG es única para todos los clientes
+      const c = claveCartaPorte(f.cartaPorte);
+      f.cartaPorte = c;
+      const k = `ctg|${c}`;
+      const ya = yaCargados.find((v) => esCtg(v.cartaPorte) && claveCartaPorte(v.cartaPorte!) === c);
+      if (vistos.has(k)) f.errores.push(`CTG ${c} repetida en la fila ${vistos.get(k)}`);
+      else {
+        vistos.set(k, f.n);
+        if (ya && norm(ya.cliente.razonSocial) !== norm(f.cliente)) f.errores.push(`la CTG ${c} ya está cargada en el viaje ${numeroViaje(ya.numero)} de ${ya.cliente.razonSocial}`);
+        else if (ya) compararConExistente(f, ya, `la CTG ${c} ya está cargada`);
+      }
+    } else if (f.cartaPorte) {
+      // FB-062: el N° de remito se repite entre clientes distintos; solo es duplicado con el MISMO cliente
       const k = `cp|${norm(f.cliente)}|${norm(f.cartaPorte)}`;
       const ya = yaCargados.find((v) => norm(v.cartaPorte ?? "") === norm(f.cartaPorte!) && norm(v.cliente.razonSocial) === norm(f.cliente));
       if (vistos.has(k)) f.errores.push(`N° ${f.cartaPorte} repetido para el mismo cliente en la fila ${vistos.get(k)}`);
