@@ -101,7 +101,7 @@ export default async function Turnos({ searchParams }: { searchParams: Promise<{
                       <td>{v.aCompletar ? <Insignia color="amber">A completar</Insignia> : v.cliente.razonSocial}{v.producto && <span className="block text-xs text-gray-500">{v.producto.nombre}</span>}</td>
                       <td className="text-xs">{v.destino.nombre}</td>
                       <td className="whitespace-nowrap text-xs">{[e.camion, e.acoplado].filter(Boolean).join(" / ") || <span className="text-gray-400">sin asignar</span>}{v.tipoTransporte === "CONTRATADO" && <span className="block text-gray-500">{e.transporte}</span>}</td>
-                      <td className="text-xs">{e.chofer || <span className="text-gray-400">—</span>}{e.dni && <span className="block text-gray-500">DNI {e.dni}</span>}</td>
+                      <td className="text-xs">{e.chofer || <span className="text-gray-400">—</span>}{e.dni && <span className="block text-gray-500">{e.dni}</span>}</td>
                     </tr>
                   );
                 })}</tbody>

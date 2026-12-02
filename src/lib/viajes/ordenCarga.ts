@@ -6,7 +6,7 @@ import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { guardarViaje, cambiarEstadoViaje } from "./servicio";
 import { numeroViaje } from "./calculos";
-import { normalizarPatente, patenteValida } from "../validaciones";
+import { cuitValido, normalizarPatente, patenteValida } from "../validaciones";
 import { CLIENTE_A_COMPLETAR, TIPOS_EQUIPO_ORDEN } from "./ordenCargaTipos";
 export { CLIENTE_A_COMPLETAR, TIPOS_EQUIPO_ORDEN };
 
@@ -17,7 +17,7 @@ export const numeroOrden = (n: number) => `OC-${String(n).padStart(5, "0")}`;
 
 export interface EntradaOrden {
   fecha?: string; campoId?: string; contratista?: string; productoId?: string; tipoTransporte?: string;
-  unidadId?: string; choferId?: string; transportistaId?: string; choferTexto?: string; patente?: string;
+  unidadId?: string; choferId?: string; transportistaId?: string; choferTexto?: string; patente?: string; acoplado?: string; choferCuil?: string;
   tipoEquipo?: string; destinoId?: string; hora?: string; turno?: string; observaciones?: string;
 }
 type Errores = Record<string, string>;
@@ -46,6 +46,11 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
   const patente = tipoTransporte === "CONTRATADO" ? normalizarPatente(x.patente ?? "").slice(0, 12) || null : null;
   if (patente && !patenteValida(patente)) e.patente = "Patente inválida";
   const choferTexto = tipoTransporte === "CONTRATADO" ? (x.choferTexto ?? "").trim().replace(/\s+/g, " ").slice(0, 80) || null : null;
+  // FB-313: acoplado y CUIL del chofer del fletero
+  const acoplado = tipoTransporte === "CONTRATADO" ? normalizarPatente(x.acoplado ?? "").slice(0, 12) || null : null;
+  if (acoplado && !patenteValida(acoplado)) e.acoplado = "Dominio del acoplado inválido";
+  const choferCuil = tipoTransporte === "CONTRATADO" ? (x.choferCuil ?? "").replace(/\D/g, "").slice(0, 11) || null : null;
+  if (choferCuil && !cuitValido(choferCuil)) e.choferCuil = "CUIL inválido";
   if (Object.keys(e).length) return { ok: false, errores: e };
 
   const fecha = new Date(`${x.fecha}T00:00:00Z`);
@@ -64,7 +69,7 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
     fecha: x.fecha!, clienteId: String(cliente.id), origenId: String(origen.id), destinoId: String(destinoId), productoId: String(productoId),
     toneladas: "", tipoTransporte: tipoTransporte!, // FB-309: los kilos de origen se completan en el viaje
     unidadId: unidadId ? String(unidadId) : "", choferId: choferId ? String(choferId) : "", transportistaId: transportistaId ? String(transportistaId) : "",
-    fleteroDominio: patente ?? "", fleteroChofer: choferTexto ?? "",
+    fleteroDominio: patente ?? "", fleteroAcoplado: acoplado ?? "", fleteroChofer: choferTexto ?? "", fleteroChoferCuil: choferCuil ?? "",
     observaciones: [`Creado desde la orden de carga. Falta completar: cliente, kilos de origen y tarifas.`, x.observaciones?.trim()].filter(Boolean).join("\n"),
   }, null, usuarioId);
   if (!r.ok) return { ok: false, errores: r.errores };
@@ -72,7 +77,7 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
     const orden = await prisma.$transaction(async (tx) => {
       const v = await tx.viaje.update({ where: { id: r.id }, data: { aCompletar: true, mercaderiaPropia: true, campoId: campo.id, turnoFecha: turno || hora ? fecha : null, turnoNumero: turno, turnoHora: hora || null } });
       const o = await tx.ordenCarga.create({ data: {
-        fecha, campoId: campo.id, contratista: (x.contratista ?? "").trim().slice(0, 120) || null, productoId: productoId!, tipoTransporte: tipoTransporte!, unidadId, choferId, transportistaId, choferTexto, patente,
+        fecha, campoId: campo.id, contratista: (x.contratista ?? "").trim().slice(0, 120) || null, productoId: productoId!, tipoTransporte: tipoTransporte!, unidadId, choferId, transportistaId, choferTexto, patente, acoplado, choferCuil,
         tipoEquipo: tipoEquipo!, destinoId: destinoId!, hora: hora || null, turno, viajeId: v.id, observaciones: (x.observaciones ?? "").trim().slice(0, 1000) || null, usuarioId,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: v.id, despues: { ordenCarga: o } }, tx);

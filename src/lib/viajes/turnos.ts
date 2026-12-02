@@ -66,7 +66,7 @@ export function equipoChofer(v: ViajeTurno) {
     camion: (contratado ? v.fleteroDominio : v.camion?.patente ?? v.camion?.interno) ?? "",
     acoplado: (contratado ? v.fleteroAcoplado : v.acoplado?.patente ?? v.acoplado?.interno) ?? "",
     chofer: (contratado ? v.fleteroChofer : v.chofer ? `${v.chofer.apellido}, ${v.chofer.nombre}` : null) ?? "",
-    dni: contratado ? "" : v.chofer?.dni ?? "",
+    dni: contratado ? (v.fleteroChoferCuil ? `CUIL ${v.fleteroChoferCuil.replace(/^(\d{2})(\d{8})(\d)$/, "$1-$2-$3")}` : "") : v.chofer?.dni ? `DNI ${v.chofer.dni}` : "",
     transporte: contratado ? v.transportista?.razonSocial ?? "Fletero" : "Propio",
   };
 }
@@ -76,7 +76,7 @@ const f10 = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.
 /** Filas del Excel del día: por origen y N° de turno. */
 export function filasTurnos(vs: ViajeTurno[]): ValorCelda[][] {
   return [
-    ["Fecha", "Origen", "Turno N°", "Hora", "N° de cupo", "Viaje", "Orden de carga", "Tipo", "Contratista", "Estado", "Cliente", "Destino", "Producto", "Kilos origen", "CTG / remito", "Dominio camión", "Dominio acoplado", "Chofer", "DNI chofer", "Transporte"],
+    ["Fecha", "Origen", "Turno N°", "Hora", "N° de cupo", "Viaje", "Orden de carga", "Tipo", "Contratista", "Estado", "Cliente", "Destino", "Producto", "Kilos origen", "CTG / remito", "Dominio camión", "Dominio acoplado", "Chofer", "DNI / CUIL chofer", "Transporte"],
     ...porOrigen(vs).flatMap((g) => g.viajes.map((v) => {
       const e = equipoChofer(v);
       const oc = v.ordenCarga && !v.ordenCarga.anulada ? v.ordenCarga : null;

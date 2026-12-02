@@ -6,7 +6,7 @@ import { crearOrdenAccion, type EstadoOrden } from "./acciones";
 import { TIPOS_EQUIPO_ORDEN } from "@/lib/viajes/ordenCargaTipos";
 
 type Op = { valor: string; etiqueta: string };
-export interface OpcionesOrden { campos: Op[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[] }
+export interface OpcionesOrden { campos: Op[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[]; datosFleteros: Record<string, { choferes: { nombre: string; cuil: string }[]; equipos: { dominio: string; acoplado: string }[] }> }
 
 /** Etiqueta + control + error (fuera del componente: si no, el campo se rearma en cada tecla y pierde el foco). */
 function Campo({ label, children, req, error }: { label: string; children: React.ReactNode; req?: boolean; error?: string }) {
@@ -54,8 +54,13 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
             {Sel({ k: "choferId", label: "Chofer", lista: op.choferes })}
           </>) : (<>
             {Sel({ k: "transportistaId", label: "Transporte (fletero)", lista: op.transportistas, req: true })}
+            {/* FB-313: elegir de los equipos y choferes del fletero */}
+            {(op.datosFleteros[v.transportistaId ?? ""]?.equipos.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Equipo del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].equipos[Number(e.target.value)]; if (q) setV((p) => ({ ...p, patente: q.dominio, acoplado: q.acoplado })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].equipos.map((q, i) => <option key={i} value={i}>{q.dominio}{q.acoplado ? ` + ${q.acoplado}` : ""}</option>)}</select></label>}
+            {(op.datosFleteros[v.transportistaId ?? ""]?.choferes.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Chofer del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].choferes[Number(e.target.value)]; if (q) setV((p) => ({ ...p, choferTexto: q.nombre, choferCuil: q.cuil })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].choferes.map((q, i) => <option key={i} value={i}>{q.nombre}{q.cuil ? ` · CUIL ${q.cuil}` : ""}</option>)}</select></label>}
             {Txt({ k: "patente", label: "Patente chasis", ph: "Ej. AB123CD" })}
-            {Txt({ k: "choferTexto", label: "Chofer", ph: "Nombre y apellido" })}
+            {Txt({ k: "acoplado", label: "Patente acoplado", ph: "opcional" })}
+            {Txt({ k: "choferTexto", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
+            {Txt({ k: "choferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
           </>)}
           <Campo label="Tipo" req error={err.tipoEquipo}><select name="tipoEquipo" value={v.tipoEquipo ?? ""} onChange={(e) => poner("tipoEquipo", e.target.value)} className={`input ${err.tipoEquipo ? "!border-red-400" : ""}`}><option value="">Elegí…</option>{Object.entries(TIPOS_EQUIPO_ORDEN).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
         </div>

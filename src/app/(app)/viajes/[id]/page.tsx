@@ -1,3 +1,4 @@
+import { formatearCuit } from "@/lib/validaciones";
 import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { TarifasViaje } from "./TarifasViaje";
 import Link from "next/link";
@@ -103,7 +104,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
                 <Dato t="Equipo de tercero · fletero">{v.transportista?.razonSocial ?? "—"}</Dato>
                 {/* FB-303 */}
                 <Dato t="Dominio (camión / acoplado)">{[v.fleteroDominio, v.fleteroAcoplado].filter(Boolean).join(" / ") || "—"}</Dato>
-                <Dato t="Chofer del fletero">{v.fleteroChofer ?? "—"}</Dato>
+                <Dato t="Chofer del fletero">{v.fleteroChofer ?? "—"}{v.fleteroChoferCuil ? ` · CUIL ${formatearCuit(v.fleteroChoferCuil)}` : ""}</Dato>
               </>
             ) : (
               <>

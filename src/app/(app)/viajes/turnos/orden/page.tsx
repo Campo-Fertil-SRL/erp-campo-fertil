@@ -16,7 +16,7 @@ export default async function NuevaOrden({ searchParams }: { searchParams: Promi
   return (
     <>
       <Encabezado titulo="Nueva orden de carga" subtitulo="Al guardarla se crea el viaje con su número; queda «a completar» hasta cargar el cliente, los kilos de origen y las tarifas" volver={`/viajes/turnos?dia=${dia}`} />
-      <FormOrden op={{ campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), productos: o.productos, lugares: o.lugares, unidades: o.unidades, choferes: o.choferes, transportistas: o.transportistas }} inicial={{ fecha: dia, tipoTransporte: "PROPIO" }} />
+      <FormOrden op={{ campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), productos: o.productos, lugares: o.lugares, unidades: o.unidades, choferes: o.choferes, transportistas: o.transportistas, datosFleteros: o.datosFleteros }} inicial={{ fecha: dia, tipoTransporte: "PROPIO" }} />
     </>
   );
 }

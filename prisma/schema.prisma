@@ -177,10 +177,12 @@ model Cliente {
 }
 
 model Proveedor {
-  ordenesCarga    OrdenCarga[] @relation("OrdenCargaTransportista") // FB-309
-  id              Int          @id @default(autoincrement())
-  razonSocial     String       @map("razon_social")
-  cuit            String?      @unique
+  choferesFletero ChoferFletero[] // FB-313
+  equiposFletero  EquipoFletero[] // FB-313
+  ordenesCarga    OrdenCarga[]    @relation("OrdenCargaTransportista") // FB-309
+  id              Int             @id @default(autoincrement())
+  razonSocial     String          @map("razon_social")
+  cuit            String?         @unique
   rubro           String?
   contacto        String?
   direccion       String?
@@ -188,14 +190,14 @@ model Proveedor {
   provincia       String?
   telefono        String?
   email           String?
-  condicionFiscal String?      @map("condicion_fiscal")
-  condicionesPago String?      @map("condiciones_pago")
-  esFletero       Boolean      @default(false) @map("es_fletero") // FB-204: los fleteros se llevan aparte de los proveedores
+  condicionFiscal String?         @map("condicion_fiscal")
+  condicionesPago String?         @map("condiciones_pago")
+  esFletero       Boolean         @default(false) @map("es_fletero") // FB-204: los fleteros se llevan aparte de los proveedores
   observaciones   String?
-  activo          Boolean      @default(true)
-  esDemo          Boolean      @default(false) @map("es_demo")
-  creadoEn        DateTime     @default(now()) @map("creado_en")
-  actualizadoEn   DateTime     @updatedAt @map("actualizado_en")
+  activo          Boolean         @default(true)
+  esDemo          Boolean         @default(false) @map("es_demo")
+  creadoEn        DateTime        @default(now()) @map("creado_en")
+  actualizadoEn   DateTime        @updatedAt @map("actualizado_en")
 
   movimientosStock   MovimientoStock[]
   laboresContratista Labor[]
@@ -751,32 +753,33 @@ model Viaje {
   retornoDestino   Lugar? @relation("ViajeRetornoDestino", fields: [retornoDestinoId], references: [id])
 
   // Agro: cosecha transportada y modalidad (propio: ingreso por flete; contratado: costo del flete pagado a un tercero)
-  mercaderiaPropia Boolean     @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale
+  mercaderiaPropia  Boolean     @default(false) @map("mercaderia_propia") // grano propio: se indica el campo de donde sale
   // Neto de la mercadería propia después del secado y la limpieza (FB-085): se carga uno y el otro se calcula
-  mermaPorcentaje  Decimal?    @map("merma_porcentaje") @db.Decimal(7, 4) // % de merma (humedad + basura) sobre lo descargado
-  toneladasNetas   Decimal?    @map("toneladas_netas") @db.Decimal(12, 4) // lo que queda: base del ingreso agrícola
-  campoId          Int?        @map("campo_id")
-  campo            Campo?      @relation(fields: [campoId], references: [id])
-  loteId           Int?        @map("lote_id") // lote de donde sale la mercadería propia (FB-052)
-  lote             Lote?       @relation(fields: [loteId], references: [id])
-  cosechaId        Int?        @map("cosecha_id")
-  cosecha          Cosecha?    @relation(fields: [cosechaId], references: [id])
-  tipoTransporte   String      @default("PROPIO") @map("tipo_transporte") // PROPIO | CONTRATADO
-  transportistaId  Int?        @map("transportista_id")
-  transportista    Proveedor?  @relation("ViajeTransportista", fields: [transportistaId], references: [id])
+  mermaPorcentaje   Decimal?    @map("merma_porcentaje") @db.Decimal(7, 4) // % de merma (humedad + basura) sobre lo descargado
+  toneladasNetas    Decimal?    @map("toneladas_netas") @db.Decimal(12, 4) // lo que queda: base del ingreso agrícola
+  campoId           Int?        @map("campo_id")
+  campo             Campo?      @relation(fields: [campoId], references: [id])
+  loteId            Int?        @map("lote_id") // lote de donde sale la mercadería propia (FB-052)
+  lote              Lote?       @relation(fields: [loteId], references: [id])
+  cosechaId         Int?        @map("cosecha_id")
+  cosecha           Cosecha?    @relation(fields: [cosechaId], references: [id])
+  tipoTransporte    String      @default("PROPIO") @map("tipo_transporte") // PROPIO | CONTRATADO
+  transportistaId   Int?        @map("transportista_id")
+  transportista     Proveedor?  @relation("ViajeTransportista", fields: [transportistaId], references: [id])
   /// FB-303: equipo y chofer del fletero, escritos a mano (no están en la flota propia)
-  fleteroDominio   String?     @map("fletero_dominio")
-  fleteroAcoplado  String?     @map("fletero_acoplado")
-  fleteroChofer    String?     @map("fletero_chofer")
+  fleteroDominio    String?     @map("fletero_dominio")
+  fleteroAcoplado   String?     @map("fletero_acoplado")
+  fleteroChofer     String?     @map("fletero_chofer")
+  fleteroChoferCuil String?     @map("fletero_chofer_cuil") // FB-313
   /// FB-304: turno / cupo de descarga asignado al viaje
-  turnoFecha       DateTime?   @map("turno_fecha") @db.Date
-  turnoHora        String?     @map("turno_hora")
-  turnoCupo        String?     @map("turno_cupo")
+  turnoFecha        DateTime?   @map("turno_fecha") @db.Date
+  turnoHora         String?     @map("turno_hora")
+  turnoCupo         String?     @map("turno_cupo")
   /// FB-305: N° de turno correlativo por día y por origen (1, 2, 3… en cada origen)
-  turnoNumero      Int?        @map("turno_numero")
+  turnoNumero       Int?        @map("turno_numero")
   /// FB-309: creado desde una orden de carga; queda «a completar» (cliente, tarifas…) hasta que se guarda completo
-  aCompletar       Boolean     @default(false) @map("a_completar")
-  ordenCarga       OrdenCarga?
+  aCompletar        Boolean     @default(false) @map("a_completar")
+  ordenCarga        OrdenCarga?
 
   cartaPorte        String?  @map("carta_porte") // N° de CTG (carta de porte electrónica) o de remito (FB-026)
   // FB-130: tarifa llena (el chofer/fletero cobra la tarifa del cliente) o un % de ella; null = viajes anteriores
@@ -2774,6 +2777,8 @@ model OrdenCarga {
   transportista   Proveedor?    @relation("OrdenCargaTransportista", fields: [transportistaId], references: [id])
   choferTexto     String?       @map("chofer_texto") // tercero: chofer a mano
   patente         String? // tercero: patente del chasis a mano
+  acoplado        String? // FB-313: tercero: dominio del acoplado
+  choferCuil      String?       @map("chofer_cuil") // FB-313: tercero: CUIL del chofer
   tipoEquipo      String        @map("tipo_equipo") // BATEA | EQUIPO | VULCANO
   destinoId       Int           @map("destino_id")
   destino         Lugar         @relation("OrdenCargaDestino", fields: [destinoId], references: [id])
@@ -2789,4 +2794,32 @@ model OrdenCarga {
 
   @@index([fecha])
   @@map("ordenes_carga")
+}
+
+/// FB-313: choferes de un fletero (nombre y apellido en un solo campo, y CUIL) para elegirlos en el viaje / orden de carga.
+model ChoferFletero {
+  id          Int       @id @default(autoincrement())
+  proveedorId Int       @map("proveedor_id")
+  proveedor   Proveedor @relation(fields: [proveedorId], references: [id])
+  nombre      String
+  cuil        String?
+  activo      Boolean   @default(true)
+  creadoEn    DateTime  @default(now()) @map("creado_en")
+
+  @@index([proveedorId])
+  @@map("choferes_fletero")
+}
+
+/// FB-313: equipos de un fletero (dominio del camión y del acoplado).
+model EquipoFletero {
+  id          Int       @id @default(autoincrement())
+  proveedorId Int       @map("proveedor_id")
+  proveedor   Proveedor @relation(fields: [proveedorId], references: [id])
+  dominio     String
+  acoplado    String?
+  activo      Boolean   @default(true)
+  creadoEn    DateTime  @default(now()) @map("creado_en")
+
+  @@index([proveedorId])
+  @@map("equipos_fletero")
 }

@@ -4,7 +4,7 @@ import { Decimal } from "decimal.js";
 import { aprenderDistancia } from "./distancias";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
-import { normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
+import { cuitValido, normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
 import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
@@ -29,6 +29,7 @@ export interface EntradaViaje {
   fleteroDominio?: string; // FB-303: dominio del camión del fletero (a mano)
   fleteroAcoplado?: string;
   fleteroChofer?: string;
+  fleteroChoferCuil?: string; // FB-313
   tarifaClienteModalidad?: string;
   tarifaClienteValor?: string;
   tarifaFleteroModalidad?: string;
@@ -66,6 +67,7 @@ type Datos = {
   fleteroDominio: string | null;
   fleteroAcoplado: string | null;
   fleteroChofer: string | null;
+  fleteroChoferCuil: string | null;
   tarifaClienteModalidad: string | null;
   tarifaClienteValor: string | null;
   tarifaFleteroModalidad: string | null;
@@ -135,6 +137,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     fleteroDominio: normalizarPatente(x.fleteroDominio ?? "").slice(0, 12) || null,
     fleteroAcoplado: normalizarPatente(x.fleteroAcoplado ?? "").slice(0, 12) || null,
     fleteroChofer: (x.fleteroChofer ?? "").trim().replace(/\s+/g, " ").slice(0, 80) || null,
+    fleteroChoferCuil: (x.fleteroChoferCuil ?? "").replace(/\D/g, "").slice(0, 11) || null,
     tarifaClienteModalidad: unaDe(x.tarifaClienteModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaClienteValor: decimal(x.tarifaClienteValor, "tarifaClienteValor", e),
     tarifaFleteroModalidad: unaDe(x.tarifaFleteroModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
@@ -161,13 +164,14 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     if (!datos.transportistaId) e.transportistaId = "Elegí el fletero (transportista)";
     if (datos.fleteroDominio && !patenteValida(datos.fleteroDominio)) e.fleteroDominio = "Dominio inválido";
     if (datos.fleteroAcoplado && !patenteValida(datos.fleteroAcoplado)) e.fleteroAcoplado = "Dominio del acoplado inválido";
+    if (datos.fleteroChoferCuil && !cuitValido(datos.fleteroChoferCuil)) e.fleteroChoferCuil = "CUIL inválido";
     datos.unidadId = null;
     datos.choferId = null;
     datos.tarifaChoferValor = null;
   } else {
     datos.transportistaId = null;
     datos.tarifaFleteroValor = null;
-    datos.fleteroDominio = datos.fleteroAcoplado = datos.fleteroChofer = null;
+    datos.fleteroDominio = datos.fleteroAcoplado = datos.fleteroChofer = datos.fleteroChoferCuil = null;
   }
   // FB-130: con «tarifa llena» el chofer (o el fletero) cobra la tarifa del cliente; si no, el % indicado de ella
   if (datos.tarifaLlena !== null) {
@@ -421,7 +425,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
       ...(actual?.aCompletar ? { aCompletar: false } : {}), // FB-309: al guardarlo con el cliente real deja de estar «a completar»
       // FB-303: si el formulario no manda el campo, no se tocan
-      ...(entrada.fleteroDominio !== undefined || datos.tipoTransporte !== "CONTRATADO" ? { fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer } : {}),
+      ...(entrada.fleteroDominio !== undefined || datos.tipoTransporte !== "CONTRATADO" ? { fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer, fleteroChoferCuil: datos.fleteroChoferCuil } : {}),
     };
 
     const viaje = actual ? await tx.viaje.update({ where: { id: actual.id }, data }) : await tx.viaje.create({ data });
@@ -447,7 +451,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
         const ret = await tx.viaje.create({ data: {
           fecha: datos.fecha, clienteId: datos.clienteId, origenId: origenRet, destinoId: datos.retornoDestinoId, productoId: null,
           unidadId: datos.unidadId, camionId, acopladoId, choferId: datos.choferId, tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
-          fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer,
+          fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer, fleteroChoferCuil: datos.fleteroChoferCuil,
           importe: "0", fleteroImporte: "0", importeChofer: "0", comisionImporte: "0",
           viajeIdaId: viaje.id, retornoEstado: "NO_APLICA", estado: "PENDIENTE",
           observaciones: "Retorno creado automáticamente: completá cliente, carga, tarifas y las toneladas de origen.",

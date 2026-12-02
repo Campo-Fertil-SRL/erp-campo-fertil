@@ -5,7 +5,7 @@ import { requerirPermiso } from "@/lib/auth";
 import { anularOrdenCarga, crearOrdenCarga, numeroOrden, type EntradaOrden } from "@/lib/viajes/ordenCarga";
 
 export type EstadoOrden = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
-const CAMPOS: (keyof EntradaOrden)[] = ["fecha", "campoId", "contratista", "productoId", "tipoTransporte", "unidadId", "choferId", "transportistaId", "choferTexto", "patente", "tipoEquipo", "destinoId", "hora", "turno", "observaciones"];
+const CAMPOS: (keyof EntradaOrden)[] = ["fecha", "campoId", "contratista", "productoId", "tipoTransporte", "unidadId", "choferId", "transportistaId", "choferTexto", "patente", "acoplado", "choferCuil", "tipoEquipo", "destinoId", "hora", "turno", "observaciones"];
 
 /** FB-309: guarda la orden de carga y crea el viaje. */
 export async function crearOrdenAccion(_p: EstadoOrden, f: FormData): Promise<EstadoOrden> {

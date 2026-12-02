@@ -25,6 +25,7 @@ const MENSAJES: Record<string, string> = {
   estado: "Estado actualizado.",
 };
 
+import { SeccionFletero } from "./SeccionFletero";
 export default async function DetalleEntidad({ params, searchParams }: { params: Promise<{ entidad: string; id: string }>; searchParams: Promise<{ ok?: string; ciclo?: string; contrato?: string }> }) {
   const p = await params;
   const def = obtenerEntidad(p.entidad);
@@ -58,6 +59,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
         )}
       </Encabezado>
       {ok && MENSAJES[ok] && <Aviso>{MENSAJES[ok]}</Aviso>}
+      {def.slug === "fleteros" && ok && !MENSAJES[ok] && <Aviso>{ok}</Aviso>}
+      {def.slug === "fleteros" && (sp as Record<string, string | undefined>).error && <Aviso tipo="error">{(sp as Record<string, string | undefined>).error}</Aviso>}
       {faltan && <Aviso tipo="info">⚠ Ficha incompleta — falta: {faltan.join(", ")}. Se puede usar y guardar igual; completala cuando tengas los datos.</Aviso>}
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
@@ -79,6 +82,7 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
 
       {def.slug === "choferes" && <SeccionChofer choferId={id} />}
       {def.slug === "clientes" && <SeccionCliente clienteId={id} permisos={u.permisos} />}
+      {def.slug === "fleteros" && <SeccionFletero proveedorId={id} puedeEditar={puedeEditar} />}
       {def.slug === "proveedores" && <SeccionProveedor proveedorId={id} puedeVer={tienePermiso(u, "compras.ver")} verCuenta={tienePermiso(u, "cuentas_corrientes.ver")} />}
       {def.slug === "cosechas" && <SeccionCosecha cosechaId={id} />}
       {def.slug === "lotes" && (

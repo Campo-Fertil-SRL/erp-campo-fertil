@@ -93,7 +93,7 @@ export const ENTIDADES: EntidadDef[] = [
     filtroBase: { esFletero: false }, // FB-204: los fleteros van en su propia pantalla
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
-      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
+      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9", unico: "Ya hay un proveedor o fletero con este CUIT" },
       { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
       {
         nombre: "rubro", etiqueta: "Rubro", tipo: "opcion", seccion: "Datos fiscales",
@@ -123,7 +123,7 @@ export const ENTIDADES: EntidadDef[] = [
     descripcion: "Transportistas con equipos de terceros. Se eligen en el viaje («Equipo de tercero»); sus facturas y pagos se cargan como los de cualquier proveedor.",
     campos: [
       { nombre: "razonSocial", etiqueta: "Razón social", tipo: "texto", requerido: true, seccion: "Datos fiscales" },
-      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9" },
+      { nombre: "cuit", etiqueta: "CUIT", tipo: "cuit", seccion: "Datos fiscales", placeholder: "30-12345678-9", unico: "Ya hay un fletero o proveedor con este CUIT" },
       { nombre: "condicionFiscal", etiqueta: "Condición fiscal", tipo: "opcion", opciones: CONDICIONES_FISCALES, seccion: "Datos fiscales" },
       { nombre: "condicionesPago", etiqueta: "Condiciones de pago", tipo: "texto", placeholder: "Ej. 30 días fecha factura", seccion: "Datos fiscales" },
       ...datosContacto,
@@ -332,7 +332,7 @@ export const ENTIDADES: EntidadDef[] = [
       { nombre: "apellido", etiqueta: "Apellido", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true, seccion: "Datos personales" },
       { nombre: "dni", etiqueta: "DNI", tipo: "texto", requerido: true, seccion: "Datos personales" },
-      { nombre: "cuil", etiqueta: "CUIL", tipo: "cuit", seccion: "Datos personales" },
+      { nombre: "cuil", etiqueta: "CUIL", tipo: "cuit", seccion: "Datos personales", unico: "Ya hay un chofer con este CUIL" },
       { nombre: "fechaIngreso", etiqueta: "Fecha de ingreso", tipo: "fecha", seccion: "Datos personales" },
       { nombre: "estado", etiqueta: "Estado", tipo: "opcion", requerido: true, opciones: op(["ACTIVO", "Activo"], ["LICENCIA", "De licencia"], ["INACTIVO", "Inactivo"]), seccion: "Datos personales" },
       { nombre: "licenciaNumero", etiqueta: "N° de licencia", tipo: "texto", seccion: "Licencia" },

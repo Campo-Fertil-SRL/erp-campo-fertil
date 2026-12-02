@@ -1,5 +1,6 @@
 import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { prisma } from "../db";
+import { datosFleteros } from "../flota/fleteros";
 import { ESTADOS_ACTIVOS, numeroViaje } from "./calculos";
 
 export async function opcionesViaje() {
@@ -26,6 +27,7 @@ export async function opcionesViaje() {
       unidad: String(unidades.find((u) => u.choferId === c.id)?.id ?? unidades.find((u) => !u.choferId && u.camion.choferHabitualId === c.id)?.id ?? ""),
     })),
     transportistas: proveedores.map((p) => o(p.id, p.razonSocial)),
+    datosFleteros: await datosFleteros(), // FB-313: choferes y equipos de cada fletero
   };
 }
 export type OpcionesViaje = Awaited<ReturnType<typeof opcionesViaje>>;
