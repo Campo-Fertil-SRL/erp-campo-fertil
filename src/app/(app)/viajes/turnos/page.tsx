@@ -5,6 +5,8 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { infoEstado, numeroViaje } from "@/lib/viajes/calculos";
 import { diaValido, equipoChofer, porOrigen, viajesDelDia } from "@/lib/viajes/turnos";
 import { guardarTurnosAccion, numerarAccion } from "./acciones";
+import { anularOrdenAccion } from "./orden/acciones";
+import { TIPOS_EQUIPO_ORDEN } from "@/lib/viajes/ordenCargaTipos";
 
 export const metadata = { title: "Turnos / cupos" };
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
@@ -35,9 +37,10 @@ export default async function Turnos({ searchParams }: { searchParams: Promise<{
         <span className="min-w-44 self-center text-center font-semibold">{DIAS[x.getUTCDay()]} {x.getUTCDate()}/{x.getUTCMonth() + 1}/{x.getUTCFullYear()}</span>
         <Link href={enlace(otro(1))} className="btn-secundario" aria-label="Día siguiente">›</Link>
         {dia !== hoy && <Link href={enlace(hoy)} className="btn-secundario">Hoy</Link>}
-        <a href={`/api/turnos/exportar?${q}`} className="btn-primario">Descargar Excel</a>
+        <a href={`/api/turnos/exportar?${q}`} className="btn-secundario">Descargar Excel</a>
+        {tienePermiso(u, "viajes.crear") && <Link href={`/viajes/turnos/orden?dia=${dia}`} className="btn-primario">+ Orden de carga</Link>}
       </Encabezado>
-      {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
+      {sp.ok && <Aviso>{MSJ[sp.ok] ?? sp.ok}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-2 p-3">
         <label className="flex flex-col"><span className="text-xs text-gray-500">Día</span><input type="date" name="dia" defaultValue={dia} className="input w-auto" /></label>
@@ -65,7 +68,7 @@ export default async function Turnos({ searchParams }: { searchParams: Promise<{
               </div>
               <form id={fid} action={guardarTurnosAccion.bind(null, dia, g.origenId)}><input type="hidden" name="volver" value={`?${q}`} /></form>
               <table className="tabla text-sm">
-                <thead><tr><th className="w-24">Turno N°</th><th>Hora</th><th>N° de cupo</th><th>Viaje</th><th>Cliente</th><th>Destino</th><th>Camión / acoplado</th><th>Chofer</th></tr></thead>
+                <thead><tr><th className="w-24">Turno N°</th><th>Hora</th><th>N° de cupo</th><th>Viaje</th><th>Orden de carga</th><th>Cliente</th><th>Destino</th><th>Camión / acoplado</th><th>Chofer</th></tr></thead>
                 <tbody>{g.viajes.map((v) => {
                   const e = equipoChofer(v);
                   const est = infoEstado(v.estado);
@@ -81,7 +84,11 @@ export default async function Turnos({ searchParams }: { searchParams: Promise<{
                         <><td className="text-center text-lg font-bold">{v.turnoNumero ?? "—"}</td><td>{v.turnoHora ?? "—"}</td><td>{v.turnoCupo ?? "—"}</td></>
                       )}
                       <td className="whitespace-nowrap"><Link className="font-medium text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link> <Insignia color={est.color}>{est.nombre}</Insignia>{v.cartaPorte && <span className="block text-xs text-gray-500">CTG {v.cartaPorte}</span>}</td>
-                      <td>{v.cliente.razonSocial}{v.producto && <span className="block text-xs text-gray-500">{v.producto.nombre}</span>}</td>
+                      <td className="whitespace-nowrap text-xs">{v.ordenCarga && !v.ordenCarga.anulada ? <>
+                        <b>OC-{String(v.ordenCarga.numero).padStart(5, "0")}</b> · {TIPOS_EQUIPO_ORDEN[v.ordenCarga.tipoEquipo] ?? v.ordenCarga.tipoEquipo}{v.ordenCarga.contratista && <span className="block text-gray-500">{v.ordenCarga.contratista}</span>}
+                        {tienePermiso(u, "viajes.anular") && <form action={anularOrdenAccion.bind(null, v.ordenCarga.id, dia)}><button className="text-red-700 hover:underline">Anular orden</button></form>}
+                      </> : <span className="text-gray-400">—</span>}</td>
+                      <td>{v.aCompletar ? <Insignia color="amber">A completar</Insignia> : v.cliente.razonSocial}{v.producto && <span className="block text-xs text-gray-500">{v.producto.nombre}</span>}</td>
                       <td className="text-xs">{v.destino.nombre}</td>
                       <td className="whitespace-nowrap text-xs">{[e.camion, e.acoplado].filter(Boolean).join(" / ") || <span className="text-gray-400">sin asignar</span>}{v.tipoTransporte === "CONTRATADO" && <span className="block text-gray-500">{e.transporte}</span>}</td>
                       <td className="text-xs">{e.chofer || <span className="text-gray-400">—</span>}{e.dni && <span className="block text-gray-500">DNI {e.dni}</span>}</td>

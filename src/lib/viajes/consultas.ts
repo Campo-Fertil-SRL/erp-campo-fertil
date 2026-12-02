@@ -1,9 +1,10 @@
+import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { prisma } from "../db";
 import { ESTADOS_ACTIVOS, numeroViaje } from "./calculos";
 
 export async function opcionesViaje() {
   const [clientes, lugares, productos, unidades, choferes, proveedores] = await Promise.all([
-    prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
+    prisma.cliente.findMany({ where: { activo: true, razonSocial: { not: CLIENTE_A_COMPLETAR } }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.lugar.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.productoCarga.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.unidad.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, include: { camion: { include: { estado: true } }, acoplado: true } }),

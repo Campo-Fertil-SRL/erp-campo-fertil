@@ -5,6 +5,7 @@ import { aprenderDistancia } from "./distancias";
 import { prisma, type Tx } from "../db";
 import { auditar, diferencias } from "../auditoria";
 import { normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
+import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
   ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, estadoEquipoDeViaje, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
@@ -319,6 +320,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       return { ok: false as const, errores: { _: "El viaje está cerrado (finalizado o cancelado): no se puede modificar" } };
     if (actual && actual.estado !== "PENDIENTE" && datos.tipoTransporte === "PROPIO" && (!datos.unidadId || !datos.choferId))
       return { ok: false as const, errores: { _: "Un viaje asignado debe tener equipo y chofer" } };
+    // FB-309: un viaje creado desde una orden de carga se completa eligiendo el cliente real
+    if (actual?.aCompletar && (await tx.cliente.findUnique({ where: { id: datos.clienteId } }))?.razonSocial === CLIENTE_A_COMPLETAR)
+      return { ok: false as const, errores: { clienteId: "Elegí el cliente del viaje (lo cargado desde la orden de carga es provisorio)" } };
 
     const e: Errores = {};
     const { destino, unidad } = await validarReferencias(tx, datos, id, e);
@@ -390,6 +394,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
       ...(entrada.vaAPlanta !== undefined ? { vaAPlanta: datos.vaAPlanta } : {}),
       ...(datos.tieneRetorno || datos.viajeIdaId ? { retornoOrigenId: datos.retornoOrigenId, retornoDestinoId: datos.retornoDestinoId } : {}),
       tipoTransporte: datos.tipoTransporte, transportistaId: datos.transportistaId,
+      ...(actual?.aCompletar ? { aCompletar: false } : {}), // FB-309: al guardarlo con el cliente real deja de estar «a completar»
       // FB-303: si el formulario no manda el campo, no se tocan
       ...(entrada.fleteroDominio !== undefined || datos.tipoTransporte !== "CONTRATADO" ? { fleteroDominio: datos.fleteroDominio, fleteroAcoplado: datos.fleteroAcoplado, fleteroChofer: datos.fleteroChofer } : {}),
     };

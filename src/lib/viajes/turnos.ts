@@ -6,6 +6,7 @@ import { auditar } from "../auditoria";
 import { infoEstado, numeroViaje } from "./calculos";
 import type { Prisma } from "../../generated/prisma/client";
 import type { ValorCelda } from "../xlsx";
+import { TIPOS_EQUIPO_ORDEN } from "./ordenCargaTipos";
 
 export interface FiltrosTurnos { dia?: string; destino?: string; cliente?: string }
 export const diaValido = (s?: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime()) ? s : null);
@@ -19,7 +20,7 @@ export async function viajesDelDia(dia: string, f: FiltrosTurnos = {}) {
   const vs = await prisma.viaje.findMany({
     where,
     include: { cliente: { select: { razonSocial: true } }, origen: { select: { id: true, nombre: true } }, destino: { select: { nombre: true } }, producto: { select: { nombre: true } },
-      camion: { select: { patente: true, interno: true } }, acoplado: { select: { patente: true, interno: true } }, chofer: { select: { apellido: true, nombre: true, dni: true } }, transportista: { select: { razonSocial: true } } },
+      camion: { select: { patente: true, interno: true } }, acoplado: { select: { patente: true, interno: true } }, chofer: { select: { apellido: true, nombre: true, dni: true } }, transportista: { select: { razonSocial: true } }, ordenCarga: { select: { id: true, numero: true, tipoEquipo: true, contratista: true, anulada: true } } },
     orderBy: [{ turnoNumero: { sort: "asc", nulls: "last" } }, { numero: "asc" }],
   });
   return vs.sort((a, b) => a.origen.nombre.localeCompare(b.origen.nombre) || a.origenId - b.origenId);
@@ -53,10 +54,11 @@ const f10 = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.
 /** Filas del Excel del día: por origen y N° de turno. */
 export function filasTurnos(vs: ViajeTurno[]): ValorCelda[][] {
   return [
-    ["Fecha", "Origen", "Turno N°", "Hora", "N° de cupo", "Viaje", "Estado", "Cliente", "Destino", "Producto", "CTG / remito", "Dominio camión", "Dominio acoplado", "Chofer", "DNI chofer", "Transporte"],
+    ["Fecha", "Origen", "Turno N°", "Hora", "N° de cupo", "Viaje", "Orden de carga", "Tipo", "Contratista", "Estado", "Cliente", "Destino", "Producto", "Kilos origen", "CTG / remito", "Dominio camión", "Dominio acoplado", "Chofer", "DNI chofer", "Transporte"],
     ...porOrigen(vs).flatMap((g) => g.viajes.map((v) => {
       const e = equipoChofer(v);
-      return [f10(v.fecha), g.origen, v.turnoNumero ?? "", v.turnoHora ?? "", v.turnoCupo ?? "", numeroViaje(v.numero), infoEstado(v.estado).nombre, v.cliente.razonSocial, v.destino.nombre, v.producto?.nombre ?? "", v.cartaPorte ?? "", e.camion, e.acoplado, e.chofer, e.dni, e.transporte];
+      const oc = v.ordenCarga && !v.ordenCarga.anulada ? v.ordenCarga : null;
+      return [f10(v.fecha), g.origen, v.turnoNumero ?? "", v.turnoHora ?? "", v.turnoCupo ?? "", numeroViaje(v.numero), oc ? `OC-${String(oc.numero).padStart(5, "0")}` : "", oc ? TIPOS_EQUIPO_ORDEN[oc.tipoEquipo] ?? oc.tipoEquipo : "", oc?.contratista ?? "", infoEstado(v.estado).nombre, v.aCompletar ? "A completar" : v.cliente.razonSocial, v.destino.nombre, v.producto?.nombre ?? "", v.toneladas ? Math.round(Number(v.toneladas) * 1000) : "", v.cartaPorte ?? "", e.camion, e.acoplado, e.chofer, e.dni, e.transporte];
     })),
   ];
 }

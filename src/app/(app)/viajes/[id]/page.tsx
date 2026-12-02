@@ -37,6 +37,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
           gastos: { orderBy: { fecha: "asc" } },
           cargasCombustible: { where: { activo: true }, orderBy: { fecha: "asc" } },
           historial: { include: { usuario: { select: { nombre: true } } }, orderBy: { fecha: "asc" } },
+          ordenCarga: true, // FB-309
           viajeIda: { include: { destino: true } },
           cosecha: { include: { siembra: true } },
           comisionRegla: true,
@@ -61,7 +62,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
 
   return (
     <>
-      <Encabezado titulo={`Viaje ${numeroViaje(v.numero)}`} subtitulo={`${fecha(v.fecha)} · ${v.cliente.razonSocial}`} volver="/viajes">
+      <Encabezado titulo={`Viaje ${numeroViaje(v.numero)}`} subtitulo={`${fecha(v.fecha)} · ${v.aCompletar ? "cliente a completar" : v.cliente.razonSocial}`} volver="/viajes">
         <Insignia color={e.color}>{e.nombre}</Insignia>
         {/* FB-160: el ingreso a planta que trajo este viaje */}
         {v.ingresoPlanta && !v.ingresoPlanta.anulado ? <Link href={`/planta/${v.ingresoPlanta.id}`} className="btn-secundario">Ingreso a planta I-{String(v.ingresoPlanta.numero).padStart(5, "0")}</Link>
@@ -74,6 +75,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {ok && !MSG[ok] && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
+      {/* FB-309 */}
+      {v.aCompletar && <Aviso tipo="info">Viaje creado desde la <b>orden de carga OC-{String(v.ordenCarga?.numero ?? 0).padStart(5, "0")}</b>{v.ordenCarga?.contratista ? ` (contratista: ${v.ordenCarga.contratista})` : ""}: está <b>a completar</b>. Tocá «Editar» y cargá el cliente, las tarifas y lo que falte; al guardarlo con el cliente real deja de estar a completar.</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
       {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos ya no se editan. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 

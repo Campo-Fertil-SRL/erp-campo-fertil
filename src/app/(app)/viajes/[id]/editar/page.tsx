@@ -19,7 +19,8 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
   // Mantener seleccionables el camión/acoplado/chofer actuales aunque hoy estén ocupados o inactivos.
   const s = (n: number | null | undefined) => (n == null ? "" : String(n));
   const valores = {
-    fecha: fechaInput(v.fecha), clienteId: s(v.clienteId), origenId: s(v.origenId), destinoId: s(v.destinoId), productoId: s(v.productoId),
+    fecha: fechaInput(v.fecha), clienteId: v.aCompletar ? "" : s(v.clienteId), // FB-309: el cliente provisorio no se muestra: hay que elegir el real
+    origenId: s(v.origenId), destinoId: s(v.destinoId), productoId: s(v.productoId),
     toneladas: v.toneladas?.toString() ?? "", toneladasDestino: v.toneladasDestino?.toString() ?? "",
     tipoTransporte: v.tipoTransporte, unidadId: s(v.unidadId), choferId: s(v.choferId), transportistaId: s(v.transportistaId),
     tarifaClienteModalidad: v.tarifaModalidad ?? "", tarifaClienteValor: v.tarifaValor?.toString() ?? "",

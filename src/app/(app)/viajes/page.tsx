@@ -146,9 +146,9 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
             id: v.id, clase: v.estado === "CANCELADO" ? "opacity-60" : undefined,
             celdas: {
               sel: cel(v.estado !== "CANCELADO" && !v.liquidacionId && !v.facturaId ? <input type="checkbox" name="viaje" value={v.id} form="anularViajes" className="h-4 w-4 accent-marca-600" aria-label={`Tildar ${numeroViaje(v.numero)}`} /> : <span className="text-xs text-gray-400" title={v.estado === "CANCELADO" ? "Ya está anulado" : "Liquidado o facturado: no se puede anular"}>—</span>, null),
-              numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}</span>, v.numero),
+              numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}{v.aCompletar && <span className="block"><Insignia color="amber">A completar</Insignia></span>}</span>, v.numero),
               fecha: cel(<span className="whitespace-nowrap">{fecha(v.fecha)}</span>, v.fecha),
-              cliente: cel(<>{v.cliente.razonSocial}</>, v.cliente.razonSocial),
+              cliente: cel(<>{v.aCompletar ? <span className="text-amber-700">A completar</span> : v.cliente.razonSocial}</>, v.cliente.razonSocial),
               recorrido: cel(`${v.origen.nombre} → ${v.destino.nombre}`),
               origen: cel(v.origen.nombre), destino: cel(v.destino.nombre),
               producto: cel(v.producto?.nombre ?? "—", v.producto?.nombre ?? null),
