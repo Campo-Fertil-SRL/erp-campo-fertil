@@ -17,6 +17,13 @@ export type EstadoViaje = (typeof ESTADOS_VIAJE)[number]["codigo"];
 export const ESTADOS_ACTIVOS: EstadoViaje[] = ["ASIGNADO", "CARGANDO", "EN_VIAJE", "EN_DESTINO", "DESCARGANDO", "RETORNANDO"];
 export const ESTADOS_CERRADOS: EstadoViaje[] = ["FINALIZADO", "CANCELADO"];
 
+/**
+ * FB-312: el N° de la carta de porte. Una CTG (10 dígitos o más) es única en todo el sistema; cualquier otro número es
+ * un remito, que se puede repetir entre clientes pero no para el mismo cliente.
+ */
+export const esCtg = (t: string | null | undefined) => /^\d{10,}$/.test((t ?? "").replace(/[\s.-]/g, ""));
+export const claveCartaPorte = (t: string) => (esCtg(t) ? t.replace(/\D/g, "") : t.trim().replace(/\s+/g, " ").toUpperCase());
+
 export const infoEstado = (c: string) => ESTADOS_VIAJE.find((e) => e.codigo === c) ?? ESTADOS_VIAJE[0];
 
 /**

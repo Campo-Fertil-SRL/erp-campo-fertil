@@ -8,7 +8,7 @@ import { normalizarPatente, parsearNumero, patenteValida } from "../validaciones
 import { CLIENTE_A_COMPLETAR } from "./ordenCargaTipos";
 import { sincronizarEstadoEquipo } from "../flota/estados";
 import {
-  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, estadoEquipoDeViaje, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje,
+  ESTADOS_ACTIVOS, ESTADOS_CERRADOS, calcularImporte, estadoEquipoDeViaje, comisionViaje, aforoDe, infoEstado, numeroViaje, puedeTransicionar, toneladasLiquidables, type EstadoViaje, esCtg, claveCartaPorte,
 } from "./calculos";
 
 export type Errores = Record<string, string>;
@@ -142,7 +142,7 @@ export function parsearViaje(x: EntradaViaje): { datos: Datos; errores: Errores 
     // Monto del chofer (FB-033): $ por tonelada o $ por viaje (acepta los códigos viejos TONELADA / VIAJE)
     tarifaChoferModalidad: unaDe({ TONELADA: "POR_TONELADA", VIAJE: "POR_VIAJE" }[x.tarifaChoferModalidad ?? ""] ?? x.tarifaChoferModalidad, ["POR_TONELADA", "POR_VIAJE"], "POR_TONELADA"),
     tarifaChoferValor: decimal(x.tarifaChoferValor, "tarifaChoferValor", e),
-    cartaPorte: (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40) || null,
+    cartaPorte: (() => { const t = (x.cartaPorte ?? "").trim().replace(/\s+/g, " ").slice(0, 40); return t ? (esCtg(t) ? t.replace(/\D/g, "") : t) : null; })(), // FB-312: la CTG, solo dígitos
     kmCargados: entero(x.kmCargados, "kmCargados", e),
     kmReales: entero(x.kmReales, "kmReales", e),
     tarifaLlena: x.tarifaLlena === "SI" ? true : x.tarifaLlena === "NO" ? false : null,
@@ -309,6 +309,26 @@ export async function comisionVigente(db: Tx | typeof prisma, c: { choferId: num
   return null;
 }
 
+/** FB-312: otro viaje (no anulado) con la misma CTG (cualquier cliente) o el mismo remito del mismo cliente. */
+export async function cartaPorteRepetida(db: Tx | typeof prisma, cartaPorte: string, clienteId: number, excluirId: number | null) {
+  const clave = claveCartaPorte(cartaPorte);
+  const filas = esCtg(cartaPorte)
+    ? await db.$queryRaw<{ numero: number; cliente: string }[]>`SELECT v.numero, c.razon_social AS cliente FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND v.id <> ${excluirId ?? 0} AND regexp_replace(coalesce(v.carta_porte, ''), '[^0-9]', '', 'g') = ${clave} LIMIT 1`
+    : await db.$queryRaw<{ numero: number; cliente: string }[]>`SELECT v.numero, c.razon_social AS cliente FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND v.id <> ${excluirId ?? 0} AND v.cliente_id = ${clienteId} AND upper(regexp_replace(trim(coalesce(v.carta_porte, '')), '[[:space:]]+', ' ', 'g')) = ${clave} LIMIT 1`;
+  return filas[0] ?? null;
+}
+
+/** FB-312: CTG o remitos que ya estaban repetidos (de antes del control), para corregirlos. */
+export async function cartasPorteRepetidas() {
+  return prisma.$queryRaw<{ clave: string; tipo: string; viajes: string; cantidad: number }[]>`
+    SELECT clave, tipo, string_agg('V-' || lpad(numero::text, 5, '0'), ', ' ORDER BY numero) AS viajes, count(*)::int AS cantidad FROM (
+      SELECT v.numero, CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN 'CTG' ELSE 'Remito' END AS tipo,
+        CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g')
+          ELSE upper(regexp_replace(trim(v.carta_porte), '[[:space:]]+', ' ', 'g')) || ' · ' || c.razon_social END AS clave
+      FROM viajes v JOIN clientes c ON c.id = v.cliente_id WHERE v.estado <> 'CANCELADO' AND coalesce(trim(v.carta_porte), '') <> ''
+    ) x GROUP BY clave, tipo HAVING count(*) > 1 ORDER BY clave LIMIT 50`;
+}
+
 export async function guardarViaje(entrada: EntradaViaje, id: number | null, usuarioId: number): Promise<Resultado> {
   const { datos, errores } = parsearViaje(entrada);
   if (Object.keys(errores).length) return { ok: false, errores };
@@ -375,6 +395,11 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     // marcarlo (o si quedó sin número); después se respeta el que tenga
     let cartaPorte = entrada.cartaPorte === undefined && actual ? actual.cartaPorte : datos.cartaPorte; // sin el campo, no se borra
     if (entrada.movimientoInterno !== undefined && datos.movimientoInterno && (!actual?.movimientoInterno || !cartaPorte)) cartaPorte = await siguienteRtoInterno(tx, datos.fecha);
+    // FB-312: la CTG no se repite en ningún viaje; el remito, no para el mismo cliente (sin contar los anulados)
+    if (cartaPorte) {
+      const otro = await cartaPorteRepetida(tx, cartaPorte, datos.clienteId, actual?.id ?? null);
+      if (otro) return { ok: false as const, errores: { cartaPorte: esCtg(cartaPorte) ? `La CTG ${cartaPorte} ya está cargada en el viaje ${numeroViaje(otro.numero)} (${otro.cliente})` : `El remito ${cartaPorte} ya está cargado para este cliente en el viaje ${numeroViaje(otro.numero)}` } };
+    }
 
     const data = {
       fecha: datos.fecha, clienteId: datos.clienteId, origenId: datos.origenId, destinoId: datos.destinoId, productoId: datos.productoId,

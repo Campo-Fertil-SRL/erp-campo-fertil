@@ -11,6 +11,7 @@ import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
 import { anularViajesAccion } from "./acciones";
+import { cartasPorteRepetidas } from "@/lib/viajes/servicio";
 import { cookies } from "next/headers";
 import { nombreUnidad } from "@/lib/flota/choferCamion";
 import { OcultarAnulados } from "./OcultarAnulados";
@@ -55,6 +56,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   const sinAnulados = (await cookies()).get("viajes-sin-anulados")?.value === "1";
   const where = whereViajes(sp, sinAnulados);
 
+  const repetidas = await cartasPorteRepetidas(); // FB-312
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
     prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, producto: true, campo: { select: { nombre: true } }, lote: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     prisma.viaje.count({ where }),
@@ -87,6 +89,9 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
         {tienePermiso(u, "viajes.crear") && <Link href="/viajes/nuevo" className="btn-primario">+ Nuevo viaje</Link>}
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
+      {repetidas.length > 0 && (
+        <Aviso tipo="error"><b>CTG o remitos repetidos</b> (cargados antes del control): {repetidas.map((r) => `${r.tipo} ${r.clave} en ${r.viajes}`).join(" · ")}. Corregí el número en esos viajes o anulá el que sobra.</Aviso>
+      )}
       <BarraFiltros pantalla="viajes" elegidos={f.elegidos} porDefecto={f.porDefecto}
         ocultos={sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         extra={<OcultarAnulados activo={sinAnulados} />}
