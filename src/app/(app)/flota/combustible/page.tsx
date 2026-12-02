@@ -41,6 +41,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
   return (
     <>
       <Encabezado titulo="Combustible" subtitulo={`${cargas.length} cargas · ${num(total.litros)} l · ${pesos(total.importe)}`}>
+        <Link href="/flota/acopios" className="btn-secundario">Acopio de combustible</Link>
         {tienePermiso(u, "combustible.importar") && <Link href="/importar/flota?solapa=combustible" className="btn-secundario">Importar combustible</Link>}
       </Encabezado>
       {tienePermiso(u, "combustible.crear") && <div className="mb-5"><FormCarga opciones={opciones} /></div>}

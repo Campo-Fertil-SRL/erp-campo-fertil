@@ -2823,3 +2823,47 @@ model EquipoFletero {
   @@index([proveedorId])
   @@map("equipos_fletero")
 }
+
+/// FB-314: acopio (tanque) de combustible propio: entra por litros (con su precio) y sale informando el destino
+/// (equipo / camioneta, campo u otro). El saldo y el costo promedio se mantienen como en el stock.
+model AcopioCombustible {
+  id            Int                @id @default(autoincrement())
+  nombre        String             @unique
+  ubicacion     String?
+  litros        Decimal            @default(0) @db.Decimal(14, 2)
+  costoPromedio Decimal            @default(0) @map("costo_promedio") @db.Decimal(14, 4)
+  activo        Boolean            @default(true)
+  creadoEn      DateTime           @default(now()) @map("creado_en")
+  movimientos   MovimientoAcopio[]
+
+  @@map("acopios_combustible")
+}
+
+/// FB-314: movimientos del acopio. INGRESO (+, con precio), SALIDA (−, al costo promedio; destino EQUIPO | CAMPO | OTRO)
+/// y AJUSTE (medición). Una salida a un equipo crea su carga de combustible; a un campo, un gasto agrícola.
+model MovimientoAcopio {
+  id                 Int               @id @default(autoincrement())
+  acopioId           Int               @map("acopio_id")
+  acopio             AcopioCombustible @relation(fields: [acopioId], references: [id])
+  fecha              DateTime          @db.Date
+  tipo               String // INGRESO | SALIDA | AJUSTE
+  litros             Decimal           @db.Decimal(14, 2) // con signo
+  precioLitro        Decimal           @map("precio_litro") @db.Decimal(14, 4)
+  importe            Decimal           @db.Decimal(16, 2)
+  saldoLitros        Decimal           @map("saldo_litros") @db.Decimal(14, 2) // saldo después del movimiento
+  proveedorId        Int?              @map("proveedor_id")
+  comprobante        String?
+  destino            String? // EQUIPO | CAMPO | OTRO
+  equipoId           Int?              @map("equipo_id")
+  campoId            Int?              @map("campo_id")
+  destinoTexto       String?           @map("destino_texto") // OTRO: a qué (y dominio, si es un vehículo no cargado)
+  cargaCombustibleId Int?              @unique @map("carga_combustible_id")
+  gastoAgricolaId    Int?              @unique @map("gasto_agricola_id")
+  observaciones      String?
+  anulado            Boolean           @default(false)
+  usuarioId          Int?              @map("usuario_id")
+  creadoEn           DateTime          @default(now()) @map("creado_en")
+
+  @@index([acopioId, fecha])
+  @@map("movimientos_acopio")
+}
