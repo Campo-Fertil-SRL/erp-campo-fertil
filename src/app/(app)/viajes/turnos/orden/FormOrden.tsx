@@ -40,7 +40,6 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
         {Txt({ k: "contratista", label: "Contratista", ph: "Quién cosecha" })}
         {Sel({ k: "productoId", label: "Cereal", lista: op.productos, req: true })}
         {Sel({ k: "destinoId", label: "Destino", lista: op.lugares, req: true })}
-        {Txt({ k: "kilosOrigen", label: "Kilos origen", modo: "numeric", ph: "Ej. 30.000" })}
       </fieldset>
       <fieldset className="tarjeta space-y-4 p-4">
         <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Transporte</legend>
@@ -70,7 +69,7 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
       <div className="flex flex-wrap items-center gap-3">
         <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Guardar orden y crear el viaje"}</button>
         <Link href={`/viajes/turnos?dia=${v.fecha ?? ""}`} className="btn-secundario">Cancelar</Link>
-        <span className="text-xs text-gray-500">El viaje se crea con su número y queda «a completar»: el cliente y las tarifas se completan después en el viaje.</span>
+        <span className="text-xs text-gray-500">El viaje se crea con su número y queda «a completar»: el cliente, los kilos de origen y las tarifas se completan después en el viaje.</span>
       </div>
     </form>
   );

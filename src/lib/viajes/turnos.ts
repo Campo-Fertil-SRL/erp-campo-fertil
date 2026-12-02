@@ -1,4 +1,4 @@
-// FB-304/305: turnos / cupos. Se elige el día y los viajes de ese día se agrupan por origen: en cada origen el turno es
+// FB-304/305/310: turnos / cupos. Se elige el día (o un rango) y los viajes se agrupan por día y origen: en cada origen el turno es
 // un número correlativo (1, 2, 3…), según cuántos viajes tenga. Se puede numerar solo y corregir a mano; además hora y
 // N° de cupo (opcionales). El listado del día se baja en Excel.
 import { prisma } from "../db";
@@ -8,31 +8,53 @@ import type { Prisma } from "../../generated/prisma/client";
 import type { ValorCelda } from "../xlsx";
 import { TIPOS_EQUIPO_ORDEN } from "./ordenCargaTipos";
 
-export interface FiltrosTurnos { dia?: string; destino?: string; cliente?: string }
+export interface FiltrosTurnos { desde?: string; hasta?: string; destino?: string; cliente?: string; campo?: string; producto?: string }
 export const diaValido = (s?: string | null) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(new Date(`${s}T00:00:00Z`).getTime()) ? s : null);
 const utc = (s: string) => new Date(`${s}T00:00:00Z`);
+const idDe = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
 
-/** Viajes del día (sin anulados), ordenados por origen y N° de turno (los sin turno al final, por N° de viaje). */
-export async function viajesDelDia(dia: string, f: FiltrosTurnos = {}) {
-  const where: Prisma.ViajeWhereInput = { fecha: utc(dia), estado: { not: "CANCELADO" } };
-  if (f.destino && /^\d+$/.test(f.destino)) where.destinoId = Number(f.destino);
-  if (f.cliente && /^\d+$/.test(f.cliente)) where.clienteId = Number(f.cliente);
+/** FB-310: rango de fechas (por defecto, hoy; «hasta» no puede ser antes de «desde»; máximo 92 días). */
+export function rangoTurnos(f: { desde?: string; hasta?: string; dia?: string }, hoy: string) {
+  const desde = diaValido(f.desde) ?? diaValido(f.dia) ?? hoy;
+  let hasta = diaValido(f.hasta) ?? diaValido(f.dia) ?? (diaValido(f.desde) ? desde : hoy);
+  if (hasta < desde) hasta = desde;
+  const max = new Date(utc(desde).getTime() + 91 * 86400000).toISOString().slice(0, 10);
+  if (hasta > max) hasta = max;
+  return { desde, hasta };
+}
+
+/**
+ * Viajes del rango (sin anulados) con los filtros (destino, cliente, campo —el campo del viaje o el origen con su
+ * nombre— y producto), ordenados por día, origen y N° de turno (los sin turno al final, por N° de viaje).
+ */
+export async function viajesTurnos(f: FiltrosTurnos & { desde: string; hasta: string }) {
+  const where: Prisma.ViajeWhereInput = { fecha: { gte: utc(f.desde), lte: utc(f.hasta) }, estado: { not: "CANCELADO" } };
+  if (idDe(f.destino)) where.destinoId = idDe(f.destino)!;
+  if (idDe(f.cliente)) where.clienteId = idDe(f.cliente)!;
+  if (idDe(f.producto)) where.productoId = idDe(f.producto)!;
+  if (idDe(f.campo)) {
+    const c = await prisma.campo.findUnique({ where: { id: idDe(f.campo)! }, select: { id: true, nombre: true } });
+    where.OR = [{ campoId: idDe(f.campo)! }, ...(c ? [{ origen: { nombre: { equals: c.nombre, mode: "insensitive" as const } } }] : [])];
+  }
   const vs = await prisma.viaje.findMany({
     where,
     include: { cliente: { select: { razonSocial: true } }, origen: { select: { id: true, nombre: true } }, destino: { select: { nombre: true } }, producto: { select: { nombre: true } },
       camion: { select: { patente: true, interno: true } }, acoplado: { select: { patente: true, interno: true } }, chofer: { select: { apellido: true, nombre: true, dni: true } }, transportista: { select: { razonSocial: true } }, ordenCarga: { select: { id: true, numero: true, tipoEquipo: true, contratista: true, anulada: true } } },
     orderBy: [{ turnoNumero: { sort: "asc", nulls: "last" } }, { numero: "asc" }],
   });
-  return vs.sort((a, b) => a.origen.nombre.localeCompare(b.origen.nombre) || a.origenId - b.origenId);
+  return vs.sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.origen.nombre.localeCompare(b.origen.nombre) || a.origenId - b.origenId);
 }
-export type ViajeTurno = Awaited<ReturnType<typeof viajesDelDia>>[number];
+/** Viajes de un día (para numerar y guardar los turnos de un origen). */
+export const viajesDelDia = (dia: string, f: FiltrosTurnos = {}) => viajesTurnos({ ...f, desde: dia, hasta: dia });
+export type ViajeTurno = Awaited<ReturnType<typeof viajesTurnos>>[number];
 
-/** Viajes agrupados por origen (cada grupo tiene su propia numeración). */
+/** Viajes agrupados por día y origen (cada grupo tiene su propia numeración). */
 export function porOrigen(vs: ViajeTurno[]) {
-  const m = new Map<number, { origenId: number; origen: string; viajes: ViajeTurno[] }>();
+  const m = new Map<string, { dia: string; origenId: number; origen: string; viajes: ViajeTurno[] }>();
   for (const v of vs) {
-    if (!m.has(v.origenId)) m.set(v.origenId, { origenId: v.origenId, origen: v.origen.nombre, viajes: [] });
-    m.get(v.origenId)!.viajes.push(v);
+    const dia = v.fecha.toISOString().slice(0, 10), k = `${dia}|${v.origenId}`;
+    if (!m.has(k)) m.set(k, { dia, origenId: v.origenId, origen: v.origen.nombre, viajes: [] });
+    m.get(k)!.viajes.push(v);
   }
   return [...m.values()];
 }

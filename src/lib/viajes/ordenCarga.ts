@@ -1,13 +1,12 @@
 // FB-309: orden de carga (desde Turnos / cupos). Al guardarla se crea el viaje con su número: fecha, campo (origen y
 // grano propio de ese campo), destino, cereal, transporte (propio: equipo y chofer; tercero: fletero, chofer y patente
-// a mano), kilos de origen y el turno (hora y N°). El viaje queda «a completar» (cliente, tarifas…): el cliente es uno
+// a mano) y el turno (hora y N°); los kilos de origen se completan en el viaje. El viaje queda «a completar» (cliente, tarifas…): el cliente es uno
 // provisorio y al editar el viaje hay que elegir el real.
-import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { guardarViaje, cambiarEstadoViaje } from "./servicio";
 import { numeroViaje } from "./calculos";
-import { normalizarPatente, parsearNumero, patenteValida } from "../validaciones";
+import { normalizarPatente, patenteValida } from "../validaciones";
 import { CLIENTE_A_COMPLETAR, TIPOS_EQUIPO_ORDEN } from "./ordenCargaTipos";
 export { CLIENTE_A_COMPLETAR, TIPOS_EQUIPO_ORDEN };
 
@@ -19,7 +18,7 @@ export const numeroOrden = (n: number) => `OC-${String(n).padStart(5, "0")}`;
 export interface EntradaOrden {
   fecha?: string; campoId?: string; contratista?: string; productoId?: string; tipoTransporte?: string;
   unidadId?: string; choferId?: string; transportistaId?: string; choferTexto?: string; patente?: string;
-  tipoEquipo?: string; destinoId?: string; hora?: string; turno?: string; kilosOrigen?: string; observaciones?: string;
+  tipoEquipo?: string; destinoId?: string; hora?: string; turno?: string; observaciones?: string;
 }
 type Errores = Record<string, string>;
 const id = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
@@ -40,9 +39,6 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
   const turnoTxt = (x.turno ?? "").trim();
   const turno = turnoTxt ? Number(turnoTxt) : null;
   if (turnoTxt && (!/^\d{1,4}$/.test(turnoTxt) || turno! < 1)) e.turno = "El turno es un número (1, 2, 3…)";
-  const kTxt = (x.kilosOrigen ?? "").trim();
-  const kilos = kTxt ? parsearNumero(kTxt) : null;
-  if (kTxt && (!kilos || kilos === "NaN" || Number(kilos) <= 0 || Number(kilos) > 80000)) e.kilosOrigen = "Kilos inválidos (hasta 80.000)";
   const unidadId = tipoTransporte === "PROPIO" ? id(x.unidadId) : null;
   let choferId = tipoTransporte === "PROPIO" ? id(x.choferId) : null;
   const transportistaId = tipoTransporte === "CONTRATADO" ? id(x.transportistaId) : null;
@@ -66,10 +62,10 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
   const cliente = await clienteACompletar();
   const r = await guardarViaje({
     fecha: x.fecha!, clienteId: String(cliente.id), origenId: String(origen.id), destinoId: String(destinoId), productoId: String(productoId),
-    toneladas: kilos && kilos !== "NaN" ? new Decimal(kilos).div(1000).toDecimalPlaces(4).toString() : "", tipoTransporte: tipoTransporte!,
+    toneladas: "", tipoTransporte: tipoTransporte!, // FB-309: los kilos de origen se completan en el viaje
     unidadId: unidadId ? String(unidadId) : "", choferId: choferId ? String(choferId) : "", transportistaId: transportistaId ? String(transportistaId) : "",
     fleteroDominio: patente ?? "", fleteroChofer: choferTexto ?? "",
-    observaciones: [`Creado desde la orden de carga. Falta completar: cliente y tarifas.`, x.observaciones?.trim()].filter(Boolean).join("\n"),
+    observaciones: [`Creado desde la orden de carga. Falta completar: cliente, kilos de origen y tarifas.`, x.observaciones?.trim()].filter(Boolean).join("\n"),
   }, null, usuarioId);
   if (!r.ok) return { ok: false, errores: r.errores };
   try {
@@ -77,7 +73,7 @@ export async function crearOrdenCarga(x: EntradaOrden, usuarioId: number): Promi
       const v = await tx.viaje.update({ where: { id: r.id }, data: { aCompletar: true, mercaderiaPropia: true, campoId: campo.id, turnoFecha: turno || hora ? fecha : null, turnoNumero: turno, turnoHora: hora || null } });
       const o = await tx.ordenCarga.create({ data: {
         fecha, campoId: campo.id, contratista: (x.contratista ?? "").trim().slice(0, 120) || null, productoId: productoId!, tipoTransporte: tipoTransporte!, unidadId, choferId, transportistaId, choferTexto, patente,
-        tipoEquipo: tipoEquipo!, destinoId: destinoId!, hora: hora || null, turno, kilosOrigen: kilos && kilos !== "NaN" ? kilos : null, viajeId: v.id, observaciones: (x.observaciones ?? "").trim().slice(0, 1000) || null, usuarioId,
+        tipoEquipo: tipoEquipo!, destinoId: destinoId!, hora: hora || null, turno, viajeId: v.id, observaciones: (x.observaciones ?? "").trim().slice(0, 1000) || null, usuarioId,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "viajes", registroId: v.id, despues: { ordenCarga: o } }, tx);
       return { o, v };
