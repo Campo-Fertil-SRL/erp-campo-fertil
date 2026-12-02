@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.77.0 — Descargar todo para análisis (2026-12-02)
+- **Descargar todo para análisis** (FB-307), arriba en **Reportes**: un solo Excel con una hoja por tema y un **Índice** al principio. Se eligen los meses para transporte (por defecto, los últimos 12) y la campaña agrícola. Trae: rentabilidad por camión, estado de resultados de la flota y comparativo por tractor, rentabilidad por viaje, cliente, chofer, circuito y fletero, comparativo mensual, combustible y mantenimientos; estado de resultados agrícola (consolidado, por campo, por cultivo y por lote); **lotes cosechados y sin cosechar** con ingreso, costos y margen; **arrendamientos** (total de la campaña, pagado y lo que falta pagar, por contrato); ocupación de campos y lotes; comparativo de campañas; contratos de venta; stock de cereal; caja y bancos; deudas (si el módulo está habilitado); stock valorizado y órdenes de compra; stock de hacienda. Solo incluye lo que el usuario tiene permiso de ver; los números salen de los mismos servicios que las pantallas.
+
 ## v0.76.0 — Fletero a mano y turnos / cupos (2026-11-30)
 - **Menú**: se sacó el recuadro «Próximas etapas» de abajo del menú (las etapas 9 y 10 ya estaban hechas desde la v0.9.0 y la v0.10.0).
 - **Viaje con fletero** (FB-303): con «Equipo de tercero (fletero)» ahora se escriben a mano el **dominio del camión**, el **dominio del acoplado** (opcional) y el **chofer**. Se ven en el detalle del viaje, en el listado (columnas Tractor / Acoplado y Chofer / fletero), en el tablero de transporte y en el CSV de viajes; el retorno automático los copia.
