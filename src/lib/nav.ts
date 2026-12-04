@@ -138,6 +138,7 @@ export const SOLAPAS_FLOTA_TODAS: SolapaFlota[] = [
   { solapa: "unidades", etiqueta: "Equipos", href: "/flota?solapa=unidades", permiso: "unidades.ver", fila: 1 },
   { solapa: "vehiculos", etiqueta: "Tractores y acoplados", href: "/flota?solapa=vehiculos", permiso: ["camiones.ver", "acoplados.ver"], fila: 1 },
   { solapa: "equipos", etiqueta: "Maquinaria", href: "/flota?solapa=equipos", permiso: "equipos.ver", fila: 1 },
+  { solapa: "movilidades", etiqueta: "Movilidades", href: "/flota?solapa=movilidades", permiso: "equipos.ver", fila: 1 }, // FB-321
 ];
 /** Maestros cuyo listado se muestra dentro de Flota (su ruta propia redirige a la solapa). */
-export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos" };
+export const SOLAPA_DE_MAESTRO: Record<string, string> = { unidades: "unidades", camiones: "vehiculos", acoplados: "vehiculos", equipos: "equipos", movilidades: "movilidades" };

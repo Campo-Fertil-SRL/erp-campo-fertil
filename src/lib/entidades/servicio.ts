@@ -152,6 +152,18 @@ export async function noAplicaFicha(def: EntidadDef, ids: number[]): Promise<Map
 
 /** Reglas que necesitan la base y valores calculados antes de guardar. */
 async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<string, unknown> | null, errores: Errores) {
+  // FB-321: movilidades: el dominio en mayúsculas sin espacios; interno, tipo y estado se completan solos
+  if (def.slug === "movilidades") {
+    if (typeof datos.patente === "string") datos.patente = datos.patente.toUpperCase().replace(/[\s.-]+/g, "");
+    if (!actual) {
+      if (!datos.interno && datos.patente) datos.interno = datos.patente;
+      if (!datos.tipoId) datos.tipoId = (await prisma.tipoEquipo.findFirst({ where: { categoria: "MOVILIDAD", activo: true }, orderBy: { id: "asc" } }))?.id ?? null;
+      if (!datos.tipoId) errores.tipoId = "No hay tipos de movilidad cargados";
+      if (!datos.estadoId) datos.estadoId = (await prisma.estadoEquipo.findFirst({ where: { nombre: "Disponible" } }))?.id ?? (await prisma.estadoEquipo.findFirst({ orderBy: { orden: "asc" } }))?.id ?? null;
+      if (datos.interno && !errores.interno && (await prisma.equipo.findFirst({ where: { interno: String(datos.interno) } }))) errores.interno = `Ya hay un equipo con el interno ${datos.interno}`;
+    } else if (datos.interno === null || datos.interno === "") delete datos.interno;
+    if (datos.patente && !errores.patente && (await prisma.equipo.findFirst({ where: { patente: String(datos.patente), ...(actual ? { id: { not: actual.id as number } } : {}) } }))) errores.patente = "Ya hay un equipo con ese dominio";
+  }
   // FB-150: el gasto de flota guarda también el código de su categoría (lo usan los cálculos y las importaciones);
   // la categoría nueva toma un código único a partir del nombre (no cambia aunque después se renombre)
   if (def.slug === "gastos-flota" && datos.categoriaId) {

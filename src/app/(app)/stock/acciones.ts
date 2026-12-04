@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock } from "@/lib/agro/stock";
+import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, loteDeFormulario, normalizarLote } from "@/lib/agro/stock";
 import { parsearNumero } from "@/lib/validaciones";
 
 export type EstadoStock = { mensaje?: string; ok?: boolean } | undefined;
@@ -35,7 +35,7 @@ export async function ajusteAccion(_p: EstadoStock, f: FormData): Promise<Estado
     const g = (k: string) => String(f.get(k) ?? "").trim();
     const contada = n(g("cantidadContada"));
     if (contada === null) return { mensaje: "Cantidad contada inválida" };
-    const r = await ajustarStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidadContada: contada, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date() }, u.id);
+    const r = await ajustarStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidadContada: contada, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date(), lote: g("loteNuevo") ? normalizarLote(g("loteNuevo")) : loteDeFormulario(g("lote")), vencimiento: fechaDe(g("vencimiento")) }, u.id);
     revalidatePath("/stock");
     return { ok: true, mensaje: `Ajuste registrado (diferencia ${r.diferencia}).` };
   } catch (e) {
@@ -51,7 +51,7 @@ export async function transferenciaAccion(_p: EstadoStock, f: FormData): Promise
     if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
     if (!cantidad) return { mensaje: "Cantidad inválida" };
     if (!fecha) return { mensaje: "Fecha inválida" };
-    await transferirStock({ articuloId: Number(g("articuloId")), desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad, fecha, observaciones: g("observaciones") || null }, u.id);
+    await transferirStock({ articuloId: Number(g("articuloId")), desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad, fecha, observaciones: g("observaciones") || null, lote: loteDeFormulario(g("lote")) }, u.id);
     revalidatePath("/stock");
     return { ok: true, mensaje: "Transferencia registrada." };
   } catch (e) {
@@ -66,7 +66,7 @@ export async function bajaAccion(_p: EstadoStock, f: FormData): Promise<EstadoSt
     const cantidad = n(g("cantidad"));
     if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
     if (!cantidad) return { mensaje: "Cantidad inválida" };
-    await darDeBajaStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date() }, u.id);
+    await darDeBajaStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date(), lote: loteDeFormulario(g("lote")) }, u.id);
     revalidatePath("/stock");
     return { ok: true, mensaje: "Baja registrada." };
   } catch (e) {

@@ -26,6 +26,11 @@ const TIPOS_EQUIPO: [string, string][] = [
   ["Camioneta", "OTRO"],
   ["Tolva autodescargable", "OTRO"],
   ["Otra maquinaria", "OTRO"],
+  // FB-321: movilidades
+  ["Pick-up", "MOVILIDAD"],
+  ["Auto", "MOVILIDAD"],
+  ["Utilitario", "MOVILIDAD"],
+  ["Moto", "MOVILIDAD"],
 ];
 
 // [nombre, color, cuentaParado, motivo de parada (FB-161)]

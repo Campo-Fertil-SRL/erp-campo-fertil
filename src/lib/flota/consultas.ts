@@ -5,12 +5,12 @@ import { numeroViaje } from "../viajes/calculos";
 import { parametroNumero } from "../viajes/consultas";
 import { tramosConsumo, resumenConsumo, consumosAnormales, costoKmCubierta } from "./calculos";
 
-const CAT: Record<string, string> = { CAMION: "tractor", ACOPLADO: "acoplado", OTRO: "máquina" };
+const CAT: Record<string, string> = { CAMION: "tractor", ACOPLADO: "acoplado", OTRO: "máquina", MOVILIDAD: "movilidad" };
 
 export async function opcionesCarga() {
   const desde = new Date(Date.now() - 60 * 86400000);
   const [equipos, choferes, proveedores, viajes, labores] = await Promise.all([
-    prisma.equipo.findMany({ where: { activo: true, categoria: { in: ["CAMION", "OTRO"] } }, orderBy: [{ categoria: "asc" }, { interno: "asc" }] }),
+    prisma.equipo.findMany({ where: { activo: true, categoria: { in: ["CAMION", "OTRO", "MOVILIDAD"] } }, orderBy: [{ categoria: "asc" }, { interno: "asc" }] }),
     prisma.chofer.findMany({ where: { activo: true }, orderBy: { apellido: "asc" } }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: [{ rubro: "asc" }, { razonSocial: "asc" }] }),
     prisma.viaje.findMany({ where: { camionId: { not: null }, fecha: { gte: desde }, estado: { not: "CANCELADO" } }, include: { origen: true, destino: true }, orderBy: { fecha: "desc" } }),

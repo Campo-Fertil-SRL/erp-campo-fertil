@@ -339,3 +339,9 @@ export function faltantesViaje(v: { toneladas: unknown; toneladasDestino: unknow
     !v.cartaPorte?.trim() && "CTG / remito",
   ].filter((x): x is string => !!x);
 }
+
+/** FB-318: toneladas de descarga del viaje: las del aforo si se afora (y están cargadas), si no las de destino. */
+export function toneladasDescarga(v: { aforo?: boolean | null; toneladasAforo?: { toString(): string } | null; toneladasDestino?: { toString(): string } | null }): { t: string | null; aforo: boolean } {
+  if (v.aforo && v.toneladasAforo != null) return { t: v.toneladasAforo.toString(), aforo: true };
+  return { t: v.toneladasDestino != null ? v.toneladasDestino.toString() : null, aforo: false };
+}

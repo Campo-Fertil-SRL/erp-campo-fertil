@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { requerirPermiso } from "@/lib/auth";
-import { crearUsuario, actualizarUsuario, guardarPermisosUsuario, guardarSeccionesUsuario } from "@/lib/usuarios";
+import { crearUsuario, actualizarUsuario, guardarPermisosUsuario, guardarSeccionesUsuario, guardarCuentasUsuario } from "@/lib/usuarios";
 import { prisma } from "@/lib/db";
 
 export type EstadoU = { errores?: Record<string, string>; mensaje?: string; valores?: { nombre: string; email: string; rolId: number; activo: boolean } } | undefined;
@@ -51,3 +51,15 @@ export async function guardarSeccionesUsuarioAccion(id: number, f: FormData) {
   redirect(`/usuarios/${id}?ok=${ok}#secciones`);
 }
 
+
+/** FB-319: cajas y bancos que ve el usuario. */
+export async function guardarCuentasUsuarioAccion(id: number, f: FormData) {
+  const actor = await requerirPermiso("usuarios.editar");
+  let ok = "cajas";
+  try {
+    await guardarCuentasUsuario(id, f.get("modo") !== "ALGUNAS", f.getAll("cuenta").map(Number).filter((n) => Number.isInteger(n) && n > 0), actor.id);
+  } catch (e) {
+    ok = `error-cajas:${encodeURIComponent((e as Error).message)}`;
+  }
+  redirect(`/usuarios/${id}?ok=${ok}#cajas`);
+}

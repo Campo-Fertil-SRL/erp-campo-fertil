@@ -1,3 +1,4 @@
+import { puedeVerCuenta, whereCuentas } from "@/lib/finanzas/accesoCuentas";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
@@ -20,7 +21,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
   const u = await requerirPermisoPagina("tesoreria.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
-  if (!Number.isInteger(id) || !(await prisma.cuentaTesoreria.findUnique({ where: { id } }))) notFound();
+  if (!Number.isInteger(id) || !puedeVerCuenta(u, id) || !(await prisma.cuentaTesoreria.findUnique({ where: { id } }))) notFound(); // FB-319
   // Por defecto, el mes en curso.
   const desdeTxt = sp.desde ?? new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString().slice(0, 10);
   const r = await movimientosCuenta(id, fechaDe(desdeTxt), fechaDe(sp.hasta));
@@ -32,7 +33,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
     prisma.equipo.findMany({ where: { activo: true }, orderBy: [{ categoria: "asc" }, { interno: "asc" }], select: { id: true, interno: true, patente: true } }),
     categoriasGastoFlota(),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
-    prisma.cuentaTesoreria.findMany({ where: { activo: true, id: { not: id } }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.cuentaTesoreria.findMany({ where: { activo: true, id: { not: id }, ...whereCuentas(u) }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     centrosCosto(),
   ]) : [[], [], [], [], [], []];
   const op = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
@@ -60,7 +61,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
             <FormSalidaCaja cuentaId={id} imputar={egresoCajaAccion} gasto={movimientoDirectoAccion} choferes={choferes.map((c) => op(c.id, `${c.apellido}, ${c.nombre}`))} equipos={equipos.map((e) => op(e.id, `${e.interno}${e.patente ? ` · ${e.patente}` : ""}`))} categoriasEquipo={["PEAJE", "PLAYA", "OTRO"].map((k) => cats.find((c) => c.codigo === k)).filter((c) => !!c).map((c) => ({ valor: c!.codigo, etiqueta: c!.nombre }))} proveedores={proveedores.map((p) => op(p.id, p.razonSocial))} gastos={CATEGORIAS_GASTO_TESORERIA} centros={centros} />
           </section>
           <section className="tarjeta p-4"><h2 className="mb-2 font-semibold text-green-800">Ingresar plata</h2>
-            <FormEntradaCaja cuentaId={id} transferir={transferenciaTesoreriaAccion} ingreso={movimientoDirectoAccion} otras={otras.map((c) => op(c.id, c.nombre))} ingresos={CATEGORIAS_INGRESO_TESORERIA} />
+            <FormEntradaCaja cuentaId={id} transferir={transferenciaTesoreriaAccion} ingreso={movimientoDirectoAccion} otras={otras.map((c) => op(c.id, c.nombre))} />
           </section>
         </div>
       )}

@@ -147,4 +147,16 @@ describe("liquidaciones", () => {
     const id2 = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-10-01"), hasta: d("2026-10-31") }, actor);
     expect((await prisma.liquidacion.findUniqueOrThrow({ where: { id: id2 } })).total.toString()).toBe("650000");
   });
+
+  it("FB-323: un viaje finalizado se corrige hasta que entra en una liquidación", async () => {
+    const id = await viajeFinalizado();
+    const ok = await guardarViaje(viaje({ toneladas: "31", observaciones: "corregido" }), id, actor);
+    expect(ok).toMatchObject({ ok: true });
+    const v = await prisma.viaje.findUniqueOrThrow({ where: { id } });
+    expect([v.estado, Number(v.toneladas), v.observaciones]).toEqual(["FINALIZADO", 31, "corregido"]);
+    const liq = await crearLiquidacion({ choferId: ctx.ch, desde: d("2026-09-01"), hasta: d("2026-09-30") }, actor);
+    expect(await guardarViaje(viaje({ toneladas: "32" }), id, actor)).toMatchObject({ ok: false, errores: { _: expect.stringMatching(/liquidación L-/) } });
+    await cambiarEstadoLiquidacion(liq, "ANULADA", actor, { observacion: "prueba" });
+    expect(await guardarViaje(viaje({ toneladas: "32" }), id, actor)).toMatchObject({ ok: true });
+  });
 });

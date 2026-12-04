@@ -78,7 +78,7 @@ export function FormSalidaCaja({ cuentaId, imputar, gasto, choferes, equipos, ca
   );
 }
 
-export function FormEntradaCaja({ cuentaId, transferir, ingreso, otras, ingresos }: { cuentaId: number; transferir: Accion; ingreso: Accion; otras: OpcionCombo[]; ingresos: OpcionCombo[] }) {
+export function FormEntradaCaja({ cuentaId, transferir, ingreso, otras }: { cuentaId: number; transferir: Accion; ingreso: Accion; otras: OpcionCombo[] }) {
   const [modo, setModo] = useState<"TRANSFERENCIA" | "INGRESO">(otras.length ? "TRANSFERENCIA" : "INGRESO");
   const f1 = useForm(transferir), f2 = useForm(ingreso);
   const f = modo === "TRANSFERENCIA" ? f1 : f2;
@@ -89,11 +89,11 @@ export function FormEntradaCaja({ cuentaId, transferir, ingreso, otras, ingresos
         {otras.length > 0 && <button type="button" onClick={() => setModo("TRANSFERENCIA")} className={modo === "TRANSFERENCIA" ? "btn-primario" : "btn-secundario"}>De otra caja o banco</button>}
         <button type="button" onClick={() => setModo("INGRESO")} className={modo === "INGRESO" ? "btn-primario" : "btn-secundario"}>Otro ingreso</button>
       </div>
-      <form key={modo} ref={f.ref} onSubmit={f.onSubmit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <form key={modo} ref={f.ref} onSubmit={f.onSubmit} className={`grid gap-3 sm:grid-cols-2 ${modo === "TRANSFERENCIA" ? "lg:grid-cols-5" : "lg:grid-cols-4"}`}>
         <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy()} className="input" /></label>
         {modo === "TRANSFERENCIA"
           ? <><input type="hidden" name="haciaId" value={cuentaId} /><label className="block"><span className="etiqueta">Desde</span><select name="desdeId" className="input">{otras.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label></>
-          : <><input type="hidden" name="cuentaId" value={cuentaId} /><input type="hidden" name="tipo" value="INGRESO" /><label className="block"><span className="etiqueta">Categoría</span><select name="categoria" className="input">{ingresos.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label></>}
+          : <><input type="hidden" name="cuentaId" value={cuentaId} /><input type="hidden" name="tipo" value="INGRESO" /><input type="hidden" name="categoria" value="OTRO" />{/* FB-316: sin categoría (queda «Otro») */}</>}
         <label className="block"><span className="etiqueta">Importe</span><CampoMonto name="importe" className="input" required /></label>
         <label className="block"><span className="etiqueta">Detalle</span><input name="descripcion" className="input" placeholder="Ej. reposición de caja" required /></label>
         <button className="btn-primario self-end" disabled={f.pendiente}>{f.pendiente ? "Guardando…" : "Ingresar a la caja"}</button>

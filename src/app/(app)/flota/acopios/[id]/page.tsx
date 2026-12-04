@@ -16,18 +16,21 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
   const { id } = await params;
   const a = /^\d+$/.test(id) ? await prisma.acopioCombustible.findUnique({ where: { id: Number(id) } }) : null;
   if (!a) notFound();
-  const [movs, op, campos] = await Promise.all([
+  const [movs, op, campos, acopios] = await Promise.all([
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
     opcionesCarga(),
-    prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
   ]);
+  const nombreAcopio = new Map(acopios.map((x) => [x.id, x.nombre]));
   const [equipos, provs] = await Promise.all([
     prisma.equipo.findMany({ where: { id: { in: movs.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } }),
     prisma.proveedor.findMany({ where: { id: { in: movs.map((m) => m.proveedorId).filter((x): x is number => !!x) } }, select: { id: true, razonSocial: true } }),
   ]);
   const nombreCampo = new Map(campos.map((c) => [c.id, c.nombre]));
   const destinoDe = (m: (typeof movs)[number]) => {
-    if (m.tipo === "INGRESO") return provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? "";
+    if (m.tipo === "INGRESO") return m.vinculadoId ? m.comprobante ?? "Desde otro acopio" : provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? "";
+    if (m.destino === "CISTERNA") return `A la cisterna: ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}`;
     if (m.tipo === "AJUSTE") return m.observaciones ?? "";
     if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
     if (m.destino === "CAMPO") return `Campo ${m.campoId ? nombreCampo.get(m.campoId) ?? `#${m.campoId}` : ""}`;
@@ -36,10 +39,10 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
     <>
-      <Encabezado titulo={a.nombre} subtitulo={`${num(a.litros.toString())} l en el acopio · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
+      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en el acopio · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })) }} />
+          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })) }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">

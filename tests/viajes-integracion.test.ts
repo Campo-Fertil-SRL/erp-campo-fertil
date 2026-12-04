@@ -249,7 +249,10 @@ describe("viajes: toneladas, estados, gastos y retornos", () => {
     expect(v.historial.map((h) => h.estado)).toEqual(["PENDIENTE", "EN_VIAJE", "FINALIZADO"]);
     expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
     expect(await estadoEquipo(ctx.tolva)).toBe("Disponible");
-    expect((await guardarViaje(ida(), r.id, actor)).ok).toBe(false); // cerrado
+    // FB-323: finalizado se puede corregir (hasta que se liquida): sigue finalizado y no mueve el estado del equipo
+    expect((await guardarViaje(ida({ toneladas: "30", toneladasDestino: "29.8" }), r.id, actor)).ok).toBe(true);
+    expect((await prisma.viaje.findUniqueOrThrow({ where: { id: r.id } })).estado).toBe("FINALIZADO");
+    expect(await estadoEquipo(ctx.camion)).toBe("Disponible");
   });
 
   it("gastos se suman, se anulan (no se borran) y quedan auditados", async () => {

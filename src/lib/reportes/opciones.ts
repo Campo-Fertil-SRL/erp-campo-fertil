@@ -18,7 +18,7 @@ export async function opcionesFiltros(filtros: FiltroId[]): Promise<Partial<Reco
     usa("chofer") ? prisma.chofer.findMany({ orderBy: [{ apellido: "asc" }, { nombre: "asc" }], select: { id: true, apellido: true, nombre: true } }) : [],
     usa("agronomo") ? prisma.agronomo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }) : [],
   ]);
-  const CAT: Record<string, string> = { CAMION: "Camión", ACOPLADO: "Acoplado", OTRO: "Equipo" };
+  const CAT: Record<string, string> = { CAMION: "Camión", ACOPLADO: "Acoplado", OTRO: "Equipo", MOVILIDAD: "Movilidad" };
   const unidad = await unidadesDeEquipos(equipos.filter((e) => e.categoria === "CAMION").map((e) => e.id)); // FB-146
   return {
     campania: campanias,

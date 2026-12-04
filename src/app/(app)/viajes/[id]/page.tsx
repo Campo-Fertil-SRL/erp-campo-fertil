@@ -1,4 +1,5 @@
 import { formatearCuit } from "@/lib/validaciones";
+import { motivoNoEditable } from "@/lib/viajes/servicio";
 import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { TarifasViaje } from "./TarifasViaje";
 import Link from "next/link";
@@ -56,6 +57,7 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
   const ivaFletero = conIva(v.fleteroImporte, alicuotaFletero(v.transportista?.condicionFiscal, ivaFletes));
   const e = infoEstado(v.estado);
   const cerrado = ESTADOS_CERRADOS.includes(v.estado as EstadoViaje);
+  const noEditable = await motivoNoEditable(prisma, v); // FB-323: se edita (también finalizado) hasta que se liquida
   const puedeEditar = tienePermiso(u, "viajes.editar");
 
   const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
@@ -72,14 +74,15 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
         {v.estado !== "CANCELADO" && tienePermiso(u, "viajes.editar") && !(v.ingresoPlanta && !v.ingresoPlanta.anulado) && (
           <form action={ingresoPlantaAccion.bind(null, v.id)}><input type="hidden" name="marcar" value={v.vaAPlanta ? "" : "1"} /><button className="btn-secundario">{v.vaAPlanta ? "Quitar «Ingreso en planta»" : "Marcar «Ingreso en planta»"}</button></form>
         )}
-        {puedeEditar && !cerrado && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
+        {puedeEditar && !noEditable && <Link href={`/viajes/${id}/editar`} className="btn-secundario">Editar</Link>}
       </Encabezado>
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {ok && !MSG[ok] && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
       {/* FB-309 */}
       {v.aCompletar && <Aviso tipo="info">Viaje creado desde la <b>orden de carga OC-{String(v.ordenCarga?.numero ?? 0).padStart(5, "0")}</b>{v.ordenCarga?.contratista ? ` (contratista: ${v.ordenCarga.contratista})` : ""}: está <b>a completar</b>. Tocá «Editar» y cargá el cliente, los kilos de origen, las tarifas y lo que falte; al guardarlo con el cliente real deja de estar a completar.</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
-      {cerrado && <Aviso tipo="info">Viaje {e.nombre.toLowerCase()}: sus datos ya no se editan. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
+      {v.estado === "FINALIZADO" && !noEditable && <Aviso tipo="info">Viaje finalizado: se puede corregir con «Editar» hasta que entre en una liquidación{v.facturaId ? " (está facturado: no se puede cambiar el cliente ni el importe del flete)" : ""}.</Aviso>}
+      {noEditable && <Aviso tipo="info">{noEditable}. Las tarifas se pueden corregir con «Modificar tarifas» hasta que se facture (cliente) o se liquide (chofer), y se pueden agregar gastos si no está cancelado. Si después cargás o cambiás el % de comisión del chofer, se recalcula desde su liquidación en Borrador con «Actualizar montos».</Aviso>}
 
       {!cerrado && v.viajeIdaId && v.estado === "PENDIENTE" && <Aviso tipo="info">Viaje de retorno <b>pendiente</b>: pasa a <b>En viaje</b> cuando se cargan las toneladas de origen (Editar), y se finaliza con las toneladas de descarga.</Aviso>}
       {!cerrado && <Aviso tipo="info">El estado es automático: con el equipo y el chofer (o el fletero) completos el viaje queda <b>En viaje</b>; al cargar las toneladas de descarga en destino (Editar) queda <b>Finalizado</b> y el camión y el acoplado vuelven a <b>Disponible</b>.</Aviso>}

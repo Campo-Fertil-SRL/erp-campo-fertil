@@ -26,6 +26,8 @@ model Usuario {
   intentosFallidos Int       @default(0) @map("intentos_fallidos")
   bloqueadoHasta   DateTime? @map("bloqueado_hasta")
   ultimoAcceso     DateTime? @map("ultimo_acceso")
+  /// FB-319: cajas y bancos que ve (ids de cuentas de tesorería); vacío = todas
+  cuentasTesoreria Int[]     @default([]) @map("cuentas_tesoreria")
   creadoEn         DateTime  @default(now()) @map("creado_en")
   actualizadoEn    DateTime  @updatedAt @map("actualizado_en")
 
@@ -405,7 +407,7 @@ model Campania {
 model TipoEquipo {
   id        Int      @id @default(autoincrement())
   nombre    String   @unique
-  categoria String // CAMION | ACOPLADO | OTRO
+  categoria String // CAMION | ACOPLADO | OTRO | MOVILIDAD
   activo    Boolean  @default(true)
   equipos   Equipo[]
 
@@ -428,7 +430,7 @@ model EstadoEquipo {
 
 model Equipo {
   id                 Int          @id @default(autoincrement())
-  categoria          String // CAMION | ACOPLADO | OTRO (copiada del tipo para filtrar rápido)
+  categoria          String // CAMION | ACOPLADO | OTRO | MOVILIDAD (copiada del tipo para filtrar rápido)
   tipoId             Int          @map("tipo_id")
   tipo               TipoEquipo   @relation(fields: [tipoId], references: [id])
   interno            String       @unique
@@ -442,6 +444,9 @@ model Equipo {
   estado             EstadoEquipo @relation(fields: [estadoId], references: [id])
   choferHabitualId   Int?         @map("chofer_habitual_id")
   choferHabitual     Chofer?      @relation(fields: [choferHabitualId], references: [id])
+  /// FB-321: movilidades (camionetas, autos…): descripción y responsable
+  descripcion        String?
+  responsable        String?
   observaciones      String?
   // FB-161: datos para la depreciación (rentabilidad de flota) y la baja del equipo
   fechaIncorporacion DateTime?    @map("fecha_incorporacion") @db.Date
@@ -923,6 +928,7 @@ model Articulo {
   movimientos MovimientoStock[]
   itemsCompra ItemOrdenCompra[]
   cubiertas   Cubierta[]
+  lotes       StockLote[]
 
   @@map("articulos")
 }
@@ -936,6 +942,7 @@ model Deposito {
   movimientos MovimientoStock[]
   ordenes     OrdenCompra[]
   recepciones Recepcion[]
+  lotes       StockLote[]
 
   @@map("depositos")
 }
@@ -951,6 +958,22 @@ model StockArticulo {
 
   @@id([articuloId, depositoId])
   @@map("stock_articulos")
+}
+
+/// FB-320: saldo de cada lote (del fabricante) por artículo y depósito. lote "" = sin lote (el stock de antes de llevar
+/// lotes y lo que entra sin lote). La suma de los lotes es el saldo de StockArticulo; solo lo cambian los movimientos.
+model StockLote {
+  id          Int       @id @default(autoincrement())
+  articuloId  Int       @map("articulo_id")
+  articulo    Articulo  @relation(fields: [articuloId], references: [id])
+  depositoId  Int       @map("deposito_id")
+  deposito    Deposito  @relation(fields: [depositoId], references: [id])
+  lote        String    @default("")
+  vencimiento DateTime? @db.Date
+  cantidad    Decimal   @default(0) @db.Decimal(14, 3)
+
+  @@unique([articuloId, depositoId, lote])
+  @@map("stock_lotes")
 }
 
 /// Movimientos inmutables: una corrección es otro movimiento.
@@ -2830,6 +2853,8 @@ model AcopioCombustible {
   id            Int                @id @default(autoincrement())
   nombre        String             @unique
   ubicacion     String?
+  /// FB-322: TANQUE (acopio fijo) | CISTERNA (se carga desde un acopio y después informa su uso)
+  tipo          String             @default("TANQUE")
   litros        Decimal            @default(0) @db.Decimal(14, 2)
   costoPromedio Decimal            @default(0) @map("costo_promedio") @db.Decimal(14, 4)
   activo        Boolean            @default(true)
@@ -2853,12 +2878,15 @@ model MovimientoAcopio {
   saldoLitros        Decimal           @map("saldo_litros") @db.Decimal(14, 2) // saldo después del movimiento
   proveedorId        Int?              @map("proveedor_id")
   comprobante        String?
-  destino            String? // EQUIPO | CAMPO | OTRO
+  destino            String? // EQUIPO | CISTERNA | OTRO (CAMPO: salidas anteriores a FB-322)
   equipoId           Int?              @map("equipo_id")
   campoId            Int?              @map("campo_id")
   destinoTexto       String?           @map("destino_texto") // OTRO: a qué (y dominio, si es un vehículo no cargado)
   cargaCombustibleId Int?              @unique @map("carga_combustible_id")
   gastoAgricolaId    Int?              @unique @map("gasto_agricola_id")
+  /// FB-322: salida a una cisterna: la cisterna (en la salida) y el movimiento par (la salida ↔ el ingreso en la cisterna)
+  cisternaId         Int?              @map("cisterna_id")
+  vinculadoId        Int?              @unique @map("vinculado_id")
   observaciones      String?
   anulado            Boolean           @default(false)
   usuarioId          Int?              @map("usuario_id")

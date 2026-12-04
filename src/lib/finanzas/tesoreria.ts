@@ -5,15 +5,16 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { CATEGORIAS_GASTO_TESORERIA, CATEGORIAS_INGRESO_TESORERIA } from "./calculos";
+import { whereCuentas, type ConCuentas } from "./accesoCuentas";
 import { existeCentroCosto } from "../costos/centros";
 import { LOCK_TESORERIA, bloquear, d, fechaDe, numero, type Errores, type Resultado } from "./comun";
 import { siguienteNumero } from "../talonarios";
 import { viajePorCtg } from "../viajes/porCtg";
 
 /** Saldo de cada cuenta = saldo inicial + movimientos no anulados. */
-export async function saldosCuentas(incluirInactivas = false) {
+export async function saldosCuentas(incluirInactivas = false, u?: ConCuentas) {
   const [cuentas, sumas] = await Promise.all([
-    prisma.cuentaTesoreria.findMany({ where: incluirInactivas ? {} : { activo: true }, orderBy: [{ tipo: "asc" }, { nombre: "asc" }] }),
+    prisma.cuentaTesoreria.findMany({ where: { ...(incluirInactivas ? {} : { activo: true }), ...whereCuentas(u) }, /* FB-319 */ orderBy: [{ tipo: "asc" }, { nombre: "asc" }] }),
     prisma.movimientoTesoreria.groupBy({ by: ["cuentaId"], where: { anulado: false }, _sum: { importe: true } }),
   ]);
   return cuentas.map((c) => ({ cuenta: c, saldo: d(c.saldoInicial).add(d(sumas.find((s) => s.cuentaId === c.id)?._sum.importe ?? 0)) }));

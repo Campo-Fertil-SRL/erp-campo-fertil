@@ -3,7 +3,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
-import { consumirTx, devolverTx } from "./stock";
+import { consumirTx, devolverTx, loteDeFormulario } from "./stock";
 import { cargarTabla } from "../cotizaciones";
 
 export interface LineaInsumo {
@@ -11,6 +11,7 @@ export interface LineaInsumo {
   depositoId: string;
   cantidad?: string;
   dosisHa?: string; // alternativa: dosis por hectárea × hectáreas
+  lote?: string; // FB-320: lote del que sale (SIN_LOTE = sin lote; vacío = el único que haya)
 }
 
 export interface EntradaLabor {
@@ -93,7 +94,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       }
     }
   }
-  const lineas: { articuloId: number; depositoId: number; cantidad: string }[] = [];
+  const lineas: { articuloId: number; depositoId: number; cantidad: string; lote?: string }[] = [];
   x.insumos.forEach((l, i) => {
     if (!l.articuloId && !l.cantidad && !l.dosisHa) return;
     const art = ent(l.articuloId), dep = ent(l.depositoId);
@@ -101,7 +102,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     const dosis = num(l.dosisHa);
     if ((cant === null || Number.isNaN(cant)) && dosis !== null && !Number.isNaN(dosis) && ha) cant = Number(new Decimal(dosis).mul(ha).toDecimalPlaces(3));
     if (!art || !dep || cant === null || Number.isNaN(cant) || cant <= 0) e[`insumo${i}`] = "Completá insumo, depósito y cantidad (o dosis por ha)";
-    else lineas.push({ articuloId: art, depositoId: dep, cantidad: String(cant) });
+    else lineas.push({ articuloId: art, depositoId: dep, cantidad: String(cant), lote: loteDeFormulario(l.lote) }); // FB-320
   });
   type Manual = { descripcion: string; categoria: string; cantidad: string | null; unidad: string | null; importe: string; valor: string; moneda: string; porHa: boolean; fechaCompra: Date | null; dolar: string | null; importeUsd: string | null };
   const manuales: Manual[] = [];

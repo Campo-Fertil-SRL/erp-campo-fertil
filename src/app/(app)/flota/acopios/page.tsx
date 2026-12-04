@@ -18,11 +18,12 @@ export default async function Acopios() {
       <section className="tarjeta overflow-x-auto p-4">
         {acopios.length === 0 ? <Vacio>Todavía no hay acopios. Creá uno y cargale el primer ingreso de litros.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>Acopio</th><th>Ubicación</th><th className="text-right">Litros</th><th className="text-right">Costo promedio $/l</th><th className="text-right">Valor</th><th></th></tr></thead>
+            <thead><tr><th>Acopio</th><th>Tipo</th><th>Ubicación</th><th className="text-right">Litros</th><th className="text-right">Costo promedio $/l</th><th className="text-right">Valor</th><th></th></tr></thead>
             <tbody>
               {acopios.map((a) => (
                 <tr key={a.id}>
                   <td className="font-medium"><Link href={`/flota/acopios/${a.id}`} className="text-marca-700 underline">{a.nombre}</Link></td>
+                  <td>{a.tipo === "CISTERNA" ? "Cisterna" : "Tanque"}</td>
                   <td>{a.ubicacion ?? "—"}</td>
                   <td className="text-right">{num(a.litros.toString())}</td>
                   <td className="text-right">{pesos(a.costoPromedio.toString())}</td>

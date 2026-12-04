@@ -105,6 +105,8 @@ export interface UsuarioSesion {
   rolCodigo: string;
   rolNombre: string;
   permisos: string[];
+  /** FB-319: cajas y bancos que puede ver (ids); null = todas */
+  cuentas?: number[] | null;
 }
 
 export async function validarToken(token: string | undefined | null): Promise<UsuarioSesion | null> {
@@ -140,6 +142,7 @@ export async function validarToken(token: string | undefined | null): Promise<Us
       u.rol.permisos.map((rp) => rp.permiso.codigo),
       u.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo })),
     ),
+    cuentas: u.rol.codigo !== "ADMINISTRADOR" && u.cuentasTesoreria.length ? u.cuentasTesoreria : null,
   };
 }
 

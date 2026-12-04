@@ -1,3 +1,4 @@
+import { whereMovimientosCuentas } from "@/lib/finanzas/accesoCuentas";
 import Link from "next/link";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -15,9 +16,9 @@ export const metadata = { title: "Caja y bancos" };
 export default async function Tesoreria() {
   const u = await requerirPermisoPagina("tesoreria.ver");
   const [saldos, cuentas, ultimos, cheques] = await Promise.all([
-    saldosCuentas(),
-    opcionesCuentas(),
-    prisma.movimientoTesoreria.findMany({ where: { anulado: false }, include: { cuenta: true }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 15 }),
+    saldosCuentas(false, u),
+    opcionesCuentas(u),
+    prisma.movimientoTesoreria.findMany({ where: { anulado: false, ...whereMovimientosCuentas(u) }, include: { cuenta: true }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 15 }),
     prisma.cobranzaMedio.findMany({ where: { medio: { in: ["CHEQUE", "ECHEQ"] }, fechaDiferida: { gte: new Date(Date.now() - 86400000) }, cobranza: { anulada: false } }, include: { cobranza: { include: { cliente: true } } }, orderBy: { fechaDiferida: "asc" }, take: 20 }),
   ]);
   const total = saldos.reduce((t, s) => t + Number(s.saldo), 0);
