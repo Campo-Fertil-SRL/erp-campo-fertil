@@ -446,6 +446,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-04 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-318 CTG y toneladas de descarga / aforo en la liquidación |
 | 2026-12-04 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-319 cajas y bancos por usuario |
 | 2026-12-04 | — | — | 2 h 00 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-320 stock de insumos por lote |
+| 2026-12-04 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-321 movilidades en Flota |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

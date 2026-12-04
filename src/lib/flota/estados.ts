@@ -66,7 +66,7 @@ export async function sincronizarEstadoEquipo(tx: Tx, equipoId: number, nombreEs
   await cambiarEstadoEquipoTx(tx, { equipoId, estadoId: estado.id, motivo, usuarioId }, { siYaEsta: "ignorar" });
 }
 
-export const CATEGORIA_A_SLUG: Record<string, string> = { CAMION: "camiones", ACOPLADO: "acoplados", OTRO: "equipos" };
+export const CATEGORIA_A_SLUG: Record<string, string> = { CAMION: "camiones", ACOPLADO: "acoplados", OTRO: "equipos", MOVILIDAD: "movilidades" };
 
 /** FB-145: en tractores y acoplados el estado lo cambian los viajes; a mano solo se marca taller (mantenimiento) o
  *  fuera de servicio, y se vuelve a Disponible desde uno de esos. */

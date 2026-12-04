@@ -407,7 +407,7 @@ model Campania {
 model TipoEquipo {
   id        Int      @id @default(autoincrement())
   nombre    String   @unique
-  categoria String // CAMION | ACOPLADO | OTRO
+  categoria String // CAMION | ACOPLADO | OTRO | MOVILIDAD
   activo    Boolean  @default(true)
   equipos   Equipo[]
 
@@ -430,7 +430,7 @@ model EstadoEquipo {
 
 model Equipo {
   id                 Int          @id @default(autoincrement())
-  categoria          String // CAMION | ACOPLADO | OTRO (copiada del tipo para filtrar rápido)
+  categoria          String // CAMION | ACOPLADO | OTRO | MOVILIDAD (copiada del tipo para filtrar rápido)
   tipoId             Int          @map("tipo_id")
   tipo               TipoEquipo   @relation(fields: [tipoId], references: [id])
   interno            String       @unique
@@ -444,6 +444,9 @@ model Equipo {
   estado             EstadoEquipo @relation(fields: [estadoId], references: [id])
   choferHabitualId   Int?         @map("chofer_habitual_id")
   choferHabitual     Chofer?      @relation(fields: [choferHabitualId], references: [id])
+  /// FB-321: movilidades (camionetas, autos…): descripción y responsable
+  descripcion        String?
+  responsable        String?
   observaciones      String?
   // FB-161: datos para la depreciación (rentabilidad de flota) y la baja del equipo
   fechaIncorporacion DateTime?    @map("fecha_incorporacion") @db.Date
