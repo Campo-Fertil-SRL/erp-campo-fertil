@@ -60,7 +60,7 @@ export default async function MovimientosCuenta({ params, searchParams }: { para
             <FormSalidaCaja cuentaId={id} imputar={egresoCajaAccion} gasto={movimientoDirectoAccion} choferes={choferes.map((c) => op(c.id, `${c.apellido}, ${c.nombre}`))} equipos={equipos.map((e) => op(e.id, `${e.interno}${e.patente ? ` · ${e.patente}` : ""}`))} categoriasEquipo={["PEAJE", "PLAYA", "OTRO"].map((k) => cats.find((c) => c.codigo === k)).filter((c) => !!c).map((c) => ({ valor: c!.codigo, etiqueta: c!.nombre }))} proveedores={proveedores.map((p) => op(p.id, p.razonSocial))} gastos={CATEGORIAS_GASTO_TESORERIA} centros={centros} />
           </section>
           <section className="tarjeta p-4"><h2 className="mb-2 font-semibold text-green-800">Ingresar plata</h2>
-            <FormEntradaCaja cuentaId={id} transferir={transferenciaTesoreriaAccion} ingreso={movimientoDirectoAccion} otras={otras.map((c) => op(c.id, c.nombre))} ingresos={CATEGORIAS_INGRESO_TESORERIA} />
+            <FormEntradaCaja cuentaId={id} transferir={transferenciaTesoreriaAccion} ingreso={movimientoDirectoAccion} otras={otras.map((c) => op(c.id, c.nombre))} />
           </section>
         </div>
       )}
