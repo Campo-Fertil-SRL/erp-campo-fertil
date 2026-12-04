@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.79.0 — Filtro por proveedor en combustible (2026-12-04)
+## v0.79.0 — Inventario con lotes y filtro por proveedor en combustible (2026-12-04)
+- **Importar el inventario con lotes** (FB-325): la importación de insumos (Insumos agrícolas → Importar) ahora lee la columna **Lote** (y **Vencimiento**, si viene). Los renglones del mismo producto y depósito son **sus lotes**: la cantidad del depósito es la **suma** de los lotes (antes tomaba solo el primer renglón) y cada lote queda con su cantidad, su costo y su vencimiento. El precio de costo del insumo es el promedio de sus lotes. Al volver a subir el inventario, cada lote queda con la cantidad del archivo y los lotes que ya no vienen quedan en 0. La vista previa dice qué lotes trae cada producto.
 - **Combustible: filtrar por proveedor** (FB-324): en el listado de cargas de combustible hay un filtro nuevo **Proveedor** (los proveedores que tienen cargas, o «Sin proveedor»), junto a equipo y fechas. El total de litros e importe de arriba es el de lo filtrado. Botón «Quitar filtros».
 
 ## v0.78.0 — Stock por lote, movilidades, cisternas, cajas por usuario, orden de carga por cereal y CTG / descarga en la liquidación (2026-12-04)

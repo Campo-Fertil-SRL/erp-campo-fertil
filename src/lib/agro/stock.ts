@@ -270,3 +270,27 @@ export async function lotesPorArticulo(where: { articuloId?: { in: number[] } } 
   for (const l of ls) (r[`${l.articuloId}-${l.depositoId}`] ??= []).push({ lote: l.lote, vencimiento: l.vencimiento ? l.vencimiento.toISOString().slice(0, 10) : null, cantidad: l.cantidad.toString() });
   return r;
 }
+
+/**
+ * FB-325: deja un lote en la cantidad pedida (importación del inventario con lotes): si sube, entra la diferencia al
+ * costo indicado (o al promedio); si baja, sale como ajuste de ese lote. Devuelve cuántos movimientos generó (0 o 1).
+ */
+export async function fijarLoteTx(tx: Tx, x: { articuloId: number; depositoId: number; lote: string; cantidad: Decimal.Value; costoUnitario?: Decimal.Value | null; vencimiento?: Date | null; fecha: Date; observaciones: string }, usuarioId: number): Promise<number> {
+  const lote = normalizarLote(x.lote);
+  await sincronizarLotes(tx, x.articuloId, x.depositoId);
+  const l = await tx.stockLote.findUnique({ where: { articuloId_depositoId_lote: { articuloId: x.articuloId, depositoId: x.depositoId, lote } } });
+  if (l && x.vencimiento && l.vencimiento?.getTime() !== x.vencimiento.getTime()) await tx.stockLote.update({ where: { id: l.id }, data: { vencimiento: x.vencimiento } });
+  const dif = d(x.cantidad).sub(d(l?.cantidad));
+  if (dif.isZero()) return 0;
+  const s = await saldo(tx, x.articuloId, x.depositoId);
+  if (dif.gt(0)) {
+    await ingresarStockTx(tx, { articuloId: x.articuloId, depositoId: x.depositoId, cantidad: dif.toString(), costoUnitario: d(x.costoUnitario ?? s.costoPromedio).toString(), fecha: x.fecha, loteProveedor: lote || null, vencimiento: x.vencimiento ?? null, observaciones: x.observaciones }, usuarioId);
+    return 1;
+  }
+  const costo = d(s.costoPromedio);
+  await moverLote(tx, x.articuloId, x.depositoId, lote, dif);
+  await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: x.articuloId, depositoId: x.depositoId } }, data: { cantidad: { decrement: dif.neg().toString() } } });
+  const mov = await tx.movimientoStock.create({ data: { fecha: x.fecha, tipo: "AJUSTE", articuloId: x.articuloId, depositoId: x.depositoId, cantidad: dif.toString(), costoUnitario: costo.toString(), costoTotal: dif.mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote || null, vencimiento: l?.vencimiento ?? null, observaciones: x.observaciones, usuarioId } });
+  await auditar({ usuarioId, operacion: "AJUSTE_STOCK", modulo: "stock", registroId: mov.id, antes: { cantidad: d(l?.cantidad).toString(), lote: lote || null }, despues: { cantidad: d(x.cantidad).toString(), motivo: x.observaciones } }, tx);
+  return 1;
+}

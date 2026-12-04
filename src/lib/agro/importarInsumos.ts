@@ -7,14 +7,14 @@
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
-import { descontarLotesAutoTx, ingresarStockTx } from "./stock";
+import { descontarLotesAutoTx, fijarLoteTx, ingresarStockTx, lotesConStock } from "./stock";
 import { cargarTabla } from "../cotizaciones";
 import { dec, norm, MAX_FILAS_CAMPOS_LOTES } from "./importarCamposLotes";
 
-import { CATEGORIAS_INSUMO, UNIDADES_INSUMO, type FilaInsumo, type PreviaInsumos, type ResultadoInsumos } from "./insumosTipos";
+import { CATEGORIAS_INSUMO, UNIDADES_INSUMO, type FilaInsumo, type LoteInsumo, type PreviaInsumos, type ResultadoInsumos } from "./insumosTipos";
 export { CATEGORIAS_INSUMO, UNIDADES_INSUMO, type FilaInsumo, type PreviaInsumos, type ResultadoInsumos };
 
-type Col = "codigo" | "nombre" | "categoria" | "unidad" | "costo" | "venta" | "moneda" | "minimo" | "observaciones" | "deposito" | "cantidad" | "ignorar";
+type Col = "codigo" | "nombre" | "categoria" | "unidad" | "costo" | "venta" | "moneda" | "minimo" | "observaciones" | "deposito" | "cantidad" | "lote" | "vencimiento" | "ignorar";
 const SINONIMOS: [Col, RegExp][] = [
   ["codigo", /^(codigo|cod|articulo|art|sku)( del articulo)?$/],
   ["nombre", /^(producto|denominacion|descripcion|nombre|insumo)/],
@@ -26,11 +26,14 @@ const SINONIMOS: [Col, RegExp][] = [
   // FB-311: formato «un renglón por producto y depósito» (inventario): depósito y existencia
   ["deposito", /^(deposito|sucursal|almacen)$/],
   ["cantidad", /^(ex fisica|existencia( fisica)?|cantidad|stock|cant|stock fisico)$/],
+  // FB-325: lote del fabricante y su vencimiento (inventario con un renglón por lote)
+  ["lote", /^(lote|n(ro|°|º|umero)? ?(de )?lote|lote (del )?(proveedor|fabricante))$/],
+  ["vencimiento", /^(vto|venc|vencimiento|fecha (de )?(vto|venc|vencimiento))/],
   ["moneda", /^moneda/],
   ["minimo", /^(stock )?minimo/],
   ["observaciones", /^(observ|nota|coment)/],
 ];
-const NOMBRES: Record<Col, string> = { codigo: "Código", nombre: "Producto", categoria: "Grupo / categoría", unidad: "Unidad", costo: "Precio de costo", venta: "Precio de venta", moneda: "Moneda", minimo: "Stock mínimo", observaciones: "Observaciones", deposito: "Depósito", cantidad: "Cantidad (existencia)", ignorar: "no se usa (se calcula)" };
+const NOMBRES: Record<Col, string> = { codigo: "Código", nombre: "Producto", categoria: "Grupo / categoría", unidad: "Unidad", costo: "Precio de costo", venta: "Precio de venta", moneda: "Moneda", minimo: "Stock mínimo", observaciones: "Observaciones", deposito: "Depósito", cantidad: "Cantidad (existencia)", ignorar: "no se usa (se calcula)", lote: "Lote", vencimiento: "Vencimiento del lote" };
 
 /** Número de la celda tal como lo deja Excel («48.23», «57.875999999999998») → con coma decimal, redondeado. */
 const comaDecimal = (t: string, decimales: number) => (/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(t.trim()) ? new Decimal(t.trim()).toDecimalPlaces(decimales).toString().replace(".", ",") : t);
@@ -39,9 +42,30 @@ const comaDecimal = (t: string, decimales: number) => (/^-?\d+(\.\d+)?(e-?\d+)?$
  * FB-311: el inventario viene con un renglón por producto y depósito (Artículo, Denominación, Ex. física, Depósito,
  * Grupo, Costo, Venta): se junta en un renglón por producto con una columna por depósito.
  */
+/** Número como lo deja Excel («48.23») o escrito a mano («1.234,5») → Decimal (null si no es un número). */
+function numero(t: string): Decimal | null {
+  const x = t.trim();
+  if (!x) return null;
+  if (/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(x)) return new Decimal(x);
+  const p = dec(x);
+  return p && p !== "NaN" ? new Decimal(p) : null;
+}
+/** Vencimiento del lote: «2027-06-30», «30/06/2027», «30-06-27» o el número de fecha de Excel → AAAA-MM-DD. */
+export function fechaVencimiento(t: string): string | null {
+  const x = t.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(x)) return x.slice(0, 10);
+  const m = x.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
+  if (m) { const a = m[3].length === 2 ? `20${m[3]}` : m[3]; return `${a}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+  if (/^\d{5}(\.\d+)?$/.test(x)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(x)) * 86400000).toISOString().slice(0, 10);
+  return null;
+}
+
 function aAncho(enc: string[], cols: (Col | null)[], datos: { f: string[]; n: number }[]) {
   const j = (c: Col) => cols.indexOf(c);
   const v = (f: string[], c: Col) => (j(c) < 0 ? "" : f[j(c)] ?? "");
+  // FB-325: con la columna Lote, los renglones del mismo producto y depósito son sus lotes (se suman)
+  const conLote = cols.includes("lote");
+  const lotesDe = new Map<string, Map<string, LoteInsumo[]>>(); // producto → depósito → lotes
   const usd = [j("costo"), j("venta")].some((k) => k >= 0 && /usd|u\$s|us\$|dolar/i.test(enc[k]));
   const deps: string[] = [];
   const grupos = new Map<string, { filas: { f: string[]; n: number }[]; cant: Map<string, string> }>();
@@ -51,6 +75,24 @@ function aAncho(enc: string[], cols: (Col | null)[], datos: { f: string[]; n: nu
     if (dep && !deps.some((x) => norm(x) === norm(dep))) deps.push(dep);
     const k = v(d.f, "codigo").replace(/\s+/g, "").toUpperCase() || `n:${norm(limpiarNombre(v(d.f, "nombre")))}`;
     const g = grupos.get(k) ?? { filas: [] as { f: string[]; n: number }[], cant: new Map<string, string>() };
+    if (conLote) {
+      g.filas.push(d);
+      grupos.set(k, g);
+      if (!dep) continue;
+      const q = numero(v(d.f, "cantidad")) ?? new Decimal(0);
+      const porDep = lotesDe.get(k) ?? new Map<string, LoteInsumo[]>();
+      const ls = porDep.get(norm(dep)) ?? [];
+      const lote = v(d.f, "lote").trim().replace(/\s+/g, " ").slice(0, 60);
+      if (q.gt(0)) {
+        const costo = numero(v(d.f, "costo"));
+        const ya = ls.find((x) => x.lote === lote);
+        if (ya) ya.cantidad = new Decimal(ya.cantidad).add(q).toString();
+        else ls.push({ lote, cantidad: q.toString(), costo: costo && costo.gt(0) ? costo.toDecimalPlaces(4).toString() : null, vencimiento: fechaVencimiento(v(d.f, "vencimiento")) });
+      }
+      porDep.set(norm(dep), ls); lotesDe.set(k, porDep);
+      g.cant.set(norm(dep), comaDecimal(ls.reduce((a, x) => a.add(x.cantidad), new Decimal(0)).toString(), 3));
+      continue;
+    }
     if (dep && g.cant.has(norm(dep))) { sueltas.push({ ...d, dep }); continue; } // mismo producto y depósito dos veces: queda aparte (repetida)
     g.filas.push(d);
     if (dep) g.cant.set(norm(dep), comaDecimal(v(d.f, "cantidad"), 3));
@@ -59,13 +101,21 @@ function aAncho(enc: string[], cols: (Col | null)[], datos: { f: string[]; n: nu
   const primero = (fs: { f: string[] }[], c: Col) => fs.map((x) => v(x.f, c).trim()).find((t) => t && !/^0+([.,]0+)?$/.test(t)) ?? "";
   const filas: number[] = [], juntadas: number[] = [];
   const matriz: string[][] = [["Código", "Producto", "Grupo", "Unidad", "Precio de costo", "Precio de venta", "Moneda", "Stock mínimo", "Observaciones", ...deps]];
-  const fila = (fs: { f: string[]; n: number }[], cant: (d: string) => string) => {
-    matriz.push([v(fs[0].f, "codigo"), primero(fs, "nombre"), primero(fs, "categoria"), primero(fs, "unidad"), comaDecimal(primero(fs, "costo"), 4), comaDecimal(primero(fs, "venta"), 4), v(fs[0].f, "moneda") || (usd ? "USD" : ""), comaDecimal(primero(fs, "minimo"), 3), primero(fs, "observaciones"), ...deps.map(cant)]);
+  const lotesFila: (Map<string, LoteInsumo[]> | null)[] = [];
+  // Con lotes, el costo del insumo es el promedio de sus lotes (ponderado por la cantidad)
+  const costoDe = (fs: { f: string[] }[], k?: string) => {
+    const ls = k ? [...(lotesDe.get(k)?.values() ?? [])].flat().filter((l) => l.costo) : [];
+    const tot = ls.reduce((a, l) => a.add(l.cantidad), new Decimal(0));
+    return tot.gt(0) ? ls.reduce((a, l) => a.add(new Decimal(l.costo!).mul(l.cantidad)), new Decimal(0)).div(tot).toDecimalPlaces(4).toString() : primero(fs, "costo");
+  };
+  const fila = (fs: { f: string[]; n: number }[], cant: (d: string) => string, k?: string) => {
+    lotesFila.push(k && conLote ? lotesDe.get(k) ?? new Map() : null);
+    matriz.push([v(fs[0].f, "codigo"), primero(fs, "nombre"), primero(fs, "categoria"), primero(fs, "unidad"), comaDecimal(costoDe(fs, k), 4), comaDecimal(primero(fs, "venta"), 4), v(fs[0].f, "moneda") || (usd ? "USD" : ""), comaDecimal(primero(fs, "minimo"), 3), primero(fs, "observaciones"), ...deps.map(cant)]);
     filas.push(fs[0].n); juntadas.push(fs.length);
   };
-  for (const g of grupos.values()) fila(g.filas, (d) => g.cant.get(norm(d)) ?? "");
+  for (const [k, g] of grupos) fila(g.filas, (d) => g.cant.get(norm(d)) ?? "", k);
   for (const x of sueltas) fila([x], (d) => (norm(d) === norm(x.dep) ? comaDecimal(v(x.f, "cantidad"), 3) : ""));
-  return { matriz, filas, juntadas };
+  return { matriz, filas, juntadas, lotesFila };
 }
 
 /** Grupo de la planilla → categoría del sistema («HERBICIDAS» → HERBICIDA, «INOCULANTES/CURASEMI» → INOCULANTE). */
@@ -135,7 +185,17 @@ export async function prepararImportacionInsumos(matriz: string[][]): Promise<Pr
   if (cols.includes("deposito") && cols.includes("cantidad")) {
     const a = aAncho(enc, cols, datos);
     const previa = await prepararImportacionInsumos(a.matriz);
-    previa.filas.forEach((f, i) => { f.n = a.filas[i]; if (a.juntadas[i] > 1) f.avisos.unshift(`Junta ${a.juntadas[i]} renglones (uno por depósito)`); });
+    previa.filas.forEach((f, i) => {
+      f.n = a.filas[i];
+      // FB-325: los lotes de cada depósito
+      const lm = a.lotesFila[i];
+      if (lm) {
+        for (const c of f.cantidades) c.lotes = lm.get(norm(c.deposito)) ?? [];
+        const con = f.cantidades.flatMap((c) => c.lotes ?? []).filter((l) => l.lote);
+        if (con.length) f.avisos.unshift(`${con.length} lote(s): ${con.map((l) => `${l.lote} (${l.cantidad.replace(".", ",")})`).join(", ")}`);
+      }
+      if (a.juntadas[i] > 1) f.avisos.unshift(`Junta ${a.juntadas[i]} renglones (${lm ? "por depósito y lote" : "uno por depósito"})`);
+    });
     previa.columnas = enc.map((t, k) => ({ titulo: t || "(sin título)", uso: cols[k] ? NOMBRES[cols[k]!] : "no se usa" }));
     previa.resumen[0] = `${datos.length} renglón(es) → ${previa.filas.length} producto(s)`;
     return previa;
@@ -223,6 +283,22 @@ export async function confirmarImportacionInsumos(entrada: FilaInsumo[], usuario
   const previa = await prepararImportacionInsumos([["Código", "Producto", "Grupo", "Unidad", "Precio de costo", "Precio de venta", "Moneda", "Stock mínimo", "Observaciones", ...deps],
     ...entrada.map((f) => [f.codigo ?? "", f.nombre, f.categoria ?? "", f.unidadDeducida ? "" : f.unidad ?? "", nro(f.precioCosto), nro(f.precioVenta), f.moneda, nro(f.stockMinimo), f.observaciones ?? "", ...deps.map((d) => nro(f.cantidades.find((c) => c.deposito === d)?.cantidad))])]);
   const errores = previa.filas.flatMap((f, i) => f.errores.map((e) => `Fila ${entrada[i]?.n ?? f.n}: ${e}`));
+  // FB-325: los lotes de cada depósito (se revisan: cantidades válidas y que sumen lo del depósito)
+  previa.filas.forEach((f, i) => {
+    for (const c of f.cantidades) {
+      const ls = entrada[i]?.cantidades.find((x) => norm(String(x.deposito)) === norm(c.deposito))?.lotes;
+      if (!Array.isArray(ls)) continue;
+      const limpios: LoteInsumo[] = [];
+      for (const l of ls) {
+        const q = numero(String(l?.cantidad ?? "")), costo = l?.costo ? numero(String(l.costo)) : null;
+        if (!q || q.isNegative() || (l?.costo && !costo)) { errores.push(`Fila ${entrada[i]?.n ?? f.n}: lote inválido en ${c.deposito}`); continue; }
+        limpios.push({ lote: String(l.lote ?? "").trim().replace(/\s+/g, " ").slice(0, 60), cantidad: q.toString(), costo: costo && costo.gt(0) ? costo.toString() : null, vencimiento: l.vencimiento && /^\d{4}-\d{2}-\d{2}$/.test(String(l.vencimiento)) ? String(l.vencimiento) : null });
+      }
+      const suma = limpios.reduce((a, l) => a.add(l.cantidad), new Decimal(0));
+      if (!suma.eq(new Decimal(c.cantidad))) errores.push(`Fila ${entrada[i]?.n ?? f.n}: los lotes de ${c.deposito} no suman ${c.cantidad}`);
+      c.lotes = limpios;
+    }
+  });
   if (errores.length) return { ok: false, errores };
   const fecha = new Date(`${hoy.toISOString().slice(0, 10)}T00:00:00Z`);
   const tabla = previa.filas.some((f) => f.moneda === "USD" && f.precioCosto && f.cantidades.length) ? await cargarTabla(["DOLAR"]) : null;
@@ -251,7 +327,18 @@ export async function confirmarImportacionInsumos(entrada: FilaInsumo[], usuario
       }
       // Stock: la cantidad del archivo pasa a ser la del depósito
       const costoArs = f.precioCosto ? (f.moneda === "USD" ? new Decimal(f.precioCosto).mul(dolar!) : new Decimal(f.precioCosto)).toDecimalPlaces(4) : null;
-      for (const c of f.cantidades) r.movimientos += await fijarStock(tx, id, deps.get(c.deposito)!, new Decimal(c.cantidad), costoArs, fecha, usuarioId);
+      for (const c of f.cantidades) {
+        if (!c.lotes) { r.movimientos += await fijarStock(tx, id, deps.get(c.deposito)!, new Decimal(c.cantidad), costoArs, fecha, usuarioId); continue; }
+        // FB-325: cada lote queda con la cantidad del archivo (al costo de su renglón); los lotes que no vienen quedan en 0
+        const depId = deps.get(c.deposito)!;
+        const obs = "Importación de insumos (stock por depósito y lote)";
+        const enArchivo = new Set(c.lotes.map((l) => l.lote));
+        for (const l of await lotesConStock(tx, id, depId)) if (!enArchivo.has(l.lote)) r.movimientos += await fijarLoteTx(tx, { articuloId: id, depositoId: depId, lote: l.lote, cantidad: 0, fecha, observaciones: obs }, usuarioId);
+        for (const l of c.lotes) {
+          const costo = l.costo ? (f.moneda === "USD" ? new Decimal(l.costo).mul(dolar!) : new Decimal(l.costo)).toDecimalPlaces(4) : costoArs;
+          r.movimientos += await fijarLoteTx(tx, { articuloId: id, depositoId: depId, lote: l.lote, cantidad: l.cantidad, costoUnitario: costo, vencimiento: l.vencimiento ? new Date(`${l.vencimiento}T00:00:00Z`) : null, fecha, observaciones: obs }, usuarioId);
+        }
+      }
     }
   }, { timeout: 120000 });
   return { ok: true, r };
