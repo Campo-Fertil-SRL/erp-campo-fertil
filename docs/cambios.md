@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.79.0 — Filtro por proveedor en combustible (2026-12-04)
+- **Combustible: filtrar por proveedor** (FB-324): en el listado de cargas de combustible hay un filtro nuevo **Proveedor** (los proveedores que tienen cargas, o «Sin proveedor»), junto a equipo y fechas. El total de litros e importe de arriba es el de lo filtrado. Botón «Quitar filtros».
+
 ## v0.78.0 — Stock por lote, movilidades, cisternas, cajas por usuario, orden de carga por cereal y CTG / descarga en la liquidación (2026-12-04)
 - **Editar viajes finalizados** (FB-323): todos los viajes se pueden editar, también los **finalizados**, **hasta que entran en una liquidación** (si la liquidación se anula, se vuelve a poder). Un viaje finalizado sigue finalizado al corregirlo y no cambia el estado de los equipos. Si está **facturado**, se puede corregir todo menos el cliente y lo que cambia el importe del flete (toneladas o tarifa del cliente). Los viajes anulados no se editan.
 - **Cisternas** (FB-322): en **Acopio de combustible**, al crear uno se elige el tipo: **Tanque** o **Cisterna**. En la salida de un acopio, en lugar de «Campo» ahora está **«Cisterna»**: se elige la cisterna y esos litros **entran como stock de la cisterna**, al mismo costo por litro (queda «Desde <acopio>» en la cisterna). Después, desde la cisterna se informa el uso como en cualquier acopio (equipo / camioneta, otra cisterna u otro). Anular la salida o el ingreso en la cisterna anula los dos; si la cisterna ya usó esos litros, no deja. Las salidas a campo cargadas antes quedan como estaban. Migración aditiva: columna `tipo` en acopios y `cisterna_id` / `vinculado_id` en sus movimientos.

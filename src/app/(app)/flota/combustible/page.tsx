@@ -21,7 +21,7 @@ const COLUMNAS: ColumnaTV[] = [
   { clave: "kmHoras", titulo: "Km / horas", numerica: true }, { clave: "lleno", titulo: "Lleno" }, { clave: "imputado", titulo: "Imputado a" }, { clave: "acciones", titulo: "Anular" },
 ];
 
-export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; desde?: string; hasta?: string; vista?: string; cequipo?: string; cdesde?: string; chasta?: string }> }) {
+export default async function Combustible({ searchParams }: { searchParams: Promise<{ equipo?: string; proveedor?: string; desde?: string; hasta?: string; vista?: string; cequipo?: string; cdesde?: string; chasta?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   // FB-206: filtros que elige cada usuario (los quitados no se aplican)
   const fl = await prepararFiltros(u.id, "combustible", await searchParams, { cequipo: ["cequipo"], cdesde: ["cdesde", "chasta"] });
@@ -29,6 +29,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
   const vistas = await vistasPantalla(u, "combustible", sp, "/flota/combustible");
   const where: Record<string, unknown> = { activo: true };
   if (sp.equipo) where.equipoId = Number(sp.equipo);
+  if (sp.proveedor) where.proveedorId = sp.proveedor === "SIN" ? null : Number(sp.proveedor); // FB-324
   if (sp.desde || sp.hasta) where.fecha = { ...(sp.desde ? { gte: new Date(`${sp.desde}T00:00:00Z`) } : {}), ...(sp.hasta ? { lte: new Date(`${sp.hasta}T00:00:00Z`) } : {}) };
   const [cargas, consumos, opciones] = await Promise.all([
     prisma.cargaCombustible.findMany({ where, include: { equipo: true, chofer: true, proveedor: true, viaje: true, labor: { include: { tipoLabor: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 200 }),
@@ -36,6 +37,8 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
     consumosPorEquipo({ desde: fechaDe(sp.cdesde), hasta: fechaDe(sp.chasta), equipoId: Number(sp.cequipo) || null }),
     opcionesCarga(),
   ]);
+  // FB-324: proveedores que tienen cargas (para filtrar el listado)
+  const provConCargas = await prisma.proveedor.findMany({ where: { id: { in: (await prisma.cargaCombustible.findMany({ where: { activo: true, proveedorId: { not: null } }, distinct: ["proveedorId"], select: { proveedorId: true } })).map((x) => x.proveedorId!) } }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } });
   const total = cargas.reduce((a, c) => ({ litros: a.litros + Number(c.litros), importe: a.importe + Number(c.importe) }), { litros: 0, importe: 0 });
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
@@ -49,8 +52,8 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Consumo por equipo</h2>
         <BarraFiltros pantalla="combustible" elegidos={fl.elegidos} porDefecto={fl.porDefecto} className="mb-3"
-          ocultos={<>{(["equipo", "desde", "hasta", "vista"] as const).map((k) => sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null)}</>}
-          extra={<>{(sp.cequipo || sp.cdesde || sp.chasta) && <a className="btn-secundario" href={`/flota/combustible?${new URLSearchParams(Object.entries({ equipo: sp.equipo, desde: sp.desde, hasta: sp.hasta, vista: sp.vista }).filter((e): e is [string, string] => !!e[1])).toString()}`}>Quitar filtro</a>}</>}
+          ocultos={<>{(["equipo", "proveedor", "desde", "hasta", "vista"] as const).map((k) => sp[k] ? <input key={k} type="hidden" name={k} value={sp[k]} /> : null)}</>}
+          extra={<>{(sp.cequipo || sp.cdesde || sp.chasta) && <a className="btn-secundario" href={`/flota/combustible?${new URLSearchParams(Object.entries({ equipo: sp.equipo, proveedor: sp.proveedor, desde: sp.desde, hasta: sp.hasta, vista: sp.vista }).filter((e): e is [string, string] => !!e[1])).toString()}`}>Quitar filtro</a>}</>}
           filtros={[
             { clave: "cequipo", etiqueta: "Dominio", nodo: <><select name="cequipo" defaultValue={sp.cequipo ?? ""} className="input w-auto"><option value="">Todos</option>{[...opciones.equipos].sort((a, b) => a.dominio.localeCompare(b.dominio)).map((e) => <option key={e.valor} value={e.valor}>{e.dominio}</option>)}</select></> },
             { clave: "cdesde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="cdesde" defaultValue={sp.cdesde} className="input w-auto"  title="Desde" /><input type="date" name="chasta" defaultValue={sp.chasta} className="input w-auto"  title="Hasta" /></span></> },
@@ -84,9 +87,11 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
       <form className="mb-3 flex flex-wrap gap-2">
         {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
         <select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos los equipos</option>{opciones.equipos.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}</select>
+        <select name="proveedor" defaultValue={sp.proveedor ?? ""} className="input w-auto" aria-label="Proveedor"><option value="">Todos los proveedores</option>{provConCargas.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}<option value="SIN">Sin proveedor</option></select>
         <input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" />
         <input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" />
         <button className="btn-secundario">Filtrar</button>
+        {(sp.equipo || sp.proveedor || sp.desde || sp.hasta) && <a className="btn-secundario" href={`/flota/combustible${sp.vista ? `?vista=${sp.vista}` : ""}`}>Quitar filtros</a>}
       </form>
       <TablaVistas
         datos={vistas}
