@@ -4,7 +4,7 @@ import PDFDocument from "pdfkit";
 import { prisma } from "./db";
 import { fecha, num, pesos } from "./formato";
 import { infoLiquidacion, numeroLiquidacion } from "./liquidaciones";
-import { BASES_COMISION } from "./viajes/calculos";
+import { BASES_COMISION, toneladasDescarga } from "./viajes/calculos";
 
 const BASE: Record<string, string> = { FACTURACION: "%", PORCENTAJE_TARIFA: "%", TONELADA: "$/t", KM: "$/km", VIAJE: "$/viaje" };
 
@@ -32,7 +32,7 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   const t = (v: string) => v.replace(/→/g, ">").replace(/−/g, "-").replace(/[“”]/g, '"');
   // Columnas: Fecha | Recorrido | Toneladas | Monto neto | Base | Comisión (anchas para importes de millones)
   // FB-218: con la columna Rto / CTG
-  const col = [40, 88, 262, 340, 386, 458, 500];
+  const col = [40, 92, 236, 306, 346, 396, 460, 502]; // FB-318: con t descarga / aforo
   const fila = (vals: string[], negrita = false) => {
     doc.font(negrita ? "Helvetica-Bold" : "Helvetica").fontSize(8.5);
     const anchos = vals.map((_, i) => (col[i + 1] ?? 555) - col[i] - 4);
@@ -48,17 +48,18 @@ export async function pdfLiquidacion(id: number): Promise<Buffer> {
   // El detalle guardado es «V-00071 · Origen → Destino · Cliente»: se toma solo el tramo del recorrido.
   const sinNumero = (d: string) => d.replace(/^V-\d+\s*·\s*/, "");
   const recorrido = (d: string) => d.split(" · ").find((p) => p.includes("→")) ?? sinNumero(d);
-  const ctg = new Map((await prisma.viaje.findMany({ where: { id: { in: viajes.map((i) => i.viajeId).filter((x): x is number => !!x) } }, select: { id: true, cartaPorte: true } })).map((v) => [v.id, v.cartaPorte ?? ""]));
-  fila(["Fecha", "Origen > Destino", "Rto / CTG", "Toneladas", "Monto neto", "Base", "Comisión"], true);
-  for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), (i.viajeId && ctg.get(i.viajeId)) || "—", num(i.toneladas), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
-  fila(["", `${l.cantidadViajes} viajes`, "", num(l.toneladas), pesos(l.facturacion), "", pesos(l.comision)], true);
+  const ctg = new Map((await prisma.viaje.findMany({ where: { id: { in: viajes.map((i) => i.viajeId).filter((x): x is number => !!x) } }, select: { id: true, cartaPorte: true, aforo: true, toneladasAforo: true, toneladasDestino: true } })).map((v) => [v.id, v]));
+  const desc = (viajeId: number | null) => { const v = viajeId ? ctg.get(viajeId) : null; const d = v ? toneladasDescarga(v) : null; return d?.t ? `${num(d.t)}${d.aforo ? " (af.)" : ""}` : "—"; };
+  fila(["Fecha", "Origen > Destino", "Rto / CTG", "t carga", "t descarga", "Monto neto", "Base", "Comisión"], true);
+  for (const i of viajes) fila([fecha(i.fecha), recorrido(i.descripcion), (i.viajeId && ctg.get(i.viajeId)?.cartaPorte) || "—", num(i.toneladas), desc(i.viajeId), pesos(i.facturacion), i.base ? `${num(i.valor)} ${BASE[i.base] ?? ""}`.trim() : "—", pesos(i.importe)]);
+  fila(["", `${l.cantidadViajes} viajes`, "", num(l.toneladas), "", pesos(l.facturacion), "", pesos(l.comision)], true);
   // FB-065: adelantos, adicionales y descuentos van en la cuenta corriente y se detallan en la orden de pago.
   // Acá solo sueldo fijo y viáticos de los viajes (y lo que tenga una liquidación vieja, si no es cero).
   const otros = l.items.filter((i) => i.tipo !== "VIAJE" && Number(i.importe) !== 0);
   if (otros.length) {
     doc.moveDown().font("Helvetica-Bold").fontSize(11).fillColor(verde).text("Sueldo fijo y viáticos", 40).fillColor("#000").moveDown(0.3);
     const NOMBRE: Record<string, string> = { SUELDO: "Sueldo", VIATICO: "Viático", ADICIONAL: "Adicional", DESCUENTO: "Descuento", ADELANTO: "Adelanto" };
-    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", "", pesos(i.importe)]);
+    for (const i of otros) fila([fecha(i.fecha), `${NOMBRE[i.tipo] ?? i.tipo}: ${sinNumero(i.descripcion.replace(/^(Adelanto|Viático):\s*/, ""))}`, "", "", "", "", "", pesos(i.importe)]);
   }
   doc.moveDown();
   const resumen: [string, unknown][] = [

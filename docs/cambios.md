@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.78.0 — Ingreso a la caja sin categoría y campos por cereal en la orden de carga (2026-12-04)
+## v0.78.0 — Ingreso a la caja sin categoría, campos por cereal en la orden de carga y CTG / descarga en la liquidación (2026-12-04)
+- **Liquidación de chofer: CTG y toneladas de descarga** (FB-318): en la **nueva liquidación** (lo pendiente de liquidar) se agregan las columnas **CTG** y **t descarga / aforo**; en el **detalle** y en el **PDF** (que ya tenían Rto / CTG) se suma **t descarga / aforo**. Si el viaje se afora y tiene las toneladas de aforo, se muestran esas con la marca «(aforo)»; si no, las toneladas descargadas en destino. La columna de toneladas de siempre pasa a llamarse «t carga».
 - **Orden de carga: campos con el cereal** (FB-317): primero se elige el **cereal** y la lista de **Campo (origen)** muestra solo los campos que lo tienen cultivado (siembras sembradas o en cosecha de campañas no cerradas, según Agricultura). «Mostrar todos los campos» vuelve a la lista completa; si ningún campo lo tiene cultivado, se muestran todos con un aviso. Si se cambia el cereal y el campo elegido no lo tiene, el campo se borra para volver a elegirlo.
 - **Ingresar plata → Otro ingreso** (FB-316), en la ficha de cada caja o banco: se sacó el campo **Categoría**. Ahora se carga solo fecha, importe y detalle; el ingreso queda como «Otro». Los ingresos ya cargados conservan su categoría.
 

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { crearLiquidacion, pendientes, sueldoDelPeriodo, agregarItemManual, quitarItem, cambiarEstadoLiquidacion, actualizarMontos, crearAdelanto, anularAdelanto } from "@/lib/liquidaciones";
-import { numeroViaje } from "@/lib/viajes/calculos";
+import { numeroViaje, toneladasDescarga } from "@/lib/viajes/calculos";
 import { parsearNumero } from "@/lib/validaciones";
 
 const fechaDe = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
@@ -19,7 +19,7 @@ export async function vistaPreviaLiquidacion(choferId: string, desde: string, ha
   const chofer = await prisma.chofer.findUnique({ where: { id: Number(choferId) } });
   return {
     sueldo: chofer ? sueldoDelPeriodo(chofer, d1, d2)?.importe ?? null : null,
-    viajes: p.viajes.map((v) => ({ id: v.id, numero: numeroViaje(v.numero), fecha: v.fecha.toISOString().slice(0, 10), recorrido: `${v.origen.nombre} → ${v.destino.nombre}`, toneladas: v.toneladas?.toString() ?? "0", importe: v.importe.toString(), comision: v.comisionImporte.toString(), viaticos: v.gastos.reduce((a, g) => a + Number(g.importe), 0) })),
+    viajes: p.viajes.map((v) => ({ id: v.id, numero: numeroViaje(v.numero), fecha: v.fecha.toISOString().slice(0, 10), recorrido: `${v.origen.nombre} → ${v.destino.nombre}`, toneladas: v.toneladas?.toString() ?? "0", ctg: v.cartaPorte ?? "", descarga: toneladasDescarga(v), importe: v.importe.toString(), comision: v.comisionImporte.toString(), viaticos: v.gastos.reduce((a, g) => a + Number(g.importe), 0) })),
     adelantos: p.adelantos.map((a) => ({ id: a.id, fecha: a.fecha.toISOString().slice(0, 10), concepto: a.concepto, importe: a.importe.toString() })),
   };
 }
