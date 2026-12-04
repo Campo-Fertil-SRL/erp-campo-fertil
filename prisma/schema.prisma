@@ -925,6 +925,7 @@ model Articulo {
   movimientos MovimientoStock[]
   itemsCompra ItemOrdenCompra[]
   cubiertas   Cubierta[]
+  lotes       StockLote[]
 
   @@map("articulos")
 }
@@ -938,6 +939,7 @@ model Deposito {
   movimientos MovimientoStock[]
   ordenes     OrdenCompra[]
   recepciones Recepcion[]
+  lotes       StockLote[]
 
   @@map("depositos")
 }
@@ -953,6 +955,22 @@ model StockArticulo {
 
   @@id([articuloId, depositoId])
   @@map("stock_articulos")
+}
+
+/// FB-320: saldo de cada lote (del fabricante) por artículo y depósito. lote "" = sin lote (el stock de antes de llevar
+/// lotes y lo que entra sin lote). La suma de los lotes es el saldo de StockArticulo; solo lo cambian los movimientos.
+model StockLote {
+  id          Int       @id @default(autoincrement())
+  articuloId  Int       @map("articulo_id")
+  articulo    Articulo  @relation(fields: [articuloId], references: [id])
+  depositoId  Int       @map("deposito_id")
+  deposito    Deposito  @relation(fields: [depositoId], references: [id])
+  lote        String    @default("")
+  vencimiento DateTime? @db.Date
+  cantidad    Decimal   @default(0) @db.Decimal(14, 3)
+
+  @@unique([articuloId, depositoId, lote])
+  @@map("stock_lotes")
 }
 
 /// Movimientos inmutables: una corrección es otro movimiento.

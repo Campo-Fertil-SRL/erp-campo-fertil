@@ -1,4 +1,6 @@
 "use client";
+import { SelectorLote } from "@/components/SelectorLote";
+import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
 import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { crearLaborAccion } from "./acciones";
@@ -15,6 +17,7 @@ interface Props {
   insumos: (Op & { unidad: string })[];
   depositos: Op[];
   stock: Record<string, { cantidad: string; costo: string }>; // "articulo-deposito" → saldo y costo vigente
+  lotesStock?: LotesPorArticulo; // FB-320: lotes con stock por "articulo-deposito"
   divisas: { fecha: string; valor: string }[]; // FB-272: dólar divisa venta por fecha
   inicial: Record<string, string>;
 }
@@ -153,6 +156,8 @@ export function FormLabor(p: Props) {
                   </select>
                   <input name={`ins_cant_${i}`} inputMode="decimal" placeholder={`Cantidad aplicada ${unidad}`} className="input" value={ins[`cant_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`cant_${i}`]: ev.target.value })} />
                   {quitar}
+                  {/* FB-320: de qué lote sale (obligatorio si hay varios) */}
+                  {ins[`art_${i}`] && (p.lotesStock?.[`${ins[`art_${i}`]}-${dep}`]?.some((l) => l.lote) ?? false) && <div className="sm:col-span-5"><SelectorLote key={`${ins[`art_${i}`]}-${dep}`} lotes={p.lotesStock ?? {}} articuloId={ins[`art_${i}`] ?? ""} depositoId={dep} name={`ins_lote_${i}`} /></div>}
                   {ins[`art_${i}`] && <p className="text-xs text-gray-500 sm:col-span-5">{st ? <>Hay {Number(st.cantidad).toLocaleString("es-AR")} {unidad} en ese depósito · valorizado a $ {Number(st.costo).toLocaleString("es-AR", { maximumFractionDigits: 2 })} por {unidad || "unidad"}{cant ? <> · total $ {(cant * Number(st.costo)).toLocaleString("es-AR", { maximumFractionDigits: 0 })}</> : null}</> : "No hay stock de ese insumo en ese depósito."}</p>}
                   {e[`insumo${nStock}`] && <p className="text-xs text-red-600 sm:col-span-5">{e[`insumo${nStock}`]}</p>}
                 </div>

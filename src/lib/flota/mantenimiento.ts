@@ -53,7 +53,7 @@ export async function crearMantenimiento(x: EntradaMantenimiento, usuarioId: num
         },
       });
       let repuestos = new Decimal(0);
-      for (const l of lineas) repuestos = repuestos.add((await consumirTx(tx, { ...l, fecha, mantenimientoId: m.id, esDemo: x.esDemo }, usuarioId)).costoTotal.toString());
+      for (const l of lineas) repuestos = repuestos.add((await consumirTx(tx, { ...l, fecha, mantenimientoId: m.id, esDemo: x.esDemo, auto: true }, usuarioId)).costoTotal.toString());
       await tx.mantenimiento.update({ where: { id: m.id }, data: { costoRepuestos: repuestos.toString(), costoTotal: repuestos.add(dec(x.manoObra) ?? 0).toString() } });
       if (km && (eq.kilometros ?? 0) < km) await tx.equipo.update({ where: { id: eq.id }, data: { kilometros: km } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "mantenimiento", registroId: m.id, despues: { ...m, repuestos: lineas } }, tx);

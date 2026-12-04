@@ -17,7 +17,7 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
   const insumos: LineaInsumo[] = [];
   for (let i = 0; i < 12; i++) {
     if (!f.has(`ins_art_${i}`)) continue;
-    insumos.push({ articuloId: g(`ins_art_${i}`), depositoId: g(`ins_dep_${i}`), cantidad: g(`ins_cant_${i}`), dosisHa: g(`ins_dosis_${i}`) });
+    insumos.push({ articuloId: g(`ins_art_${i}`), depositoId: g(`ins_dep_${i}`), cantidad: g(`ins_cant_${i}`), dosisHa: g(`ins_dosis_${i}`), lote: g(`ins_lote_${i}`) });
   }
   // FB-268: insumos cargados a mano (no descuentan stock)
   const insumosManuales = [];

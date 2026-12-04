@@ -1,7 +1,9 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { ingresoAccion, ajusteAccion, transferenciaAccion, bajaAccion, type EstadoStock } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
+import { SelectorLote } from "@/components/SelectorLote";
+import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
 
 type Op = { valor: string; etiqueta: string };
 
@@ -32,15 +34,18 @@ export function FormIngreso({ insumos, depositos, proveedores }: { insumos: Op[]
   );
 }
 
-export function FormAjuste({ insumos, depositos }: { insumos: Op[]; depositos: Op[] }) {
+export function FormAjuste({ insumos, depositos, lotes }: { insumos: Op[]; depositos: Op[]; lotes: LotesPorArticulo }) {
   const [e, enviar, pend] = useActionState(ajusteAccion, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (e?.ok) ref.current?.reset(); }, [e]);
+  const [art, setArt] = useState(""), [dep, setDep] = useState(depositos[0]?.valor ?? "");
+  useEffect(() => { if (e?.ok) { ref.current?.reset(); setArt(""); } }, [e]);
   return (
     <form ref={ref} onSubmit={(ev) => { ev.preventDefault(); const datos = new FormData(ev.currentTarget); startTransition(() => enviar(datos)); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <select name="articuloId" className="input" required><option value="">Artículo…</option>{insumos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
-      <select name="depositoId" className="input">{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
-      <input name="cantidadContada" inputMode="decimal" placeholder="Cantidad contada" className="input" required />
+      <select name="articuloId" className="input" required value={art} onChange={(ev) => setArt(ev.target.value)}><option value="">Artículo…</option>{insumos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <select name="depositoId" className="input" value={dep} onChange={(ev) => setDep(ev.target.value)}>{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      {art && <SelectorLote lotes={lotes} articuloId={art} depositoId={dep} nuevo />}
+      {art && <div><label className="etiqueta">Vencimiento (lote nuevo)</label><input name="vencimiento" type="date" className="input" /></div>}
+      <input name="cantidadContada" inputMode="decimal" placeholder="Cantidad contada (del lote)" className="input" required />
       <input name="motivo" placeholder="Motivo (obligatorio)" className="input" required />
       <button className="btn-secundario" disabled={pend}>Registrar ajuste</button>
       <input type="hidden" name="fecha" value={new Date().toISOString().slice(0, 10)} />
@@ -49,14 +54,16 @@ export function FormAjuste({ insumos, depositos }: { insumos: Op[]; depositos: O
   );
 }
 
-export function FormTransferencia({ articulos, depositos }: { articulos: Op[]; depositos: Op[] }) {
+export function FormTransferencia({ articulos, depositos, lotes }: { articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo }) {
   const [e, enviar, pend] = useActionState(transferenciaAccion, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (e?.ok) ref.current?.reset(); }, [e]);
+  const [art, setArt] = useState(""), [dep, setDep] = useState(depositos[0]?.valor ?? "");
+  useEffect(() => { if (e?.ok) { ref.current?.reset(); setArt(""); } }, [e]);
   return (
     <form ref={ref} onSubmit={(ev) => { ev.preventDefault(); const datos = new FormData(ev.currentTarget); startTransition(() => enviar(datos)); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-      <select name="articuloId" className="input lg:col-span-2" required aria-label="Artículo a transferir"><option value="">Artículo…</option>{articulos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
-      <select name="desdeId" className="input" aria-label="Desde">{depositos.map((o) => <option key={o.valor} value={o.valor}>Desde: {o.etiqueta}</option>)}</select>
+      <select name="articuloId" className="input lg:col-span-2" required aria-label="Artículo a transferir" value={art} onChange={(ev) => setArt(ev.target.value)}><option value="">Artículo…</option>{articulos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <select name="desdeId" className="input" aria-label="Desde" value={dep} onChange={(ev) => setDep(ev.target.value)}>{depositos.map((o) => <option key={o.valor} value={o.valor}>Desde: {o.etiqueta}</option>)}</select>
+      <SelectorLote lotes={lotes} articuloId={art} depositoId={dep} />
       <select name="haciaId" className="input" defaultValue={depositos[1]?.valor} aria-label="Hacia">{depositos.map((o) => <option key={o.valor} value={o.valor}>Hacia: {o.etiqueta}</option>)}</select>
       <input name="cantidad" inputMode="decimal" placeholder="Cantidad" className="input" required />
       <button className="btn-secundario" disabled={pend}>{pend ? "Guardando…" : "Transferir"}</button>
@@ -67,14 +74,16 @@ export function FormTransferencia({ articulos, depositos }: { articulos: Op[]; d
   );
 }
 
-export function FormBaja({ articulos, depositos }: { articulos: Op[]; depositos: Op[] }) {
+export function FormBaja({ articulos, depositos, lotes }: { articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo }) {
   const [e, enviar, pend] = useActionState(bajaAccion, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => { if (e?.ok) ref.current?.reset(); }, [e]);
+  const [art, setArt] = useState(""), [dep, setDep] = useState(depositos[0]?.valor ?? "");
+  useEffect(() => { if (e?.ok) { ref.current?.reset(); setArt(""); } }, [e]);
   return (
     <form ref={ref} onSubmit={(ev) => { ev.preventDefault(); const datos = new FormData(ev.currentTarget); startTransition(() => enviar(datos)); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-      <select name="articuloId" className="input lg:col-span-2" required aria-label="Artículo a dar de baja"><option value="">Artículo…</option>{articulos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
-      <select name="depositoId" className="input" aria-label="Depósito">{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <select name="articuloId" className="input lg:col-span-2" required aria-label="Artículo a dar de baja" value={art} onChange={(ev) => setArt(ev.target.value)}><option value="">Artículo…</option>{articulos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <select name="depositoId" className="input" aria-label="Depósito" value={dep} onChange={(ev) => setDep(ev.target.value)}>{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <SelectorLote lotes={lotes} articuloId={art} depositoId={dep} />
       <input name="cantidad" inputMode="decimal" placeholder="Cantidad" className="input" required />
       <input name="motivo" placeholder="Motivo: rotura, vencido, pérdida… (obligatorio)" className="input" required />
       <button className="btn-peligro" disabled={pend}>{pend ? "Guardando…" : "Dar de baja"}</button>

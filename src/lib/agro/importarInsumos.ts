@@ -7,7 +7,7 @@
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
-import { ingresarStockTx } from "./stock";
+import { descontarLotesAutoTx, ingresarStockTx } from "./stock";
 import { cargarTabla } from "../cotizaciones";
 import { dec, norm, MAX_FILAS_CAMPOS_LOTES } from "./importarCamposLotes";
 
@@ -269,8 +269,12 @@ async function fijarStock(tx: Tx, articuloId: number, depositoId: number, cantid
     return 1;
   }
   const costo = new Decimal(s!.costoPromedio.toString());
+  // FB-320: lo que baja sale primero de lo que está sin lote y después de los lotes que vencen antes (un ajuste por lote)
+  const partes = await descontarLotesAutoTx(tx, articuloId, depositoId, dif.neg());
   await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId, depositoId } }, data: { cantidad: cantidad.toString() } });
-  const mov = await tx.movimientoStock.create({ data: { fecha, tipo: "AJUSTE", articuloId, depositoId, cantidad: dif.toString(), costoUnitario: costo.toString(), costoTotal: dif.mul(costo).toDecimalPlaces(2).toString(), observaciones: "Importación de insumos: cantidad del archivo", usuarioId } });
-  await auditar({ usuarioId, operacion: "AJUSTE_STOCK", modulo: "stock", registroId: mov.id, antes: { cantidad: actual.toString() }, despues: { cantidad: cantidad.toString(), motivo: "Importación de insumos" } }, tx);
+  for (const p of partes) {
+    const mov = await tx.movimientoStock.create({ data: { fecha, tipo: "AJUSTE", articuloId, depositoId, cantidad: p.cantidad.neg().toString(), costoUnitario: costo.toString(), costoTotal: p.cantidad.neg().mul(costo).toDecimalPlaces(2).toString(), loteProveedor: p.lote || null, observaciones: "Importación de insumos: cantidad del archivo", usuarioId } });
+    await auditar({ usuarioId, operacion: "AJUSTE_STOCK", modulo: "stock", registroId: mov.id, antes: { cantidad: actual.toString() }, despues: { cantidad: cantidad.toString(), motivo: "Importación de insumos", lote: p.lote || null } }, tx);
+  }
   return 1;
 }

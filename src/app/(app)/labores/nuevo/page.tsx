@@ -2,6 +2,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Encabezado } from "@/components/ui";
 import { FormLabor } from "../FormLabor";
+import { lotesPorArticulo } from "@/lib/agro/stock";
 import { GuiaLabores } from "../GuiaLabores";
 
 export const metadata = { title: "Nueva labor" };
@@ -39,6 +40,7 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
         contratistas={contratistas.map((c) => o(c.id, c.razonSocial))}
         insumos={insumos.map((i) => ({ ...o(i.id, i.nombre), unidad: i.unidad.toLowerCase() }))}
         depositos={depositos.map((d) => o(d.id, d.nombre))}
+        lotesStock={await lotesPorArticulo()}
         stock={Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, { cantidad: x.cantidad.toString(), costo: x.costoPromedio.toString() }]))}
         divisas={divisas.map((x) => ({ fecha: x.fecha.toISOString().slice(0, 10), valor: x.valor.toString() }))}
         inicial={s ? { campaniaId: String(s.campaniaId), campoId: String(s.lote.campoId), loteId: String(s.loteId), siembraId: String(s.id), hectareas: s.superficieSembrada.toString() } : {}}
