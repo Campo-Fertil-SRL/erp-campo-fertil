@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.78.0 — Ingreso a la caja sin categoría (2026-12-04)
+## v0.78.0 — Ingreso a la caja sin categoría y campos por cereal en la orden de carga (2026-12-04)
+- **Orden de carga: campos con el cereal** (FB-317): primero se elige el **cereal** y la lista de **Campo (origen)** muestra solo los campos que lo tienen cultivado (siembras sembradas o en cosecha de campañas no cerradas, según Agricultura). «Mostrar todos los campos» vuelve a la lista completa; si ningún campo lo tiene cultivado, se muestran todos con un aviso. Si se cambia el cereal y el campo elegido no lo tiene, el campo se borra para volver a elegirlo.
 - **Ingresar plata → Otro ingreso** (FB-316), en la ficha de cada caja o banco: se sacó el campo **Categoría**. Ahora se carga solo fecha, importe y detalle; el ingreso queda como «Otro». Los ingresos ya cargados conservan su categoría.
 
 ## v0.77.0 — Descargar todo para análisis, importar insumos y orden de carga (2026-12-03)

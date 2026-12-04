@@ -6,7 +6,7 @@ import { crearOrdenAccion, type EstadoOrden } from "./acciones";
 import { TIPOS_EQUIPO_ORDEN } from "@/lib/viajes/ordenCargaTipos";
 
 type Op = { valor: string; etiqueta: string };
-export interface OpcionesOrden { campos: Op[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[]; datosFleteros: Record<string, { choferes: { nombre: string; cuil: string }[]; equipos: { dominio: string; acoplado: string }[] }> }
+export interface OpcionesOrden { campos: (Op & { cereales: string[] })[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[]; datosFleteros: Record<string, { choferes: { nombre: string; cuil: string }[]; equipos: { dominio: string; acoplado: string }[] }> }
 
 /** Etiqueta + control + error (fuera del componente: si no, el campo se rearma en cada tecla y pierde el foco). */
 function Campo({ label, children, req, error }: { label: string; children: React.ReactNode; req?: boolean; error?: string }) {
@@ -16,14 +16,22 @@ function Campo({ label, children, req, error }: { label: string; children: React
 export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<string, string> }) {
   const [estado, enviar, pend] = useActionState<EstadoOrden, FormData>(crearOrdenAccion, undefined);
   const [v, setV] = useState<Record<string, string>>(estado?.valores ?? inicial);
+  const [todosCampos, setTodosCampos] = useState(false);
   const err = estado?.errores ?? {};
   const poner = (k: string, val: string) => setV((p) => {
     const n = { ...p, [k]: val };
     if (k === "unidadId" && !p.choferId) n.choferId = op.unidades.find((u) => u.valor === val)?.chofer ?? "";
+    // FB-317: si el campo elegido no tiene el cereal nuevo, se limpia
+    if (k === "productoId" && val && !todosCampos && p.campoId && !op.campos.find((c) => c.valor === p.campoId)?.cereales.includes(val) && op.campos.some((c) => c.cereales.includes(val))) n.campoId = "";
     if (k === "choferId" && !p.unidadId) n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad ?? "";
     return n;
   });
   const propio = v.tipoTransporte !== "CONTRATADO";
+  // FB-317: con el cereal elegido, solo los campos que lo tienen cultivado (si ninguno lo tiene, todos)
+  const conCereal = v.productoId ? op.campos.filter((c) => c.cereales.includes(v.productoId)) : [];
+  const filtrar = !!v.productoId && !todosCampos && conCereal.length > 0;
+  const listaCampos = filtrar ? [...conCereal, ...op.campos.filter((c) => c.valor === v.campoId && !conCereal.includes(c))] : op.campos;
+  const cereal = op.productos.find((p) => p.valor === v.productoId)?.etiqueta ?? "";
   const Sel = ({ k, label, lista, req, vacio = "Elegí…" }: { k: string; label: string; lista: Op[]; req?: boolean; vacio?: string }) => (
     <Campo label={label} req={req} error={err[k]}><select name={k} value={v[k] ?? ""} onChange={(e) => poner(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`}><option value="">{vacio}</option>{lista.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></Campo>
   );
@@ -36,9 +44,14 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
         <legend className="px-1 font-titulo text-sm font-semibold uppercase tracking-wide text-marca-800">Carga</legend>
         {Txt({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
-        {Sel({ k: "campoId", label: "Campo (origen)", lista: op.campos, req: true })}
-        {Txt({ k: "contratista", label: "Contratista", ph: "Quién cosecha" })}
         {Sel({ k: "productoId", label: "Cereal", lista: op.productos, req: true })}
+        <div>
+          {Sel({ k: "campoId", label: filtrar ? `Campo (origen) · con ${cereal}` : "Campo (origen)", lista: listaCampos, req: true, vacio: !v.productoId ? "Elegí primero el cereal… (o un campo)" : "Elegí…" })}
+          {v.productoId && (conCereal.length === 0
+            ? <span className="mt-1 block text-xs text-amber-700">Ningún campo tiene {cereal} cultivado: se muestran todos.</span>
+            : <label className="mt-1 flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" checked={todosCampos} onChange={(e) => setTodosCampos(e.target.checked)} /> Mostrar todos los campos</label>)}
+        </div>
+        {Txt({ k: "contratista", label: "Contratista", ph: "Quién cosecha" })}
         {Sel({ k: "destinoId", label: "Destino", lista: op.lugares, req: true })}
       </fieldset>
       <fieldset className="tarjeta space-y-4 p-4">

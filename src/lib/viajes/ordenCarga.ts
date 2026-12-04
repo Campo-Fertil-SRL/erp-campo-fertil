@@ -100,3 +100,28 @@ export async function anularOrdenCarga(ordenId: number, usuarioId: number) {
   await auditar({ usuarioId, operacion: "ANULAR", modulo: "viajes", registroId: o.viajeId ?? undefined, antes: { ordenCarga: o.numero } });
   return { ok: true as const };
 }
+
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+/**
+ * FB-317: qué cereales tiene cultivados cada campo (siembras sembradas o en cosecha, de campañas no cerradas), para
+ * ofrecer en la orden de carga solo los campos con el cereal que se va a cargar. El cultivo se vincula con el producto
+ * de carga por «producto de carga» del cultivo o, si no lo tiene, por el nombre.
+ */
+export async function cerealesPorCampo(): Promise<Record<string, string[]>> {
+  const [siembras, productos] = await Promise.all([
+    prisma.siembra.findMany({
+      where: { activo: true, estado: { in: ["SEMBRADA", "COSECHADA"] }, campania: { estado: { not: "CERRADA" } }, lote: { activo: true } },
+      select: { lote: { select: { campoId: true } }, cultivo: { select: { nombre: true, productoCargaId: true } } },
+    }),
+    prisma.productoCarga.findMany({ select: { id: true, nombre: true } }),
+  ]);
+  const porNombre = new Map(productos.map((p) => [sinTildes(p.nombre), p.id]));
+  const r: Record<string, Set<string>> = {};
+  for (const s of siembras) {
+    const prod = s.cultivo.productoCargaId ?? porNombre.get(sinTildes(s.cultivo.nombre));
+    if (!prod) continue;
+    (r[String(s.lote.campoId)] ??= new Set()).add(String(prod));
+  }
+  return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, [...v]]));
+}
