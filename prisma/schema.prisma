@@ -2853,6 +2853,8 @@ model AcopioCombustible {
   id            Int                @id @default(autoincrement())
   nombre        String             @unique
   ubicacion     String?
+  /// FB-322: TANQUE (acopio fijo) | CISTERNA (se carga desde un acopio y después informa su uso)
+  tipo          String             @default("TANQUE")
   litros        Decimal            @default(0) @db.Decimal(14, 2)
   costoPromedio Decimal            @default(0) @map("costo_promedio") @db.Decimal(14, 4)
   activo        Boolean            @default(true)
@@ -2876,12 +2878,15 @@ model MovimientoAcopio {
   saldoLitros        Decimal           @map("saldo_litros") @db.Decimal(14, 2) // saldo después del movimiento
   proveedorId        Int?              @map("proveedor_id")
   comprobante        String?
-  destino            String? // EQUIPO | CAMPO | OTRO
+  destino            String? // EQUIPO | CISTERNA | OTRO (CAMPO: salidas anteriores a FB-322)
   equipoId           Int?              @map("equipo_id")
   campoId            Int?              @map("campo_id")
   destinoTexto       String?           @map("destino_texto") // OTRO: a qué (y dominio, si es un vehículo no cargado)
   cargaCombustibleId Int?              @unique @map("carga_combustible_id")
   gastoAgricolaId    Int?              @unique @map("gasto_agricola_id")
+  /// FB-322: salida a una cisterna: la cisterna (en la salida) y el movimiento par (la salida ↔ el ingreso en la cisterna)
+  cisternaId         Int?              @map("cisterna_id")
+  vinculadoId        Int?              @unique @map("vinculado_id")
   observaciones      String?
   anulado            Boolean           @default(false)
   usuarioId          Int?              @map("usuario_id")

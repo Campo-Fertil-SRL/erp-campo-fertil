@@ -2,6 +2,8 @@
 // stock) y sale informando para qué se usó: un equipo o camioneta (queda como carga de combustible de ese equipo:
 // suma a su consumo y a la rentabilidad de flota), un campo (queda como gasto agrícola de combustible del campo en la
 // campaña) u otro uso (texto, con el dominio si es un vehículo que no está cargado). Las salidas van al costo promedio.
+// FB-322: un acopio puede ser una CISTERNA: se carga con una salida de otro acopio (que le da ingreso a la cisterna
+// al mismo costo) y después informa su uso como cualquier acopio. En la pantalla ya no se ofrece «campo» como destino.
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -15,11 +17,11 @@ const num = (v?: string) => { const p = parsearNumero(v ?? ""); return p && p !=
 const id = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
 const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
 
-export async function crearAcopio(x: { nombre?: string; ubicacion?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo?: string }, usuarioId: number): Promise<R<{ id: number }>> {
   const nombre = (x.nombre ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   if (!nombre) return { ok: false, error: "Escribí el nombre del acopio" };
   if (await prisma.acopioCombustible.findFirst({ where: { nombre: { equals: nombre, mode: "insensitive" } } })) return { ok: false, error: `Ya hay un acopio llamado «${nombre}»` };
-  const a = await prisma.acopioCombustible.create({ data: { nombre, ubicacion: (x.ubicacion ?? "").trim().slice(0, 120) || null } });
+  const a = await prisma.acopioCombustible.create({ data: { nombre, ubicacion: (x.ubicacion ?? "").trim().slice(0, 120) || null, tipo: x.tipo === "CISTERNA" ? "CISTERNA" : "TANQUE" } });
   await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-${a.id}`, despues: a });
   return { ok: true, id: a.id };
 }
@@ -43,7 +45,8 @@ export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litro
 }
 
 export interface EntradaSalida {
-  fecha?: string; litros?: string; destino?: string; // EQUIPO | CAMPO | OTRO
+  fecha?: string; litros?: string; destino?: string; // EQUIPO | CISTERNA | OTRO (CAMPO: se mantiene por compatibilidad)
+  cisternaId?: string;
   equipoId?: string; choferId?: string; odometro?: string; campoId?: string; destinoTexto?: string; observaciones?: string;
 }
 
@@ -52,8 +55,15 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
   const fecha = fechaDe(x.fecha), litros = num(x.litros);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0)) return { ok: false, error: "Litros inválidos" };
-  const destino = x.destino === "EQUIPO" || x.destino === "CAMPO" || x.destino === "OTRO" ? x.destino : null;
-  if (!destino) return { ok: false, error: "Indicá para qué se usó: equipo / camioneta, campo u otro" };
+  const destino = x.destino === "EQUIPO" || x.destino === "CAMPO" || x.destino === "OTRO" || x.destino === "CISTERNA" ? x.destino : null;
+  if (!destino) return { ok: false, error: "Indicá para qué se usó: equipo / camioneta, cisterna u otro" };
+  const cisternaId = destino === "CISTERNA" ? id(x.cisternaId) : null;
+  if (destino === "CISTERNA") {
+    if (!cisternaId) return { ok: false, error: "Elegí la cisterna" };
+    if (cisternaId === acopioId) return { ok: false, error: "La cisterna tiene que ser otra" };
+    const c = await prisma.acopioCombustible.findUnique({ where: { id: cisternaId } });
+    if (!c || !c.activo || c.tipo !== "CISTERNA") return { ok: false, error: "Cisterna inválida" };
+  }
   const equipoId = destino === "EQUIPO" ? id(x.equipoId) : null, campoId = destino === "CAMPO" ? id(x.campoId) : null;
   const destinoTexto = destino === "OTRO" ? (x.destinoTexto ?? "").trim().slice(0, 120) : "";
   if (destino === "EQUIPO" && !equipoId) return { ok: false, error: "Elegí el equipo o la camioneta" };
@@ -86,9 +96,19 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
       await tx.acopioCombustible.update({ where: { id: acopioId }, data: { litros: saldo.toString() } });
       const m = await tx.movimientoAcopio.create({ data: {
         acopioId, fecha, tipo: "SALIDA", litros: litros.neg().toString(), precioLitro: costo.toString(), importe: litros.mul(costo).neg().toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(),
-        destino, equipoId, campoId, destinoTexto: destinoTexto || null, cargaCombustibleId: cargaId, gastoAgricolaId: gastoId, observaciones: [x.observaciones?.trim(), aviso].filter(Boolean).join(" · ").slice(0, 500) || null, usuarioId,
+        destino, equipoId, campoId, cisternaId, destinoTexto: destinoTexto || null, cargaCombustibleId: cargaId, gastoAgricolaId: gastoId, observaciones: [x.observaciones?.trim(), aviso].filter(Boolean).join(" · ").slice(0, 500) || null, usuarioId,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: m }, tx);
+      // FB-322: la salida a una cisterna le da ingreso a la cisterna, al mismo costo
+      if (cisternaId) {
+        const c = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: cisternaId } });
+        const antes = new Decimal(c.litros.toString()), cc = new Decimal(c.costoPromedio.toString());
+        const saldoC = antes.add(litros);
+        const nuevoCosto = antes.lte(0) ? costo : antes.mul(cc).add(litros.mul(costo)).div(saldoC);
+        await tx.acopioCombustible.update({ where: { id: cisternaId }, data: { litros: saldoC.toString(), costoPromedio: nuevoCosto.toDecimalPlaces(4).toString() } });
+        const ing = await tx.movimientoAcopio.create({ data: { acopioId: cisternaId, fecha, tipo: "INGRESO", litros: litros.toString(), precioLitro: costo.toString(), importe: litros.mul(costo).toDecimalPlaces(2).toString(), saldoLitros: saldoC.toString(), comprobante: `Desde ${a.nombre}`.slice(0, 40), vinculadoId: m.id, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
+        await tx.movimientoAcopio.update({ where: { id: m.id }, data: { vinculadoId: ing.id } });
+      }
     });
   } catch (e) {
     if (cargaId) await anularCarga(cargaId, usuarioId);
@@ -115,22 +135,33 @@ export async function ajusteAcopio(acopioId: number, x: { fecha?: string; litros
   return { ok: true };
 }
 
-/** Anula un movimiento: devuelve (o saca) los litros y anula la carga del equipo o el gasto del campo que generó. */
+/** Deshace un movimiento en su acopio (devuelve o saca los litros y recalcula el costo promedio). */
+async function deshacerTx(tx: Tx, m: { id: number; acopioId: number; tipo: string; litros: { toString(): string }; importe: { toString(): string } }, usuarioId: number) {
+  const a = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: m.acopioId } });
+  const saldo = new Decimal(a.litros.toString()).sub(new Decimal(m.litros.toString()));
+  if (saldo.lt(0)) throw new Error(`No se puede anular: ${a.nombre} quedaría con litros negativos (ya se usaron)`);
+  // Anular una salida devuelve los litros a su mismo costo; anular un ingreso los saca y recalcula el promedio
+  let costo = new Decimal(a.costoPromedio.toString());
+  if (m.tipo === "INGRESO") costo = saldo.gt(0) ? new Decimal(a.litros.toString()).mul(costo).sub(new Decimal(m.importe.toString())).div(saldo) : new Decimal(0);
+  else if (m.tipo === "SALIDA" && saldo.gt(0)) costo = new Decimal(a.litros.toString()).mul(costo).add(new Decimal(m.importe.toString()).abs()).div(saldo);
+  await tx.acopioCombustible.update({ where: { id: a.id }, data: { litros: saldo.toString(), costoPromedio: Decimal.max(costo, 0).toDecimalPlaces(4).toString() } });
+  await tx.movimientoAcopio.update({ where: { id: m.id }, data: { anulado: true } });
+  await auditar({ usuarioId, operacion: "ANULAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, antes: m }, tx);
+}
+
+/**
+ * Anula un movimiento: devuelve (o saca) los litros y anula la carga del equipo o el gasto del campo que generó.
+ * FB-322: una salida a una cisterna y su ingreso en la cisterna se anulan juntos (anulando cualquiera de los dos).
+ */
 export async function anularMovimientoAcopio(movId: number, usuarioId: number): Promise<R<{ acopioId: number }>> {
   const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
   if (!m || m.anulado) return { ok: false, error: "El movimiento no existe o ya está anulado" };
+  const par = m.vinculadoId ? await prisma.movimientoAcopio.findUnique({ where: { id: m.vinculadoId } }) : null;
   try {
     await prisma.$transaction(async (tx: Tx) => {
-      const a = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: m.acopioId } });
-      const saldo = new Decimal(a.litros.toString()).sub(new Decimal(m.litros.toString()));
-      if (saldo.lt(0)) throw new Error("No se puede anular: el acopio quedaría con litros negativos (ya se usaron)");
-      // Anular una salida devuelve los litros a su mismo costo; anular un ingreso los saca y recalcula el promedio
-      let costo = new Decimal(a.costoPromedio.toString());
-      if (m.tipo === "INGRESO") costo = saldo.gt(0) ? new Decimal(a.litros.toString()).mul(costo).sub(new Decimal(m.importe.toString())).div(saldo) : new Decimal(0);
-      else if (m.tipo === "SALIDA" && saldo.gt(0)) costo = new Decimal(a.litros.toString()).mul(costo).add(new Decimal(m.importe.toString()).abs()).div(saldo);
-      await tx.acopioCombustible.update({ where: { id: a.id }, data: { litros: saldo.toString(), costoPromedio: Decimal.max(costo, 0).toDecimalPlaces(4).toString() } });
-      await tx.movimientoAcopio.update({ where: { id: movId }, data: { anulado: true } });
-      await auditar({ usuarioId, operacion: "ANULAR", modulo: "combustible", registroId: `acopio-mov-${movId}`, antes: m }, tx);
+      // Primero el ingreso en la cisterna (si esos litros ya se usaron, no se puede) y después la salida
+      const orden = [m, ...(par && !par.anulado ? [par] : [])].sort((x, y) => (x.tipo === "INGRESO" ? -1 : 0) - (y.tipo === "INGRESO" ? -1 : 0));
+      for (const x of orden) await deshacerTx(tx, x, usuarioId);
     });
   } catch (e) { return { ok: false, error: (e as Error).message }; }
   if (m.cargaCombustibleId) await anularCarga(m.cargaCombustibleId, usuarioId);
