@@ -333,6 +333,18 @@ export async function cartasPorteRepetidas() {
     ) x GROUP BY clave, tipo HAVING count(*) > 1 ORDER BY clave LIMIT 50`;
 }
 
+/**
+ * FB-323: por qué un viaje ya no se puede editar (null = se puede). Se editan todos, también los finalizados, hasta que
+ * entran en una liquidación (que no esté anulada). Los anulados no se editan.
+ */
+export async function motivoNoEditable(db: Tx | typeof prisma, v: { id: number; estado: string; liquidacionId: number | null }): Promise<string | null> {
+  if (v.estado === "CANCELADO") return "El viaje está anulado: no se puede modificar";
+  const item = v.liquidacionId ? null : await db.liquidacionItem.findFirst({ where: { viajeId: v.id, liquidacion: { estado: { not: "ANULADA" } } }, select: { liquidacion: { select: { numero: true } } } });
+  const liq = v.liquidacionId ? await db.liquidacion.findUnique({ where: { id: v.liquidacionId }, select: { numero: true, estado: true } }) : item?.liquidacion ?? null;
+  if (liq && (!("estado" in liq) || liq.estado !== "ANULADA")) return `El viaje ya está en la liquidación L-${String(liq.numero).padStart(5, "0")}: no se puede modificar`;
+  return null;
+}
+
 export async function guardarViaje(entrada: EntradaViaje, id: number | null, usuarioId: number): Promise<Resultado> {
   const { datos, errores } = parsearViaje(entrada);
   if (Object.keys(errores).length) return { ok: false, errores };
@@ -340,8 +352,9 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
   return prisma.$transaction(async (tx) => {
     const actual = id ? await tx.viaje.findUnique({ where: { id } }) : null;
     if (id && !actual) return { ok: false as const, errores: { _: "Viaje inexistente" } };
-    if (actual && ESTADOS_CERRADOS.includes(actual.estado as EstadoViaje))
-      return { ok: false as const, errores: { _: "El viaje está cerrado (finalizado o cancelado): no se puede modificar" } };
+    // FB-323: también los finalizados, hasta que se liquidan
+    const noEditable = actual ? await motivoNoEditable(tx, actual) : null;
+    if (noEditable) return { ok: false as const, errores: { _: noEditable } };
     if (actual && actual.estado !== "PENDIENTE" && datos.tipoTransporte === "PROPIO" && (!datos.unidadId || !datos.choferId))
       return { ok: false as const, errores: { _: "Un viaje asignado debe tener equipo y chofer" } };
     // FB-309: un viaje creado desde una orden de carga se completa eligiendo el cliente real
@@ -388,7 +401,11 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
     if (descargado && asignado && !(datos.toneladas && Number(datos.toneladas) > 0)) return { ok: false as const, errores: { toneladas: "Para cerrar el viaje con la descarga, informá también las toneladas de origen" } };
     // El viaje de retorno queda Pendiente hasta que se informan las toneladas de origen (FB-041)
     const cargado = !datos.viajeIdaId || (!!datos.toneladas && Number(datos.toneladas) > 0);
-    const estado = asignado && cargado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
+    // FB-323: un viaje finalizado sigue finalizado al corregirlo (no vuelve a «en viaje» ni mueve el estado de los equipos)
+    const estado = actual?.estado === "FINALIZADO" ? "FINALIZADO" : asignado && cargado ? (descargado ? "FINALIZADO" : "EN_VIAJE") : "PENDIENTE";
+    // Facturado: no se puede cambiar el cliente ni lo que cambia el importe del flete (habría que corregir la factura)
+    if (actual?.facturaId && (datos.clienteId !== actual.clienteId || !importe.eq(new Decimal(actual.importe.toString()))))
+      return { ok: false as const, errores: { _: "El viaje ya está facturado: no se puede cambiar el cliente ni lo que cambia el importe del flete (toneladas o tarifa del cliente). Anulá primero la factura." } };
     if (datos.tieneRetorno === "NO" && actual?.retornoEstado === "CONFIRMADO") return { ok: false as const, errores: { tieneRetorno: "Este viaje ya tiene un viaje de retorno cargado" } };
     const retornoEstado = datos.viajeIdaId ? "NO_APLICA"
       : datos.tieneRetorno === "SI" ? (actual?.retornoEstado === "CONFIRMADO" || actual?.retornoEstado === "ANULADO" ? actual.retornoEstado : "PENDIENTE")
@@ -468,7 +485,7 @@ export async function guardarViaje(entrada: EntradaViaje, id: number | null, usu
 
     // Estado de los equipos acorde al viaje (FB-172: también cuando se cargan las toneladas de origen → «Cargado»)
     const nombreEq = estadoEquipoDeViaje(estado, viaje.toneladas);
-    if (nombreEq && (!actual || !mismoEquipo || actual.estado !== estado || estadoEquipoDeViaje(actual.estado, actual.toneladas) !== nombreEq)) {
+    if (nombreEq && actual?.estado !== "FINALIZADO" && (!actual || !mismoEquipo || actual.estado !== estado || estadoEquipoDeViaje(actual.estado, actual.toneladas) !== nombreEq)) {
       for (const eq of [viaje.camionId, viaje.acopladoId]) {
         // Al terminar la ida, el equipo no queda Disponible si sigue en su viaje de retorno (FB-039)
         if (eq && (nombreEq !== "Disponible" || !(await enOtroViajeActivo(tx, eq, viaje.id)))) await sincronizarEstadoEquipo(tx, eq, nombreEq, `Viaje ${numeroViaje(viaje.numero)}: ${infoEstado(estado).nombre}`, usuarioId);

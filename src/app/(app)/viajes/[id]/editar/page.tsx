@@ -2,7 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { opcionesViaje } from "@/lib/viajes/consultas";
-import { ESTADOS_CERRADOS, numeroViaje, type EstadoViaje } from "@/lib/viajes/calculos";
+import { numeroViaje } from "@/lib/viajes/calculos";
+import { motivoNoEditable } from "@/lib/viajes/servicio";
 import { fechaInput } from "@/lib/formato";
 import { Aviso, Encabezado } from "@/components/ui";
 import { FormViaje } from "../../FormViaje";
@@ -14,7 +15,7 @@ export default async function EditarViaje({ params }: { params: Promise<{ id: st
   const id = Number((await params).id);
   const v = Number.isInteger(id) ? await prisma.viaje.findUnique({ where: { id },  }) : null;
   if (!v) notFound();
-  if (ESTADOS_CERRADOS.includes(v.estado as EstadoViaje)) redirect(`/viajes/${id}`);
+  if (await motivoNoEditable(prisma, v)) redirect(`/viajes/${id}`); // FB-323: también finalizados, hasta la liquidación
   const opciones = await opcionesViaje();
   // Mantener seleccionables el camión/acoplado/chofer actuales aunque hoy estén ocupados o inactivos.
   const s = (n: number | null | undefined) => (n == null ? "" : String(n));
