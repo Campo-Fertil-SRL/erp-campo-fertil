@@ -12,12 +12,12 @@ describe("FB-317: campos con el cereal cultivado (orden de carga)", () => {
     const [a, b, c] = [await prisma.campo.create({ data: { nombre: "A" } }), await prisma.campo.create({ data: { nombre: "B" } }), await prisma.campo.create({ data: { nombre: "C" } })];
     const lote = async (campoId: number) => prisma.lote.create({ data: { campoId, nombre: `L${campoId}`, superficie: "100" } });
     const [la, lb, lc] = [await lote(a.id), await lote(b.id), await lote(c.id)];
-    const soja = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Soja" } });
-    const maiz = await prisma.cultivo.findUniqueOrThrow({ where: { nombre: "Maíz" } });
-    await prisma.cultivo.update({ where: { id: maiz.id }, data: { productoCargaId: null } }); // se vincula por nombre
-    const pSoja = await prisma.productoCarga.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });
-    const pMaiz = await prisma.productoCarga.upsert({ where: { nombre: "Maiz" }, update: {}, create: { nombre: "Maiz" } });
-    await prisma.cultivo.update({ where: { id: soja.id }, data: { productoCargaId: pSoja.id } });
+    // Cultivos propios de la prueba (no se tocan los del sistema): uno vinculado por producto y otro por nombre
+    const pA = await prisma.productoCarga.upsert({ where: { nombre: "Cereal FB317 A" }, update: {}, create: { nombre: "Cereal FB317 A" } });
+    const pB = await prisma.productoCarga.upsert({ where: { nombre: "Cereal FB317 Ñandú" }, update: {}, create: { nombre: "Cereal FB317 Ñandú" } });
+    const soja = await prisma.cultivo.upsert({ where: { nombre: "Cultivo FB317 A" }, update: { productoCargaId: pA.id }, create: { nombre: "Cultivo FB317 A", productoCargaId: pA.id } });
+    const maiz = await prisma.cultivo.upsert({ where: { nombre: "cereal fb317 ñandu" }, update: { productoCargaId: null }, create: { nombre: "cereal fb317 ñandu" } });
+    const [pSoja, pMaiz] = [pA, pB];
     let k = 0;
     const s = (loteId: number, cultivoId: number, estado: string, campaniaId = abierta.id) => prisma.siembra.create({ data: { nombre: `S${++k}`, campaniaId, loteId, cultivoId, estado, superficieSembrada: "100" } as never });
     await s(la.id, soja.id, "SEMBRADA");
