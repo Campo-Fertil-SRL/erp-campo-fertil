@@ -1,4 +1,5 @@
 "use server";
+import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { pesos } from "@/lib/formato";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -78,6 +79,8 @@ export async function estadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso(PERMISO_ESTADO[nuevo] ?? "liquidaciones.editar");
   let msg = "Estado actualizado.";
   try {
+    const errCuenta = await errorCuentasFormulario(u, f); // FB-319
+    if (errCuenta) throw new Error(errCuenta);
     await cambiarEstadoLiquidacion(id, nuevo, u.id, { observacion: String(f.get("observacion") ?? "") || null, fechaPago: fechaDe(String(f.get("fechaPago") ?? "")), medioPago: String(f.get("medioPago") ?? "") || null, cuentaId: Number(f.get("cuentaId")) || null });
   } catch (e) {
     msg = `Error: ${(e as Error).message}`;

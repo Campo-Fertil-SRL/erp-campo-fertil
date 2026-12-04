@@ -34,7 +34,7 @@ export default async function Dashboard() {
   const [serie, tr, fin, agro, alertas, ocs, aComprar] = await Promise.all([
     verRent ? serieMensual(12) : null,
     verTr ? indicadoresTransporte() : null,
-    verFin ? indicadoresFinanzas() : null,
+    verFin ? indicadoresFinanzas(u) : null,
     verAgro ? indicadoresAgro() : null,
     obtenerAlertas(u),
     puede("compras.ver") ? prisma.ordenCompra.groupBy({ by: ["estado"], _count: true }) : null,

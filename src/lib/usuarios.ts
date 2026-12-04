@@ -139,3 +139,17 @@ export async function guardarSeccionesUsuario(usuarioId: number, habilitadas: st
   }
   return guardarPermisosUsuario(usuarioId, [...efectivos].filter(permisoHabilitado), actorId);
 }
+
+/**
+ * FB-319: cajas y bancos que ve el usuario. «todas» (o ninguna tildada) = ve todas, como hasta ahora; si no, solo las
+ * elegidas. El Administrador ve siempre todas.
+ */
+export async function guardarCuentasUsuario(id: number, todas: boolean, cuentaIds: number[], actorId: number) {
+  const u = await prisma.usuario.findUnique({ where: { id }, include: { rol: true } });
+  if (!u) throw new Error("Usuario inexistente");
+  if (u.rol.codigo === "ADMINISTRADOR") throw new Error("El Administrador ve siempre todas las cajas y bancos");
+  const validas = todas ? [] : (await prisma.cuentaTesoreria.findMany({ where: { id: { in: cuentaIds } }, select: { id: true } })).map((c) => c.id).sort((a, b) => a - b);
+  if (!todas && !validas.length) throw new Error("Elegí al menos una caja o banco, o marcá «Todas»");
+  await prisma.usuario.update({ where: { id }, data: { cuentasTesoreria: validas } });
+  await auditar({ usuarioId: actorId, operacion: "EDITAR", modulo: "usuarios", registroId: id, antes: { cuentasTesoreria: u.cuentasTesoreria }, despues: { cuentasTesoreria: validas } });
+}

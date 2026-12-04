@@ -13,6 +13,7 @@ import { registrarComprobanteProveedor, anularComprobanteProveedor, registrarPag
 import { viajePorCtg } from "@/lib/viajes/porCtg";
 import { transferirEntreCuentas, registrarMovimientoDirecto, anularMovimiento, egresoCajaImputado, asociarAdelantosCaja } from "@/lib/finanzas/tesoreria";
 import type { ImputacionEntrada, MedioEntrada } from "@/lib/finanzas/comun";
+import { errorCuentasFormulario, puedeVerCuenta } from "@/lib/finanzas/accesoCuentas";
 
 export type EstadoFin = { errores?: Record<string, string>; mensaje?: string; ok?: boolean } | undefined;
 
@@ -28,9 +29,11 @@ function leerImputaciones(f: FormData): ImputacionEntrada[] {
   const c = todos(f, "impComprobante"), imp = todos(f, "impImporte");
   return c.map((comprobanteId, i) => ({ comprobanteId, importe: imp[i] ?? "" })).filter((x) => x.importe);
 }
-async function intentar<T>(permiso: string | string[], fn: (usuarioId: number) => Promise<T>): Promise<T | EstadoFin> {
+async function intentar<T>(permiso: string | string[], fn: (usuarioId: number) => Promise<T>, f?: FormData): Promise<T | EstadoFin> {
   let u;
   try { u = await requerirPermiso(permiso); } catch (e) { return { mensaje: (e as Error).message }; }
+  // FB-319: las cajas y bancos del formulario tienen que estar habilitados para el usuario
+  if (f) { const err = await errorCuentasFormulario(u, f); if (err) return { mensaje: err }; }
   return fn(u.id);
 }
 /** Normaliza el resultado de anular/imputar: error del servicio, falta de permiso o éxito. */
@@ -76,7 +79,7 @@ export async function anularComprobanteClienteAccion(id: number, _p: EstadoFin, 
 }
 
 export async function registrarCobranzaAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("cobranzas.crear", (uid) => registrarCobranza({ fecha: g(f, "fecha"), clienteId: g(f, "clienteId"), observaciones: g(f, "observaciones"), medios: leerMedios(f), imputaciones: leerImputaciones(f) }, uid));
+  const r = await intentar("cobranzas.crear", (uid) => registrarCobranza({ fecha: g(f, "fecha"), clienteId: g(f, "clienteId"), observaciones: g(f, "observaciones"), medios: leerMedios(f), imputaciones: leerImputaciones(f) }, uid), f);
   if (!r || !("ok" in r) || !r.ok) return r && "errores" in r && r.errores ? { errores: r.errores, mensaje: Object.values(r.errores)[0] } : (r as EstadoFin);
   revalidatePath("/cobranzas");
   redirect(`/cobranzas/${(r as { id: number }).id}?ok=1`);
@@ -124,7 +127,7 @@ export async function anularComprobanteProveedorAccion(id: number, _p: EstadoFin
 }
 
 export async function registrarPagoAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("pagos.crear", (uid) => registrarPago({ fecha: g(f, "fecha"), proveedorId: g(f, "proveedorId"), observaciones: g(f, "observaciones"), medios: leerMedios(f), imputaciones: leerImputaciones(f) }, uid));
+  const r = await intentar("pagos.crear", (uid) => registrarPago({ fecha: g(f, "fecha"), proveedorId: g(f, "proveedorId"), observaciones: g(f, "observaciones"), medios: leerMedios(f), imputaciones: leerImputaciones(f) }, uid), f);
   if (!r || !("ok" in r) || !r.ok) return r && "errores" in r && r.errores ? { errores: r.errores, mensaje: Object.values(r.errores)[0] } : (r as EstadoFin);
   revalidatePath("/pagos");
   redirect(`/pagos/${(r as { id: number }).id}?ok=1`);
@@ -145,13 +148,13 @@ export async function imputarPagoAccion(id: number, _p: EstadoFin, f: FormData):
 // ───── Caja y bancos ─────
 
 export async function transferenciaTesoreriaAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("tesoreria.crear", (uid) => transferirEntreCuentas({ fecha: g(f, "fecha"), desdeId: g(f, "desdeId"), haciaId: g(f, "haciaId"), importe: g(f, "importe"), descripcion: g(f, "descripcion") }, uid));
+  const r = await intentar("tesoreria.crear", (uid) => transferirEntreCuentas({ fecha: g(f, "fecha"), desdeId: g(f, "desdeId"), haciaId: g(f, "haciaId"), importe: g(f, "importe"), descripcion: g(f, "descripcion") }, uid), f);
   revalidatePath("/tesoreria");
   return simple(r, "Transferencia registrada.");
 }
 
 export async function movimientoDirectoAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("tesoreria.crear", (uid) => registrarMovimientoDirecto({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), tipo: g(f, "tipo"), categoria: g(f, "categoria"), importe: g(f, "importe"), descripcion: g(f, "descripcion"), referencia: g(f, "referencia"), centroCosto: g(f, "centroCosto") }, uid));
+  const r = await intentar("tesoreria.crear", (uid) => registrarMovimientoDirecto({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), tipo: g(f, "tipo"), categoria: g(f, "categoria"), importe: g(f, "importe"), descripcion: g(f, "descripcion"), referencia: g(f, "referencia"), centroCosto: g(f, "centroCosto") }, uid), f);
   revalidatePath("/tesoreria");
   return simple(r, g(f, "tipo") === "GASTO" ? "Gasto registrado." : "Ingreso registrado.");
 }
@@ -162,7 +165,7 @@ export async function egresoCajaAccion(_p: EstadoFin, f: FormData): Promise<Esta
   const r = await intentar(["tesoreria.crear"], async (uid) => {
     await requerirPermiso(destino === "ADELANTO" ? "adelantos.crear" : "gastos_flota.crear");
     return egresoCajaImputado({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), destino, importe: g(f, "importe"), descripcion: g(f, "descripcion"), choferId: g(f, "choferId"), equipoId: g(f, "equipoId"), categoriaGastoId: g(f, "categoriaGastoId"), proveedorId: g(f, "proveedorId"), numeroFactura: g(f, "numeroFactura"), referencia: g(f, "referencia"), ctg: g(f, "ctg"), tipoGasto: g(f, "tipoGasto") }, uid);
-  }).catch((e) => ({ mensaje: (e as Error).message }));
+  }, f).catch((e) => ({ mensaje: (e as Error).message }));
   revalidatePath("/tesoreria"); revalidatePath("/adelantos"); revalidatePath("/gastos-flota");
   return simple(r, destino === "ADELANTO" ? "Adelanto registrado y descontado de la caja." : "Gasto registrado (gasto del equipo) y descontado de la caja.");
 }
@@ -176,14 +179,20 @@ export async function viajePorCtgAccion(ctg: string) {
 /** FB-283: asociar a la caja adelantos ya cargados (solo Administrador: tesoreria.configurar). */
 export async function asociarAdelantosAccion(_p: EstadoFin, f: FormData): Promise<EstadoFin> {
   const ids = f.getAll("adelantoId").map((x) => Number(x));
-  const r = await intentar("tesoreria.configurar", (uid) => asociarAdelantosCaja(Number(g(f, "cuentaId")), ids, uid));
+  const r = await intentar("tesoreria.configurar", (uid) => asociarAdelantosCaja(Number(g(f, "cuentaId")), ids, uid), f);
   revalidatePath("/tesoreria");
   const x = r as { ok?: boolean; cantidad?: number };
   return simple(r, `${x.cantidad ?? 0} adelanto${x.cantidad === 1 ? "" : "s"} asociado${x.cantidad === 1 ? "" : "s"} a la caja.`);
 }
 
 export async function anularMovimientoAccion(id: number, _p: EstadoFin, f: FormData): Promise<EstadoFin> {
-  const r = await intentar("tesoreria.anular", (uid) => anularMovimiento(id, g(f, "motivo"), uid));
+  // FB-319: solo movimientos de una caja / banco habilitado
+  const mov = await prisma.movimientoTesoreria.findUnique({ where: { id }, select: { cuentaId: true } });
+  const r = await intentar("tesoreria.anular", async (uid) => {
+    const yo = await requerirPermiso("tesoreria.anular");
+    if (mov && !puedeVerCuenta(yo, mov.cuentaId)) return { error: "No tenés habilitada esa caja o banco" };
+    return anularMovimiento(id, g(f, "motivo"), uid);
+  });
   revalidatePath("/tesoreria");
   return simple(r, "Movimiento anulado.");
 }

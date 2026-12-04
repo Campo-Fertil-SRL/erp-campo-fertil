@@ -8,9 +8,9 @@ import { datosClienteAccion, registrarCobranzaAccion } from "../../finanzas-acci
 export const metadata = { title: "Nueva cobranza" };
 
 export default async function NuevaCobranza({ searchParams }: { searchParams: Promise<{ cliente?: string }> }) {
-  await requerirPermisoPagina("cobranzas.crear");
+  const u = await requerirPermisoPagina("cobranzas.crear");
   const sp = await searchParams;
-  const [clientes, cuentas] = await Promise.all([prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }), opcionesCuentas()]);
+  const [clientes, cuentas] = await Promise.all([prisma.cliente.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }), opcionesCuentas(u)]);
   return (
     <>
       <Encabezado titulo="Nueva cobranza" subtitulo="El importe es la suma de los medios; lo que no se imputa queda a cuenta del cliente" volver="/cobranzas" />

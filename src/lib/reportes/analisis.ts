@@ -22,7 +22,7 @@ import { camposGanaderosEn, hoyAr } from "../agro/partesHacienda";
 import { evolucionStock } from "../agro/stockHacienda";
 import { CATEGORIAS_HACIENDA } from "../agro/haciendaCategorias";
 
-type U = { permisos: string[]; nombre?: string };
+type U = { permisos: string[]; nombre?: string; cuentas?: number[] | null };
 export interface ParamsAnalisis { desde: string; hasta: string; ciclo: string } // meses AAAA-MM y campaña AAAA/AAAA
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -143,7 +143,7 @@ export async function armarAnalisis(u: U, p: ParamsAnalisis, hoy = new Date()): 
     // ── Finanzas ──
     { nombre: "Caja y bancos", titulo: "Saldos de caja y bancos", permisos: ["tesoreria.ver"],
       armar: async () => {
-        const ss = await saldosCuentas();
+        const ss = await saldosCuentas(false, u); // FB-319: solo sus cajas
         const filas: ValorCelda[][] = ss.map(({ cuenta, saldo }) => [TIPOS_CUENTA[cuenta.tipo] ?? cuenta.tipo, cuenta.nombre, cuenta.banco ?? "", num(saldo)]);
         filas.push(["Total", "", "", Math.round(ss.reduce((a, s) => a + Number(s.saldo), 0) * 100) / 100]);
         return hojaSimple("Caja y bancos", ["Tipo", "Cuenta", "Banco", "Saldo $"], filas, [`Saldos al ${hoy.toISOString().slice(0, 10)}.`], [10, 28, 20, 16]);

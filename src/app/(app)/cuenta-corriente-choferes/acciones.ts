@@ -1,4 +1,5 @@
 "use server";
+import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
@@ -50,6 +51,8 @@ export async function pagarAccion(choferId: number, f: FormData) {
   try {
     const fecha = fechaDe(String(f.get("fecha") ?? ""));
     if (!fecha) throw new Error("Fecha inválida");
+    const errCuenta = await errorCuentasFormulario(u, f); // FB-319
+    if (errCuenta) throw new Error(errCuenta);
     id = await crearPagoChofer({
       choferId, fecha, medio: String(f.get("medio") ?? ""), cuentaId: Number(f.get("cuentaId")) || null, observaciones: String(f.get("observaciones") ?? ""),
       montoPagado: String(f.get("montoPagado") ?? "") || null,

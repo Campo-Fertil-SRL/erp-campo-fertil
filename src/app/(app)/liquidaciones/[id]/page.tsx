@@ -34,7 +34,7 @@ export default async function DetalleLiquidacion({ params, searchParams }: { par
   const ctg = new Map((await prisma.viaje.findMany({ where: { id: { in: viajes.map((i) => i.viajeId).filter((x): x is number => !!x) } }, select: { id: true, cartaPorte: true, aforo: true, toneladasAforo: true, toneladasDestino: true } })).map((v) => [v.id, v]));
   const descarga = (viajeId: number | null) => { const v = viajeId ? ctg.get(viajeId) : null; return v ? toneladasDescarga(v) : { t: null, aforo: false }; }; // FB-318
   const otros = l.items.filter((i) => i.tipo !== "VIAJE");
-  const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
+  const cuentas = tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas(u) : [];
   const siguientes = (["REVISADA", "BORRADOR", "APROBADA", "ANULADA"] as const).filter((e) => puedePasar(l.estado, e) && tienePermiso(u, BOTON[e].permiso));
   return (
     <>

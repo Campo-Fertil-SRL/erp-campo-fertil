@@ -75,11 +75,11 @@ export async function indicadoresTransporte() {
 }
 
 /** Indicadores de finanzas: a cobrar/pagar, caja y bancos, cobranzas y pagos del mes (con el mes anterior). */
-export async function indicadoresFinanzas() {
+export async function indicadoresFinanzas(u?: { cuentas?: number[] | null }) {
   const hoy = hoyUtc();
   const ini = inicioMes(hoy), iniAnt = inicioMes(hoy, -1), finAnt = finMes(hoy, -1);
   const [cobrar, pagar, cuentas, cobMes, cobAnt, pagMes, pagAnt] = await Promise.all([
-    pendientesVenta({}), pendientesCompra({}), saldosCuentas(),
+    pendientesVenta({}), pendientesCompra({}), saldosCuentas(false, u), // FB-319: solo sus cajas
     prisma.cobranza.aggregate({ where: { anulada: false, fecha: { gte: ini, lte: hoy } }, _sum: { importe: true } }),
     prisma.cobranza.aggregate({ where: { anulada: false, fecha: { gte: iniAnt, lte: finAnt } }, _sum: { importe: true } }),
     prisma.pago.aggregate({ where: { anulado: false, fecha: { gte: ini, lte: hoy } }, _sum: { importe: true } }),

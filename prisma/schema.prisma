@@ -26,6 +26,8 @@ model Usuario {
   intentosFallidos Int       @default(0) @map("intentos_fallidos")
   bloqueadoHasta   DateTime? @map("bloqueado_hasta")
   ultimoAcceso     DateTime? @map("ultimo_acceso")
+  /// FB-319: cajas y bancos que ve (ids de cuentas de tesorería); vacío = todas
+  cuentasTesoreria Int[]     @default([]) @map("cuentas_tesoreria")
   creadoEn         DateTime  @default(now()) @map("creado_en")
   actualizadoEn    DateTime  @updatedAt @map("actualizado_en")
 

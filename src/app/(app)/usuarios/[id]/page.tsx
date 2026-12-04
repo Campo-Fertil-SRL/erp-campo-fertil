@@ -7,7 +7,8 @@ import { Aviso, Encabezado } from "@/components/ui";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { MatrizPermisos } from "@/components/MatrizPermisos";
 import { FormUsuario } from "../FormUsuario";
-import { guardarUsuario, guardarPermisosUsuarioAccion, guardarSeccionesUsuarioAccion } from "../acciones";
+import { guardarUsuario, guardarPermisosUsuarioAccion, guardarSeccionesUsuarioAccion, guardarCuentasUsuarioAccion } from "../acciones";
+import { TIPOS_CUENTA } from "@/lib/finanzas/calculos";
 import { seccionesUsuario } from "@/lib/usuarios";
 
 export default async function EditarUsuario({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
@@ -23,6 +24,8 @@ export default async function EditarUsuario({ params, searchParams }: { params: 
   const efectivos = permisosEfectivos(x.rol.codigo, delRol, x.permisosPropios.map((p) => ({ codigo: p.permiso.codigo, tipo: p.tipo })));
   const esAdmin = x.rol.codigo === "ADMINISTRADOR";
   const esUnoMismo = x.id === u.id;
+  const cuentasTes = await prisma.cuentaTesoreria.findMany({ orderBy: [{ activo: "desc" }, { tipo: "asc" }, { nombre: "asc" }], select: { id: true, nombre: true, tipo: true, activo: true } });
+  const algunas = x.cuentasTesoreria.length > 0;
   return (
     <>
       <Encabezado titulo={x.nombre} subtitulo={`${x.email} · rol ${x.rol.nombre}`} volver="/usuarios" />
@@ -46,6 +49,34 @@ export default async function EditarUsuario({ params, searchParams }: { params: 
                 ))}
               </div>
               <button className="btn-primario mt-3">Guardar secciones</button>
+            </form>
+          )}
+      </section>
+
+      {/* FB-319: cajas y bancos que ve */}
+      <section id="cajas" className="mt-6">
+        <h2 className="mb-1 text-lg font-semibold">Cajas y bancos que ve</h2>
+        <p className="mb-3 text-sm text-gray-600">En Tesorería, cobranzas, pagos y el tablero solo ve (y puede usar) las cajas y bancos habilitados. Lo que puede hacer con ellos lo deciden sus permisos.</p>
+        {ok === "cajas" && <Aviso>Cajas y bancos del usuario guardados.</Aviso>}
+        {ok.startsWith("error-cajas:") && <Aviso tipo="error">{decodeURIComponent(ok.slice(12))}</Aviso>}
+        {esAdmin ? <Aviso tipo="info">Es Administrador: ve siempre todas las cajas y bancos.</Aviso>
+          : cuentasTes.length === 0 ? <Aviso tipo="info">Todavía no hay cajas ni bancos cargados.</Aviso>
+          : (
+            <form action={guardarCuentasUsuarioAccion.bind(null, id)} className="tarjeta space-y-3 p-4">
+              <div className="flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-2"><input type="radio" name="modo" value="TODAS" defaultChecked={!algunas} className="accent-marca-600" /> <b>Todas</b> (incluye las que se creen después)</label>
+                <label className="flex items-center gap-2"><input type="radio" name="modo" value="ALGUNAS" defaultChecked={algunas} className="accent-marca-600" /> <b>Solo las tildadas</b></label>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {cuentasTes.map((c) => (
+                  <label key={c.id} className="flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm">
+                    <input type="checkbox" name="cuenta" value={c.id} defaultChecked={x.cuentasTesoreria.includes(c.id)} className="h-4 w-4 accent-marca-600" />
+                    <span className="font-medium">{c.nombre}</span>
+                    <span className="ml-auto text-xs text-gray-500">{TIPOS_CUENTA[c.tipo] ?? c.tipo}{c.activo ? "" : " · inactiva"}</span>
+                  </label>
+                ))}
+              </div>
+              <button className="btn-primario">Guardar cajas y bancos</button>
             </form>
           )}
       </section>

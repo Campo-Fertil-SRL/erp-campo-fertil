@@ -8,9 +8,9 @@ import { datosProveedorAccion, registrarPagoAccion } from "../../finanzas-accion
 export const metadata = { title: "Nuevo pago" };
 
 export default async function NuevoPago({ searchParams }: { searchParams: Promise<{ proveedor?: string }> }) {
-  await requerirPermisoPagina("pagos.crear");
+  const u = await requerirPermisoPagina("pagos.crear");
   const sp = await searchParams;
-  const [proveedores, cuentas] = await Promise.all([prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }), opcionesCuentas()]);
+  const [proveedores, cuentas] = await Promise.all([prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }), opcionesCuentas(u)]);
   return (
     <>
       <Encabezado titulo="Nuevo pago a proveedor" subtitulo="El importe es la suma de los medios (las retenciones practicadas no salen de ninguna cuenta); lo no imputado queda como anticipo" volver="/pagos" />

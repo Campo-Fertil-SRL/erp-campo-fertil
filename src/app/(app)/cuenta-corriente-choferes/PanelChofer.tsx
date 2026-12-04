@@ -42,7 +42,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   const verId = Number(ver?.slice(1));
   const adelanto = ver?.startsWith("a") && verId ? await prisma.adelantoChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true, liquidacion: true } }) : null;
   const ajuste = ver?.startsWith("j") && verId ? await prisma.ajusteChofer.findFirst({ where: { id: verId, choferId }, include: { pago: true } }) : null;
-  const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas() : [];
+  const cuentas = accion === "pago" && tienePermiso(u, "tesoreria.ver") ? await opcionesCuentas(u) : [];
   const base = (extra: Record<string, string | undefined>) => `/cuenta-corriente-choferes?${new URLSearchParams(Object.entries({ chofer: String(choferId), desde: sDesde, hasta: sHasta, mostrar: todo ? "todo" : undefined, ...extra }).filter((e): e is [string, string] => !!e[1])).toString()}`;
   const qsPdf = new URLSearchParams(Object.entries({ desde: sDesde ?? "", hasta: sHasta ?? "", mostrar: todo ? "todo" : "" }).filter(([, v]) => v)).toString();
   const items = [
