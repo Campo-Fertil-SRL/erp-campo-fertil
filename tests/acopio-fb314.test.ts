@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ajusteAcopio, anularMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 import { adminId, limpiar } from "./helpers";
 
 describe("FB-314: acopio de combustible", () => {
@@ -82,5 +82,15 @@ describe("FB-314: acopio de combustible", () => {
     expect((await prisma.movimientoAcopio.findUniqueOrThrow({ where: { id: sal.id } })).anulado).toBe(true);
     const [tq2, ci2] = [await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: t.id } }), await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: c.id } })];
     expect([Number(tq2.litros), Number(ci2.litros)]).toEqual([1000, 0]);
+  });
+
+  it("FB-339: se borra solo si no tiene movimientos; tanque ↔ cisterna", async () => {
+    const t = await crearAcopio({ nombre: "Vacío" }, actor); if (!t.ok) throw new Error(t.error);
+    const c = await crearAcopio({ nombre: "Con litros" }, actor); if (!c.ok) throw new Error(c.error);
+    await ingresoAcopio(c.id, { fecha: "2026-12-01", litros: "10", precioLitro: "1000" }, actor);
+    expect(await cambiarTipoAcopio(t.id, actor)).toEqual({ ok: true, tipo: "CISTERNA" });
+    expect(await borrarAcopio(c.id, actor)).toMatchObject({ ok: false, error: /movimientos/ });
+    expect(await borrarAcopio(t.id, actor)).toEqual({ ok: true });
+    expect(await prisma.acopioCombustible.count()).toBe(1);
   });
 });

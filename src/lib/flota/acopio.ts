@@ -172,3 +172,24 @@ export async function anularMovimientoAcopio(movId: number, usuarioId: number): 
   if (m.gastoAgricolaId) await anularGastoAgricola(m.gastoAgricolaId, usuarioId);
   return { ok: true, acopioId: m.acopioId };
 }
+
+/** FB-339: borrar un acopio o cisterna que no tiene ningún movimiento (si tiene, no se puede: se deja inactivo). */
+export async function borrarAcopio(acopioId: number, usuarioId: number): Promise<R> {
+  const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId }, include: { _count: { select: { movimientos: true } } } });
+  if (!a) return { ok: false, error: "El acopio no existe" };
+  if (a._count.movimientos > 0 || Number(a.litros) !== 0) return { ok: false, error: "No se puede borrar: tiene movimientos" };
+  if (await prisma.movimientoAcopio.findFirst({ where: { cisternaId: acopioId } })) return { ok: false, error: "No se puede borrar: recibió combustible de otro acopio" };
+  await prisma.acopioCombustible.delete({ where: { id: acopioId } });
+  await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "combustible", registroId: `acopio-${acopioId}`, antes: a });
+  return { ok: true };
+}
+
+/** FB-339: pasar un acopio de tanque a cisterna o al revés (no cambia sus litros ni sus movimientos). */
+export async function cambiarTipoAcopio(acopioId: number, usuarioId: number): Promise<R<{ tipo: string }>> {
+  const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
+  if (!a) return { ok: false, error: "El acopio no existe" };
+  const tipo = a.tipo === "CISTERNA" ? "TANQUE" : "CISTERNA";
+  await prisma.acopioCombustible.update({ where: { id: acopioId }, data: { tipo } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-${acopioId}`, antes: { tipo: a.tipo }, despues: { tipo } });
+  return { ok: true, tipo };
+}

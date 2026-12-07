@@ -2,7 +2,7 @@
 // FB-314: acciones del acopio de combustible.
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ajusteAcopio, anularMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -40,4 +40,19 @@ export async function anularMovimientoAcopioAccion(id: number) {
   revalidatePath(`/flota/acopios/${r.acopioId}`);
   revalidatePath("/flota/acopios");
   revalidatePath("/flota/combustible");
+}
+
+/** FB-339: borrar un acopio sin movimientos. */
+export async function borrarAcopioAccion(id: number) {
+  const u = await requerirPermiso("combustible.anular");
+  const r = await borrarAcopio(id, u.id);
+  if (!r.ok) throw new Error(r.error);
+  revalidatePath("/flota/acopios");
+}
+/** FB-339: tanque ↔ cisterna. */
+export async function cambiarTipoAcopioAccion(id: number) {
+  const u = await requerirPermiso("combustible.crear");
+  const r = await cambiarTipoAcopio(id, u.id);
+  if (!r.ok) throw new Error(r.error);
+  revalidatePath("/flota/acopios");
 }

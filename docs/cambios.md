@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.81.0 — Consumo de combustible separado por equipos y movilidades (2026-12-07)
+## v0.81.0 — Consumo por equipos y movilidades, borrar y corregir en el acopio (2026-12-07)
+- **Borrar un acopio vacío y tanque ↔ cisterna** (FB-339): en Acopio de combustible, un tanque o cisterna **sin ningún movimiento** tiene el botón **Borrar** (pide confirmación). Y cada uno tiene **«Pasar a cisterna» / «Pasar a tanque»**, por si se creó con el tipo equivocado (no cambia sus litros ni sus movimientos).
 - **Consumo por equipo separado** (FB-338): en **Combustible**, el cuadro «Consumo por equipo» se muestra en dos partes: **Equipos (tractores y maquinaria)** y **Movilidades**, cada una con su total de cargas, litros y gasto. En las movilidades se ve debajo del dominio la descripción y el responsable.
 
 ## v0.80.0 — Borrar el stock de insumos y responsables de movilidades en el acopio (2026-12-07)
