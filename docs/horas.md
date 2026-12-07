@@ -460,6 +460,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-07 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-331 filtros y lotes en Stock; FB-332 menú sin Artículos |
 | 2026-12-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-333 stock solo con existencia; FB-334 entrega a un tercero |
 | 2026-12-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-335 borrar cargas de combustible importadas |
+| 2026-12-07 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.79.0 (merge PR #96) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
