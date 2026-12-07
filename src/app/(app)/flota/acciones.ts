@@ -1,8 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { obtenerUsuario, requerirPermiso, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { anularCarga, crearCarga } from "@/lib/flota/combustible";
+import { anularCarga, borrarCargasImportadas, crearCarga } from "@/lib/flota/combustible";
 import { anularMantenimiento, crearMantenimiento } from "@/lib/flota/mantenimiento";
 import { altaCubiertas, cambiarEstadoCubierta, instalarCubierta, retirarCubierta } from "@/lib/flota/cubiertas";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
@@ -134,4 +135,16 @@ export async function quitarDocumentoAccion(documentoId: number, ruta: string) {
   const u = await requerirPermiso("documentacion.anular");
   await cambiarActivo(obtenerEntidad("documentos")!, documentoId, false, u.id);
   revalidatePath(ruta);
+}
+
+/** FB-335: borrar definitivamente las cargas importadas (solo Administrador; se confirma escribiendo la cantidad). */
+export async function borrarCargasImportadasAccion(f: FormData) {
+  const u = await requerirPermiso("combustible.importar");
+  const volver = (m: string) => redirect(`/flota/combustible?borrado=${encodeURIComponent(m)}#borrar-importadas`);
+  if (u.rolCodigo !== "ADMINISTRADOR") return volver("Error: solo un administrador puede borrar cargas");
+  const esperadas = Number(t(f, "esperadas"));
+  if (!Number.isInteger(esperadas) || t(f, "confirmacion") !== String(esperadas)) return volver("Error: para confirmar, escribí la cantidad de cargas a borrar");
+  const r = await borrarCargasImportadas({ desde: fecha(t(f, "bdesde")), hasta: fecha(t(f, "bhasta")) }, esperadas, u.id);
+  revalidatePath("/flota/combustible");
+  return volver(r.ok ? `Se borraron ${r.borradas} cargas importadas. Ya podés volver a importarlas.` : `Error: ${r.error}`);
 }
