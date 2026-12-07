@@ -1,6 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { crearAcopioAccion, movimientoAcopioAccion } from "./acciones";
+import { useRouter } from "next/navigation";
 import { Aviso } from "@/components/ui";
 
 type Op = { valor: string; etiqueta: string };
@@ -29,24 +30,35 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
-export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: number; opciones: OpcionesAcopio; costo: number }) {
+export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
   const [estado, enviar, pendiente] = useActionState(movimientoAcopioAccion, undefined);
   const ref = useRef<HTMLFormElement>(null);
-  const [tipo, setTipo] = useState("SALIDA");
-  const [destino, setDestino] = useState("EQUIPO");
+  const router = useRouter();
+  const cv = corrige?.valores ?? {};
+  const [tipo, setTipo] = useState(corrige?.tipo ?? "SALIDA");
+  const [destino, setDestino] = useState(cv.destino || "EQUIPO");
   // FB-327: al elegir el chofer se propone su equipo / movilidad (se puede cambiar)
-  const [chofer, setChofer] = useState(""), [equipo, setEquipo] = useState("");
+  const respIni = cv.responsable ? opciones.responsables.findIndex((r) => r.nombre === cv.responsable && r.equipo === cv.equipoId) : -1;
+  const [chofer, setChofer] = useState(cv.choferId ? `c:${cv.choferId}` : respIni >= 0 ? `r:${respIni}` : ""), [equipo, setEquipo] = useState(cv.equipoId ?? "");
   // Al registrar, el formulario se vuelve a armar vacío (sin perder qué movimiento y destino se estaban cargando)
   const [vuelta, setVuelta] = useState(0);
-  useEffect(() => { if (estado?.ok) { setVuelta((n) => n + 1); setChofer(""); setEquipo(""); } }, [estado]);
-  const v = estado?.ok ? {} : estado?.valores ?? {};
+  useEffect(() => {
+    if (!estado?.ok) return;
+    if (corrige) { router.replace(`/flota/acopios/${acopioId}?corregido=1`); return; } // FB-340: sale del modo corrección
+    setVuelta((n) => n + 1); setChofer(""); setEquipo("");
+  }, [estado, corrige, router, acopioId]);
+  const v = estado?.ok ? {} : estado?.valores ?? cv;
   const hoy = new Date().toISOString().slice(0, 10);
   return (
     <form key={vuelta} ref={ref} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => enviar(d)); }} className="tarjeta space-y-3 p-4">
       <input type="hidden" name="acopioId" value={acopioId} />
       <input type="hidden" name="tipo" value={tipo} />
+      {corrige && <>
+        <input type="hidden" name="corrigeId" value={corrige.id} />
+        <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900">Corrigiendo {corrige.tipo === "INGRESO" ? "el ingreso" : "la salida"} del {corrige.fecha.split("-").reverse().join("/")}: cambiá lo que esté mal y tocá <b>Guardar corrección</b>. Se anula el original y queda el corregido. <a href={`/flota/acopios/${acopioId}`} className="font-medium underline">Cancelar</a></p>
+      </>}
       <div className="flex flex-wrap gap-2">
-        {[["SALIDA", "Salida (uso)"], ["INGRESO", "Ingreso de litros"], ["AJUSTE", "Ajuste por medición"]].map(([k, t]) => (
+        {[["SALIDA", "Salida (uso)"], ["INGRESO", "Ingreso de litros"], ["AJUSTE", "Ajuste por medición"]].filter(([k]) => !corrige || k === corrige.tipo).map(([k, t]) => (
           <button key={k} type="button" onClick={() => setTipo(k)} className={tipo === k ? "btn-primario" : "btn-secundario"}>{t}</button>
         ))}
       </div>
@@ -110,7 +122,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: 
       )}
       {tipo === "SALIDA" && <p className="text-xs text-gray-500">Sale al costo promedio del acopio ({costo > 0 ? `$ ${costo.toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : "todavía sin costo"}). Si es un equipo queda como carga de combustible del equipo; si es una cisterna, entra a la cisterna (al mismo costo) y desde ahí se informa su uso.</p>}
       <div className="flex items-center gap-3">
-        <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Registrar"}</button>
+        <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : corrige ? "Guardar corrección" : "Registrar"}</button>
       </div>
       {estado?.error && <Aviso tipo="error">{estado.error}</Aviso>}
       {estado?.ok && <Aviso>{estado.mensaje}</Aviso>}

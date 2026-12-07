@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { adminId, limpiar } from "./helpers";
 
 describe("FB-314: acopio de combustible", () => {
@@ -92,5 +92,31 @@ describe("FB-314: acopio de combustible", () => {
     expect(await borrarAcopio(c.id, actor)).toMatchObject({ ok: false, error: /movimientos/ });
     expect(await borrarAcopio(t.id, actor)).toEqual({ ok: true });
     expect(await prisma.acopioCombustible.count()).toBe(1);
+  });
+
+  it("FB-340: corregir un ingreso o una salida; si la corrección no se puede, el original queda", async () => {
+    const t = await crearAcopio({ nombre: "Corr" }, actor); if (!t.ok) throw new Error(t.error);
+    await ingresoAcopio(t.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "1000" }, actor);
+    await salidaAcopio(t.id, { fecha: "2026-12-02", litros: "60", destino: "OTRO", destinoTexto: "camioneta abel" }, actor);
+    const sal = await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "SALIDA" } });
+    expect((await valoresDeMovimiento(sal.id))?.valores).toMatchObject({ litros: "60", destino: "OTRO", destinoTexto: "camioneta abel" });
+    // Corrige: 63 litros en vez de 60
+    expect(await corregirMovimientoAcopio(sal.id, { fecha: "2026-12-02", litros: "63", destino: "OTRO", destinoTexto: "camioneta abel" }, actor)).toMatchObject({ ok: true });
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: t.id } })).litros)).toBe(937);
+    expect((await prisma.movimientoAcopio.findUniqueOrThrow({ where: { id: sal.id } })).anulado).toBe(true);
+    // Una corrección imposible (más litros de los que hay): el original vuelve a quedar
+    const nueva = await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "SALIDA", anulado: false } });
+    const r = await corregirMovimientoAcopio(nueva.id, { fecha: "2026-12-02", litros: "5000", destino: "OTRO", destinoTexto: "x" }, actor);
+    expect(r).toMatchObject({ ok: false, error: /quedó como estaba/ });
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: t.id } })).litros)).toBe(937);
+    // El ingreso también se corrige (precio)
+    const ing = await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "INGRESO" } });
+    expect(await corregirMovimientoAcopio(ing.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "1100" }, actor)).toMatchObject({ ok: true });
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: t.id } })).litros)).toBe(937);
+    // Litros del ingreso: el saldo del acopio y el de los movimientos siguientes cambian por la diferencia
+    expect(await corregirMovimientoAcopio(ing.id, { fecha: "2026-12-01", litros: "1100", precioLitro: "1100" }, actor)).toMatchObject({ ok: true });
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: t.id } })).litros)).toBe(1037);
+    expect(Number((await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "SALIDA", anulado: false } })).saldoLitros)).toBe(1037);
+    expect(await corregirMovimientoAcopio(ing.id, { fecha: "2026-12-01", litros: "10", precioLitro: "1100" }, actor)).toMatchObject({ ok: false, error: /No alcanza/ });
   });
 });

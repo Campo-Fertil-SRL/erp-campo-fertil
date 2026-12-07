@@ -3,17 +3,19 @@ import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
-import { Encabezado, Insignia, Vacio } from "@/components/ui";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
+import { valoresDeMovimiento } from "@/lib/flota/acopio";
 import { BotonAnularMovAcopio } from "../BotonAnular";
 
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
 
-export default async function Acopio({ params }: { params: Promise<{ id: string }> }) {
+export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const { id } = await params;
+  const sp = await searchParams;
   const a = /^\d+$/.test(id) ? await prisma.acopioCombustible.findUnique({ where: { id: Number(id) } }) : null;
   if (!a) notFound();
   const [movs, op, campos, acopios] = await Promise.all([
@@ -49,19 +51,26 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
     return m.destinoTexto ?? "";
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
+  const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
+  // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
+  const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
+  const movCorr = sp.corregir ? movs.find((m) => m.id === Number(sp.corregir) && corregible(m)) : undefined;
+  const datosCorr = movCorr ? await valoresDeMovimiento(movCorr.id) : null;
+  const corrige = movCorr && datosCorr ? { id: movCorr.id, tipo: datosCorr.tipo, fecha: datosCorr.valores.fecha, valores: datosCorr.valores } : undefined;
   return (
     <>
       <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en ${a.tipo === "CISTERNA" ? "la cisterna" : "el acopio"} · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
+      {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer, responsables }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">
         <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
         {movs.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{puedeAnular && <th></th>}</tr></thead>
+            <thead><tr><th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
             <tbody>
               {movs.map((m) => (
                 <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
@@ -73,7 +82,10 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
                   <td className="text-right">{pesos(m.importe.toString())}</td>
                   <td className="text-right">{num(m.saldoLitros.toString())}</td>
                   <td className="text-xs">{m.tipo !== "AJUSTE" ? m.comprobante ?? m.observaciones ?? "" : ""}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
-                  {puedeAnular && <td>{!m.anulado && <BotonAnularMovAcopio id={m.id} />}</td>}
+                  {(puedeAnular || puedeCorregir) && <td className="whitespace-nowrap">
+                    {puedeCorregir && corregible(m) && <Link href={`/flota/acopios/${a.id}?corregir=${m.id}`} className="mr-3 text-xs text-marca-700 underline">Corregir</Link>}
+                    {puedeAnular && !m.anulado && <BotonAnularMovAcopio id={m.id} />}
+                  </td>}
                 </tr>
               ))}
             </tbody>

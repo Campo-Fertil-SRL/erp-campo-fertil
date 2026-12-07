@@ -193,3 +193,74 @@ export async function cambiarTipoAcopio(acopioId: number, usuarioId: number): Pr
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-${acopioId}`, antes: { tipo: a.tipo }, despues: { tipo } });
   return { ok: true, tipo };
 }
+
+/** FB-340: datos de un movimiento como los pide el formulario (para corregirlo o para volver a cargarlo). */
+export async function valoresDeMovimiento(movId: number): Promise<{ tipo: string; valores: Record<string, string> } | null> {
+  const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
+  if (!m) return null;
+  const s = (x: unknown) => (x === null || x === undefined ? "" : String(x));
+  const obs = m.observaciones ?? "";
+  const resp = obs.match(/^Responsable: ([^·]+?)(?: · |$)/);
+  const valores: Record<string, string> = { fecha: m.fecha.toISOString().slice(0, 10), litros: new Decimal(m.litros.toString()).abs().toString(), observaciones: resp ? obs.slice(resp[0].length).trim() : obs };
+  if (m.tipo === "INGRESO") Object.assign(valores, { precioLitro: s(m.precioLitro), proveedorId: s(m.proveedorId), comprobante: s(m.comprobante) });
+  if (m.tipo === "SALIDA") {
+    const carga = m.cargaCombustibleId ? await prisma.cargaCombustible.findUnique({ where: { id: m.cargaCombustibleId } }) : null;
+    Object.assign(valores, { destino: s(m.destino), equipoId: s(m.equipoId), campoId: s(m.campoId), cisternaId: s(m.cisternaId), destinoTexto: s(m.destinoTexto), choferId: s(carga?.choferId), odometro: s(carga?.odometro), responsable: resp ? resp[1].trim() : "" });
+  }
+  return { tipo: m.tipo, valores };
+}
+
+/**
+ * FB-340: corregir un ingreso o una salida cargados por error: se anula el original y se registra el corregido. Si el
+ * corregido no se puede guardar, el original se vuelve a cargar tal cual (queda como estaba). Los ajustes no se
+ * corrigen (se anulan y se carga otro); el ingreso en una cisterna se corrige desde la salida del acopio de origen.
+ */
+export async function corregirMovimientoAcopio(movId: number, nuevo: EntradaSalida & { precioLitro?: string; proveedorId?: string; comprobante?: string }, usuarioId: number): Promise<R<{ aviso?: string }>> {
+  const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
+  if (!m || m.anulado) return { ok: false, error: "El movimiento no existe o ya está anulado" };
+  if (m.tipo === "AJUSTE") return { ok: false, error: "Los ajustes por medición no se corrigen: anulalo y cargá otro" };
+  if (m.tipo === "INGRESO" && m.vinculadoId) return { ok: false, error: "Este ingreso viene de otro acopio: corregí la salida en ese acopio" };
+  const original = (await valoresDeMovimiento(movId))!;
+  if (m.tipo === "INGRESO") return corregirIngreso(m, nuevo, original.valores, usuarioId);
+  const an = await anularMovimientoAcopio(movId, usuarioId);
+  if (!an.ok) return { ok: false, error: `No se puede corregir: ${an.error}` };
+  const r = m.tipo === "INGRESO" ? await ingresoAcopio(m.acopioId, nuevo, usuarioId) : await salidaAcopio(m.acopioId, nuevo, usuarioId);
+  if (r.ok) {
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-mov-${movId}`, antes: original, despues: { corregido: nuevo } });
+    return { ok: true, aviso: "aviso" in r ? (r.aviso as string | undefined) : undefined };
+  }
+  // No se pudo: el original vuelve a quedar cargado
+  if (m.tipo === "INGRESO") await ingresoAcopio(m.acopioId, original.valores, usuarioId);
+  else await salidaAcopio(m.acopioId, original.valores, usuarioId);
+  return { ok: false, error: `${r.error} (el movimiento original quedó como estaba)` };
+}
+
+/**
+ * FB-340: un ingreso se corrige en el lugar (aunque esos litros ya se hayan usado): cambian sus litros, precio, fecha,
+ * proveedor y comprobante; el saldo del acopio se ajusta por la diferencia de litros (no puede quedar negativo) y el
+ * costo promedio, por la diferencia de importe. Las salidas ya cargadas conservan el costo con que salieron.
+ */
+async function corregirIngreso(m: { id: number; acopioId: number; litros: { toString(): string }; importe: { toString(): string } }, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string }, antes: Record<string, string>, usuarioId: number): Promise<R<{ aviso?: string }>> {
+  const fecha = fechaDe(x.fecha), litros = num(x.litros), precio = num(x.precioLitro);
+  if (!fecha) return { ok: false, error: "Elegí la fecha" };
+  if (!litros || litros.lte(0)) return { ok: false, error: "Litros inválidos" };
+  if (!precio || precio.lte(0)) return { ok: false, error: "Precio por litro inválido" };
+  try {
+    await prisma.$transaction(async (tx: Tx) => {
+      const a = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: m.acopioId } });
+      const difL = litros.sub(new Decimal(m.litros.toString()));
+      const importe = litros.mul(precio).toDecimalPlaces(2);
+      const difImp = importe.sub(new Decimal(m.importe.toString()));
+      const saldo = new Decimal(a.litros.toString()).add(difL);
+      if (saldo.lt(0)) throw new Error(`No alcanza: con esa corrección el acopio quedaría en ${saldo.toString()} litros (ya se usaron)`);
+      const valor = new Decimal(a.litros.toString()).mul(new Decimal(a.costoPromedio.toString())).add(difImp);
+      const costo = saldo.gt(0) ? Decimal.max(valor.div(saldo), 0) : new Decimal(a.costoPromedio.toString());
+      await tx.acopioCombustible.update({ where: { id: a.id }, data: { litros: saldo.toString(), costoPromedio: costo.toDecimalPlaces(4).toString() } });
+      await tx.movimientoAcopio.update({ where: { id: m.id }, data: { fecha, litros: litros.toString(), precioLitro: precio.toString(), importe: importe.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null } });
+      // El saldo que muestra cada movimiento, desde este en adelante, cambia por la diferencia de litros
+      if (!difL.isZero()) await tx.movimientoAcopio.updateMany({ where: { acopioId: m.acopioId, id: { gte: m.id } }, data: { saldoLitros: { increment: difL.toString() } } });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, antes, despues: { fecha: x.fecha, litros: litros.toString(), precioLitro: precio.toString(), proveedorId: x.proveedorId, comprobante: x.comprobante } }, tx);
+    });
+  } catch (e) { return { ok: false, error: (e as Error).message }; }
+  return { ok: true };
+}

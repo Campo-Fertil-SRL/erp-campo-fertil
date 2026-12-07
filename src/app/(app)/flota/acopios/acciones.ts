@@ -2,7 +2,7 @@
 // FB-314: acciones del acopio de combustible.
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -24,6 +24,13 @@ export async function movimientoAcopioAccion(_p: EstadoAcopio, f: FormData): Pro
   const v = valoresDe(f), u = await conPermiso("combustible.crear");
   if (typeof u === "string") return { error: u, valores: v };
   const acopioId = Number(v.acopioId);
+  // FB-340: corrección de un movimiento cargado mal (se anula el original y queda el corregido)
+  if (v.corrigeId) {
+    const c = await corregirMovimientoAcopio(Number(v.corrigeId), v, u.id);
+    if (!c.ok) return { error: c.error, valores: v };
+    revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/acopios"); revalidatePath("/flota/combustible");
+    return { ok: true, mensaje: `Movimiento corregido.${c.aviso ? ` ${c.aviso}` : ""}` };
+  }
   const r = v.tipo === "INGRESO" ? await ingresoAcopio(acopioId, v, u.id) : v.tipo === "SALIDA" ? await salidaAcopio(acopioId, v, u.id) : v.tipo === "AJUSTE" ? await ajusteAcopio(acopioId, v, u.id) : { ok: false as const, error: "Movimiento inválido" };
   if (!r.ok) return { error: r.error, valores: v };
   revalidatePath(`/flota/acopios/${acopioId}`);
