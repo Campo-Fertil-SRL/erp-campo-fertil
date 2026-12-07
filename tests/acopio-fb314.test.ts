@@ -24,9 +24,10 @@ describe("FB-314: acopio de combustible", () => {
     const eq = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } });
     expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "300", destino: "EQUIPO" }, actor)).toMatchObject({ ok: false, error: /equipo/ });
     expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "5000", destino: "OTRO", destinoTexto: "x" }, actor)).toMatchObject({ ok: false, error: /No alcanza/ });
-    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "300", destino: "EQUIPO", equipoId: String(eq.id) }, actor)).toMatchObject({ ok: true });
+    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "300", destino: "EQUIPO", equipoId: String(eq.id), responsable: " Juan  Pérez " }, actor)).toMatchObject({ ok: true });
     const carga = await prisma.cargaCombustible.findFirstOrThrow();
     expect([Number(carga.litros), Number(carga.precioLitro), carga.equipoId]).toEqual([300, 1100, eq.id]);
+    expect(carga.observaciones).toBe("Responsable: Juan Pérez"); // FB-337
 
     // Campo sin siembras: la salida queda igual, con aviso
     const campo = await prisma.campo.create({ data: { nombre: "La Esperanza" } as never });

@@ -18,7 +18,7 @@ export async function opcionesCarga() {
   ]);
   const f = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
   return {
-    equipos: equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.patente ? ` · ${e.patente}` : ""} (${CAT[e.categoria]})`, dominio: e.patente ?? e.interno, categoria: e.categoria, km: e.kilometros, horas: e.horas })),
+    equipos: equipos.map((e) => ({ valor: String(e.id), etiqueta: `${e.interno}${e.patente && e.patente !== e.interno ? ` · ${e.patente}` : ""} (${CAT[e.categoria]})`, dominio: e.patente ?? e.interno, categoria: e.categoria, km: e.kilometros, horas: e.horas })),
     choferes: choferes.map((c) => ({ valor: String(c.id), etiqueta: `${c.apellido}, ${c.nombre}` })),
     proveedores: [...proveedores.filter((p) => p.rubro === "COMBUSTIBLE"), ...proveedores.filter((p) => p.rubro !== "COMBUSTIBLE")].map((p) => ({ valor: String(p.id), etiqueta: p.razonSocial })),
     viajes: viajes.map((v) => ({ valor: String(v.id), etiqueta: `${numeroViaje(v.numero)} · ${f(v.fecha)} · ${v.origen.nombre} → ${v.destino.nombre}`, equipo: String(v.camionId) })),

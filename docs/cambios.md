@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.80.0 — Borrar el stock de insumos para volver a importarlo (2026-12-07)
+## v0.80.0 — Borrar el stock de insumos y responsables de movilidades en el acopio (2026-12-07)
+- **Responsables de las movilidades en el acopio** (FB-337): en la salida de un acopio o cisterna, la lista **«Chofer / responsable»** trae los **choferes** y también los **responsables de las movilidades** (con su dominio). Al elegir un responsable se completa su movilidad; la carga de combustible queda con «Responsable: …» en las observaciones. Cuando el interno es el mismo dominio, el equipo se muestra una sola vez.
 - **Borrar el stock de los insumos** (FB-336): en **Insumos agrícolas → Importar**, los **administradores** tienen el panel **«Borrar el stock de los insumos (para volver a importar el inventario)»**: borra **definitivamente** los saldos por depósito, los lotes y los movimientos de los insumos agrícolas; **los productos quedan** (nombre, código, grupo y precios). Muestra cuántos insumos, unidades y movimientos son, y para confirmar hay que escribir la cantidad de insumos. **No toca** los insumos que ya se usaron (aplicados en una labor, usados en un mantenimiento, recibidos por una orden de compra o entregados a un tercero): los lista con el motivo. Los saldos y lotes borrados quedan copiados en la Auditoría. Después se vuelve a importar el inventario. Hacer un backup antes de usarlo.
 
 ## v0.79.0 — Inventario con lotes, cisternas en el acopio, viajes duplicados, artículos en la labor y filtro por proveedor (2026-12-07)
