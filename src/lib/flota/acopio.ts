@@ -47,7 +47,9 @@ export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litro
 export interface EntradaSalida {
   fecha?: string; litros?: string; destino?: string; // EQUIPO | CISTERNA | OTRO (CAMPO: se mantiene por compatibilidad)
   cisternaId?: string;
-  equipoId?: string; choferId?: string; odometro?: string; campoId?: string; destinoTexto?: string; observaciones?: string;
+  equipoId?: string; choferId?: string; odometro?: string;
+  /** FB-337: el responsable de la movilidad (texto), cuando quien cargó no es un chofer cargado */
+  responsable?: string; campoId?: string; destinoTexto?: string; observaciones?: string;
 }
 
 /** Salida del acopio informando el destino; queda como costo donde corresponde (al costo promedio del acopio). */
@@ -71,6 +73,8 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
   if (destino === "OTRO" && !destinoTexto) return { ok: false, error: "Escribí para qué se usó (y el dominio, si es un vehículo)" };
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a || !a.activo) return { ok: false, error: "Acopio inexistente o inactivo" };
+  const responsable = (x.responsable ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const obs = [responsable ? `Responsable: ${responsable}` : "", x.observaciones?.trim() ?? ""].filter(Boolean).join(" · ");
   if (new Decimal(a.litros.toString()).lt(litros)) return { ok: false, error: `No alcanza: en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} litros` };
   const costo = new Decimal(a.costoPromedio.toString());
   const precio = costo.gt(0) ? costo.toDecimalPlaces(2) : null;
@@ -79,7 +83,7 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
   let cargaId: number | null = null, gastoId: number | null = null, aviso: string | undefined;
   if (destino === "EQUIPO") {
     if (!precio) return { ok: false, error: "El acopio todavía no tiene costo (cargá un ingreso con precio)" };
-    const c = await crearCarga({ fecha: dia, equipoId: String(equipoId), choferId: x.choferId, litros: litros.toString(), precioLitro: precio.toString(), odometro: x.odometro, tanqueLleno: false, comprobante: `Acopio ${a.nombre}`.slice(0, 40), observaciones: x.observaciones }, usuarioId);
+    const c = await crearCarga({ fecha: dia, equipoId: String(equipoId), choferId: x.choferId, litros: litros.toString(), precioLitro: precio.toString(), odometro: x.odometro, tanqueLleno: false, comprobante: `Acopio ${a.nombre}`.slice(0, 40), observaciones: obs || undefined }, usuarioId);
     if (!c.ok) return { ok: false, error: Object.values(c.errores)[0] };
     cargaId = c.id;
   } else if (destino === "CAMPO" && precio) {
@@ -96,7 +100,7 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
       await tx.acopioCombustible.update({ where: { id: acopioId }, data: { litros: saldo.toString() } });
       const m = await tx.movimientoAcopio.create({ data: {
         acopioId, fecha, tipo: "SALIDA", litros: litros.neg().toString(), precioLitro: costo.toString(), importe: litros.mul(costo).neg().toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(),
-        destino, equipoId, campoId, cisternaId, destinoTexto: destinoTexto || null, cargaCombustibleId: cargaId, gastoAgricolaId: gastoId, observaciones: [x.observaciones?.trim(), aviso].filter(Boolean).join(" · ").slice(0, 500) || null, usuarioId,
+        destino, equipoId, campoId, cisternaId, destinoTexto: destinoTexto || null, cargaCombustibleId: cargaId, gastoAgricolaId: gastoId, observaciones: [obs, aviso].filter(Boolean).join(" · ").slice(0, 500) || null, usuarioId,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: m }, tx);
       // FB-322: la salida a una cisterna le da ingreso a la cisterna, al mismo costo

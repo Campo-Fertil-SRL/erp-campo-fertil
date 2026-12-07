@@ -2,8 +2,10 @@
 // FB-308: importación de insumos con stock por depósito y precios.
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { auditar } from "@/lib/auditoria";
 import { leerArchivo } from "@/lib/importacion";
+import { borrarStockInsumos } from "@/lib/agro/borrarStockInsumos";
 import { confirmarImportacionInsumos, prepararImportacionInsumos, type FilaInsumo, type PreviaInsumos, type ResultadoInsumos } from "@/lib/agro/importarInsumos";
 import { MAX_FILAS_CAMPOS_LOTES } from "@/lib/agro/importarCamposLotes";
 
@@ -35,4 +37,15 @@ export async function confirmarInsumosAccion(_p: EstadoInsumos, f: FormData): Pr
     revalidatePath("/stock");
     return { resultado: r.r };
   } catch (e) { return { error: (e as Error).message }; }
+}
+
+/** FB-336: borrar el stock de los insumos (solo Administrador; se confirma escribiendo la cantidad de insumos). */
+export async function borrarStockInsumosAccion(f: FormData) {
+  const u = await requerirPermiso(["insumos.crear"]);
+  const volver = (m: string) => redirect(`/importar/insumos?borrado=${encodeURIComponent(m)}#borrar-stock`);
+  if (u.rolCodigo !== "ADMINISTRADOR") return volver("Error: solo un administrador puede borrar el stock");
+  const esperados = Number(String(f.get("esperados") ?? ""));
+  if (!Number.isInteger(esperados) || String(f.get("confirmacion") ?? "").trim() !== String(esperados)) return volver("Error: para confirmar, escribí la cantidad de insumos");
+  const r = await borrarStockInsumos(esperados, u.id);
+  return volver(r.ok ? `Se borró el stock de ${r.insumos} insumos (${r.movimientos} movimientos). Ya podés volver a importar el inventario.` : `Error: ${r.error}`);
 }

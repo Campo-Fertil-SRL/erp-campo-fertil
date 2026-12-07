@@ -25,7 +25,8 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 }
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string> }
+/** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: number; opciones: OpcionesAcopio; costo: number }) {
@@ -82,8 +83,18 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: 
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {destino === "EQUIPO" && (
             <>
-              <label className="block"><span className="etiqueta">Chofer</span><select name="choferId" className="input" value={chofer || v.choferId || ""} onChange={(e) => { setChofer(e.target.value); const eq = opciones.equipoDeChofer[e.target.value]; if (eq) setEquipo(eq); }}><option value="">—</option>{opciones.choferes.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
-              <label className="block sm:col-span-2"><span className="etiqueta">Equipo / movilidad (dominio) *</span><select name="equipoId" className="input" value={equipo || v.equipoId || ""} onChange={(e) => setEquipo(e.target.value)}><option value="">Elegí…</option>{opciones.equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>{chofer && opciones.equipoDeChofer[chofer] === equipo && equipo && <span className="text-xs text-gray-500">El asignado al chofer</span>}</label>
+              {/* FB-337: chofer cargado (c:id) o responsable de una movilidad (r:índice) */}
+              <input type="hidden" name="choferId" value={chofer.startsWith("c:") ? chofer.slice(2) : ""} />
+              <input type="hidden" name="responsable" value={chofer.startsWith("r:") ? opciones.responsables[Number(chofer.slice(2))]?.nombre ?? "" : ""} />
+              <label className="block"><span className="etiqueta">Chofer / responsable</span><select className="input" value={chofer || (v.choferId ? `c:${v.choferId}` : "")} onChange={(e) => {
+                const val = e.target.value; setChofer(val);
+                const eq = val.startsWith("c:") ? opciones.equipoDeChofer[val.slice(2)] : val.startsWith("r:") ? opciones.responsables[Number(val.slice(2))]?.equipo : undefined;
+                if (eq) setEquipo(eq);
+              }}><option value="">—</option>
+                {opciones.choferes.length > 0 && <optgroup label="Choferes">{opciones.choferes.map((o) => <option key={o.valor} value={`c:${o.valor}`}>{o.etiqueta}</option>)}</optgroup>}
+                {opciones.responsables.length > 0 && <optgroup label="Responsables de movilidades">{opciones.responsables.map((r, i) => <option key={i} value={`r:${i}`}>{r.nombre} ({r.dominio})</option>)}</optgroup>}
+              </select></label>
+              <label className="block sm:col-span-2"><span className="etiqueta">Equipo / movilidad (dominio) *</span><select name="equipoId" className="input" value={equipo || v.equipoId || ""} onChange={(e) => setEquipo(e.target.value)}><option value="">Elegí…</option>{opciones.equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>{chofer && equipo && (chofer.startsWith("c:") ? opciones.equipoDeChofer[chofer.slice(2)] : opciones.responsables[Number(chofer.slice(2))]?.equipo) === equipo && <span className="text-xs text-gray-500">El asignado {chofer.startsWith("r:") ? "al responsable" : "al chofer"}</span>}</label>
               <label className="block"><span className="etiqueta">Odómetro (km)</span><input name="odometro" inputMode="numeric" className="input" defaultValue={v.odometro} /></label>
             </>
           )}
