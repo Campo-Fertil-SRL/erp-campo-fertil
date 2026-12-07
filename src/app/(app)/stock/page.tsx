@@ -5,7 +5,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos, diasHasta } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { FormAjuste, FormBaja, FormIngreso, FormTransferencia } from "./Formularios";
+import { FormAjuste, FormBaja, FormEntrega, FormIngreso, FormTransferencia } from "./Formularios";
 import { pedidoPendientePorArticulo } from "@/lib/compras/ordenes";
 import { lotesPorArticulo } from "@/lib/agro/stock";
 import { numeroOrden } from "@/lib/compras/calculos";
@@ -21,9 +21,9 @@ const COLUMNAS: ColumnaTV[] = [
   { clave: "alerta", titulo: "Alerta" },
 ];
 const TIPO_ARTICULO: Record<string, string> = { INSUMO_AGRO: "Insumo", REPUESTO: "Repuesto", CUBIERTA: "Cubierta", COMBUSTIBLE: "Combustible", OTRO: "Otro" };
-const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", DEVOLUCION: "Devolución", AJUSTE: "Ajuste", TRANSFERENCIA: "Transferencia", BAJA: "Baja" };
+const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", DEVOLUCION: "Devolución", AJUSTE: "Ajuste", TRANSFERENCIA: "Transferencia", BAJA: "Baja", ENTREGA: "Entrega a tercero" };
 
-export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string; deposito?: string; q?: string }> }) {
+export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string; deposito?: string; q?: string; todos?: string }> }) {
   const u = await requerirPermisoPagina("stock.ver");
   // FB-206: filtros que elige cada usuario (los quitados no se aplican)
   const fl = await prepararFiltros(u.id, "stock", await searchParams, { tipo: ["tipo"] });
@@ -44,6 +44,8 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     prisma.cubierta.findMany({ where: { estado: "STOCK" }, select: { articuloId: true, medida: true, costoCompra: true } }),
   ]);
   const lotes = await lotesPorArticulo();
+  // FB-334: a quién se entrega: clientes y proveedores cargados (o se escribe otro)
+  const terceros = tienePermiso(u, "stock.crear") ? [...new Set([...(await prisma.cliente.findMany({ where: { activo: true }, select: { razonSocial: true } })).map((c) => c.razonSocial), ...proveedores.map((p) => p.razonSocial)])].sort((a, b) => a.localeCompare(b)) : [];
   // FB-331: filtros del listado por depósito y por producto (nombre o código)
   const raw = await searchParams;
   const depFiltro = Number(raw.deposito) || null;
@@ -58,7 +60,10 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     const pedidoA = Number(pedido.get(a.id) ?? 0);
     return { a, s, cantidad, valor, pedido: pedidoA, bajoMinimo: a.stockMinimo !== null && cantidad < Number(a.stockMinimo) };
   });
-  const filasStock = depFiltro ? porArticulo.filter((x) => x.a.tipo !== "CUBIERTA" && x.cantidad !== 0) : porArticulo;
+  // FB-333: por defecto, solo los artículos con stock (o con algo pedido); «Ver también sin stock» muestra todos
+  const verTodos = raw.todos === "1";
+  const filasStock = porArticulo.filter((x) => (verTodos && !depFiltro) || x.cantidad !== 0 || (!depFiltro && x.pedido > 0));
+  const sinStock = porArticulo.length - filasStock.length;
   const conSaldo = articulos.filter((a) => a.tipo !== "CUBIERTA");
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   const total = filasStock.reduce((t, x) => t + x.valor, 0);
@@ -81,7 +86,9 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
         <input name="q" defaultValue={raw.q ?? ""} placeholder="Producto (nombre o código)" className="input w-64" />
         <select name="deposito" defaultValue={raw.deposito ?? ""} className="input w-auto" aria-label="Depósito"><option value="">Todos los depósitos</option>{depositos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select>
         <button className="btn-secundario">Filtrar</button>
-        {(raw.q || raw.deposito) && <Link href="/stock" className="btn-secundario">Quitar filtros</Link>}
+        <label className="flex items-center gap-1 text-sm text-gray-700"><input type="checkbox" name="todos" value="1" defaultChecked={verTodos} /> Ver también sin stock</label>
+        {(raw.q || raw.deposito || verTodos) && <Link href="/stock" className="btn-secundario">Quitar filtros</Link>}
+        {!verTodos && sinStock > 0 && <span className="text-xs text-gray-500">{sinStock} artículo(s) sin stock ocultos</span>}
         {depFiltro && <span className="text-xs text-gray-500">Solo lo que hay en {depositos.find((d) => d.id === depFiltro)?.nombre ?? "ese depósito"}</span>}
       </form>
       <div className="mb-5">
@@ -137,6 +144,13 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
         <section className="tarjeta mb-5 p-4">
           <h2 className="mb-2 text-sm font-semibold">Baja (rotura, vencimiento, pérdida)</h2>
           <FormBaja articulos={conSaldo.map((a) => o(a.id, `${a.nombre} (${a.unidad.toLowerCase()})`))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} />
+        </section>
+      )}
+      {tienePermiso(u, "stock.crear") && (
+        <section className="tarjeta mb-5 p-4">
+          <h2 className="mb-2 text-sm font-semibold">Entrega a un tercero (venta, préstamo, entrega a un productor…)</h2>
+          <FormEntrega articulos={conSaldo.map((a) => o(a.id, `${a.nombre} (${a.unidad.toLowerCase()})`))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} terceros={terceros} />
+          <p className="mt-2 text-xs text-gray-500">Sale del stock al costo promedio del depósito. En los movimientos queda como «Entrega a tercero» con a quién y el remito.</p>
         </section>
       )}
       <section className="tarjeta overflow-x-auto">
