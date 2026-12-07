@@ -28,6 +28,8 @@ export default async function KmSinViaje({ searchParams }: { searchParams: Promi
   return (
     <>
       <Encabezado titulo="Km del GPS sin viaje" subtitulo="Para revisar si falta cargar algún viaje: km del GPS contra los km de los viajes cargados de cada camión" volver="/km-equipos">
+        {/* FB-341: un solo PDF con todos los camiones (o el elegido), con estos mismos filtros */}
+        <a href={`/api/km-sin-viaje/pdf?${new URLSearchParams({ desde, hasta, ...(camionId ? { camion: String(camionId) } : {}), ...(soloRevisar ? {} : { todos: "1" }) })}`} target="_blank" className="btn-primario">Descargar PDF</a>
         <Link href="/importar/flota?solapa=km" className="btn-secundario">Importar informe del GPS</Link>
       </Encabezado>
       <form className="tarjeta mb-4 flex flex-wrap items-end gap-3 p-4">
