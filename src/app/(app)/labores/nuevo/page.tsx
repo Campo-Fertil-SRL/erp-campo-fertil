@@ -5,6 +5,10 @@ import { FormLabor } from "../FormLabor";
 import { lotesPorArticulo } from "@/lib/agro/stock";
 import { GuiaLabores } from "../GuiaLabores";
 
+// FB-328: datos del artículo para la carga manual de un insumo (grupo de la labor, unidad escrita y valor de lista)
+const CAT_MANUAL: Record<string, string> = { SEMILLA: "SEMILLA", FERTILIZANTE: "FERTILIZANTE", HERBICIDA: "HERBICIDA", FUNGICIDA: "HERBICIDA", INSECTICIDA: "HERBICIDA", COADYUVANTE: "HERBICIDA", INOCULANTE: "OTRO", OTRO: "OTRO" };
+const UNI_MANUAL: Record<string, string> = { KG: "kg", L: "l", BOLSA: "bolsa", UNIDAD: "unidad", TN: "t" };
+
 export const metadata = { title: "Nueva labor" };
 
 export default async function NuevaLabor({ searchParams }: { searchParams: Promise<{ siembra?: string }> }) {
@@ -39,6 +43,7 @@ export default async function NuevaLabor({ searchParams }: { searchParams: Promi
         equipos={equipos.map((e) => o(e.id, `${e.interno} ${e.marca ?? ""} ${e.modelo ?? ""}`.trim()))}
         contratistas={contratistas.map((c) => o(c.id, c.razonSocial))}
         insumos={insumos.map((i) => ({ ...o(i.id, i.nombre), unidad: i.unidad.toLowerCase() }))}
+        articulosManual={insumos.map((i) => ({ nombre: i.nombre, categoria: CAT_MANUAL[i.categoria ?? ""] ?? "OTRO", unidad: UNI_MANUAL[i.unidad] ?? i.unidad.toLowerCase(), precio: i.precioCosto ? i.precioCosto.toString() : null, moneda: i.monedaPrecio === "ARS" ? "ARS" : "USD" }))}
         depositos={depositos.map((d) => o(d.id, d.nombre))}
         lotesStock={await lotesPorArticulo()}
         stock={Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, { cantidad: x.cantidad.toString(), costo: x.costoPromedio.toString() }]))}

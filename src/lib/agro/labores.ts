@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { consumirTx, devolverTx, loteDeFormulario } from "./stock";
+import { unidadDe } from "./importarInsumos";
 import { cargarTabla } from "../cotizaciones";
 
 export interface LineaInsumo {
@@ -44,7 +45,7 @@ export interface EntradaLabor {
 }
 
 /** FB-268/271: insumo cargado a mano: valor por ha o total, en pesos o dólares, con la fecha de compra (dólar divisa) */
-export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; valor?: string; modo?: string; fechaCompra?: string; importe?: string }
+export interface InsumoManual { descripcion: string; categoria: string; cantidad?: string; unidad?: string; valor?: string; modo?: string; fechaCompra?: string; importe?: string; nuevoArticulo?: boolean }
 export const MODOS_INSUMO_MANUAL: Record<string, string> = { USD_HA: "US$/ha", ARS_HA: "$/ha", USD: "US$ total", ARS: "$ total", USD_U: "US$ por unidad", ARS_U: "$ por unidad" };
 export const CATEGORIAS_INSUMO_MANUAL: Record<string, string> = { SEMILLA: "Semilla", FERTILIZANTE: "Fertilizante", HERBICIDA: "Herbicida / fitosanitario", OTRO: "Otro" };
 type Errores = Record<string, string>;
@@ -106,6 +107,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
   });
   type Manual = { descripcion: string; categoria: string; cantidad: string | null; unidad: string | null; importe: string; valor: string; moneda: string; porHa: boolean; fechaCompra: Date | null; dolar: string | null; importeUsd: string | null };
   const manuales: Manual[] = [];
+  const nuevos: { nombre: string; categoria: string; unidad: string; precio: string | null; moneda: string }[] = [];
   let tablaDivisa: Awaited<ReturnType<typeof cargarTabla>> | null = null;
   const divisa = async (f: Date) => (tablaDivisa ??= await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", f);
   for (const [i, l] of (x.insumosManuales ?? []).entries()) {
@@ -127,6 +129,8 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     const total = new Decimal(val).mul(porHa ? ha! : porUnidad ? cant! : 1); // FB-272: por unidad = cantidad × valor
     const ars = moneda === "USD" ? total.mul(dol!.valor) : total;
     const usd = moneda === "USD" ? total : dol ? total.div(dol.valor) : null;
+    // FB-328: un insumo escrito a mano que no está cargado se puede guardar como artículo (con su valor de lista)
+    if (l.nuevoArticulo) nuevos.push({ nombre: l.descripcion.trim().replace(/\s+/g, " ").slice(0, 120), categoria: CATEGORIAS_INSUMO_MANUAL[l.categoria] ? l.categoria : "OTRO", unidad: unidadDe(l.unidad ?? "") ?? "UNIDAD", precio: porUnidad ? String(val) : null, moneda });
     manuales.push({
       descripcion: l.descripcion.trim().slice(0, 200), categoria: CATEGORIAS_INSUMO_MANUAL[l.categoria] ? l.categoria : "OTRO", cantidad: cant === null ? null : String(cant), unidad: l.unidad?.trim().slice(0, 20) || null,
       importe: ars.toDecimalPlaces(2).toString(), valor: String(val), moneda, porHa, fechaCompra: fecha, dolar: dol ? dol.valor.toString() : null, importeUsd: usd ? usd.toDecimalPlaces(2).toString() : null,
@@ -173,6 +177,11 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
       }
       // FB-268: los cargados a mano suman al costo de insumos (sin tocar el stock)
       if (manuales.length) await tx.insumoManualLabor.createMany({ data: manuales.map((m) => ({ ...m, laborId: labor.id })) });
+      for (const a of nuevos) {
+        if (await tx.articulo.findFirst({ where: { nombre: { equals: a.nombre, mode: "insensitive" } } })) continue;
+        const art = await tx.articulo.create({ data: { tipo: "INSUMO_AGRO", nombre: a.nombre, categoria: a.categoria, unidad: a.unidad, ...(a.precio ? { precioCosto: a.precio, monedaPrecio: a.moneda } : {}) } });
+        await auditar({ usuarioId, operacion: "CREAR", modulo: "insumos", registroId: art.id, despues: { ...art, origen: `Labor #${labor.id} (insumo manual)` } }, tx);
+      }
       for (const m of manuales) costoInsumos = costoInsumos.add(m.importe);
       const total = costoInsumos.add(valorHa?.costoServicio ?? (servicio === "PROPIO" ? 0 : costo ?? 0));
       await tx.labor.update({ where: { id: labor.id }, data: { costoInsumos: costoInsumos.toString(), costoTotal: total.toString() } });

@@ -17,7 +17,8 @@ interface Props {
   insumos: (Op & { unidad: string })[];
   depositos: Op[];
   stock: Record<string, { cantidad: string; costo: string }>; // "articulo-deposito" → saldo y costo vigente
-  lotesStock?: LotesPorArticulo; // FB-320: lotes con stock por "articulo-deposito"
+  lotesStock?: LotesPorArticulo; // FB-320
+  articulosManual?: { nombre: string; categoria: string; unidad: string; precio: string | null; moneda: string }[]; // FB-328: lotes con stock por "articulo-deposito"
   divisas: { fecha: string; valor: string }[]; // FB-272: dólar divisa venta por fecha
   inicial: Record<string, string>;
 }
@@ -125,6 +126,7 @@ export function FormLabor(p: Props) {
       {/* FB-272: insumos: cada uno sale del stock o se carga a mano */}
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Insumos</legend>
+        <datalist id="articulos-manual">{(p.articulosManual ?? []).map((a) => <option key={a.nombre} value={a.nombre} />)}</datalist>
         <div className="space-y-3">
           {lineas.map((i) => {
             const origen = ins[`origen_${i}`];
@@ -171,12 +173,26 @@ export function FormLabor(p: Props) {
             return (
               <div key={i} className="grid gap-2 rounded-md border border-gray-200 p-2 sm:grid-cols-2 lg:grid-cols-[auto_2fr_1.4fr_0.8fr_0.8fr]">
                 <span className="self-center rounded bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800">Manual</span>
-                <input name={`man_desc_${i}`} placeholder="Insumo (ej. Glifosato)" className="input" />
-                <select name={`man_cat_${i}`} className="input" defaultValue="HERBICIDA">
+                {/* FB-328: se elige un artículo ya creado (trae grupo, unidad y valor) o se escribe uno nuevo */}
+                <div>
+                  <input name={`man_desc_${i}`} list="articulos-manual" placeholder="Insumo: elegí uno cargado o escribí uno nuevo" className="input" autoComplete="off" value={ins[`desc_${i}`] ?? ""}
+                    onChange={(ev) => {
+                      const t = ev.target.value, a = (p.articulosManual ?? []).find((x) => x.nombre.toLowerCase() === t.trim().toLowerCase());
+                      setIns({ ...ins, [`desc_${i}`]: t, ...(a ? { [`cat_${i}`]: a.categoria, [`uni_${i}`]: a.unidad, ...(a.precio ? { [`val_${i}`]: a.precio.replace(".", ","), [`mon_${i}`]: a.moneda } : {}) } : {}) });
+                    }} />
+                  {(() => {
+                    const t = (ins[`desc_${i}`] ?? "").trim();
+                    if (!t) return null;
+                    const a = (p.articulosManual ?? []).find((x) => x.nombre.toLowerCase() === t.toLowerCase());
+                    return a ? <span className="text-xs text-gray-500">Artículo cargado{a.precio ? ` · valor de lista ${a.moneda === "USD" ? "US$" : "$"} ${Number(a.precio).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : " · sin valor de lista"}</span>
+                      : <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" name={`man_nuevo_${i}`} defaultChecked /> Nuevo: guardarlo como artículo (insumos)</label>;
+                  })()}
+                </div>
+                <select name={`man_cat_${i}`} className="input" value={ins[`cat_${i}`] ?? "HERBICIDA"} onChange={(ev) => setIns({ ...ins, [`cat_${i}`]: ev.target.value })}>
                   <option value="SEMILLA">Semilla</option><option value="FERTILIZANTE">Fertilizante</option><option value="HERBICIDA">Herbicida / fitosanitario</option><option value="OTRO">Otro</option>
                 </select>
                 <input name={`man_cant_${i}`} inputMode="decimal" placeholder="Cantidad" className="input" value={ins[`mcant_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`mcant_${i}`]: ev.target.value })} />
-                <input name={`man_uni_${i}`} placeholder="Unidad (l, kg…)" className="input" />
+                <input name={`man_uni_${i}`} placeholder="Unidad (l, kg…)" className="input" value={ins[`uni_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`uni_${i}`]: ev.target.value })} />
                 <span className="hidden lg:block" />
                 <input name={`man_val_${i}`} inputMode="decimal" placeholder="Valor por unidad" className="input" value={ins[`val_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`val_${i}`]: ev.target.value })} />
                 <select name={`man_mon_${i}`} className="input" value={mon} onChange={(ev) => setIns({ ...ins, [`mon_${i}`]: ev.target.value })}><option value="USD">US$</option><option value="ARS">$</option></select>

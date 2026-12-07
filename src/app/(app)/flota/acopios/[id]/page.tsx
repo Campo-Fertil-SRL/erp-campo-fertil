@@ -48,7 +48,7 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
     <>
-      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en ${a.tipo === "CISTERNA" ? "la cisterna" : "el acopio"} · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver={a.tipo === "CISTERNA" ? "/flota/acopios?tipo=CISTERNA" : "/flota/acopios"} />
+      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en ${a.tipo === "CISTERNA" ? "la cisterna" : "el acopio"} · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
           <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer }} />

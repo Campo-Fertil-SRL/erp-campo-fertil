@@ -164,3 +164,24 @@ describe("FB-272: servicio propio o de tercero; insumo manual por unidad", () =>
     expect(await crearLabor({ ...base, insumosManuales: [{ descripcion: "X", categoria: "OTRO", valor: "6", modo: "USD_U" }] }, u)).toMatchObject({ ok: false, errores: { manual0: "Cargá la cantidad" } });
   });
 });
+
+describe("FB-328: insumo manual nuevo se guarda como artículo", () => {
+  it("con «guardarlo como artículo» se crea el insumo con su grupo, unidad y valor; si ya existe, no se duplica", async () => {
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Labranza" }, create: { nombre: "Labranza" }, update: {} });
+    const base = { fecha: "2026-10-01", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", insumos: [] };
+    await prisma.articulo.deleteMany({ where: { nombre: { in: ["Fungicida FB328", "Glifosato FB328"] } } });
+    await prisma.articulo.create({ data: { tipo: "INSUMO_AGRO", nombre: "Glifosato FB328", categoria: "HERBICIDA", unidad: "L", precioCosto: "4", monedaPrecio: "USD" } });
+    const r = await crearLabor({ ...base, insumosManuales: [
+      { descripcion: "Fungicida FB328", categoria: "HERBICIDA", cantidad: "10", unidad: "l", valor: "12,5", modo: "ARS_U", nuevoArticulo: true },
+      { descripcion: "glifosato fb328", categoria: "HERBICIDA", cantidad: "5", unidad: "l", valor: "4", modo: "ARS_U", nuevoArticulo: true },
+    ] }, u);
+    expect(r).toMatchObject({ ok: true });
+    const f = await prisma.articulo.findFirstOrThrow({ where: { nombre: "Fungicida FB328" } });
+    expect([f.tipo, f.categoria, f.unidad, Number(f.precioCosto), f.monedaPrecio]).toEqual(["INSUMO_AGRO", "HERBICIDA", "L", 12.5, "ARS"]);
+    expect(await prisma.articulo.count({ where: { nombre: { equals: "Glifosato FB328", mode: "insensitive" } } })).toBe(1);
+    await prisma.articulo.deleteMany({ where: { nombre: { in: ["Fungicida FB328", "Glifosato FB328"] } } });
+  });
+});
