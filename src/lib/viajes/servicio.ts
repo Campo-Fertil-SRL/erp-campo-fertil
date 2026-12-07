@@ -334,6 +334,33 @@ export async function cartasPorteRepetidas() {
 }
 
 /**
+ * FB-329: viajes con la CTG o el remito repetido (mismo criterio que FB-312: la CTG en cualquier viaje; el remito, para el
+ * mismo cliente; sin los anulados). Devuelve, por viaje, qué número es y en qué otros viajes está.
+ */
+export async function viajesRepetidos(soloIds?: number[]): Promise<Map<number, { tipo: string; numero: string; otros: { id: number; numero: number }[] }>> {
+  const filas = await prisma.$queryRaw<{ id: number; numero: number; tipo: string; clave: string; carta: string }[]>`
+    SELECT id, numero, tipo, clave, carta FROM (
+      SELECT v.id, v.numero, v.carta_porte AS carta,
+        CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN 'CTG' ELSE 'Remito' END AS tipo,
+        CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g')
+          ELSE upper(regexp_replace(trim(v.carta_porte), '[[:space:]]+', ' ', 'g')) || ' · ' || v.cliente_id END AS clave
+      FROM viajes v WHERE v.estado <> 'CANCELADO' AND coalesce(trim(v.carta_porte), '') <> ''
+    ) x WHERE (tipo, clave) IN (
+      SELECT tipo, clave FROM (
+        SELECT CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN 'CTG' ELSE 'Remito' END AS tipo,
+          CASE WHEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g') ~ '^[0-9]{10,}$' AND v.carta_porte ~ '^[0-9 .-]+$' THEN regexp_replace(v.carta_porte, '[^0-9]', '', 'g')
+            ELSE upper(regexp_replace(trim(v.carta_porte), '[[:space:]]+', ' ', 'g')) || ' · ' || v.cliente_id END AS clave
+        FROM viajes v WHERE v.estado <> 'CANCELADO' AND coalesce(trim(v.carta_porte), '') <> ''
+      ) y GROUP BY tipo, clave HAVING count(*) > 1
+    ) ORDER BY numero`;
+  const grupos = new Map<string, typeof filas>();
+  for (const f of filas) grupos.set(`${f.tipo}|${f.clave}`, [...(grupos.get(`${f.tipo}|${f.clave}`) ?? []), f]);
+  const r = new Map<number, { tipo: string; numero: string; otros: { id: number; numero: number }[] }>();
+  for (const g of grupos.values()) for (const f of g) if (!soloIds || soloIds.includes(f.id)) r.set(f.id, { tipo: f.tipo, numero: f.carta.trim(), otros: g.filter((x) => x.id !== f.id).map((x) => ({ id: x.id, numero: x.numero })) });
+  return r;
+}
+
+/**
  * FB-323: por qué un viaje ya no se puede editar (null = se puede). Se editan todos, también los finalizados, hasta que
  * entran en una liquidación (que no esté anulada). Los anulados no se editan.
  */
