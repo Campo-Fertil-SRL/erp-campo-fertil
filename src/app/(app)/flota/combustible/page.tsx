@@ -65,12 +65,17 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
             { clave: "cdesde", etiqueta: "Fecha (desde / hasta)", nodo: <><span className="flex gap-1"><input type="date" name="cdesde" defaultValue={sp.cdesde} className="input w-auto"  title="Desde" /><input type="date" name="chasta" defaultValue={sp.chasta} className="input w-auto"  title="Hasta" /></span></> },
           ]} />
         {consumos.length === 0 ? <Vacio>{sp.cequipo || sp.cdesde || sp.chasta ? "No hay cargas con estos filtros." : "Todavía no hay cargas."}</Vacio> : (
-          <table className="tabla">
-            <thead><tr><th>Dominio</th><th className="text-right">Cargas</th><th className="text-right">Litros</th><th className="text-right">Gasto</th><th className="text-right">Km medidos</th><th className="text-right">Km/l</th><th className="text-right">l/100 km</th><th className="text-right">$ por km</th><th>Alertas</th></tr></thead>
-            <tbody>
-              {consumos.map((c) => (
+          // FB-338: separado en equipos (tractores y maquinaria) y movilidades, cada grupo con su subtotal
+          <div className="space-y-5">
+            {[{ titulo: "Equipos (tractores y maquinaria)", filas: consumos.filter((c) => c.equipo.categoria !== "MOVILIDAD") }, { titulo: "Movilidades", filas: consumos.filter((c) => c.equipo.categoria === "MOVILIDAD") }].filter((g) => g.filas.length).map((g) => (
+              <div key={g.titulo}>
+                <h3 className="mb-1 text-sm font-semibold text-marca-800">{g.titulo}</h3>
+                <table className="tabla">
+                  <thead><tr><th>Dominio</th><th className="text-right">Cargas</th><th className="text-right">Litros</th><th className="text-right">Gasto</th><th className="text-right">Km medidos</th><th className="text-right">Km/l</th><th className="text-right">l/100 km</th><th className="text-right">$ por km</th><th>Alertas</th></tr></thead>
+                  <tbody>
+              {g.filas.map((c) => (
                 <tr key={c.equipo.id}>
-                  <td className="font-medium">{c.equipo.patente ?? c.equipo.interno}</td>
+                  <td className="font-medium">{c.equipo.patente ?? c.equipo.interno}{c.equipo.categoria === "MOVILIDAD" && (c.equipo.descripcion || c.equipo.responsable) && <span className="block text-xs font-normal text-gray-500">{[c.equipo.descripcion, c.equipo.responsable].filter(Boolean).join(" · ")}</span>}</td>
                   <td className="text-right">{c.cargas}</td>
                   <td className="text-right">{num(c.litros.toString())}</td>
                   <td className="text-right">{pesos(c.importe.toString())}</td>
@@ -84,8 +89,18 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
                   </td>
                 </tr>
               ))}
-            </tbody>
-          </table>
+                    <tr className="font-semibold">
+                      <td>Total {g.titulo.split(" ")[0].toLowerCase()}</td>
+                      <td className="text-right">{g.filas.reduce((a, c) => a + c.cargas, 0)}</td>
+                      <td className="text-right">{num(g.filas.reduce((a, c) => a + Number(c.litros), 0))}</td>
+                      <td className="text-right">{pesos(g.filas.reduce((a, c) => a + Number(c.importe), 0))}</td>
+                      <td colSpan={5}></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
         )}
         <p className="mt-2 text-xs text-gray-500">El consumo se mide entre cargas con tanque lleno (km del odómetro). Si un equipo no tiene odómetro en sus cargas, se calcula con los km por mes informados (GPS): km y litros de los meses que tienen los dos datos. Se alerta un tramo que consume más de {consumos[0]?.tolerancia ?? 15} % sobre el promedio del equipo (parámetro CONSUMO_DESVIO_PORC).</p>
       </section>
