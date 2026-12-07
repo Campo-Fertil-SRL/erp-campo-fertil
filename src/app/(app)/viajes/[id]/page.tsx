@@ -1,5 +1,5 @@
 import { formatearCuit } from "@/lib/validaciones";
-import { motivoNoEditable } from "@/lib/viajes/servicio";
+import { motivoNoEditable, viajesRepetidos } from "@/lib/viajes/servicio";
 import { nombreComprobante } from "@/lib/finanzas/calculos";
 import { TarifasViaje } from "./TarifasViaje";
 import Link from "next/link";
@@ -57,7 +57,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
   const ivaFletero = conIva(v.fleteroImporte, alicuotaFletero(v.transportista?.condicionFiscal, ivaFletes));
   const e = infoEstado(v.estado);
   const cerrado = ESTADOS_CERRADOS.includes(v.estado as EstadoViaje);
-  const noEditable = await motivoNoEditable(prisma, v); // FB-323: se edita (también finalizado) hasta que se liquida
+  const noEditable = await motivoNoEditable(prisma, v);
+  const repe = v.cartaPorte && v.estado !== "CANCELADO" ? (await viajesRepetidos([v.id])).get(v.id) : undefined; // FB-323: se edita (también finalizado) hasta que se liquida
   const puedeEditar = tienePermiso(u, "viajes.editar");
 
   const dif = diferenciaToneladas(v.toneladas, v.toneladasDestino);
@@ -79,6 +80,8 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
       {ok && MSG[ok] && <Aviso>{MSG[ok]}</Aviso>}
       {ok && !MSG[ok] && <Aviso tipo={ok.startsWith("Error") ? "error" : "ok"}>{ok}</Aviso>}
       {/* FB-309 */}
+      {/* FB-329: CTG / remito repetido en otro viaje */}
+      {repe && <Aviso tipo="error"><b>{repe.tipo === "CTG" ? "CTG repetida" : "Remito repetido"}:</b> el número {repe.numero} también está en {repe.otros.map((o, i) => <span key={o.id}>{i > 0 && ", "}<Link className="font-medium underline" href={`/viajes/${o.id}`}>{numeroViaje(o.numero)}</Link></span>)}. Corregí el número en el viaje que corresponda o anulá el que sobra.</Aviso>}
       {v.aCompletar && <Aviso tipo="info">Viaje creado desde la <b>orden de carga OC-{String(v.ordenCarga?.numero ?? 0).padStart(5, "0")}</b>{v.ordenCarga?.contratista ? ` (contratista: ${v.ordenCarga.contratista})` : ""}: está <b>a completar</b>. Tocá «Editar» y cargá el cliente, los kilos de origen, las tarifas y lo que falte; al guardarlo con el cliente real deja de estar a completar.</Aviso>}
       {v.cliente.interno && <Aviso tipo="info">Movimiento interno de la propia empresa: este viaje <b>no se factura</b> y su costo queda como gasto de movimiento interno.</Aviso>}
       {v.estado === "FINALIZADO" && !noEditable && <Aviso tipo="info">Viaje finalizado: se puede corregir con «Editar» hasta que entre en una liquidación{v.facturaId ? " (está facturado: no se puede cambiar el cliente ni el importe del flete)" : ""}.</Aviso>}
@@ -125,7 +128,9 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             )}
             {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>
-          {puedeEditar && v.estado !== "CANCELADO" && v.tarifaModalidad !== "POR_KM" && (
+          {/* FB-330: mientras el viaje se puede editar, las tarifas se cambian con «Editar»; «Modificar tarifas» queda solo para
+              los liquidados (la del cliente se puede corregir hasta que se facture) */}
+          {puedeEditar && noEditable && v.estado !== "CANCELADO" && v.tarifaModalidad !== "POR_KM" && (
             <div className="mt-3">
               <TarifasViaje viajeId={v.id} contratado={v.tipoTransporte === "CONTRATADO"}
                 cliente={{ modalidad: v.tarifaModalidad, valor: v.tarifaValor?.toString() ?? null }}

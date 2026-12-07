@@ -88,4 +88,41 @@ describe("FB-308: importación de insumos con stock por depósito y precios", ()
     expect(s.map((x) => [x.deposito.nombre, Number(x.cantidad), Number(x.costoPromedio)]).sort()).toEqual([["Sucursal 308 Norte", 427, 48230], ["Sucursal 308 Sur", 32, 48230]]);
     await prisma.cotizacion.deleteMany({ where: { tipo: "DOLAR", valor: "1000" } });
   });
+
+  it("FB-325: inventario con lotes: varios renglones del mismo producto y depósito son sus lotes", async () => {
+    const enc = ["Articulo", "Denominacion", "Ex.Fisica", "Lote", "Deposito", "Grupo", "Costo (USD)", "VENTA USD"];
+    const p = await prepararImportacionInsumos([
+      enc,
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "131", "2AG171224", "Sucursal 325", "COADYUVANTES", "48.23", "57.876"],
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "204", "2AG261124", "Sucursal 325", "COADYUVANTES", "49.23", "59.076"],
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "92", "3AG270423", "Sucursal 325", "COADYUVANTES", "50.23", "60.276"],
+      ["T325-A", "ABSOLUT T325", "4", "AAA6JDM051", "Sucursal 325", "COADYUVANTES", "0", "72.5"],
+      ["T325-A", "ABSOLUT T325", "0", "", "Sucursal 325", "COADYUVANTES", "0", "0"],
+    ]);
+    const b = p.filas.find((f) => f.codigo === "T325-B")!;
+    expect(b.cantidades.map((c) => [c.cantidad, c.lotes?.map((l) => [l.lote, l.cantidad, l.costo])])).toEqual([["427", [["2AG171224", "131", "48.23"], ["2AG261124", "204", "49.23"], ["3AG270423", "92", "50.23"]]]]);
+    expect(Number(b.precioCosto)).toBeCloseTo((131 * 48.23 + 204 * 49.23 + 92 * 50.23) / 427, 3);
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR", fecha: new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z"), valor: "1000", fuente: "MANUAL" } as never });
+    expect(await confirmarImportacionInsumos(p.filas, actor)).toMatchObject({ ok: true, r: { creados: 2, movimientos: 4 } });
+    const lotes = async (codigo: string) => (await prisma.stockLote.findMany({ where: { articulo: { codigo }, cantidad: { gt: 0 } }, orderBy: { lote: "asc" } })).map((l) => [l.lote, Number(l.cantidad)]);
+    expect(await lotes("T325-B")).toEqual([["2AG171224", 131], ["2AG261124", 204], ["3AG270423", 92]]);
+    expect(Number((await prisma.stockArticulo.findFirstOrThrow({ where: { articulo: { codigo: "T325-B" } } })).cantidad)).toBe(427);
+    // Segundo inventario: un lote baja, otro desaparece (queda en 0) y aparece uno nuevo
+    const p2 = await prepararImportacionInsumos([
+      enc,
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "100", "2AG171224", "Sucursal 325", "COADYUVANTES", "48.23", "57.876"],
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "92", "3AG270423", "Sucursal 325", "COADYUVANTES", "50.23", "60.276"],
+      ["T325-B", "BIOFUSIÓN T325 x 5lt", "50", "4XY010126", "Sucursal 325", "COADYUVANTES", "52", "62"],
+    ]);
+    expect(await confirmarImportacionInsumos(p2.filas, actor)).toMatchObject({ ok: true });
+    expect(await lotes("T325-B")).toEqual([["2AG171224", 100], ["3AG270423", 92], ["4XY010126", 50]]);
+    expect(Number((await prisma.stockArticulo.findFirstOrThrow({ where: { articulo: { codigo: "T325-B" } } })).cantidad)).toBe(242);
+    // Volver a subir lo mismo no mueve nada
+    expect(await confirmarImportacionInsumos(p2.filas, actor)).toMatchObject({ ok: true, r: { movimientos: 0 } });
+    // Los lotes tienen que sumar lo del depósito
+    const mal = JSON.parse(JSON.stringify(p2.filas));
+    mal[0].cantidades[0].lotes[0].cantidad = "1";
+    expect(await confirmarImportacionInsumos(mal, actor)).toMatchObject({ ok: false, errores: [expect.stringMatching(/no suman/)] });
+    await prisma.cotizacion.deleteMany({ where: { tipo: "DOLAR", valor: "1000" } });
+  });
 });

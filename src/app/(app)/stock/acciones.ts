@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, loteDeFormulario, normalizarLote } from "@/lib/agro/stock";
+import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote } from "@/lib/agro/stock";
 import { parsearNumero } from "@/lib/validaciones";
 
 export type EstadoStock = { mensaje?: string; ok?: boolean } | undefined;
@@ -69,6 +69,22 @@ export async function bajaAccion(_p: EstadoStock, f: FormData): Promise<EstadoSt
     await darDeBajaStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date(), lote: loteDeFormulario(g("lote")) }, u.id);
     revalidatePath("/stock");
     return { ok: true, mensaje: "Baja registrada." };
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+}
+
+/** FB-334: entrega de mercadería a un tercero. */
+export async function entregaAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
+  try {
+    const u = await requerirPermiso("stock.crear");
+    const g = (k: string) => String(f.get(k) ?? "").trim();
+    const cantidad = n(g("cantidad"));
+    if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
+    if (!cantidad) return { mensaje: "Cantidad inválida" };
+    await entregarATercero({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha: fechaDe(g("fecha")) ?? new Date(), lote: loteDeFormulario(g("lote")) }, u.id);
+    revalidatePath("/stock");
+    return { ok: true, mensaje: "Entrega registrada." };
   } catch (e) {
     return { mensaje: (e as Error).message };
   }

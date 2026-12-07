@@ -450,6 +450,16 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-04 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-322 cisternas en el acopio de combustible |
 | 2026-12-04 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.78.0: FB-323 editar viajes finalizados hasta la liquidación |
 | 2026-12-04 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.78.0 (merge PR #95) |
+| 2026-12-04 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-324 filtro por proveedor en combustible |
+| 2026-12-04 | — | — | 0 h 55 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-325 importar el inventario con lotes |
+| 2026-12-06 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-326 aviso de importar insumos en Importar artículos |
+| 2026-12-06 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-327 cisternas en el menú y chofer → equipo en el acopio |
+| 2026-12-06 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-327 cisternas dentro del control de acopio; FB-328 artículos en el insumo manual de la labor |
+| 2026-12-07 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-329 viajes duplicados: aviso y filtro para administradores |
+| 2026-12-07 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-330 viaje: solo «Editar» |
+| 2026-12-07 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-331 filtros y lotes en Stock; FB-332 menú sin Artículos |
+| 2026-12-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-333 stock solo con existencia; FB-334 entrega a un tercero |
+| 2026-12-07 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.79.0: FB-335 borrar cargas de combustible importadas |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

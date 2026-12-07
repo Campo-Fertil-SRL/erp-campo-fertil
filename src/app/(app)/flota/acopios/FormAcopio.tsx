@@ -5,18 +5,18 @@ import { Aviso } from "@/components/ui";
 
 type Op = { valor: string; etiqueta: string };
 
-export function FormNuevoAcopio() {
+export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
   const [estado, enviar, pendiente] = useActionState(crearAcopioAccion, undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => { if (estado?.ok) ref.current?.reset(); }, [estado]);
   return (
     <form ref={ref} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => enviar(d)); }} className="tarjeta space-y-3 p-4">
-      <p className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Nuevo acopio</p>
+      <p className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">{tipo === "CISTERNA" ? "Nueva cisterna" : "Nuevo acopio"}</p>
       <div className="grid gap-3 sm:grid-cols-4">
         <label className="block"><span className="etiqueta">Nombre *</span><input name="nombre" className="input" placeholder="Ej.: Tanque campo La Esperanza" defaultValue={estado?.valores?.nombre} /></label>
         <label className="block"><span className="etiqueta">Ubicación</span><input name="ubicacion" className="input" defaultValue={estado?.valores?.ubicacion} /></label>
-        <label className="block"><span className="etiqueta">Tipo</span><select name="tipo" className="input" defaultValue={estado?.valores?.tipo ?? "TANQUE"}><option value="TANQUE">Tanque (acopio)</option><option value="CISTERNA">Cisterna</option></select></label>
-        <div className="flex items-end"><button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Crear acopio"}</button></div>
+        <label className="block"><span className="etiqueta">Tipo</span><select name="tipo" className="input" defaultValue={estado?.valores?.tipo ?? tipo}><option value="TANQUE">Tanque (acopio)</option><option value="CISTERNA">Cisterna</option></select></label>
+        <div className="flex items-end"><button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : tipo === "CISTERNA" ? "Crear cisterna" : "Crear acopio"}</button></div>
       </div>
       {estado?.error && <Aviso tipo="error">{estado.error}</Aviso>}
       {estado?.ok && <Aviso>{estado.mensaje}</Aviso>}
@@ -24,7 +24,8 @@ export function FormNuevoAcopio() {
   );
 }
 
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[] }
+/** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string> }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: number; opciones: OpcionesAcopio; costo: number }) {
@@ -32,9 +33,11 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: 
   const ref = useRef<HTMLFormElement>(null);
   const [tipo, setTipo] = useState("SALIDA");
   const [destino, setDestino] = useState("EQUIPO");
+  // FB-327: al elegir el chofer se propone su equipo / movilidad (se puede cambiar)
+  const [chofer, setChofer] = useState(""), [equipo, setEquipo] = useState("");
   // Al registrar, el formulario se vuelve a armar vacío (sin perder qué movimiento y destino se estaban cargando)
   const [vuelta, setVuelta] = useState(0);
-  useEffect(() => { if (estado?.ok) setVuelta((n) => n + 1); }, [estado]);
+  useEffect(() => { if (estado?.ok) { setVuelta((n) => n + 1); setChofer(""); setEquipo(""); } }, [estado]);
   const v = estado?.ok ? {} : estado?.valores ?? {};
   const hoy = new Date().toISOString().slice(0, 10);
   return (
@@ -79,8 +82,8 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo }: { acopioId: 
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {destino === "EQUIPO" && (
             <>
-              <label className="block sm:col-span-2"><span className="etiqueta">Equipo / camioneta (dominio) *</span><select name="equipoId" className="input" defaultValue={v.equipoId ?? ""}><option value="">Elegí…</option>{opciones.equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
-              <label className="block"><span className="etiqueta">Chofer</span><select name="choferId" className="input" defaultValue={v.choferId ?? ""}><option value="">—</option>{opciones.choferes.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+              <label className="block"><span className="etiqueta">Chofer</span><select name="choferId" className="input" value={chofer || v.choferId || ""} onChange={(e) => { setChofer(e.target.value); const eq = opciones.equipoDeChofer[e.target.value]; if (eq) setEquipo(eq); }}><option value="">—</option>{opciones.choferes.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+              <label className="block sm:col-span-2"><span className="etiqueta">Equipo / movilidad (dominio) *</span><select name="equipoId" className="input" value={equipo || v.equipoId || ""} onChange={(e) => setEquipo(e.target.value)}><option value="">Elegí…</option>{opciones.equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>{chofer && opciones.equipoDeChofer[chofer] === equipo && equipo && <span className="text-xs text-gray-500">El asignado al chofer</span>}</label>
               <label className="block"><span className="etiqueta">Odómetro (km)</span><input name="odometro" inputMode="numeric" className="input" defaultValue={v.odometro} /></label>
             </>
           )}

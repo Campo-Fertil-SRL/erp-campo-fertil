@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { hojaDe } from "@/lib/planillaCarga";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina } from "@/lib/auth";
@@ -37,6 +38,13 @@ export default async function Importar({ params }: { params: Promise<{ entidad: 
   return (
     <>
       <Encabezado titulo={`Importar ${def.titulo.toLowerCase()}`} subtitulo={`Desde un archivo de Excel (.xlsx) o CSV · hasta ${MAX_FILAS} filas`} volver={volver} />
+      {/* FB-326: el inventario de insumos (stock por depósito y lote, precios) se sube en su propia importación */}
+      {def.slug === "articulos" && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border-2 border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="flex-1"><b>¿Vas a subir el inventario de insumos</b> (Artículo, Denominación, Ex. física, Lote, Depósito, Grupo, Costo, Venta)? Esta pantalla no carga stock: usá la importación de insumos, que toma el stock por depósito y lote y los precios.</p>
+          <Link href="/importar/insumos" className="btn-primario">Ir a Importar insumos (con stock)</Link>
+        </div>
+      )}
       <ol className="tarjeta mb-5 list-decimal space-y-1 p-4 pl-8 text-sm text-gray-700">
         <li>Descargá la <a className="font-medium text-marca-700 underline" href={`/api/plantilla/${def.slug}`}>plantilla</a> (se abre con Excel) o usá tu propia planilla con los mismos títulos de columna.</li>
         <li>Completala: una fila por {def.singular}. Las opciones y los registros relacionados se escriben con el nombre que tienen en el sistema.</li>

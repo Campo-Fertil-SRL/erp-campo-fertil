@@ -23,6 +23,15 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
   ]);
   const nombreAcopio = new Map(acopios.map((x) => [x.id, x.nombre]));
+  // FB-327: equipo / movilidad asignado a cada chofer: el de su equipo (tractor) o el que lo tiene como chofer asignado
+  const [unidadesChofer, equiposChofer] = await Promise.all([
+    prisma.unidad.findMany({ where: { activo: true, choferId: { not: null } }, select: { choferId: true, camionId: true } }),
+    prisma.equipo.findMany({ where: { activo: true, choferHabitualId: { not: null } }, orderBy: { id: "asc" }, select: { id: true, choferHabitualId: true } }),
+  ]);
+  const enLista = new Set(op.equipos.map((e) => e.valor));
+  const equipoDeChofer: Record<string, string> = {};
+  for (const e of equiposChofer) if (enLista.has(String(e.id))) equipoDeChofer[String(e.choferHabitualId)] ??= String(e.id);
+  for (const u of unidadesChofer) if (u.choferId && enLista.has(String(u.camionId))) equipoDeChofer[String(u.choferId)] ??= String(u.camionId);
   const [equipos, provs] = await Promise.all([
     prisma.equipo.findMany({ where: { id: { in: movs.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } }),
     prisma.proveedor.findMany({ where: { id: { in: movs.map((m) => m.proveedorId).filter((x): x is number => !!x) } }, select: { id: true, razonSocial: true } }),
@@ -39,10 +48,10 @@ export default async function Acopio({ params }: { params: Promise<{ id: string 
   const puedeAnular = tienePermiso(u, "combustible.anular");
   return (
     <>
-      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en el acopio · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
+      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en ${a.tipo === "CISTERNA" ? "la cisterna" : "el acopio"} · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })) }} />
+          <FormMovimientoAcopio acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">

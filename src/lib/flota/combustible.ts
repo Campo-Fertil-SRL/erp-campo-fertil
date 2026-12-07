@@ -82,3 +82,28 @@ export async function consumoEquipo(equipoId: number, tolerancia: number) {
   const tramos = tramosConsumo(cargas);
   return { cargas, tramos, resumen: resumenConsumo(tramos), anormales: consumosAnormales(tramos, tolerancia) };
 }
+
+/**
+ * FB-335: cargas importadas de planilla («Importado de planilla»), opcionalmente entre dos fechas, para BORRARLAS
+ * definitivamente y volver a importarlas. No toca las cargadas a mano, las del chofer ni las que salieron del acopio.
+ * Cada carga borrada queda completa en la auditoría (para poder recuperar un dato si hiciera falta).
+ */
+const ORIGEN_IMPORTADA = "Importado de planilla";
+function whereImportadas(r: { desde?: Date | null; hasta?: Date | null }) {
+  return { observaciones: ORIGEN_IMPORTADA, ...(r.desde || r.hasta ? { fecha: { ...(r.desde ? { gte: r.desde } : {}), ...(r.hasta ? { lte: r.hasta } : {}) } } : {}) };
+}
+export async function resumenCargasImportadas(r: { desde?: Date | null; hasta?: Date | null } = {}) {
+  const a = await prisma.cargaCombustible.aggregate({ where: whereImportadas(r), _count: true, _sum: { litros: true, importe: true }, _min: { fecha: true }, _max: { fecha: true } });
+  return { cantidad: a._count, litros: Number(a._sum.litros ?? 0), importe: Number(a._sum.importe ?? 0), desde: a._min.fecha, hasta: a._max.fecha };
+}
+export async function borrarCargasImportadas(r: { desde?: Date | null; hasta?: Date | null }, esperadas: number, usuarioId: number): Promise<{ ok: true; borradas: number } | { ok: false; error: string }> {
+  return prisma.$transaction(async (tx) => {
+    const delAcopio = (await tx.movimientoAcopio.findMany({ where: { cargaCombustibleId: { not: null } }, select: { cargaCombustibleId: true } })).map((m) => m.cargaCombustibleId!);
+    const cargas = await tx.cargaCombustible.findMany({ where: { ...whereImportadas(r), id: { notIn: delAcopio } }, include: { equipo: { select: { interno: true, patente: true } }, proveedor: { select: { razonSocial: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] });
+    if (cargas.length !== esperadas) return { ok: false as const, error: `Cambiaron las cargas (ahora son ${cargas.length}): revisá de nuevo antes de borrar` };
+    if (!cargas.length) return { ok: false as const, error: "No hay cargas importadas para borrar" };
+    await tx.cargaCombustible.deleteMany({ where: { id: { in: cargas.map((c) => c.id) } } });
+    await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "combustible", antes: { motivo: "Borrado de cargas importadas para volver a importarlas", desde: r.desde ?? null, hasta: r.hasta ?? null, cantidad: cargas.length, cargas }, despues: null }, tx);
+    return { ok: true as const, borradas: cargas.length };
+  }, { timeout: 180000 });
+}

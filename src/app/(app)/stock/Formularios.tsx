@@ -1,6 +1,6 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
-import { ingresoAccion, ajusteAccion, transferenciaAccion, bajaAccion, type EstadoStock } from "./acciones";
+import { ingresoAccion, ajusteAccion, transferenciaAccion, bajaAccion, entregaAccion, type EstadoStock } from "./acciones";
 import { CampoMonto } from "@/components/CampoMonto";
 import { SelectorLote } from "@/components/SelectorLote";
 import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
@@ -88,6 +88,29 @@ export function FormBaja({ articulos, depositos, lotes }: { articulos: Op[]; dep
       <input name="motivo" placeholder="Motivo: rotura, vencido, pérdida… (obligatorio)" className="input" required />
       <button className="btn-peligro" disabled={pend}>{pend ? "Guardando…" : "Dar de baja"}</button>
       <input type="hidden" name="fecha" value={new Date().toISOString().slice(0, 10)} />
+      <Resultado e={e} />
+    </form>
+  );
+}
+
+/** FB-334: entrega de mercadería a un tercero (de qué lote sale, a quién y con qué remito). */
+export function FormEntrega({ articulos, depositos, lotes, terceros }: { articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo; terceros: string[] }) {
+  const [e, enviar, pend] = useActionState(entregaAccion, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  const [art, setArt] = useState(""), [dep, setDep] = useState(depositos[0]?.valor ?? "");
+  useEffect(() => { if (e?.ok) { ref.current?.reset(); setArt(""); } }, [e]);
+  return (
+    <form ref={ref} onSubmit={(ev) => { ev.preventDefault(); const datos = new FormData(ev.currentTarget); startTransition(() => enviar(datos)); }} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <select name="articuloId" className="input lg:col-span-2" required aria-label="Artículo a entregar" value={art} onChange={(ev) => setArt(ev.target.value)}><option value="">Artículo…</option>{articulos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <select name="depositoId" className="input" aria-label="Depósito" value={dep} onChange={(ev) => setDep(ev.target.value)}>{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+      <SelectorLote lotes={lotes} articuloId={art} depositoId={dep} />
+      <input name="cantidad" inputMode="decimal" placeholder="Cantidad" className="input" required />
+      <input name="destinatario" list="terceros-entrega" placeholder="A quién (cliente / tercero) *" className="input lg:col-span-2" required autoComplete="off" />
+      <datalist id="terceros-entrega">{terceros.map((t) => <option key={t} value={t} />)}</datalist>
+      <input name="comprobante" placeholder="Remito / comprobante" className="input" />
+      <input name="observaciones" placeholder="Observaciones" className="input lg:col-span-2" />
+      <input name="fecha" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className="input" aria-label="Fecha" />
+      <button className="btn-primario" disabled={pend}>{pend ? "Guardando…" : "Registrar entrega"}</button>
       <Resultado e={e} />
     </form>
   );

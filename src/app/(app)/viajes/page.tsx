@@ -11,7 +11,7 @@ import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
 import { anularViajesAccion } from "./acciones";
-import { cartasPorteRepetidas } from "@/lib/viajes/servicio";
+import { cartasPorteRepetidas, viajesRepetidos } from "@/lib/viajes/servicio";
 import { cookies } from "next/headers";
 import { nombreUnidad } from "@/lib/flota/choferCamion";
 import { OcultarAnulados } from "./OcultarAnulados";
@@ -54,9 +54,13 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
   const pagina = Math.max(1, Number(sp.pagina) || 1);
   // FB-171: «Ocultar anulados» (se recuerda en esta computadora)
   const sinAnulados = (await cookies()).get("viajes-sin-anulados")?.value === "1";
-  const where = whereViajes(sp, sinAnulados);
-
   const repetidas = await cartasPorteRepetidas(); // FB-312
+  // FB-329: viajes con CTG / remito repetido: se marcan en el listado y el administrador puede ver solo esos
+  const repes = repetidas.length ? await viajesRepetidos() : new Map<number, { tipo: string; numero: string; otros: { id: number; numero: number }[] }>();
+  const esAdmin = u.rolCodigo === "ADMINISTRADOR";
+  const soloRepetidos = esAdmin && sp.repetidos === "1";
+  const base = whereViajes(sp, sinAnulados);
+  const where = soloRepetidos ? { ...base, id: { in: [...repes.keys()] } } : base;
   const [viajes, total, unidades, choferes, clientes, totales] = await Promise.all([
     prisma.viaje.findMany({ where, include: { cliente: true, origen: true, destino: true, unidad: true, camion: true, acoplado: true, chofer: true, transportista: true, viajeIda: true, viajeRetorno: true, producto: true, campo: { select: { nombre: true } }, lote: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     prisma.viaje.count({ where }),
@@ -90,7 +94,11 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
       </Encabezado>
       {sp.ok && <Aviso tipo={sp.ok.startsWith("Error") ? "error" : "ok"}>{sp.ok}</Aviso>}
       {repetidas.length > 0 && (
-        <Aviso tipo="error"><b>CTG o remitos repetidos</b> (cargados antes del control): {repetidas.map((r) => `${r.tipo} ${r.clave} en ${r.viajes}`).join(" · ")}. Corregí el número en esos viajes o anulá el que sobra.</Aviso>
+        <Aviso tipo="error"><b>CTG o remitos repetidos</b> (cargados antes del control): {repetidas.map((r) => `${r.tipo} ${r.clave} en ${r.viajes}`).join(" · ")}. Corregí el número en esos viajes o anulá el que sobra.
+          {esAdmin && <span className="ml-2 inline-block">{soloRepetidos
+            ? <Link href={`/viajes?${new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => !!e[1] && e[0] !== "repetidos" && e[0] !== "pagina")).toString()}`} className="btn-secundario !py-1 text-xs">Ver todos los viajes</Link>
+            : <Link href={`/viajes?${new URLSearchParams([...Object.entries(sp).filter((e): e is [string, string] => !!e[1] && e[0] !== "pagina"), ["repetidos", "1"]]).toString()}`} className="btn-peligro !py-1 text-xs">Ver solo los repetidos ({repes.size})</Link>}</span>}
+        </Aviso>
       )}
       <BarraFiltros pantalla="viajes" elegidos={f.elegidos} porDefecto={f.porDefecto}
         ocultos={sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
@@ -151,7 +159,7 @@ export default async function Viajes({ searchParams }: { searchParams: Promise<R
             id: v.id, clase: v.estado === "CANCELADO" ? "opacity-60" : undefined,
             celdas: {
               sel: cel(v.estado !== "CANCELADO" && !v.liquidacionId && !v.facturaId ? <input type="checkbox" name="viaje" value={v.id} form="anularViajes" className="h-4 w-4 accent-marca-600" aria-label={`Tildar ${numeroViaje(v.numero)}`} /> : <span className="text-xs text-gray-400" title={v.estado === "CANCELADO" ? "Ya está anulado" : "Liquidado o facturado: no se puede anular"}>—</span>, null),
-              numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}{v.aCompletar && <span className="block"><Insignia color="amber">A completar</Insignia></span>}</span>, v.numero),
+              numero: cel(<span className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/viajes/${v.id}`}>{numeroViaje(v.numero)}</Link>{v.cartaPorte && <span className="block text-xs font-normal text-gray-500">CTG/remito {v.cartaPorte}</span>}{v.aCompletar && <span className="block"><Insignia color="amber">A completar</Insignia></span>}{repes.has(v.id) && <span className="block" title={`También en ${repes.get(v.id)!.otros.map((o) => numeroViaje(o.numero)).join(", ")}`}><Insignia color="red">{repes.get(v.id)!.tipo === "CTG" ? "CTG repetida" : "Remito repetido"}</Insignia></span>}</span>, v.numero),
               fecha: cel(<span className="whitespace-nowrap">{fecha(v.fecha)}</span>, v.fecha),
               cliente: cel(<>{v.aCompletar ? <span className="text-amber-700">A completar</span> : v.cliente.razonSocial}</>, v.cliente.razonSocial),
               recorrido: cel(`${v.origen.nombre} → ${v.destino.nombre}`),

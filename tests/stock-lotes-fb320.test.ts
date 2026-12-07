@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { ajustarStock, consumirTx, darDeBajaStock, devolverTx, ingresarStock, lotesPorArticulo, transferirStock } from "@/lib/agro/stock";
+import { ajustarStock, consumirTx, darDeBajaStock, devolverTx, entregarATercero, ingresarStock, lotesPorArticulo, transferirStock } from "@/lib/agro/stock";
 import { adminId, limpiar } from "./helpers";
 
 const dia = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -64,5 +64,17 @@ describe("FB-320: stock de insumos por lote", () => {
     // Con un solo lote no hace falta elegir
     await prisma.$transaction((tx) => consumirTx(tx, { articuloId: art, depositoId: dep, cantidad: "5", fecha: dia("2026-12-02") }, actor));
     expect(await saldo()).toBe(0);
+  });
+
+  it("FB-334: entrega a un tercero: sale del lote elegido, con a quién y el remito", async () => {
+    await ingresarStock({ articuloId: art, depositoId: dep, cantidad: "50", costoUnitario: "10", fecha: dia("2026-12-01"), loteProveedor: "A" }, actor);
+    await ingresarStock({ articuloId: art, depositoId: dep, cantidad: "20", costoUnitario: "10", fecha: dia("2026-12-01"), loteProveedor: "B" }, actor);
+    await expect(entregarATercero({ articuloId: art, depositoId: dep, cantidad: "5", destinatario: "", fecha: dia("2026-12-07"), lote: "A" }, actor)).rejects.toThrow(/a quién/);
+    await expect(entregarATercero({ articuloId: art, depositoId: dep, cantidad: "5", destinatario: "Juan", fecha: dia("2026-12-07") }, actor)).rejects.toThrow(/elegí el lote/);
+    await entregarATercero({ articuloId: art, depositoId: dep, cantidad: "15", destinatario: " Agro  Juan SA ", comprobante: "R-0001-123", observaciones: "venta", fecha: dia("2026-12-07"), lote: "B" }, actor);
+    const m = await prisma.movimientoStock.findFirstOrThrow({ where: { tipo: "ENTREGA" } });
+    expect([Number(m.cantidad), m.loteProveedor, m.comprobante, m.observaciones, Number(m.costoTotal)]).toEqual([-15, "B", "R-0001-123", "Entrega a Agro Juan SA · venta", 150]);
+    expect((await lotes()).find((l) => l.lote === "B")?.cantidad).toBe("5");
+    expect(await saldo()).toBe(55);
   });
 });

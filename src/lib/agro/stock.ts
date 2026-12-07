@@ -242,7 +242,7 @@ export async function transferirStock(t: { articuloId: number; desdeId: number; 
 }
 
 /** Baja (rotura, vencimiento, pérdida): sale al costo promedio vigente; el motivo es obligatorio. */
-export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null }, usuarioId: number) {
+export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null }, usuarioId: number) {
   if (!b.motivo.trim()) throw new Error("El motivo es obligatorio");
   if (d(b.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
   return prisma.$transaction(async (tx) => {
@@ -256,9 +256,9 @@ export async function darDeBajaStock(b: { articuloId: number; depositoId: number
     await moverLote(tx, b.articuloId, b.depositoId, lote?.lote ?? "", d(b.cantidad).neg());
     await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: b.articuloId, depositoId: b.depositoId } }, data: { cantidad: { decrement: b.cantidad } } });
     const mov = await tx.movimientoStock.create({
-      data: { fecha: b.fecha, tipo: "BAJA", articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
+      data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", comprobante: b.comprobante?.trim().slice(0, 60) || null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
     });
-    await auditar({ usuarioId, operacion: "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo } }, tx);
+    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null } }, tx);
     return mov;
   });
 }
@@ -269,4 +269,38 @@ export async function lotesPorArticulo(where: { articuloId?: { in: number[] } } 
   const r: LotesPorArticulo = {};
   for (const l of ls) (r[`${l.articuloId}-${l.depositoId}`] ??= []).push({ lote: l.lote, vencimiento: l.vencimiento ? l.vencimiento.toISOString().slice(0, 10) : null, cantidad: l.cantidad.toString() });
   return r;
+}
+
+/**
+ * FB-325: deja un lote en la cantidad pedida (importación del inventario con lotes): si sube, entra la diferencia al
+ * costo indicado (o al promedio); si baja, sale como ajuste de ese lote. Devuelve cuántos movimientos generó (0 o 1).
+ */
+export async function fijarLoteTx(tx: Tx, x: { articuloId: number; depositoId: number; lote: string; cantidad: Decimal.Value; costoUnitario?: Decimal.Value | null; vencimiento?: Date | null; fecha: Date; observaciones: string }, usuarioId: number): Promise<number> {
+  const lote = normalizarLote(x.lote);
+  await sincronizarLotes(tx, x.articuloId, x.depositoId);
+  const l = await tx.stockLote.findUnique({ where: { articuloId_depositoId_lote: { articuloId: x.articuloId, depositoId: x.depositoId, lote } } });
+  if (l && x.vencimiento && l.vencimiento?.getTime() !== x.vencimiento.getTime()) await tx.stockLote.update({ where: { id: l.id }, data: { vencimiento: x.vencimiento } });
+  const dif = d(x.cantidad).sub(d(l?.cantidad));
+  if (dif.isZero()) return 0;
+  const s = await saldo(tx, x.articuloId, x.depositoId);
+  if (dif.gt(0)) {
+    await ingresarStockTx(tx, { articuloId: x.articuloId, depositoId: x.depositoId, cantidad: dif.toString(), costoUnitario: d(x.costoUnitario ?? s.costoPromedio).toString(), fecha: x.fecha, loteProveedor: lote || null, vencimiento: x.vencimiento ?? null, observaciones: x.observaciones }, usuarioId);
+    return 1;
+  }
+  const costo = d(s.costoPromedio);
+  await moverLote(tx, x.articuloId, x.depositoId, lote, dif);
+  await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: x.articuloId, depositoId: x.depositoId } }, data: { cantidad: { decrement: dif.neg().toString() } } });
+  const mov = await tx.movimientoStock.create({ data: { fecha: x.fecha, tipo: "AJUSTE", articuloId: x.articuloId, depositoId: x.depositoId, cantidad: dif.toString(), costoUnitario: costo.toString(), costoTotal: dif.mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote || null, vencimiento: l?.vencimiento ?? null, observaciones: x.observaciones, usuarioId } });
+  await auditar({ usuarioId, operacion: "AJUSTE_STOCK", modulo: "stock", registroId: mov.id, antes: { cantidad: d(l?.cantidad).toString(), lote: lote || null }, despues: { cantidad: d(x.cantidad).toString(), motivo: x.observaciones } }, tx);
+  return 1;
+}
+
+/**
+ * FB-334: salida de mercadería entregada a un tercero (venta de insumos, préstamo, entrega a un productor…): sale del
+ * lote elegido al costo promedio, con a quién se entregó y el remito.
+ */
+export async function entregarATercero(e: { articuloId: number; depositoId: number; cantidad: string; destinatario: string; comprobante?: string | null; observaciones?: string | null; fecha: Date; lote?: string | null }, usuarioId: number) {
+  const a = e.destinatario.trim().replace(/\s+/g, " ").slice(0, 120);
+  if (!a) throw new Error("Indicá a quién se entregó");
+  return darDeBajaStock({ articuloId: e.articuloId, depositoId: e.depositoId, cantidad: e.cantidad, fecha: e.fecha, lote: e.lote, tipo: "ENTREGA", comprobante: e.comprobante, motivo: [`Entrega a ${a}`, e.observaciones?.trim()].filter(Boolean).join(" · ") }, usuarioId);
 }

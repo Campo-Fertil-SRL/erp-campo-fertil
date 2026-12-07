@@ -23,6 +23,13 @@ export async function revisarArchivoAccion(slug: string, _p: EstadoImportacion, 
     if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí un archivo de Excel (.xlsx) o CSV" };
     if (archivo.size > MAX_BYTES) return { error: "El archivo supera los 5 MB" };
     const matriz = await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer()), hojaDe(slug) ?? def.titulo);
+    // FB-326: el inventario de insumos (con depósito y existencia) no va acá: va en Insumos agrícolas → Importar
+    if (slug === "articulos") {
+      const t = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+      const encabezado = matriz.slice(0, 10).find((fila) => fila.some((c) => /^(deposito|sucursal)$/.test(t(String(c ?? "")))));
+      if (encabezado?.some((c) => /^(exfisica|existencia|existenciafisica|stock|cantidad)$/.test(t(String(c ?? "")))))
+        return { error: "Este archivo es un inventario de insumos (trae depósito y existencia): subilo en Insumos agrícolas → Importar (botón «Ir a Importar insumos» de arriba), que carga el stock por depósito y lote." };
+    }
     const previa = slug === VEHICULOS ? await prepararImportacionVehiculos(obtenerEntidad("camiones")!, obtenerEntidad("acoplados")!, matriz) : await prepararImportacion(def, matriz);
     return { previa, archivo: archivo.name };
   } catch (e) {

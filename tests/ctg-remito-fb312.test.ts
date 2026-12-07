@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { cambiarEstadoViaje, cartasPorteRepetidas, guardarViaje } from "@/lib/viajes/servicio";
+import { cambiarEstadoViaje, cartasPorteRepetidas, viajesRepetidos, guardarViaje } from "@/lib/viajes/servicio";
 import { claveCartaPorte, esCtg } from "@/lib/viajes/calculos";
 import { adminId, limpiar } from "./helpers";
 
@@ -42,5 +42,20 @@ describe("FB-312: CTG única y remito único por cliente", () => {
     const v = await prisma.viaje.findFirstOrThrow();
     await prisma.viaje.create({ data: { fecha: v.fecha, clienteId: b, origenId: o, destinoId: d, cartaPorte: "101-0009-9999" } });
     expect(await cartasPorteRepetidas()).toEqual([{ clave: "10100099999", tipo: "CTG", viajes: "V-00001, V-00002", cantidad: 2 }]);
+  });
+
+  it("FB-329: marca cada viaje repetido con los otros viajes (CTG en cualquier cliente; remito en el mismo)", async () => {
+    await viaje(a, "10100099999");
+    await viaje(a, "R-55");
+    await viaje(b, "R-55"); // otro cliente: no es repetido
+    const v = await prisma.viaje.findFirstOrThrow({ orderBy: { id: "asc" } });
+    const c1 = await prisma.viaje.create({ data: { fecha: v.fecha, clienteId: b, origenId: o, destinoId: d, cartaPorte: "101-0009-9999" } });
+    const c2 = await prisma.viaje.create({ data: { fecha: v.fecha, clienteId: a, origenId: o, destinoId: d, cartaPorte: "r-55 " } });
+    await prisma.viaje.create({ data: { fecha: v.fecha, clienteId: a, origenId: o, destinoId: d, cartaPorte: "10100099999", estado: "CANCELADO" } }); // anulado: no cuenta
+    const r = await viajesRepetidos();
+    expect([...r.keys()].length).toBe(4);
+    expect(r.get(v.id)).toMatchObject({ tipo: "CTG", otros: [{ id: c1.id }] });
+    expect(r.get(c2.id)).toMatchObject({ tipo: "Remito", otros: [expect.objectContaining({ numero: expect.any(Number) })] });
+    expect((await viajesRepetidos([c1.id])).size).toBe(1);
   });
 });
