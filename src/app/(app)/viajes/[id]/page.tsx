@@ -128,7 +128,9 @@ export default async function DetalleViaje({ params, searchParams }: { params: P
             )}
             {v.cosecha && <Dato t="Cosecha transportada"><Link className="text-marca-700 hover:underline" href={`/siembras/${v.cosecha.siembraId}`}>{v.cosecha.siembra.nombre}</Link></Dato>}
           </div>
-          {puedeEditar && v.estado !== "CANCELADO" && v.tarifaModalidad !== "POR_KM" && (
+          {/* FB-330: mientras el viaje se puede editar, las tarifas se cambian con «Editar»; «Modificar tarifas» queda solo para
+              los liquidados (la del cliente se puede corregir hasta que se facture) */}
+          {puedeEditar && noEditable && v.estado !== "CANCELADO" && v.tarifaModalidad !== "POR_KM" && (
             <div className="mt-3">
               <TarifasViaje viajeId={v.id} contratado={v.tipoTransporte === "CONTRATADO"}
                 cliente={{ modalidad: v.tarifaModalidad, valor: v.tarifaValor?.toString() ?? null }}
