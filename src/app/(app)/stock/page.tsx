@@ -15,7 +15,7 @@ import { cel, type ColumnaTV } from "@/lib/tabla";
 
 export const metadata = { title: "Stock" };
 const COLUMNAS: ColumnaTV[] = [
-  { clave: "articulo", titulo: "Artículo", fija: true }, { clave: "tipo", titulo: "Tipo" }, { clave: "categoria", titulo: "Categoría", oculta: true }, { clave: "depositos", titulo: "Por depósito" },
+  { clave: "articulo", titulo: "Artículo", fija: true }, { clave: "tipo", titulo: "Tipo" }, { clave: "categoria", titulo: "Categoría", oculta: true }, { clave: "depositos", titulo: "Por depósito" }, { clave: "lotes", titulo: "Lotes" },
   { clave: "cantidad", titulo: "Total", numerica: true }, { clave: "unidad", titulo: "Unidad", oculta: true }, { clave: "pedido", titulo: "Pedido", numerica: true },
   { clave: "minimo", titulo: "Mínimo", numerica: true }, { clave: "costo", titulo: "Costo promedio", numerica: true, oculta: true }, { clave: "valor", titulo: "Valorizado", numerica: true },
   { clave: "alerta", titulo: "Alerta" },
@@ -23,7 +23,7 @@ const COLUMNAS: ColumnaTV[] = [
 const TIPO_ARTICULO: Record<string, string> = { INSUMO_AGRO: "Insumo", REPUESTO: "Repuesto", CUBIERTA: "Cubierta", COMBUSTIBLE: "Combustible", OTRO: "Otro" };
 const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", DEVOLUCION: "Devolución", AJUSTE: "Ajuste", TRANSFERENCIA: "Transferencia", BAJA: "Baja" };
 
-export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string }> }) {
+export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string; deposito?: string; q?: string }> }) {
   const u = await requerirPermisoPagina("stock.ver");
   // FB-206: filtros que elige cada usuario (los quitados no se aplican)
   const fl = await prepararFiltros(u.id, "stock", await searchParams, { tipo: ["tipo"] });
@@ -44,13 +44,13 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     prisma.cubierta.findMany({ where: { estado: "STOCK" }, select: { articuloId: true, medida: true, costoCompra: true } }),
   ]);
   const lotes = await lotesPorArticulo();
-  // Lotes de un artículo en un depósito (si tiene alguno con nombre): «Lote A 80 · Sin lote 40»
-  const detalleLotes = (articuloId: number, depositoId: number) => {
-    const ls = lotes[`${articuloId}-${depositoId}`] ?? [];
-    return ls.some((l) => l.lote) ? ls.map((l) => `${l.lote ? `Lote ${l.lote}` : "Sin lote"} ${num(l.cantidad)}${l.vencimiento ? ` (vence ${l.vencimiento.split("-").reverse().join("/")})` : ""}`).join(" · ") : "";
-  };
-  const porArticulo = articulos.map((a) => {
-    const s = saldos.filter((x) => x.articuloId === a.id);
+  // FB-331: filtros del listado por depósito y por producto (nombre o código)
+  const raw = await searchParams;
+  const depFiltro = Number(raw.deposito) || null;
+  const sinTilde = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = sinTilde((raw.q ?? "").trim());
+  const porArticulo = articulos.filter((a) => !q || sinTilde(a.nombre).includes(q) || sinTilde(a.codigo ?? "").includes(q)).map((a) => {
+    const s = saldos.filter((x) => x.articuloId === a.id && (!depFiltro || x.depositoId === depFiltro));
     // Las cubiertas se cuentan una por una (en stock, de ese artículo o de su misma medida).
     const cubs = a.tipo === "CUBIERTA" ? cubiertas.filter((c) => c.articuloId === a.id || (!c.articuloId && a.medida && c.medida === a.medida)) : [];
     const cantidad = a.tipo === "CUBIERTA" ? cubs.length : s.reduce((t, x) => t + Number(x.cantidad), 0);
@@ -58,9 +58,10 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     const pedidoA = Number(pedido.get(a.id) ?? 0);
     return { a, s, cantidad, valor, pedido: pedidoA, bajoMinimo: a.stockMinimo !== null && cantidad < Number(a.stockMinimo) };
   });
+  const filasStock = depFiltro ? porArticulo.filter((x) => x.a.tipo !== "CUBIERTA" && x.cantidad !== 0) : porArticulo;
   const conSaldo = articulos.filter((a) => a.tipo !== "CUBIERTA");
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
-  const total = porArticulo.reduce((t, x) => t + x.valor, 0);
+  const total = filasStock.reduce((t, x) => t + x.valor, 0);
   return (
     <>
       <Encabezado titulo="Stock" subtitulo={`Valorizado al costo promedio: ${pesos(total)}`}>
@@ -74,18 +75,34 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
           <p className="mt-2 text-xs text-gray-500">Lo habitual es comprar con una <Link href="/compras" className="text-marca-700 hover:underline">orden de compra</Link>: el stock sube solo al registrar la recepción. Usá el ingreso directo para compras de mostrador o stock inicial. Las cubiertas se dan de alta en Cubiertas.</p>
         </details>
       )}
+      {/* FB-331: filtrar por depósito y por producto */}
+      <form className="mb-3 flex flex-wrap items-center gap-2">
+        {sp.vista && <input type="hidden" name="vista" value={sp.vista} />}
+        <input name="q" defaultValue={raw.q ?? ""} placeholder="Producto (nombre o código)" className="input w-64" />
+        <select name="deposito" defaultValue={raw.deposito ?? ""} className="input w-auto" aria-label="Depósito"><option value="">Todos los depósitos</option>{depositos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select>
+        <button className="btn-secundario">Filtrar</button>
+        {(raw.q || raw.deposito) && <Link href="/stock" className="btn-secundario">Quitar filtros</Link>}
+        {depFiltro && <span className="text-xs text-gray-500">Solo lo que hay en {depositos.find((d) => d.id === depFiltro)?.nombre ?? "ese depósito"}</span>}
+      </form>
       <div className="mb-5">
         <TablaVistas
           datos={vistas}
           columnas={COLUMNAS}
           vacio={<Vacio>Todavía no hay artículos cargados.</Vacio>}
-          filas={porArticulo.map(({ a, s, cantidad, valor, pedido: ped, bajoMinimo }) => ({
+          filas={filasStock.map(({ a, s, cantidad, valor, pedido: ped, bajoMinimo }) => ({
             id: a.id,
             celdas: {
               articulo: cel(<Link className="font-medium text-marca-700 hover:underline" href={`/stock?articulo=${a.id}`}>{a.nombre}</Link>, a.nombre),
               tipo: cel(<>{TIPO_ARTICULO[a.tipo] ?? a.tipo}{a.categoria && <div className="text-xs text-gray-500">{a.categoria}</div>}</>, TIPO_ARTICULO[a.tipo] ?? a.tipo),
               categoria: cel(a.categoria ?? "—", a.categoria),
-              depositos: cel(<span className="text-xs">{a.tipo === "CUBIERTA" ? <Link className="text-marca-700 hover:underline" href="/flota/cubiertas?estado=STOCK">ver cubiertas en stock</Link> : (s.some((x) => Number(x.cantidad) !== 0) ? s.filter((x) => Number(x.cantidad) !== 0).map((x) => { const dl = detalleLotes(a.id, x.depositoId); return <div key={x.depositoId}>{x.deposito.nombre}: {num(x.cantidad)}{dl && <div className="pl-2 text-gray-500">{dl}</div>}</div>; }) : "—")}</span>, null),
+              depositos: cel(<span className="text-xs">{a.tipo === "CUBIERTA" ? <Link className="text-marca-700 hover:underline" href="/flota/cubiertas?estado=STOCK">ver cubiertas en stock</Link> : s.some((x) => Number(x.cantidad) !== 0) ? s.filter((x) => Number(x.cantidad) !== 0).map((x) => <div key={x.depositoId}>{x.deposito.nombre}: {num(x.cantidad)}</div>) : "—"}</span>, null),
+              // FB-331: lotes de cada depósito con su cantidad y vencimiento
+              lotes: cel(<span className="text-xs">{(() => {
+                const filas = s.flatMap((x) => (lotes[`${a.id}-${x.depositoId}`] ?? []).map((l) => ({ ...l, dep: x.deposito.nombre })));
+                if (!filas.some((l) => l.lote)) return filas.length ? <span className="text-gray-500">Sin lote</span> : "—";
+                const varios = new Set(filas.map((l) => l.dep)).size > 1;
+                return filas.map((l, k) => <div key={k}>{l.lote ? <b className="font-medium">{l.lote}</b> : <span className="text-gray-500">Sin lote</span>}: {num(l.cantidad)}{l.vencimiento && <span className="text-gray-500"> · vence {l.vencimiento.split("-").reverse().join("/")}</span>}{varios && <span className="text-gray-500"> ({l.dep})</span>}</div>);
+              })()}</span>, null),
               cantidad: cel(`${num(cantidad)} ${a.unidad.toLowerCase()}`, cantidad),
               unidad: cel(a.unidad.toLowerCase()),
               pedido: cel(ped > 0 ? <Link className="text-marca-700 hover:underline" href="/compras?estado=PENDIENTES">{num(ped)}</Link> : "—", ped),

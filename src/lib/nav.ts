@@ -80,7 +80,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/compras", etiqueta: "Órdenes de compra", permiso: "compras.ver" },
       { href: "/proveedores", etiqueta: "Proveedores", permiso: "proveedores.ver" },
       { href: "/stock", etiqueta: "Stock y movimientos", permiso: "stock.ver" },
-      { href: "/articulos", etiqueta: "Artículos", permiso: "articulos.ver" },
+      // FB-332: «Artículos» se sacó del menú (mostraba lo mismo que Insumos agrícolas); la pantalla sigue en /articulos
       { href: "/insumos", etiqueta: "Insumos agrícolas", permiso: "insumos.ver" },
       { href: "/repuestos", etiqueta: "Repuestos", permiso: "repuestos.ver" },
       { href: "/depositos", etiqueta: "Depósitos", permiso: "depositos.ver" },
