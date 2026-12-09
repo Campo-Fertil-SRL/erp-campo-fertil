@@ -11,7 +11,7 @@ const TIPOS: { k: TipoMov; titulo: string; ayuda: string; permiso: string }[] = 
   { k: "ajuste", titulo: "Ajuste por conteo", ayuda: "Lo que se contó de cada producto (y lote): el sistema registra la diferencia contra lo que había.", permiso: "stock.editar" },
   { k: "transferencia", titulo: "Transferencia entre depósitos", ayuda: "Sale de un depósito y entra al otro al costo promedio del depósito de origen.", permiso: "stock.crear" },
   { k: "baja", titulo: "Baja", ayuda: "Rotura, vencimiento o pérdida: sale del stock al costo promedio.", permiso: "stock.editar" },
-  { k: "entrega", titulo: "Entrega a terceros", ayuda: "Venta, préstamo o entrega a un productor: sale del stock al costo promedio; en los movimientos queda «Entrega a tercero» con a quién y el remito.", permiso: "stock.crear" },
+  { k: "entrega", titulo: "Entrega a terceros", ayuda: "Venta, canje o pesificación: sale del stock al costo promedio; en los movimientos queda «Entrega a tercero» con el tipo, a quién y el remito.", permiso: "stock.crear" },
 ];
 
 /** FB-356: los movimientos manuales del stock (ajuste, transferencia, baja y entrega), de varios productos a la vez. */

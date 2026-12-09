@@ -1003,6 +1003,8 @@ model MovimientoStock {
   loteProveedor   String?        @map("lote_proveedor")
   vencimiento     DateTime?      @db.Date
   comprobante     String?
+  /// FB-357: entrega a terceros: VENTA | CANJE | PESIFICACION
+  tipoEntrega     String?        @map("tipo_entrega")
   observaciones   String?
   usuarioId       Int?           @map("usuario_id")
   usuario         Usuario?       @relation(fields: [usuarioId], references: [id])

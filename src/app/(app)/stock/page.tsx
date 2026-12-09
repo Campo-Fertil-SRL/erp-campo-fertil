@@ -8,6 +8,7 @@ import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormIngreso } from "./Formularios";
 import { pedidoPendientePorArticulo } from "@/lib/compras/ordenes";
 import { lotesPorArticulo } from "@/lib/agro/stock";
+import { TIPOS_ENTREGA } from "@/lib/agro/tiposEntrega";
 import { numeroOrden } from "@/lib/compras/calculos";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
@@ -142,7 +143,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
               {movimientos.map((m) => (
                 <tr key={m.id}>
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
-                  <td>{TIPO[m.tipo] ?? m.tipo}</td>
+                  <td>{TIPO[m.tipo] ?? m.tipo}{m.tipoEntrega && <span className="block text-xs text-gray-500">{TIPOS_ENTREGA[m.tipoEntrega] ?? m.tipoEntrega}</span>}</td>
                   <td>{m.articulo.nombre}</td><td>{m.deposito.nombre}</td><td className="whitespace-nowrap text-xs">{m.loteProveedor ?? "—"}{m.vencimiento && <div className="text-gray-500">vence {fecha(m.vencimiento)}</div>}</td>
                   <td className={`text-right ${Number(m.cantidad) < 0 ? "text-red-700" : "text-green-700"}`}>{Number(m.cantidad) > 0 ? "+" : ""}{num(m.cantidad)}</td>
                   <td className="text-right">{pesos(m.costoUnitario)}</td><td className="text-right">{pesos(m.costoTotal)}</td>

@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useState } from "react";
 import { movimientosAccion, type EstadoStock } from "../acciones";
 import { SelectorLote } from "@/components/SelectorLote";
 import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
+import { TIPOS_ENTREGA } from "@/lib/agro/tiposEntrega";
 
 type Op = { valor: string; etiqueta: string };
 export type TipoMov = "ajuste" | "transferencia" | "baja" | "entrega";
@@ -33,7 +34,8 @@ export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, s
         </>)}
         {(tipo === "ajuste" || tipo === "baja") && <label className="block lg:col-span-2"><span className="etiqueta">Motivo *</span><input name="motivo" required className="input" placeholder={tipo === "ajuste" ? "Ej. conteo de fin de mes" : "Rotura, vencido, pérdida…"} /></label>}
         {tipo === "entrega" && (<>
-          <label className="block lg:col-span-2"><span className="etiqueta">A quién (cliente / tercero) *</span><input name="destinatario" list="terceros-entrega" required autoComplete="off" className="input" /></label>
+          <label className="block"><span className="etiqueta">Tipo *</span><select name="tipoEntrega" required defaultValue="" className="input"><option value="">Elegí…</option>{Object.entries(TIPOS_ENTREGA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
+          <label className="block"><span className="etiqueta">A quién (cliente / tercero) *</span><input name="destinatario" list="terceros-entrega" required autoComplete="off" className="input" /></label>
           <datalist id="terceros-entrega">{terceros.map((t) => <option key={t} value={t} />)}</datalist>
           <label className="block"><span className="etiqueta">Remito / comprobante</span><input name="comprobante" className="input" /></label>
         </>)}

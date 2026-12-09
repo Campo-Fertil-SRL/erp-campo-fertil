@@ -27,7 +27,11 @@ describe("FB-356: movimientos de varios productos a la vez", () => {
     expect([await saldo(a, d1), await saldo(a, d2), await saldo(b, d1), await saldo(b, d2)]).toEqual([70, 30, 30, 20]);
     // Baja, entrega y ajuste también de a varios
     expect(await movimientosEnLote([a, b], (art, tx) => darDeBajaStock({ articuloId: art, depositoId: d1, cantidad: "5", motivo: "rotura", fecha: f }, u, tx))).toEqual({ ok: true, cantidad: 2 });
-    expect(await movimientosEnLote([a, b], (art, tx) => entregarATercero({ articuloId: art, depositoId: d1, cantidad: "5", destinatario: "Juan", fecha: f }, u, tx))).toEqual({ ok: true, cantidad: 2 });
+    expect(await movimientosEnLote([a, b], (art, tx) => entregarATercero({ articuloId: art, depositoId: d1, cantidad: "5", destinatario: "Juan", fecha: f, tipoEntrega: "CANJE" }, u, tx))).toEqual({ ok: true, cantidad: 2 });
+    // FB-357: queda el tipo de entrega (venta, canje o pesificación)
+    const ent = await prisma.movimientoStock.findMany({ where: { tipo: "ENTREGA" } });
+    expect(ent.map((m) => [m.tipoEntrega, m.observaciones])).toEqual([["CANJE", "Canje: entrega a Juan"], ["CANJE", "Canje: entrega a Juan"]]);
+    await expect(entregarATercero({ articuloId: a, depositoId: d1, cantidad: "1", destinatario: "X", fecha: f, tipoEntrega: "REGALO" }, u)).rejects.toThrow(/inválido/);
     expect(await movimientosEnLote([[a, "50"], [b, "10"]] as [number, string][], ([art, c], tx) => ajustarStock({ articuloId: art, depositoId: d1, cantidadContada: c, motivo: "conteo", fecha: f }, u, tx))).toEqual({ ok: true, cantidad: 2 });
     expect([await saldo(a, d1), await saldo(b, d1)]).toEqual([50, 10]);
     expect(await movimientosEnLote([], async () => null)).toMatchObject({ ok: false });

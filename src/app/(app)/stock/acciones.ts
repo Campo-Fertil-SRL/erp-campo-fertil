@@ -58,7 +58,8 @@ export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja
       r = await movimientosEnLote(renglones, (x, tx) => darDeBajaStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote }, u.id, tx));
     } else {
       if (!g("destinatario")) return { mensaje: "Indicá a quién se entregó" };
-      r = await movimientosEnLote(renglones, (x, tx) => entregarATercero({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha, lote: x.lote }, u.id, tx));
+      if (!g("tipoEntrega")) return { mensaje: "Elegí si es venta, canje o pesificación" };
+      r = await movimientosEnLote(renglones, (x, tx) => entregarATercero({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha, lote: x.lote, tipoEntrega: g("tipoEntrega") }, u.id, tx));
     }
     if (!r.ok) return { mensaje: `No se registró nada. ${r.error}` };
     revalidatePath("/stock");

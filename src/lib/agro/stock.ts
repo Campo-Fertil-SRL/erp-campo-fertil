@@ -1,6 +1,7 @@
 // Stock por artículo y depósito. El saldo solo cambia a través de movimientos (inmutables).
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
+import { TIPOS_ENTREGA } from "./tiposEntrega";
 import { auditar } from "../auditoria";
 import { randomUUID } from "node:crypto";
 import { costoPromedio } from "./calculos";
@@ -245,7 +246,7 @@ export async function transferirStock(t: { articuloId: number; desdeId: number; 
 }
 
 /** Baja (rotura, vencimiento, pérdida): sale al costo promedio vigente; el motivo es obligatorio. */
-export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null }, usuarioId: number, txExterna?: Tx) {
+export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null; tipoEntrega?: string | null }, usuarioId: number, txExterna?: Tx) {
   if (!b.motivo.trim()) throw new Error("El motivo es obligatorio");
   if (d(b.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
   return enTx(txExterna, async (tx) => {
@@ -259,9 +260,9 @@ export async function darDeBajaStock(b: { articuloId: number; depositoId: number
     await moverLote(tx, b.articuloId, b.depositoId, lote?.lote ?? "", d(b.cantidad).neg());
     await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: b.articuloId, depositoId: b.depositoId } }, data: { cantidad: { decrement: b.cantidad } } });
     const mov = await tx.movimientoStock.create({
-      data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", comprobante: b.comprobante?.trim().slice(0, 60) || null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
+      data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", tipoEntrega: b.tipo === "ENTREGA" ? b.tipoEntrega ?? null : null, comprobante: b.comprobante?.trim().slice(0, 60) || null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
     });
-    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null } }, tx);
+    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null, tipoEntrega: b.tipoEntrega ?? null } }, tx);
     return mov;
   });
 }
@@ -302,10 +303,12 @@ export async function fijarLoteTx(tx: Tx, x: { articuloId: number; depositoId: n
  * FB-334: salida de mercadería entregada a un tercero (venta de insumos, préstamo, entrega a un productor…): sale del
  * lote elegido al costo promedio, con a quién se entregó y el remito.
  */
-export async function entregarATercero(e: { articuloId: number; depositoId: number; cantidad: string; destinatario: string; comprobante?: string | null; observaciones?: string | null; fecha: Date; lote?: string | null }, usuarioId: number, txExterna?: Tx) {
+export async function entregarATercero(e: { articuloId: number; depositoId: number; cantidad: string; destinatario: string; comprobante?: string | null; observaciones?: string | null; fecha: Date; lote?: string | null; tipoEntrega?: string | null }, usuarioId: number, txExterna?: Tx) {
   const a = e.destinatario.trim().replace(/\s+/g, " ").slice(0, 120);
   if (!a) throw new Error("Indicá a quién se entregó");
-  return darDeBajaStock({ articuloId: e.articuloId, depositoId: e.depositoId, cantidad: e.cantidad, fecha: e.fecha, lote: e.lote, tipo: "ENTREGA", comprobante: e.comprobante, motivo: [`Entrega a ${a}`, e.observaciones?.trim()].filter(Boolean).join(" · ") }, usuarioId, txExterna);
+  // FB-357: venta, canje o pesificación
+  if (e.tipoEntrega && !TIPOS_ENTREGA[e.tipoEntrega]) throw new Error("Tipo de entrega inválido");
+  return darDeBajaStock({ articuloId: e.articuloId, depositoId: e.depositoId, cantidad: e.cantidad, fecha: e.fecha, lote: e.lote, tipo: "ENTREGA", tipoEntrega: e.tipoEntrega || null, comprobante: e.comprobante, motivo: [`${e.tipoEntrega ? `${TIPOS_ENTREGA[e.tipoEntrega]}: e` : "E"}ntrega a ${a}`, e.observaciones?.trim()].filter(Boolean).join(" · ") }, usuarioId, txExterna);
 }
 
 /**
