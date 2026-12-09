@@ -41,7 +41,7 @@ export async function pdfKmSinViaje(desde: string, hasta: string, camionId: numb
   const conDatos = r.camiones.filter((c) => r.meses.some((m) => m.camionId === c.id) || r.dias.some((d) => d.camionId === c.id));
   if (!conDatos.length) doc.font("Helvetica").fontSize(10).fillColor("#000").text("Sin km ni viajes en el período.", 40);
   conDatos.forEach((c, i) => {
-    if (i > 0) { if (doc.y > 640) { doc.addPage(); encabezado(); } else doc.moveDown(1.2); }
+    if (i > 0) { doc.addPage(); encabezado(); } // FB-351: una hoja por camión (si no entra, sigue en la siguiente)
     doc.font("Helvetica-Bold").fontSize(12).fillColor(verde).text(nombreUnidad(c), 40, doc.y);
     doc.moveDown(0.3);
     const meses = r.meses.filter((m) => m.camionId === c.id);

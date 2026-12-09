@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.83.1 — Km del GPS sin viaje en PDF: una hoja por camión; letra más chica (2026-12-10)
+- **Letra más chica** (FB-352): el botón **A−** (arriba a la derecha) ahora achica dos pasos más: «letra más chica» y «letra mínima», para ver más datos en pantalla. Se recuerda en cada navegador.
+- **Una hoja por camión** (FB-351): en el PDF de **Km del GPS sin viaje**, cada camión empieza en una hoja nueva (si sus días a revisar no entran en una hoja, siguen en la siguiente, con el encabezado).
+
+
 ## v0.83.0 — Sueldos (2026-12-10)
 - **Módulo nuevo: Sueldos** (FB-350), en Finanzas → **Sueldos** (permiso «Sueldos»: lo tienen Administrador y Administración; Consulta no, porque son datos sensibles). Pestañas: Sueldos por mes, Adelantos, Empleados y Convenios del Plus.
   - **Importar el mes de cada empresa** con los **recibos en PDF** («Recibos_CF_11-2026.pdf», un recibo por página) o con el **resumen en Excel** del contador («Resumen_CF_11-2026.xlsx»). Del PDF se toma la empresa por su **CUIT** (si la empresa no tenía el CUIT cargado, queda guardado; si es otro, no se importa), el mes, y de cada empleado legajo, nombre, CUIL, fecha de ingreso, categoría, banco, remunerativo, no remunerativo, descuentos, neto, **contribuciones del empleador** y **costo total del empleador** (un casillero vacío en el recibo se toma como 0). El PDF no trae el gremio: se deduce de la categoría (PEGR, COND, ENC, PUEST → ETA; VEN, MAE, ADM → Comercio; CHOFE → Camioneros; AUX, RECIB, BALAC → Acopio; S/C → Fuera de convenio) o se mantiene el del empleado; se corrige en su ficha. Vista previa con errores y avisos; se importa todo o nada. Reimportar el mes actualiza los importes (el Plus cargado a mano se respeta; los que tienen pagos no se pueden quitar).
