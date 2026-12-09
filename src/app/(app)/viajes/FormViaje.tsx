@@ -56,8 +56,9 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
     setV((prev) => {
       const nv = { ...prev, [k]: val };
       // Equipo y chofer relacionados: el equipo trae su chofer y el chofer su equipo asignado (FB-345: siempre, si tiene uno).
-      if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
-      if (k === "choferId") nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || prev.unidadId || "";
+      // FB-358: solo completa el otro si está vacío (un viaje viejo puede haberse hecho con otro equipo o chofer)
+      if (k === "unidadId" && !prev.choferId) nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || "";
+      if (k === "choferId" && !prev.unidadId) nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || "";
       // FB-345: fletero ↔ chofer ↔ dominio (como en la orden de carga)
       if (nv.tipoTransporte === "CONTRATADO") completarFletero(nv, k, opciones.datosFleteros, CF);
       return nv;

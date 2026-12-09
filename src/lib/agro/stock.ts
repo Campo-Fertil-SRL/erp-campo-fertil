@@ -1,6 +1,7 @@
 // Stock por artículo y depósito. El saldo solo cambia a través de movimientos (inmutables).
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
+import { TIPOS_ENTREGA } from "./tiposEntrega";
 import { auditar } from "../auditoria";
 import { randomUUID } from "node:crypto";
 import { costoPromedio } from "./calculos";
@@ -184,10 +185,13 @@ export async function devolverTx(tx: Tx, movimientoId: number, usuarioId: number
  * FB-320: el conteo es de un lote (el elegido; si el artículo tiene un solo lote en el depósito, ese). Se puede contar un
  * lote nuevo (que no estaba cargado), con su vencimiento.
  */
-export async function ajustarStock(a: { articuloId: number; depositoId: number; cantidadContada: string; motivo: string; fecha: Date; lote?: string | null; vencimiento?: Date | null }, usuarioId: number) {
+/** FB-356: con `txExterna` corre dentro de esa transacción (varios productos a la vez: todo o nada). */
+const enTx = <T,>(txExterna: Tx | undefined, fn: (tx: Tx) => Promise<T>) => (txExterna ? fn(txExterna) : prisma.$transaction(fn));
+
+export async function ajustarStock(a: { articuloId: number; depositoId: number; cantidadContada: string; motivo: string; fecha: Date; lote?: string | null; vencimiento?: Date | null }, usuarioId: number, txExterna?: Tx) {
   if (!a.motivo.trim()) throw new Error("El motivo es obligatorio");
   if (d(a.cantidadContada).isNegative()) throw new Error("La cantidad contada no puede ser negativa");
-  return prisma.$transaction(async (tx) => {
+  return enTx(txExterna, async (tx) => {
     const s = await saldo(tx, a.articuloId, a.depositoId);
     const ls = await lotesConStock(tx, a.articuloId, a.depositoId);
     let lote: string;
@@ -210,10 +214,10 @@ export async function ajustarStock(a: { articuloId: number; depositoId: number; 
  * Transferencia entre depósitos: sale del origen al costo promedio vigente y entra al destino con ese
  * mismo costo (recalculando el promedio del destino). Las dos patas comparten `transferenciaId`.
  */
-export async function transferirStock(t: { articuloId: number; desdeId: number; haciaId: number; cantidad: string; fecha: Date; observaciones?: string | null; esDemo?: boolean; lote?: string | null }, usuarioId: number) {
+export async function transferirStock(t: { articuloId: number; desdeId: number; haciaId: number; cantidad: string; fecha: Date; observaciones?: string | null; esDemo?: boolean; lote?: string | null }, usuarioId: number, txExterna?: Tx) {
   if (t.desdeId === t.haciaId) throw new Error("El depósito de origen y el de destino tienen que ser distintos");
   if (d(t.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
-  return prisma.$transaction(async (tx) => {
+  return enTx(txExterna, async (tx) => {
     const art = await tx.articulo.findFirst({ where: { id: t.articuloId, activo: true } });
     if (!art) throw new Error("Artículo inválido o inactivo");
     if (art.tipo === "CUBIERTA") throw new Error("Las cubiertas se manejan una por una desde Cubiertas");
@@ -242,10 +246,10 @@ export async function transferirStock(t: { articuloId: number; desdeId: number; 
 }
 
 /** Baja (rotura, vencimiento, pérdida): sale al costo promedio vigente; el motivo es obligatorio. */
-export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null }, usuarioId: number) {
+export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null; tipoEntrega?: string | null }, usuarioId: number, txExterna?: Tx) {
   if (!b.motivo.trim()) throw new Error("El motivo es obligatorio");
   if (d(b.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
-  return prisma.$transaction(async (tx) => {
+  return enTx(txExterna, async (tx) => {
     const art = await tx.articulo.findFirst({ where: { id: b.articuloId } });
     if (!art) throw new Error("Artículo inválido");
     if (art.tipo === "CUBIERTA") throw new Error("Las cubiertas se dan de baja una por una desde Cubiertas");
@@ -256,9 +260,9 @@ export async function darDeBajaStock(b: { articuloId: number; depositoId: number
     await moverLote(tx, b.articuloId, b.depositoId, lote?.lote ?? "", d(b.cantidad).neg());
     await tx.stockArticulo.update({ where: { articuloId_depositoId: { articuloId: b.articuloId, depositoId: b.depositoId } }, data: { cantidad: { decrement: b.cantidad } } });
     const mov = await tx.movimientoStock.create({
-      data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", comprobante: b.comprobante?.trim().slice(0, 60) || null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
+      data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", tipoEntrega: b.tipo === "ENTREGA" ? b.tipoEntrega ?? null : null, comprobante: b.comprobante?.trim().slice(0, 60) || null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
     });
-    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null } }, tx);
+    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null, tipoEntrega: b.tipoEntrega ?? null } }, tx);
     return mov;
   });
 }
@@ -299,8 +303,29 @@ export async function fijarLoteTx(tx: Tx, x: { articuloId: number; depositoId: n
  * FB-334: salida de mercadería entregada a un tercero (venta de insumos, préstamo, entrega a un productor…): sale del
  * lote elegido al costo promedio, con a quién se entregó y el remito.
  */
-export async function entregarATercero(e: { articuloId: number; depositoId: number; cantidad: string; destinatario: string; comprobante?: string | null; observaciones?: string | null; fecha: Date; lote?: string | null }, usuarioId: number) {
+export async function entregarATercero(e: { articuloId: number; depositoId: number; cantidad: string; destinatario: string; comprobante?: string | null; observaciones?: string | null; fecha: Date; lote?: string | null; tipoEntrega?: string | null }, usuarioId: number, txExterna?: Tx) {
   const a = e.destinatario.trim().replace(/\s+/g, " ").slice(0, 120);
   if (!a) throw new Error("Indicá a quién se entregó");
-  return darDeBajaStock({ articuloId: e.articuloId, depositoId: e.depositoId, cantidad: e.cantidad, fecha: e.fecha, lote: e.lote, tipo: "ENTREGA", comprobante: e.comprobante, motivo: [`Entrega a ${a}`, e.observaciones?.trim()].filter(Boolean).join(" · ") }, usuarioId);
+  // FB-357: venta, canje o pesificación
+  if (e.tipoEntrega && !TIPOS_ENTREGA[e.tipoEntrega]) throw new Error("Tipo de entrega inválido");
+  return darDeBajaStock({ articuloId: e.articuloId, depositoId: e.depositoId, cantidad: e.cantidad, fecha: e.fecha, lote: e.lote, tipo: "ENTREGA", tipoEntrega: e.tipoEntrega || null, comprobante: e.comprobante, motivo: [`${e.tipoEntrega ? `${TIPOS_ENTREGA[e.tipoEntrega]}: e` : "E"}ntrega a ${a}`, e.observaciones?.trim()].filter(Boolean).join(" · ") }, usuarioId, txExterna);
+}
+
+/**
+ * FB-356: varios movimientos de stock a la vez (ajustes, transferencias, bajas o entregas de varios productos):
+ * todos en una sola transacción; si uno falla (por ejemplo, stock insuficiente), no se registra ninguno y el error
+ * dice en qué renglón.
+ */
+export async function movimientosEnLote<T>(renglones: T[], hacer: (r: T, tx: Tx) => Promise<unknown>): Promise<{ ok: true; cantidad: number } | { ok: false; error: string }> {
+  if (!renglones.length) return { ok: false, error: "Cargá al menos un producto" };
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const [i, r] of renglones.entries()) {
+        try { await hacer(r, tx); } catch (e) { throw new Error(`Renglón ${i + 1}: ${(e as Error).message}`); }
+      }
+    }, { timeout: 120000 });
+    return { ok: true, cantidad: renglones.length };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
 }

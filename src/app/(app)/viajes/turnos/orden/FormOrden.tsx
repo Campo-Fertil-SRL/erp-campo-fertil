@@ -28,10 +28,11 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
     // FB-344: chofer ↔ fletero ↔ dominio
     if (p.tipoTransporte === "CONTRATADO") completarFletero(n, k, op.datosFleteros, CF);
     // FB-344: el chofer trae su equipo asignado y el equipo su chofer (si tienen uno)
-    if (k === "unidadId") n.choferId = op.unidades.find((u) => u.valor === val)?.chofer || p.choferId || "";
+    // FB-358: solo completa el otro si está vacío
+    if (k === "unidadId" && !p.choferId) n.choferId = op.unidades.find((u) => u.valor === val)?.chofer || "";
     // FB-317: si el campo elegido no tiene el cereal nuevo, se limpia
     if (k === "productoId" && val && !todosCampos && p.campoId && !op.campos.find((c) => c.valor === p.campoId)?.cereales.includes(val) && op.campos.some((c) => c.cereales.includes(val))) n.campoId = "";
-    if (k === "choferId") n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad || p.unidadId || "";
+    if (k === "choferId" && !p.unidadId) n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad || "";
     return n;
   });
   const propio = v.tipoTransporte !== "CONTRATADO";

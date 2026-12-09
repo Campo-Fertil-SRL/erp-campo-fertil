@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos, pesosEnteros } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
+import { armarArchivoBanco } from "@/lib/sueldos/archivoBanco";
 import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
@@ -26,6 +27,9 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   const nombresCuenta = Object.fromEntries((await prisma.cuentaTesoreria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
   const sinPlusAnterior = filas.filter((f) => !f.l.soloBanco && f.l.plusAnterior === null && !f.l.plusManual).length;
   const volver = `/sueldos/${id}`;
+  // FB-359: archivos para Cresium (lo del recibo y el Plus)
+  const banco = (["recibo", "plus"] as const).map((t) => ({ t, ...armarArchivoBanco(filas, per.periodo, t) }));
+  const sinCbu = [...new Set(banco.flatMap((b) => b.sinCbu))];
   return (
     <>
       <Encabezado titulo={`Sueldos ${etiquetaPeriodo(per.periodo)} · ${per.razonSocial.nombre}`} subtitulo={`${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
@@ -46,6 +50,20 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           {totales.choferesSinCamion.length > 0 && <span className="mt-1 block">Sin cargar ({totales.choferesSinCamion.length}): {totales.choferesSinCamion.join(", ")}. Revisá que el chofer tenga cargado el mismo CUIL en su ficha (Choferes) y que tenga viajes en el mes o un camión asignado; después tocá «Rehacer».</span>}
           {tienePermiso(u, "sueldos.editar") && <form action={rehacerCargasAccion.bind(null, id)} className="mt-1"><button className="underline">Rehacer con los choferes y viajes actuales</button></form>}
         </Aviso>
+      )}
+      {tienePermiso(u, "sueldos.liquidar") && (
+        <div className="tarjeta mb-3 p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">Archivos para el banco (Cresium):</span>
+            {banco.map((b) => (
+              <a key={b.t} href={`/api/sueldos-banco/${id}?tipo=${b.t}`} className="btn-secundario">
+                {b.t === "recibo" ? "Recibo" : "Plus"} · {b.renglones.length} empleados · {pesos(b.total)}
+              </a>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-gray-500">Recibo: el neto del recibo menos los adelantos del mes (incluye a los choferes). Plus: el Plus del mes. Se sube en Cresium como «pago en lotes».</p>
+          {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
+        </div>
       )}
       {tienePermiso(u, "sueldos.editar") && (
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">

@@ -18,6 +18,10 @@ describe("FB-345: completar el fletero desde el chofer o el dominio", () => {
     expect(con({ ch: "Pedro Gil" }, "ch")).toMatchObject({ f: "2", cu: "20-3" });
     expect(con({ ch: "Pedro Gil" }, "ch").do).toBeUndefined();
     expect(con({ do: "yy888yy" }, "do")).toMatchObject({ f: "2", ac: "YA111", ch: "Pedro Gil", cu: "20-3" });
+    expect(con({ do: "YY888YY", ac: "OTRO" }, "do")).toMatchObject({ f: "2", ac: "OTRO" }); // FB-358
+    // FB-358: con chofer y fletero ya elegidos, cambiar el dominio (aunque sea de otro fletero) no los cambia
+    expect(con({ f: "1", ch: "Luis Sosa", cu: "20-1", do: "AB123CD" }, "do")).toMatchObject({ f: "1", ch: "Luis Sosa", do: "AB123CD" });
+    expect(con({ f: "1", ch: "Luis Sosa", cu: "20-1", do: "ZZ999ZZ" }, "do")).toMatchObject({ f: "1", ch: "Luis Sosa", cu: "20-1", do: "ZZ999ZZ" });
   });
   it("un chofer de dos fleteros no elige el fletero (salvo que ya esté elegido uno de ellos)", () => {
     expect(con({ ch: "Ana Díaz" }, "ch").f).toBeUndefined();
@@ -39,7 +43,7 @@ describe("FB-345: completar el fletero desde el chofer o el dominio", () => {
     const dd = { "5": { choferes: [{ nombre: "Juan", cuil: "20-5", dominio: "BB222BB" }, { nombre: "Rosa", cuil: "27-6", dominio: "" }], equipos: [{ dominio: "AA111AA", acoplado: "AX1" }, { dominio: "BB222BB", acoplado: "BX2" }] } };
     const cc = (x: Record<string, string>, k: string) => completarFletero({ ...x }, k, dd, C);
     expect(cc({ ch: "Juan" }, "ch")).toMatchObject({ f: "5", cu: "20-5", do: "BB222BB", ac: "BX2" });
-    expect(cc({ f: "5", ch: "Juan", do: "AA111AA", ac: "AX1" }, "ch")).toMatchObject({ do: "BB222BB", ac: "BX2" });
+    expect(cc({ f: "5", ch: "Juan", do: "AA111AA", ac: "AX1" }, "ch")).toMatchObject({ do: "AA111AA", ac: "AX1" }); // FB-358: lo cargado no se pisa
     expect(cc({ do: "BB222BB" }, "do")).toMatchObject({ f: "5", ch: "Juan", cu: "20-5", ac: "BX2" });
     expect(cc({ ch: "Rosa" }, "ch").do).toBeUndefined(); // sin equipo asignado y con dos equipos: se elige
     expect(elegirDeFletero({}, "5|0", "choferes", dd, C)).toMatchObject({ f: "5", ch: "Juan", do: "BB222BB", ac: "BX2" });

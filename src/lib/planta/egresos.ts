@@ -11,6 +11,7 @@ import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
+import { sincronizarCosecha, sincronizarCosechaEgreso } from "./servicio";
 
 export type Errores = Record<string, string>;
 export const numeroEgreso = (n: number) => `E-${String(n).padStart(5, "0")}`;
@@ -20,6 +21,8 @@ export interface EntradaEgreso {
   /** FB-256: a quién se entrega (comprador) y a qué contrato va lo que sobra */
   compradorId?: string; contratoExcedente?: string;
   productoId: string; titularId: string; directo?: string;
+  /** FB-355: egreso directo de cereal propio: campo, lote y campaña de donde sale (genera la cosecha) */
+  campoId?: string; loteId?: string; campaniaId?: string;
   chofer?: string; transporte?: string; patente?: string; destino?: string; localidad?: string; remitenteComercial?: string; cupo?: string; entregador?: string;
   kgNetos: string; kgDeclarados?: string; humedad?: string; ph?: string; observaciones?: string;
   kgDescargados?: string; kgAplicados?: string; humedadDescarga?: string; phDescarga?: string; proteina?: string; factor?: string; obsDescarga?: string;
@@ -49,7 +52,7 @@ export function calcularFlete(tarifa: number | null, kg: number | null, alicuota
   return { neto, iva, total: neto.add(iva) };
 }
 
-export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
+export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, usuarioId: number): Promise<{ ok: true; id: number; aviso?: string | null } | { ok: false; errores: Errores }> {
   const e: Errores = {};
   const fecha = fechaDe(x.fecha);
   if (!fecha) e.fecha = "Fecha obligatoria";
@@ -101,10 +104,21 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     if (validos.length !== silos.length) ref.silos = "Silo inválido";
     const compradorId = x.compradorId && /^\d+$/.test(x.compradorId) ? Number(x.compradorId) : null;
     if (compradorId && !(await tx.cliente.findUnique({ where: { id: compradorId } }))) ref.compradorId = "Comprador inválido";
+    // FB-355: campo / lote / campaña (solo para los directos)
+    let campoId = directo ? id(x.campoId) : null;
+    const loteId = directo ? id(x.loteId) : null, campaniaId = directo ? id(x.campaniaId) : null;
+    if (loteId) {
+      const lote = await tx.lote.findUnique({ where: { id: loteId } });
+      if (!lote) ref.loteId = "Lote inválido";
+      else if (campoId && lote.campoId !== campoId) ref.loteId = "El lote no es de ese campo";
+      else campoId = lote.campoId;
+    }
+    if (campoId && !(await tx.campo.findUnique({ where: { id: campoId } }))) ref.campoId = "Campo inválido";
+    if (campaniaId && !(await tx.campania.findUnique({ where: { id: campaniaId } }))) ref.campaniaId = "Campaña inválida";
     if (Object.keys(ref).length) return { ok: false as const, errores: ref };
     const data = {
       fecha: fecha!, romaneo: txt(x.romaneo, 40), ctg: txt(x.ctg, 40), cartaPorte: txt(x.cartaPorte, 40), contrato: txt(x.contrato, 80), compradorId, contratoExcedente: x.contrato?.trim() ? txt(x.contratoExcedente, 80) : null,
-      productoId: productoId!, titularId: titularId!, directo,
+      productoId: productoId!, titularId: titularId!, directo, campoId, loteId, campaniaId,
       chofer: txt(x.chofer), transporte: txt(x.transporte), patente: txt(x.patente, 40), destino: txt(x.destino), localidad: txt(x.localidad),
       remitenteComercial: txt(x.remitenteComercial), cupo: txt(x.cupo, 60), entregador: txt(x.entregador),
       kgNetos: kgNetos!, kgDeclarados, humedad: humedad?.toString() ?? null, ph: ph?.toString() ?? null, observaciones: txt(x.observaciones, 2000),
@@ -117,7 +131,10 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     await tx.egresoPlantaSilo.deleteMany({ where: { egresoId: g.id } });
     if (silos.length) await tx.egresoPlantaSilo.createMany({ data: silos.map((s) => ({ egresoId: g.id, siloId: s.siloId, kg: s.kg })) });
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual ? { egreso: actual } : undefined, despues: { egreso: g, silos } }, tx);
-    return { ok: true as const, id: g.id };
+    // FB-355: la cosecha del egreso directo (y la del ingreso directo con el mismo CTG, que toma el comprador)
+    const aviso = await sincronizarCosechaEgreso(tx, g.id);
+    if (g.ctg && directo) for (const i of await tx.ingresoPlanta.findMany({ where: { ctg: g.ctg, directo: true, anulado: false }, select: { id: true } })) await sincronizarCosecha(tx, i.id);
+    return { ok: true as const, id: g.id, aviso };
   });
   // FB-289: si se cargó (o cambió) el N° de contrato, el egreso se aplica a ese contrato (y lo que pasa, al del excedente)
   if (r.ok) await aplicarSegunCampos(r.id, usuarioId, antesContratos);
@@ -128,8 +145,13 @@ export async function anularEgreso(egresoId: number, motivo: string, usuarioId: 
   if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo" };
   const x = await prisma.egresoPlanta.findUnique({ where: { id: egresoId } });
   if (!x || x.anulado) return { ok: false as const, error: "Egreso inexistente o ya anulado" };
-  const g = await prisma.egresoPlanta.update({ where: { id: egresoId }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 500) } });
-  await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: egresoId, antes: { egreso: x }, despues: { egreso: g } });
+  const g = await prisma.$transaction(async (tx) => {
+    const g = await tx.egresoPlanta.update({ where: { id: egresoId }, data: { anulado: true, motivoAnulacion: motivo.trim().slice(0, 500) } });
+    await sincronizarCosechaEgreso(tx, egresoId); // FB-355: su cosecha se da de baja
+    await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: egresoId, antes: { egreso: x }, despues: { egreso: g } }, tx);
+    return g;
+  });
+  void g;
   return { ok: true as const };
 }
 
@@ -170,17 +192,24 @@ export async function stockConEgresos() {
 
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
-  const [cereales, clientes, silos, stock] = await Promise.all([
+  const [cereales, clientes, silos, stock, campos, lotes, campanias] = await Promise.all([
     prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),
+    // FB-355: para los directos de cereal propio (campo, lote y campaña de donde sale: genera la cosecha)
+    prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.lote.findMany({ where: { activo: true }, orderBy: [{ campoId: "asc" }, { nombre: "asc" }], select: { id: true, nombre: true, campoId: true } }),
+    prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" }, select: { id: true, nombre: true } }),
   ]);
   return {
     cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
     titulares: clientes.map((c) => ({ valor: String(c.id), etiqueta: c.razonSocial, interno: c.interno })),
     silos: silos.map((s) => ({ valor: String(s.id), etiqueta: s.nombre })),
     stock: stock.map((s) => ({ productoId: String(s.productoId), siloId: s.siloId ? String(s.siloId) : "", acopioDe: s.acopioDe ? String(s.acopioDe) : "", kg: s.kg })),
+    campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
+    lotes: lotes.map((l) => ({ valor: String(l.id), etiqueta: l.nombre, campoId: String(l.campoId) })),
+    campanias: campanias.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
   };
 }
 export type OpcionesEgreso = Awaited<ReturnType<typeof opcionesEgreso>>;

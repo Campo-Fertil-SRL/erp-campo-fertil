@@ -21,7 +21,7 @@ export function FormMovimiento({ campos, campoId, hoy, tipoInicial, fechaInicial
         </label>
         <label className="block"><span className="etiqueta">{tipo === "TRASLADO" ? "Sale del campo" : "Campo"}</span>
           <select name="campoId" value={origen} onChange={(e) => setOrigen(e.target.value)} required className="input w-auto"><option value="">Elegí…</option>{campos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
-        </label>
+        <span className="mt-1 block text-xs text-gray-500" title="Para sumar un campo: asignale un encargado o un lote de uso ganadero en Campos y lotes">Solo los campos con ganado</span></label>
         {tipo === "TRASLADO" && (
           <label className="block"><span className="etiqueta">Va a</span>
             <select name="campoDestinoId" required value={destino} onChange={(e) => setDestino(e.target.value)} className="input w-auto"><option value="">Elegí…</option>{campos.filter((c) => String(c.id) !== origen).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}<option value="TERCERO">Un tercero (fuera de la empresa)</option></select>

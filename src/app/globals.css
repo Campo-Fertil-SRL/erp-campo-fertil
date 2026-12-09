@@ -38,6 +38,8 @@
 
 /* Tamaño de letra (FB-166): base 16 px; cada usuario puede agrandarla o achicarla y todo escala en proporción */
 html { font-size: 100%; }
+html[data-letra="minima"] { font-size: 81.25%; } /* FB-352: 13 px */
+html[data-letra="muy-chica"] { font-size: 87.5%; } /* FB-352: 14 px */
 html[data-letra="chica"] { font-size: 93.75%; }
 html[data-letra="grande"] { font-size: 112.5%; }
 html[data-letra="muy-grande"] { font-size: 125%; }

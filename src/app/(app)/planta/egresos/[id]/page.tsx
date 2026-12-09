@@ -13,7 +13,7 @@ import { anularEgresoAccion, guardarEgresoAccion } from "../acciones";
 
 const MSJ: Record<string, string> = { creado: "Egreso guardado.", editado: "Cambios guardados.", anulado: "Egreso anulado." };
 
-export default async function FichaEgreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function FichaEgreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; aviso?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
@@ -26,7 +26,7 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
   const s = (v: unknown) => (v === null || v === undefined ? "" : String(v).replace(".", ","));
   const valores: Record<string, string> = {
     fecha: fechaInput(x.fecha), romaneo: x.romaneo ?? "", ctg: x.ctg ?? "", cartaPorte: x.cartaPorte ?? "", contrato: x.contrato ?? "", compradorId: x.compradorId ? String(x.compradorId) : "", contratoExcedente: x.contratoExcedente ?? "",
-    productoId: String(x.productoId), titularId: String(x.titularId), directo: x.directo ? "1" : "",
+    productoId: String(x.productoId), titularId: String(x.titularId), directo: x.directo ? "1" : "", campoId: x.campoId ? String(x.campoId) : "", loteId: x.loteId ? String(x.loteId) : "", campaniaId: x.campaniaId ? String(x.campaniaId) : "",
     chofer: x.chofer ?? "", transporte: x.transporte ?? "", patente: x.patente ?? "", destino: x.destino ?? "", localidad: x.localidad ?? "",
     remitenteComercial: x.remitenteComercial ?? "", cupo: x.cupo ?? "", entregador: x.entregador ?? "",
     kgNetos: String(x.kgNetos), kgDeclarados: s(x.kgDeclarados), humedad: s(x.humedad), ph: s(x.ph), observaciones: x.observaciones ?? "",
@@ -45,6 +45,7 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {sp.aviso && <Aviso tipo="info">{sp.aviso}</Aviso>}
       {x.anulado && <Aviso tipo="info">Anulado: {x.motivoAnulacion}. No descuenta stock.</Aviso>}
       {partes.length > 0 && (
         <Aviso tipo="info">Contrato de venta: {partes.map((p, i) => <span key={i} className="mr-2">{p.contratoId ? <Link href={`/planta/contratos/${p.contratoId}`} className="font-medium underline">{nros.get(p.contratoId)}</Link> : <b>pendiente de aplicar</b>} ({p.tn.toFixed(3).replace(".", ",")} t)</span>)} — {x.contrato ? "va al contrato cargado en el egreso; lo que no entra queda pendiente de aplicar" : <>sin contrato: queda pendiente; se aplica desde <Link href="/planta/contratos#pendientes" className="underline">Contratos → Egresos pendientes de aplicar</Link></>}.</Aviso>

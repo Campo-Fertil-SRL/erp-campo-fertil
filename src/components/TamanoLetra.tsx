@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 
 // FB-166: cada usuario elige el tamaño de letra de todo el sistema (se recuerda en ese navegador). Todo está en rem,
-// así que agranda o achica en proporción sin romper el diseño.
-const TAMANOS = [["chica", "Letra chica"], ["", "Letra normal"], ["grande", "Letra grande"], ["muy-grande", "Letra muy grande"]] as const;
+// así que agranda o achica en proporción sin romper el diseño. FB-352: dos tamaños más chicos (más chica y mínima).
+const TAMANOS = [["minima", "Letra mínima"], ["muy-chica", "Letra más chica"], ["chica", "Letra chica"], ["", "Letra normal"], ["grande", "Letra grande"], ["muy-grande", "Letra muy grande"]] as const;
 
 export function TamanoLetra() {
   const [t, setT] = useState("");

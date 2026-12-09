@@ -22,7 +22,8 @@ export function completarFletero(n: Record<string, string>, k: string, datos: Da
   const d = (id: string | undefined) => datos[id ?? ""];
   const tieneChofer = (id: string | undefined, t: string | undefined) => !!d(id)?.choferes.some((x) => norm(x.nombre) === norm(t));
   const tieneDominio = (id: string | undefined, t: string | undefined) => !!d(id)?.equipos.some((x) => norm(x.dominio) === norm(t));
-  const ponerEquipo = (dom: string) => { const q = d(n[c.fletero])?.equipos.find((x) => norm(x.dominio) === norm(dom)); if (q) { n[c.dominio] = q.dominio; n[c.acoplado] = q.acoplado; } };
+  // FB-358: lo ya cargado no se pisa (un viaje viejo puede haberse hecho con otro dominio): solo se completa lo vacío
+  const ponerEquipo = (dom: string) => { if (n[c.dominio]) return; const q = d(n[c.fletero])?.equipos.find((x) => norm(x.dominio) === norm(dom)); if (q) { n[c.dominio] = q.dominio; if (!n[c.acoplado]) n[c.acoplado] = q.acoplado; } };
   const unicos = () => {
     const f = d(n[c.fletero]);
     if (!f) return;
@@ -39,12 +40,19 @@ export function completarFletero(n: Record<string, string>, k: string, datos: Da
   };
   if (k === c.fletero) { limpiarAjenos(); unicos(); return n; }
   if (k !== c.chofer && k !== c.dominio) return n;
+  // FB-358: cambiar el dominio con el fletero ya elegido no cambia el fletero ni el chofer (solo completa lo vacío)
+  if (k === c.dominio && n[c.fletero]) {
+    const x = d(n[c.fletero])?.equipos.find((y) => norm(y.dominio) === norm(n[k]));
+    if (x?.acoplado && !n[c.acoplado]) n[c.acoplado] = x.acoplado;
+    unicos();
+    return n;
+  }
   const que = k === c.chofer ? "choferes" : "equipos";
   const ids = fleterosCon(datos, que, n[k]);
   const id = ids.includes(n[c.fletero] ?? "") ? n[c.fletero] : ids.length === 1 ? ids[0] : "";
   if (!id) return n;
   if (k === c.chofer) { const x = d(id)!.choferes.find((y) => norm(y.nombre) === norm(n[k])); if (x?.cuil) n[c.cuil] = x.cuil; if (x?.dominio && id === n[c.fletero]) ponerEquipo(x.dominio); }
-  else { const x = d(id)!.equipos.find((y) => norm(y.dominio) === norm(n[k])); if (x?.acoplado) n[c.acoplado] = x.acoplado; }
+  else { const x = d(id)!.equipos.find((y) => norm(y.dominio) === norm(n[k])); if (x?.acoplado && !n[c.acoplado]) n[c.acoplado] = x.acoplado; }
   if (id !== n[c.fletero]) {
     n[c.fletero] = id; limpiarAjenos();
     if (k === c.chofer) { const x = d(id)!.choferes.find((y) => norm(y.nombre) === norm(n[k])); if (x?.dominio) ponerEquipo(x.dominio); }

@@ -220,6 +220,7 @@ model Proveedor {
 // ───────────────────────── Agro ─────────────────────────
 
 model Campo {
+  egresosPlanta        EgresoPlanta[]       @relation("EgresoCampo") // FB-355
   ordenesCarga         OrdenCarga[] // FB-309
   id                   Int                  @id @default(autoincrement())
   nombre               String               @unique
@@ -350,19 +351,20 @@ model UsoGanadero {
 }
 
 model Lote {
-  id                   Int      @id @default(autoincrement())
-  campoId              Int      @map("campo_id")
-  campo                Campo    @relation(fields: [campoId], references: [id])
+  egresosPlanta        EgresoPlanta[] @relation("EgresoLote") // FB-355
+  id                   Int            @id @default(autoincrement())
+  campoId              Int            @map("campo_id")
+  campo                Campo          @relation(fields: [campoId], references: [id])
   nombre               String
-  superficie           Decimal? @db.Decimal(12, 2) // puede faltar (importación con datos incompletos)
-  superficieProductiva Decimal? @map("superficie_productiva") @db.Decimal(12, 2)
-  haGanaderas          Decimal? @map("ha_ganaderas") @db.Decimal(12, 2) // LEGADO (v0.11.0): reemplazado por usosGanaderos con fechas (FB-019); ya no se usa
-  revisar              Boolean  @default(false) // cargado con datos incompletos: completar la ficha
+  superficie           Decimal?       @db.Decimal(12, 2) // puede faltar (importación con datos incompletos)
+  superficieProductiva Decimal?       @map("superficie_productiva") @db.Decimal(12, 2)
+  haGanaderas          Decimal?       @map("ha_ganaderas") @db.Decimal(12, 2) // LEGADO (v0.11.0): reemplazado por usosGanaderos con fechas (FB-019); ya no se usa
+  revisar              Boolean        @default(false) // cargado con datos incompletos: completar la ficha
   observaciones        String?
-  activo               Boolean  @default(true)
-  esDemo               Boolean  @default(false) @map("es_demo")
-  creadoEn             DateTime @default(now()) @map("creado_en")
-  actualizadoEn        DateTime @updatedAt @map("actualizado_en")
+  activo               Boolean        @default(true)
+  esDemo               Boolean        @default(false) @map("es_demo")
+  creadoEn             DateTime       @default(now()) @map("creado_en")
+  actualizadoEn        DateTime       @updatedAt @map("actualizado_en")
 
   siembras       Siembra[]
   labores        Labor[]
@@ -375,19 +377,20 @@ model Lote {
 }
 
 model Campania {
-  id            Int       @id @default(autoincrement())
-  nombre        String    @unique // ej. "Soja 2026/2027" (o solo "2026/2027" si abarca todos los cultivos)
+  egresosPlanta EgresoPlanta[] @relation("EgresoCampania") // FB-355
+  id            Int            @id @default(autoincrement())
+  nombre        String         @unique // ej. "Soja 2026/2027" (o solo "2026/2027" si abarca todos los cultivos)
   ciclo         String? // ej. 2026/2027 (campañas por producto: una por cultivo y ciclo)
-  cultivoId     Int?      @map("cultivo_id")
-  cultivo       Cultivo?  @relation(fields: [cultivoId], references: [id])
-  fechaInicio   DateTime? @map("fecha_inicio") @db.Date
-  fechaFin      DateTime? @map("fecha_fin") @db.Date
-  estado        String    @default("PLANIFICADA") // PLANIFICADA | EN_CURSO | CERRADA
+  cultivoId     Int?           @map("cultivo_id")
+  cultivo       Cultivo?       @relation(fields: [cultivoId], references: [id])
+  fechaInicio   DateTime?      @map("fecha_inicio") @db.Date
+  fechaFin      DateTime?      @map("fecha_fin") @db.Date
+  estado        String         @default("PLANIFICADA") // PLANIFICADA | EN_CURSO | CERRADA
   observaciones String?
-  activo        Boolean   @default(true)
-  esDemo        Boolean   @default(false) @map("es_demo")
-  creadoEn      DateTime  @default(now()) @map("creado_en")
-  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+  activo        Boolean        @default(true)
+  esDemo        Boolean        @default(false) @map("es_demo")
+  creadoEn      DateTime       @default(now()) @map("creado_en")
+  actualizadoEn DateTime       @updatedAt @map("actualizado_en")
 
   siembras Siembra[]
   labores  Labor[]
@@ -1000,6 +1003,8 @@ model MovimientoStock {
   loteProveedor   String?        @map("lote_proveedor")
   vencimiento     DateTime?      @db.Date
   comprobante     String?
+  /// FB-357: entrega a terceros: VENTA | CANJE | PESIFICACION
+  tipoEntrega     String?        @map("tipo_entrega")
   observaciones   String?
   usuarioId       Int?           @map("usuario_id")
   usuario         Usuario?       @relation(fields: [usuarioId], references: [id])
@@ -1108,6 +1113,9 @@ model Cosecha {
   // FB-201: la cosecha que generó un ingreso a planta propio (campaña + lote + cereal = siembra); se mantiene sola
   ingresoPlantaId Int?           @unique @map("ingreso_planta_id")
   ingresoPlanta   IngresoPlanta? @relation(fields: [ingresoPlantaId], references: [id], onDelete: SetNull)
+  // FB-355: o la que generó un egreso directo de cereal propio (del campo al cliente)
+  egresoPlantaId  Int?           @unique @map("egreso_planta_id")
+  egresoPlanta    EgresoPlanta?  @relation(fields: [egresoPlantaId], references: [id], onDelete: SetNull)
 
   @@index([siembraId])
   @@index([fecha])
@@ -2564,6 +2572,15 @@ model EgresoPlanta {
   silos EgresoPlantaSilo[]
 
   aplicaciones AplicacionContrato[] // FB-289: a qué contratos se aplicó (y cuántas t)
+
+  /// FB-355: egreso «directo» de cereal propio (del campo al cliente): de qué campo, lote y campaña sale; genera la cosecha
+  campoId    Int?      @map("campo_id")
+  campo      Campo?    @relation("EgresoCampo", fields: [campoId], references: [id])
+  loteId     Int?      @map("lote_id")
+  lote       Lote?     @relation("EgresoLote", fields: [loteId], references: [id])
+  campaniaId Int?      @map("campania_id")
+  campania   Campania? @relation("EgresoCampania", fields: [campaniaId], references: [id])
+  cosecha    Cosecha?
 
   @@index([fecha])
   @@map("egresos_planta")
