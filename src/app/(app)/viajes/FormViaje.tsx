@@ -6,6 +6,7 @@ import { crearRapidoAccion, sugerirKmAccion, sugerirTarifasAccion, type EstadoAc
 import { Combo, type OpcionCombo } from "@/components/Combo";
 import { pesos } from "@/lib/formato";
 import { CampoMonto } from "@/components/CampoMonto";
+import { completarFletero, opcionesFletero } from "@/lib/viajes/fleteroAuto";
 
 type Props = {
   accion: (p: EstadoAccion, f: FormData) => Promise<EstadoAccion>;
@@ -36,6 +37,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const err = estado?.errores ?? {};
   // Clientes, productos, lugares y fleteros creados en el momento desde este viaje
   const [extras, setExtras] = useState<{ clientes: OpcionCombo[]; productos: OpcionCombo[]; lugares: OpcionCombo[]; fleteros: OpcionCombo[] }>({ clientes: [], productos: [], lugares: [], fleteros: [] });
+  const nombreFletero = (id: string) => opciones.transportistas.find((x) => x.valor === id)?.etiqueta ?? "";
   const listas = { clientes: [...opciones.clientes, ...extras.clientes], productos: [...opciones.productos, ...extras.productos], lugares: [...opciones.lugares, ...extras.lugares], fleteros: [...opciones.transportistas, ...extras.fleteros] };
   const crearCon = (tipo: "cliente" | "producto" | "lugar" | "fletero", lista: keyof typeof extras) => async (texto: string) => {
     const r = await crearRapidoAccion(tipo, texto);
@@ -50,9 +52,11 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const set = (k: string, val: string) =>
     setV((prev) => {
       const nv = { ...prev, [k]: val };
-      // Equipo y chofer relacionados: el equipo trae su chofer; el chofer trae su equipo si todavía no hay uno elegido.
+      // Equipo y chofer relacionados: el equipo trae su chofer y el chofer su equipo asignado (FB-345: siempre, si tiene uno).
       if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
-      if (k === "choferId" && !prev.unidadId) nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || "";
+      if (k === "choferId") nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || prev.unidadId || "";
+      // FB-345: fletero ↔ chofer ↔ dominio (como en la orden de carga)
+      if (nv.tipoTransporte === "CONTRATADO") completarFletero(nv, k, opciones.datosFleteros, { fletero: "transportistaId", chofer: "fleteroChofer", cuil: "fleteroChoferCuil", dominio: "fleteroDominio", acoplado: "fleteroAcoplado" });
       return nv;
     });
   const tocar = (k: string, val: string) => {
@@ -120,10 +124,10 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
   const Sel = ({ k, label, lista, req, crear }: { k: string; label: string; lista: { valor: string; etiqueta: string }[]; req?: boolean; crear?: (t: string) => ReturnType<ReturnType<typeof crearCon>> }) => (
     <Combo id={k} name={k} label={label} opciones={lista} valor={v[k] ?? ""} onChange={(val) => tocar(k, val)} requerido={req} error={err[k]} onCrear={crear} />
   );
-  const Inp = ({ k, label, tipo = "text", req, ph, modo }: { k: string; label: string; tipo?: string; req?: boolean; ph?: string; modo?: "decimal" | "numeric" }) => (
+  const Inp = ({ k, label, tipo = "text", req, ph, modo, lista }: { k: string; label: string; tipo?: string; req?: boolean; ph?: string; modo?: "decimal" | "numeric"; lista?: string }) => (
     <div>
       <label className="etiqueta" htmlFor={k}>{label} {req && <span className="text-red-500">*</span>}</label>
-      <input id={k} name={k} type={tipo} inputMode={modo} placeholder={ph} value={v[k] ?? ""} onChange={(e) => tocar(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
+      <input id={k} name={k} type={tipo} inputMode={modo} placeholder={ph} list={lista} autoComplete={lista ? "off" : undefined} value={v[k] ?? ""} onChange={(e) => tocar(k, e.target.value)} className={`input ${err[k] ? "!border-red-400" : ""}`} />
       {err[k] && <p className="mt-1 text-xs text-red-600">{err[k]}</p>}
     </div>
   );
@@ -196,22 +200,13 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
         {contratado ? (
           <>
             <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
-            {/* FB-303: el equipo y el chofer del fletero se escriben a mano */}
-            {/* FB-313: elegir de los choferes y equipos cargados en la ficha del fletero */}
-            {(() => {
-              const df = opciones.datosFleteros[v.transportistaId ?? ""];
-              if (!df || (!df.choferes.length && !df.equipos.length)) return null;
-              return (
-                <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  {df.equipos.length > 0 && <label className="block"><span className="etiqueta">Equipo del fletero</span><select className="input" value="" onChange={(e) => { const q = df.equipos[Number(e.target.value)]; if (q) { tocar("fleteroDominio", q.dominio); tocar("fleteroAcoplado", q.acoplado); } }}><option value="">Elegí para completar…</option>{df.equipos.map((q, i) => <option key={i} value={i}>{q.dominio}{q.acoplado ? ` + ${q.acoplado}` : ""}</option>)}</select></label>}
-                  {df.choferes.length > 0 && <label className="block"><span className="etiqueta">Chofer del fletero</span><select className="input" value="" onChange={(e) => { const q = df.choferes[Number(e.target.value)]; if (q) { tocar("fleteroChofer", q.nombre); tocar("fleteroChoferCuil", q.cuil); } }}><option value="">Elegí para completar…</option>{df.choferes.map((q, i) => <option key={i} value={i}>{q.nombre}{q.cuil ? ` · CUIL ${q.cuil}` : ""}</option>)}</select></label>}
-                </div>
-              );
-            })()}
+            {/* FB-345: el chofer y el dominio se eligen de los cargados en el fletero (o se escriben); elegir primero el chofer o el dominio completa el fletero */}
+            <datalist id="choferes-fletero">{opcionesFletero(opciones.datosFleteros, v.transportistaId, "choferes", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
+            <datalist id="dominios-fletero">{opcionesFletero(opciones.datosFleteros, v.transportistaId, "equipos", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: "Ej. AB123CD" })}
+              {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: v.transportistaId ? "Elegí uno del fletero o escribí" : "Ej. AB123CD", lista: "dominios-fletero" })}
               {Inp({ k: "fleteroAcoplado", label: "Dominio del acoplado (opcional)", ph: "Ej. AC456EF" })}
-              {Inp({ k: "fleteroChofer", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
+              {Inp({ k: "fleteroChofer", label: "Chofer (nombre y apellido)", ph: v.transportistaId ? "Elegí uno del fletero o escribí" : "Elegí un chofer: completa el fletero", lista: "choferes-fletero" })}
               {Inp({ k: "fleteroChoferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
             </div>
           </>
