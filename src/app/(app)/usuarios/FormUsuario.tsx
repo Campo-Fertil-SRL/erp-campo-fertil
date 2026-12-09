@@ -2,6 +2,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import type { EstadoU } from "./acciones";
+import { CampoClave } from "@/components/CampoClave";
 
 interface Props {
   accion: (p: EstadoU, f: FormData) => Promise<EstadoU>;
@@ -30,7 +31,7 @@ export function FormUsuario({ accion, roles, valores }: Props) {
         </div>
         <div>
           <label className="etiqueta">{edicion ? "Nueva contraseña (dejar vacío para no cambiarla)" : "Contraseña *"}</label>
-          <input name="password" type="password" autoComplete="new-password" className="input" /><Err k="password" />
+          <CampoClave name="password" autoComplete="new-password" /><Err k="password" />
           <p className="mt-1 text-xs text-gray-500">Mínimo 8 caracteres, con letras y números.</p>
         </div>
         {edicion && (

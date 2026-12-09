@@ -1,6 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { login } from "./acciones";
+import { CampoClave } from "@/components/CampoClave";
 
 export function FormLogin() {
   const [estado, accion, pendiente] = useActionState(login, undefined);
@@ -12,7 +13,7 @@ export function FormLogin() {
       </div>
       <div>
         <label className="etiqueta" htmlFor="password">Contraseña</label>
-        <input id="password" name="password" type="password" autoComplete="current-password" required className="input" />
+        <CampoClave id="password" name="password" autoComplete="current-password" required />
       </div>
       {estado?.error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{estado.error}</p>}
       <button className="btn-primario w-full" disabled={pendiente}>{pendiente ? "Ingresando…" : "Ingresar"}</button>
