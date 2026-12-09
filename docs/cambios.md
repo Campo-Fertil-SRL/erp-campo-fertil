@@ -1,7 +1,6 @@
 # Registro de cambios
 
-## v0.82.1 — Orden de carga y viajes: chofer y equipo del fletero en listas desplegables; labores en varios campos más a la vista (2026-12-09)
-- **Labor en varios campos / lotes, a la vista** (FB-348): en **Nueva labor**, arriba de todo, «¿Dónde se hizo?» con dos botones: **«En un campo / lote»** y **«En varios campos / lotes»** (antes era una casilla chica debajo de los campos que se habilitaba recién al elegir la campaña).
+## v0.82.1 — Orden de carga y viajes: chofer y equipo del fletero en listas desplegables (2026-12-09)
 - **Chofer y equipo del fletero con lista desplegable** (FB-347): en la **orden de carga** y en los **viajes** (con transporte de tercero) volvieron las listas **«Chofer del fletero»** y **«Equipo del fletero»**, ahora siempre visibles: sin fletero elegido muestran los de **todos** los fleteros (agrupados por fletero) y al elegir uno se completa **el fletero**, el chofer, su CUIL y los dominios; con fletero elegido muestran solo los suyos. Si el fletero no tiene choferes o equipos cargados, la lista lo dice (se cargan en la ficha del fletero). La lista anterior aparecía recién al escribir y en algunos navegadores no se veía. Se puede seguir escribiendo a mano un chofer o un dominio que no esté cargado.
 
 ## v0.82.0 — Labores repartidas en varios campos / lotes, modificar labores y fletero desde el chofer en la orden de carga y en los viajes (2026-12-09)
