@@ -81,6 +81,7 @@ export const MODULOS: ModuloPermiso[] = [
   { codigo: "reportes", nombre: "Reportes (cada reporte exige además el permiso de su módulo)", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad", nombre: "Rentabilidad y estado de resultados", grupo: "Costos", acciones: ["ver", "exportar"] },
   { codigo: "rentabilidad_flota", nombre: "Rentabilidad de flota (resultado por equipo, por viaje, cierres y ajustes)", grupo: "Costos", acciones: [...ABM, "configurar"] }, // FB-161
+  { codigo: "sueldos", nombre: "Sueldos (empleados, resúmenes del contador, Plus, pagos y adelantos)", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular", "importar", "liquidar", "exportar"] }, // FB-350 (liquidar = pagar)
   { codigo: "usuarios", nombre: "Usuarios", grupo: "Administración", acciones: ["ver", "crear", "editar", "anular"] },
   { codigo: "roles", nombre: "Roles y permisos", grupo: "Administración", acciones: ["ver", "crear", "editar", "configurar"] },
   { codigo: "auditoria", nombre: "Auditoría", grupo: "Administración", acciones: ["ver", "exportar"] },
@@ -176,7 +177,7 @@ export function permisosInicialesDeRol(codigo: string): string[] {
     case "ENCARGADO_CAMPO":
       return ["partes_hacienda.crear"];
     case "CONSULTA":
-      return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles.") && !p.startsWith("chofer_app."));
+      return todos.filter((p) => (p.endsWith(".ver") || p.endsWith(".exportar")) && !p.startsWith("usuarios.") && !p.startsWith("roles.") && !p.startsWith("chofer_app.") && !p.startsWith("sueldos.")); // FB-350: sueldos, datos sensibles
     default:
       return [];
   }

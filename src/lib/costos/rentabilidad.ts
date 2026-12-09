@@ -11,6 +11,7 @@ import { prisma } from "../db";
 import { resultadoViaje, numeroViaje } from "../viajes/calculos";
 import { diasParado } from "../flota/estados";
 import { cero, componentesVacios, costoKmDelMes, costoTotal, dec, diasPeriodo, indicadoresCamion, kmPorOdometro, repartir, sueldoProrrateado, type ComponentesCamion } from "./calculos";
+import { costoSueldosPorArea } from "../sueldos/sueldos";
 
 const CAT_SEGUROS = ["SEGURO", "PATENTE", "VTV"];
 const CAT_PROPIAS = ["LEYES_SOCIALES", "SEGURO", "PATENTE", "RASTREO", "VTV", "PEAJE", "LAVADO", "MULTA", "OTRO"];
@@ -259,6 +260,10 @@ export async function estadoResultados(desde: Date, hasta: Date) {
     prisma.gastoAgricola.findMany({ where: { anulado: false, fecha: rango }, select: { importe: true } }),
     prisma.cosecha.findMany({ where: { activo: true, fecha: rango }, select: { ingreso: true, toneladas: true } }),
   ]);
+  // FB-350: sueldos del personal (sin choferes) por área, de los meses del período
+  const sueldos = await costoSueldosPorArea(desde, hasta);
+  const lineaSueldo = (area: string, nombre: string) => (sueldos.get(area)?.gt(0) ? [{ nombre, importe: sueldos.get(area)!, href: "/sueldos", detalle: "Remunerativo + no remunerativo + Plus (sin cargas sociales)" }] : []);
+  transporte.costos.push(...lineaSueldo("TRANSPORTE", "Sueldos del personal de transporte (sin choferes)"));
   const agricultura: SeccionResultado = {
     titulo: "Agricultura",
     ingresos: [{ nombre: "Cosechas (toneladas × precio)", importe: suma(cosechas, (c) => c.ingreso), href: "/rendimientos", detalle: `${suma(cosechas, (c) => c.toneladas).toDecimalPlaces(2).toString()} t` }],
@@ -268,6 +273,7 @@ export async function estadoResultados(desde: Date, hasta: Date) {
       { nombre: "Combustible de labores", importe: suma(cargasLabores, (c) => c.importe), href: "/flota/combustible" },
       { nombre: "Gastos agrícolas", importe: suma(gastosAgro, (g) => g.importe), href: "/gastos-agricolas" },
       { nombre: "Maquinaria propia (mantenimiento, cubiertas, gastos y combustible no cargado a labores)", importe: maq, href: "/flota?solapa=equipos" },
+      ...lineaSueldo("CAMPO", "Sueldos del personal de campo"),
     ],
     resultado: cero(),
   };
@@ -285,7 +291,13 @@ export async function estadoResultados(desde: Date, hasta: Date) {
   const estructura: SeccionResultado = {
     titulo: "Estructura y administración",
     ingresos: otrosIngresos.gt(0) ? [{ nombre: "Otros ingresos (intereses, otros)", importe: otrosIngresos, href: "/tesoreria" }] : [],
-    costos: [...porCentro.entries()].map(([c, v]) => ({ nombre: centros.find((x) => x.codigo === c)?.nombre ?? (c || "Sin centro de costo"), importe: v, href: "/tesoreria" })),
+    costos: [
+      ...[...porCentro.entries()].map(([c, v]) => ({ nombre: centros.find((x) => x.codigo === c)?.nombre ?? (c || "Sin centro de costo"), importe: v, href: "/tesoreria" })),
+      ...lineaSueldo("PLANTA", "Sueldos del personal de planta / acopio"),
+      ...lineaSueldo("TALLER", "Sueldos del personal de taller"),
+      ...lineaSueldo("ADMINISTRACION", "Sueldos de administración"),
+      ...lineaSueldo("OTRO", "Sueldos (otros)"),
+    ],
     resultado: cero(),
   };
   const secciones = [transporte, agricultura, estructura];

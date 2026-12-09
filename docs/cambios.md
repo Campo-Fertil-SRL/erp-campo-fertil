@@ -1,5 +1,20 @@
 # Registro de cambios
 
+## v0.83.0 — Sueldos (2026-12-10)
+- **Módulo nuevo: Sueldos** (FB-350), en Finanzas → **Sueldos** (permiso «Sueldos»: lo tienen Administrador y Administración; Consulta no, porque son datos sensibles). Cuatro pestañas:
+  - **Sueldos por mes**: se **importa el resumen del contador** de cada empresa y mes (Legajo, Nombre, Fecha de ingreso, CUIL, Gremio, Categoría, Remunerativo, No remunerativo, Retenciones, Neto). La empresa y el mes salen del **nombre del archivo** («Resumen_CF_11-2026.xlsx» → Campo Fértil, noviembre 2026; «Resumen_JN_11-26.xlsx» → Jorge Neifer) y se pueden elegir a mano. Vista previa con errores (CUIL inválido o repetido) y avisos; se importa todo o nada. Si el mes ya estaba importado, se actualizan los importes (el Plus cargado a mano se respeta; los que ya tienen pagos no se pueden quitar).
+  - En cada mes: por empleado, **neto, Plus, adelantos, a pagar, pagado y lo que falta**, con su estado (Pendiente, Parcial, Pagado). **A pagar = neto + Plus − adelantos del mes.**
+  - **Plus del mes** = Plus del mes anterior × (1 + % del convenio del mes). Sin mes anterior (el primer mes) se carga a mano en la columna Plus. «Recalcular el Plus» lo vuelve a calcular (por ejemplo, después de cargar los % del mes).
+  - **Pagos totales o parciales**: se eligen los empleados y cuánto se paga a cada uno (todo lo que falta, un % del saldo o un importe), la fecha y la **caja o banco** (respeta las cajas habilitadas de cada usuario). Cada pago es un movimiento de caja («Pago de sueldos»); nunca se paga más de lo que falta. Un pago se anula desde el mes (no desde la caja) y lo pagado vuelve a quedar pendiente.
+  - **Adelantos**: salen de una caja y se descuentan del sueldo del mes elegido (no pueden superar lo que falta pagar de ese mes). Se anulan desde Sueldos.
+  - **Empleados**: se crean y actualizan al importar, por empresa (el mismo CUIL puede estar en las dos). En la ficha se elige el **área** (para el costo), si es **chofer**, el **banco y CBU** y si está activo. El área se propone según el gremio: ETA → Campo, ACOP → Planta / acopio, COM, EXC y sin gremio → Administración.
+  - **% de convenios (Plus)**: el % de cada convenio (gremio) en cada mes, con los últimos 12 meses.
+  - **Choferes** (gremio camioneros): figuran solo para el futuro archivo del banco: **no se pagan ni suman costo** en Sueldos (siguen con su liquidación).
+  - **Costo**: remunerativo + no remunerativo + Plus de cada mes (sin cargas sociales, que el resumen no trae; sin choferes) va al **estado de resultados** por área: campo en Agricultura, transporte en Transporte, y planta, taller y administración en Estructura y administración.
+  - Pendiente para más adelante: el archivo de pago para el banco.
+- Incluye una migración (tablas nuevas de sueldos y dos columnas nuevas en los movimientos de caja): **hacer backup antes de actualizar**.
+
+
 ## v0.82.1 — Orden de carga y viajes: chofer, equipo y fletero se completan entre sí (2026-12-09)
 - **Equipo que maneja cada chofer del fletero** (FB-349): en la ficha del fletero, cada chofer tiene **«Equipo que maneja»** (se elige de los equipos del fletero, al agregarlo o después; se guarda apenas se cambia). En la **orden de carga** y en el **viaje**, al elegir el chofer se completan **el fletero, su CUIL y los dominios del camión y del acoplado que maneja**; al elegir el dominio se completa el chofer que lo maneja; al elegir el fletero, si tiene un solo chofer se completa con su equipo, y si tiene varios se elige de la lista **«Chofer del fletero»** (que muestra el dominio de cada uno). Al quitar un equipo del fletero, sus choferes quedan sin equipo.
 - Incluye una migración (columna nueva en los choferes de los fleteros): **hacer backup antes de actualizar**.

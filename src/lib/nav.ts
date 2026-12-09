@@ -109,6 +109,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/pagos", etiqueta: "Pagos", permiso: "pagos.ver" },
       { href: "/cuentas-corrientes", etiqueta: "Cuentas corrientes", permiso: "cuentas_corrientes.ver" },
       { href: "/tesoreria", etiqueta: "Caja y bancos", permiso: "tesoreria.ver" },
+      { href: "/sueldos", etiqueta: "Sueldos", permiso: "sueldos.ver" }, // FB-350
     ],
   },
   {

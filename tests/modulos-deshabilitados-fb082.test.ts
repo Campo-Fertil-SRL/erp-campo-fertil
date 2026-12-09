@@ -14,8 +14,8 @@ describe("FB-082: Finanzas deshabilitado para todos", () => {
     expect(permisosEfectivos("ADMINISTRACION", ["viajes.ver"], [{ codigo: "cobranzas.ver", tipo: "CONCEDER" }])).toEqual(["viajes.ver"]);
   });
 
-  it("del grupo Finanzas del menú solo queda Caja y bancos (FB-282)", () => {
+  it("del grupo Finanzas del menú quedan Caja y bancos (FB-282) y Sueldos (FB-350)", () => {
     const finanzas = NAVEGACION.find((g) => g.titulo === "Finanzas");
-    expect((finanzas?.items ?? []).filter((i) => [i.permiso].flat().some(permisoHabilitado)).map((i) => i.href)).toEqual(["/tesoreria"]);
+    expect((finanzas?.items ?? []).filter((i) => [i.permiso].flat().some(permisoHabilitado)).map((i) => i.href)).toEqual(["/tesoreria", "/sueldos"]); // FB-350: Sueldos
   });
 });
