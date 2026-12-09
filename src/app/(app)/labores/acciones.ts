@@ -6,13 +6,7 @@ import { crearLabor, crearLaborRepartida, anularLabor, type LineaInsumo } from "
 
 export type EstadoLabor = { errores?: Record<string, string>; mensaje?: string } | undefined;
 
-export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<EstadoLabor> {
-  let u;
-  try {
-    u = await requerirPermiso("labores.crear");
-  } catch (e) {
-    return { mensaje: (e as Error).message };
-  }
+function leerLabor(f: FormData) {
   const g = (k: string) => String(f.get(k) ?? "");
   const insumos: LineaInsumo[] = [];
   for (let i = 0; i < 12; i++) {
@@ -33,6 +27,17 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
     operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"), servicio: g("servicio"), cotizacion: g("cotizacion"),
     combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos, insumosManuales,
   };
+  return { entrada, partes };
+}
+
+export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<EstadoLabor> {
+  let u;
+  try {
+    u = await requerirPermiso("labores.crear");
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+  const { entrada, partes } = leerLabor(f);
   if (partes.length) {
     const rr = await crearLaborRepartida(entrada, partes, u.id);
     if (!rr.ok) return { errores: rr.errores, mensaje: rr.errores._ ?? "Revisá los campos marcados" };
@@ -43,6 +48,23 @@ export async function crearLaborAccion(_p: EstadoLabor, f: FormData): Promise<Es
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
   revalidatePath("/labores");
   redirect(`/labores/${r.id}?ok=1`);
+}
+
+/** FB-343: corregir una labor sin anularla */
+export async function editarLaborAccion(_p: EstadoLabor, f: FormData): Promise<EstadoLabor> {
+  let u;
+  try {
+    u = await requerirPermiso("labores.editar");
+  } catch (e) {
+    return { mensaje: (e as Error).message };
+  }
+  const id = Number(f.get("editarId"));
+  if (!id) return { mensaje: "Falta la labor" };
+  const r = await crearLabor(leerLabor(f).entrada, u.id, undefined, id);
+  if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
+  revalidatePath("/labores");
+  revalidatePath(`/labores/${id}`);
+  redirect(`/labores/${id}?ok=editada`);
 }
 
 export async function anularLaborAccion(id: number, f: FormData) {

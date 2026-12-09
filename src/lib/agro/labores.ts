@@ -58,7 +58,11 @@ const num = (v: string | undefined) => {
 };
 const ent = (v: string | undefined) => (v && /^\d+$/.test(v.trim()) ? Number(v) : null);
 
-export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?: Tx): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
+/**
+ * Registra una labor. FB-343: con `editarId` corrige esa labor en el lugar (sin anularla): devuelve sus insumos al stock,
+ * borra los cargados a mano y vuelve a aplicar todo con los datos nuevos, en una sola transacción.
+ */
+export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?: Tx, editarId?: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) e.fecha = "Fecha obligatoria";
   const campaniaId = ent(x.campaniaId), tipoLaborId = ent(x.tipoLaborId);
@@ -167,14 +171,31 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?:
         loteId = s.loteId; // el cultivo es de un lote: la labor queda en ese lote
       }
       const fecha = new Date(`${x.fecha}T00:00:00Z`);
-      const labor = await tx.labor.create({
-        data: {
+      // FB-343: corrección: lo anterior vuelve al stock (a su lote) y los movimientos viejos quedan en el historial del stock
+      // como «corrección de labor», sin contar más en la labor
+      let antes: Record<string, unknown> | null = null;
+      if (editarId) {
+        const l = await tx.labor.findUnique({ where: { id: editarId }, include: { consumos: true, insumosManuales: true } });
+        if (!l) throw new Error("La labor no existe");
+        if (l.anulada) throw new Error("La labor está anulada: no se puede modificar");
+        antes = l;
+        const motivo = `Corrección de labor #${editarId}`;
+        const devueltos: number[] = [];
+        for (const m of l.consumos.filter((c) => c.tipo === "CONSUMO")) devueltos.push((await devolverTx(tx, m.id, usuarioId, motivo)).id);
+        const viejos = [...l.consumos.map((c) => c.id), ...devueltos];
+        if (viejos.length) await tx.movimientoStock.updateMany({ where: { id: { in: viejos } }, data: { laborId: null, observaciones: motivo } });
+        await tx.insumoManualLabor.deleteMany({ where: { laborId: editarId } });
+      }
+      const datos = {
           fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
           contratistaId: servicio === "PROPIO" ? null : ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? (servicio === "PROPIO" ? "0" : String(costo ?? 0)),
           ...(valorHa ? { precioHa: valorHa.precioHa, monedaPrecio: valorHa.monedaPrecio, fechaPrecio: valorHa.fechaPrecio, dolarPrecio: valorHa.dolarPrecio, costoServicioUsd: valorHa.costoServicioUsd } : {}),
-          combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false, grupo: x.grupo ?? null,
-        },
-      });
+          combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null,
+      };
+      const vacioHa = { precioHa: null, monedaPrecio: null, fechaPrecio: null, dolarPrecio: null, costoServicioUsd: null };
+      const labor = editarId
+        ? await tx.labor.update({ where: { id: editarId }, data: { ...vacioHa, ...datos } })
+        : await tx.labor.create({ data: { ...datos, usuarioId, esDemo: x.esDemo ?? false, grupo: x.grupo ?? null } });
       let costoInsumos = new Decimal(0);
       for (const l of lineas) {
         const m = await consumirTx(tx, { ...l, fecha, laborId: labor.id, esDemo: x.esDemo }, usuarioId);
@@ -190,7 +211,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?:
       for (const m of manuales) costoInsumos = costoInsumos.add(m.importe);
       const total = costoInsumos.add(valorHa?.costoServicio ?? (servicio === "PROPIO" ? 0 : costo ?? 0));
       await tx.labor.update({ where: { id: labor.id }, data: { costoInsumos: costoInsumos.toString(), costoTotal: total.toString() } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "labores", registroId: labor.id, despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas, insumosManuales: manuales } }, tx);
+      await auditar({ usuarioId, operacion: editarId ? "EDITAR" : "CREAR", modulo: "labores", registroId: labor.id, ...(antes ? { antes } : {}), despues: { ...labor, costoInsumos: costoInsumos.toString(), insumos: lineas, insumosManuales: manuales } }, tx);
       return labor.id;
     });
     return { ok: true, id };
