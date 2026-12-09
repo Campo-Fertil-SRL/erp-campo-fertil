@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
-import { agregarChoferFletero, agregarEquipoFletero, datosFleteros, quitarDeFletero } from "@/lib/flota/fleteros";
+import { agregarChoferFletero, agregarEquipoFletero, asignarEquipoChoferFletero, datosFleteros, quitarDeFletero } from "@/lib/flota/fleteros";
 import { crear } from "@/lib/entidades/servicio";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
 import { guardarViaje } from "@/lib/viajes/servicio";
@@ -29,7 +29,7 @@ describe("FB-313: choferes y equipos de fleteros; CUIT / CUIL sin repetir", () =
     expect(await agregarChoferFletero(f.id, { nombre: "Repetido", cuil: "20123456786" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/Luis Sosa/) });
     expect(await agregarEquipoFletero(f.id, { dominio: "ab 123 cd", acoplado: "AC456EF" }, actor)).toEqual({ ok: true });
     expect(await agregarEquipoFletero(f.id, { dominio: "AB123CD" }, actor)).toMatchObject({ ok: false });
-    expect(await datosFleteros()).toEqual({ [String(f.id)]: { choferes: [{ nombre: "Luis Sosa", cuil: "20123456786" }], equipos: [{ dominio: "AB123CD", acoplado: "AC456EF" }] } });
+    expect(await datosFleteros()).toEqual({ [String(f.id)]: { choferes: [{ nombre: "Luis Sosa", cuil: "20123456786", dominio: "" }], equipos: [{ dominio: "AB123CD", acoplado: "AC456EF" }] } });
     // En el viaje: CUIL del chofer del fletero (válido)
     const cli = await prisma.cliente.create({ data: { razonSocial: "Cargill" } });
     const [o, d] = [await prisma.lugar.create({ data: { nombre: "O" } }), await prisma.lugar.create({ data: { nombre: "D" } })];
@@ -41,5 +41,25 @@ describe("FB-313: choferes y equipos de fleteros; CUIT / CUIL sin repetir", () =
     const c = await prisma.choferFletero.findFirstOrThrow();
     await quitarDeFletero("chofer", c.id, actor);
     expect((await datosFleteros())[String(f.id)].choferes).toEqual([]);
+  });
+
+  it("FB-349: el equipo que maneja cada chofer del fletero", async () => {
+    const f = await prisma.proveedor.create({ data: { razonSocial: "Fletes A", esFletero: true } });
+    const g = await prisma.proveedor.create({ data: { razonSocial: "Fletes B", esFletero: true } });
+    await agregarEquipoFletero(f.id, { dominio: "AA111AA", acoplado: "AX111AA" }, actor);
+    await agregarEquipoFletero(g.id, { dominio: "BB222BB" }, actor);
+    const [ea, eb] = [await prisma.equipoFletero.findFirstOrThrow({ where: { proveedorId: f.id } }), await prisma.equipoFletero.findFirstOrThrow({ where: { proveedorId: g.id } })];
+    expect(await agregarChoferFletero(f.id, { nombre: "Juan", equipoId: String(eb.id) }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/no es de este fletero/) });
+    expect(await agregarChoferFletero(f.id, { nombre: "Juan", equipoId: String(ea.id) }, actor)).toEqual({ ok: true });
+    expect(await agregarChoferFletero(f.id, { nombre: "Rosa" }, actor)).toEqual({ ok: true });
+    expect((await datosFleteros())[String(f.id)].choferes).toEqual([{ nombre: "Juan", cuil: "", dominio: "AA111AA" }, { nombre: "Rosa", cuil: "", dominio: "" }]);
+    const rosa = await prisma.choferFletero.findFirstOrThrow({ where: { nombre: "Rosa" } });
+    expect(await asignarEquipoChoferFletero(rosa.id, String(eb.id), actor)).toMatchObject({ ok: false });
+    expect(await asignarEquipoChoferFletero(rosa.id, String(ea.id), actor)).toMatchObject({ ok: true });
+    expect(await asignarEquipoChoferFletero(rosa.id, "", actor)).toMatchObject({ ok: true });
+    expect((await prisma.choferFletero.findUniqueOrThrow({ where: { id: rosa.id } })).equipoId).toBeNull();
+    // Quitar el equipo lo saca de sus choferes
+    await quitarDeFletero("equipo", ea.id, actor);
+    expect((await datosFleteros())[String(f.id)].choferes[0]).toEqual({ nombre: "Juan", cuil: "", dominio: "" });
   });
 });

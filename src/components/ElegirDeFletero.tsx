@@ -7,7 +7,7 @@ export function ElegirDeFletero({ datos, fletero, que, valor, onElegir, nombreFl
   const etiqueta = que === "choferes" ? "Chofer del fletero" : "Equipo del fletero";
   const op = (id: string, i: number) => {
     const d = datos[id];
-    if (que === "choferes") { const x = d.choferes[i]; return `${x.nombre}${x.cuil ? ` · CUIL ${x.cuil}` : ""}`; }
+    if (que === "choferes") { const x = d.choferes[i]; return `${x.nombre}${x.dominio ? ` · ${x.dominio}` : ""}${x.cuil ? ` · CUIL ${x.cuil}` : ""}`; }
     const x = d.equipos[i]; return `${x.dominio}${x.acoplado ? ` + ${x.acoplado}` : ""}`;
   };
   return (
@@ -19,7 +19,7 @@ export function ElegirDeFletero({ datos, fletero, que, valor, onElegir, nombreFl
           ? fuentes.flatMap(([id, d]) => d[que].map((_, i) => <option key={`${id}|${i}`} value={`${id}|${i}`}>{op(id, i)}</option>))
           : fuentes.map(([id, d]) => <optgroup key={id} label={nombreFletero(id)}>{d[que].map((_, i) => <option key={`${id}|${i}`} value={`${id}|${i}`}>{op(id, i)}</option>)}</optgroup>)}
       </select>
-      {fuentes.length > 0 && <span className="mt-1 block text-xs text-gray-500">{que === "choferes" ? "Completa el chofer, su CUIL" : "Completa los dominios"}{fletero ? "" : " y el fletero"}. Se cargan en la ficha del fletero.</span>}
+      {fuentes.length > 0 && <span className="mt-1 block text-xs text-gray-500">{que === "choferes" ? "Completa el chofer, su CUIL, el equipo que maneja" : "Completa los dominios"}{fletero ? "" : " y el fletero"}. Se cargan en la ficha del fletero.</span>}
     </label>
   );
 }

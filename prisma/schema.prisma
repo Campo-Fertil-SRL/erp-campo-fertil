@@ -2823,13 +2823,16 @@ model OrdenCarga {
 
 /// FB-313: choferes de un fletero (nombre y apellido en un solo campo, y CUIL) para elegirlos en el viaje / orden de carga.
 model ChoferFletero {
-  id          Int       @id @default(autoincrement())
-  proveedorId Int       @map("proveedor_id")
-  proveedor   Proveedor @relation(fields: [proveedorId], references: [id])
+  id          Int            @id @default(autoincrement())
+  proveedorId Int            @map("proveedor_id")
+  proveedor   Proveedor      @relation(fields: [proveedorId], references: [id])
   nombre      String
   cuil        String?
-  activo      Boolean   @default(true)
-  creadoEn    DateTime  @default(now()) @map("creado_en")
+  /// FB-349: equipo (camión + acoplado) del fletero que maneja este chofer
+  equipoId    Int?           @map("equipo_id")
+  equipo      EquipoFletero? @relation(fields: [equipoId], references: [id])
+  activo      Boolean        @default(true)
+  creadoEn    DateTime       @default(now()) @map("creado_en")
 
   @@index([proveedorId])
   @@map("choferes_fletero")
@@ -2837,13 +2840,14 @@ model ChoferFletero {
 
 /// FB-313: equipos de un fletero (dominio del camión y del acoplado).
 model EquipoFletero {
-  id          Int       @id @default(autoincrement())
-  proveedorId Int       @map("proveedor_id")
-  proveedor   Proveedor @relation(fields: [proveedorId], references: [id])
+  id          Int             @id @default(autoincrement())
+  proveedorId Int             @map("proveedor_id")
+  proveedor   Proveedor       @relation(fields: [proveedorId], references: [id])
   dominio     String
   acoplado    String?
-  activo      Boolean   @default(true)
-  creadoEn    DateTime  @default(now()) @map("creado_en")
+  activo      Boolean         @default(true)
+  creadoEn    DateTime        @default(now()) @map("creado_en")
+  choferes    ChoferFletero[]
 
   @@index([proveedorId])
   @@map("equipos_fletero")

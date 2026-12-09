@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.82.1 — Orden de carga y viajes: chofer y equipo del fletero en listas desplegables (2026-12-09)
+## v0.82.1 — Orden de carga y viajes: chofer, equipo y fletero se completan entre sí (2026-12-09)
+- **Equipo que maneja cada chofer del fletero** (FB-349): en la ficha del fletero, cada chofer tiene **«Equipo que maneja»** (se elige de los equipos del fletero, al agregarlo o después; se guarda apenas se cambia). En la **orden de carga** y en el **viaje**, al elegir el chofer se completan **el fletero, su CUIL y los dominios del camión y del acoplado que maneja**; al elegir el dominio se completa el chofer que lo maneja; al elegir el fletero, si tiene un solo chofer se completa con su equipo, y si tiene varios se elige de la lista **«Chofer del fletero»** (que muestra el dominio de cada uno). Al quitar un equipo del fletero, sus choferes quedan sin equipo.
+- Incluye una migración (columna nueva en los choferes de los fleteros): **hacer backup antes de actualizar**.
 - **Chofer y equipo del fletero con lista desplegable** (FB-347): en la **orden de carga** y en los **viajes** (con transporte de tercero) volvieron las listas **«Chofer del fletero»** y **«Equipo del fletero»**, ahora siempre visibles: sin fletero elegido muestran los de **todos** los fleteros (agrupados por fletero) y al elegir uno se completa **el fletero**, el chofer, su CUIL y los dominios; con fletero elegido muestran solo los suyos. Si el fletero no tiene choferes o equipos cargados, la lista lo dice (se cargan en la ficha del fletero). La lista anterior aparecía recién al escribir y en algunos navegadores no se veía. Se puede seguir escribiendo a mano un chofer o un dominio que no esté cargado.
 
 ## v0.82.0 — Labores repartidas en varios campos / lotes, modificar labores y fletero desde el chofer en la orden de carga y en los viajes (2026-12-09)
