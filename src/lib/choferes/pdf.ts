@@ -1,11 +1,12 @@
 // PDF de los comprobantes de choferes (FB-030): orden de pago, adelanto, ajuste y extracto de cuenta corriente.
 import PDFDocument from "pdfkit";
+import { Decimal } from "decimal.js";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { prisma } from "../db";
 import { fecha, pesos } from "../formato";
 import { numeroComprobante } from "../talonarios";
-import { extractoChofer, pendientesDePago, renglonesDePago, soloPendiente } from "./cuentaCorriente";
+import { extractoChofer, pendientesDePago, renglonALiquidar, renglonesDePago, soloPendiente } from "./cuentaCorriente";
 
 const VERDE = "#2d4505";
 // Las fuentes estándar del PDF no tienen algunos signos: se reemplazan.
@@ -116,6 +117,9 @@ export async function pdfCuentaCorriente(choferId: number, desde?: Date | null, 
   fila(doc, col, ["Fecha", "Tipo", "Comprobante", "Detalle", "Importe", "Saldo"], true, 4);
   if (desde && !pendiente) fila(doc, col, ["", "", "", "Saldo anterior", "", pesos(e.saldoAnterior)], false, 4);
   for (const m of e.movimientos) fila(doc, col, [fecha(m.fecha), TIPO_MOV[m.tipo] ?? m.tipo, m.comprobante, m.descripcion, pesos(m.importe), pesos(m.saldo)], false, 4);
+  // FB-353: lo que falta liquidar, con la fecha de hoy (informativo)
+  const al = await renglonALiquidar(choferId, e.movimientos.at(-1)?.saldo ?? (pendiente ? new Decimal(0) : e.saldoAnterior), hasta);
+  if (al) fila(doc, col, [fecha(al.fecha), "A liquidar", "—", al.descripcion, pesos(al.importe), pesos(al.saldo)], false, 4);
   doc.moveDown(0.5);
   if (pendiente) fila(doc, col, ["", "", "", "Total pendiente", "", pesos(e.movimientos.at(-1)?.saldo ?? 0)], true, 4);
   fila(doc, col, ["", "", "", `Saldo ${e.saldo.gte(0) ? "a favor del chofer" : "en contra del chofer"}`, "", pesos(e.saldo)], true, 4);

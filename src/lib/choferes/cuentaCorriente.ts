@@ -7,7 +7,7 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { siguienteNumero, numeroComprobante } from "../talonarios";
-import { numeroLiquidacion } from "../liquidaciones";
+import { estimarSinLiquidar, numeroLiquidacion } from "../liquidaciones";
 import { pesos } from "../formato";
 import { parsearNumero } from "../validaciones";
 
@@ -23,7 +23,7 @@ export const MEDIOS_PAGO_CHOFER = ["Transferencia", "Efectivo", "Cheque", "Otro"
 export interface MovimientoCC {
   clave: string;
   fecha: Date;
-  tipo: "LIQUIDACION" | "AJUSTE_FAVOR" | "AJUSTE_CONTRA" | "ADELANTO" | "PAGO";
+  tipo: "LIQUIDACION" | "AJUSTE_FAVOR" | "AJUSTE_CONTRA" | "ADELANTO" | "PAGO" | "A_LIQUIDAR";
   comprobante: string;
   descripcion: string;
   href?: string;
@@ -64,6 +64,19 @@ export async function extractoChofer(choferId: number, desde?: Date | null, hast
     lista.push({ ...m, saldo });
   }
   return { movimientos: lista, saldoAnterior, saldo: movs.reduce((a, m) => a.add(m.importe), new Decimal(0)) };
+}
+
+/**
+ * FB-353: renglón final, con la fecha de hoy: lo pendiente de liquidar (los viajes finalizados sin liquidar y su
+ * comisión). No es un movimiento de la cuenta: se calcula al momento (cuando se liquidan, aparece la liquidación) y su
+ * saldo es el de la cuenta con lo pendiente incluido. null si no hay viajes (o si el período filtrado termina antes de hoy).
+ */
+export async function renglonALiquidar(choferId: number, saldoBase: Decimal, hasta?: Date | null): Promise<MovimientoCC | null> {
+  const hoy = new Date(new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) + "T00:00:00Z");
+  if (hasta && hasta < hoy) return null;
+  const e = await estimarSinLiquidar(choferId, hoy);
+  if (!e.viajes) return null;
+  return { clave: "a-liquidar", fecha: hoy, tipo: "A_LIQUIDAR", comprobante: "—", descripcion: `Pendiente de liquidar: ${e.viajes} viaje${e.viajes === 1 ? "" : "s"}`, importe: e.comision, saldo: saldoBase.add(e.comision) };
 }
 
 /** Solo lo pendiente de pago (FB-136): liquidaciones a pagar, ajustes y adelantos sin orden de pago, con su propio

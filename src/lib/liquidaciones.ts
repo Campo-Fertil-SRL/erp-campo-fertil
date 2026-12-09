@@ -63,6 +63,19 @@ function itemsDe(p: Awaited<ReturnType<typeof pendientes>>, pct: Decimal | null)
   return items;
 }
 
+/**
+ * FB-353: lo que falta liquidar al día de hoy (estimado como lo calcularía una liquidación): la comisión de los viajes
+ * finalizados sin liquidar (con el % de la ficha) y sus viáticos, más las liquidaciones en borrador.
+ */
+export async function estimarSinLiquidar(choferId: number, hoy: Date) {
+  const pen = await pendientes(prisma, choferId, new Date(0), hoy);
+  const items = itemsDe(pen, await porcentajeChofer(prisma, choferId));
+  const suma = (t: string) => items.filter((i) => i.tipo === t).reduce((a, i) => a.add(i.importe), new Decimal(0));
+  const borradores = await prisma.liquidacion.findMany({ where: { choferId, estado: "BORRADOR" }, orderBy: { numero: "asc" }, select: { numero: true, total: true } });
+  const comision = suma("VIAJE"), viaticos = suma("VIATICO"), enBorrador = borradores.reduce((a, l) => a.add(l.total.toString()), new Decimal(0));
+  return { viajes: pen.viajes.length, desde: pen.viajes[0]?.fecha ?? null, hasta: pen.viajes.at(-1)?.fecha ?? null, comision, viaticos, borradores, enBorrador, total: comision.add(viaticos).add(enBorrador) };
+}
+
 /** Modalidades con sueldo: el sueldo fijo mensual se suma una vez por liquidación (copia del valor de la ficha). */
 export function sueldoDelPeriodo(chofer: { modalidadLiquidacion: string | null; sueldoFijo: Decimal.Value | { toString(): string } | null }, desde: Date, hasta: Date) {
   if (!chofer.modalidadLiquidacion?.startsWith("SUELDO_FIJO") || !chofer.sueldoFijo || d(chofer.sueldoFijo).lte(0)) return null;

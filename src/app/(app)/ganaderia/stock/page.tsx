@@ -30,7 +30,9 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
   const textoCant = (c: Record<string, number>) => Object.entries(c).map(([k, v]) => `${v} ${k.toLowerCase()}`).join(" · ");
   const campoId = sp.campo && /^\d+$/.test(sp.campo) ? Number(sp.campo) : null;
   const sel = stocks.find((x) => x.c.id === campoId);
-  const todos = await prisma.campo.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
+  // FB-354: en la carga solo los campos con ganado (los de la tabla: con encargado o lotes de uso ganadero, o que ya
+  // tienen movimientos de hacienda)
+  const todos = campos.map((c) => ({ id: c.id, nombre: c.nombre }));
   const cats = CATEGORIAS_HACIENDA.filter((c) => stocks.some((x) => (x.ev.stock[c] ?? 0) !== 0));
   const hayNac = stocks.some((x) => (x.ev.stock.NACIDOS ?? 0) !== 0);
   return (
@@ -68,7 +70,7 @@ export default async function StockHacienda({ searchParams }: { searchParams: Pr
 
       <h2 className="mb-2 font-semibold">Stock de hoy por campo</h2>
       <div className="tarjeta mb-6 overflow-x-auto p-0">
-        {!stocks.length ? <div className="p-4"><Vacio>No hay campos con ganado. Cargá el stock inicial de un campo más abajo.</Vacio></div> : (
+        {!stocks.length ? <div className="p-4"><Vacio>No hay campos con ganado. Para sumar uno, asignale un encargado o un lote de uso ganadero en Campos y lotes; después cargá su stock inicial más abajo.</Vacio></div> : (
           <table className="tabla text-sm">
             <thead><tr><th>Campo</th>{cats.map((c) => <th key={c} className="text-right">{nombre(c)}</th>)}{hayNac && <th className="text-right" title="Nacidos todavía sin clasificar (hasta el próximo conteo)">Nacidos s/clasif.</th>}<th className="text-right">Total</th><th>Último control</th></tr></thead>
             <tbody>{stocks.map(({ c, ev }) => {

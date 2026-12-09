@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { numeroLiquidacion } from "@/lib/liquidaciones";
 import { numeroComprobante } from "@/lib/talonarios";
-import { extractoChofer, soloPendiente, pendientesDePago, pendienteDeLiquidar, MEDIOS_PAGO_CHOFER, IMPUTACIONES_AJUSTE } from "@/lib/choferes/cuentaCorriente";
+import { extractoChofer, soloPendiente, pendientesDePago, pendienteDeLiquidar, renglonALiquidar, MEDIOS_PAGO_CHOFER, IMPUTACIONES_AJUSTE } from "@/lib/choferes/cuentaCorriente";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { Insignia, Vacio } from "@/components/ui";
 import { FormPagar } from "./FormPagar";
@@ -15,10 +15,11 @@ import { CampoMonto } from "@/components/CampoMonto";
 import { SumaSeleccion } from "@/components/SumaSeleccion";
 import { SelectAutoGuardar } from "@/components/SelectAutoGuardar";
 import { RadioAutoEnviar } from "@/components/RadioAutoEnviar";
+import { Decimal } from "decimal.js";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const aFecha = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
-const TIPO: Record<string, { t: string; c: string }> = { LIQUIDACION: { t: "Liquidación", c: "green" }, AJUSTE_FAVOR: { t: "Ajuste a favor", c: "green" }, AJUSTE_CONTRA: { t: "Ajuste en contra", c: "orange" }, ADELANTO: { t: "Adelanto", c: "amber" }, PAGO: { t: "Pago", c: "blue" } };
+const TIPO: Record<string, { t: string; c: string }> = { A_LIQUIDAR: { t: "A liquidar", c: "gray" }, LIQUIDACION: { t: "Liquidación", c: "green" }, AJUSTE_FAVOR: { t: "Ajuste a favor", c: "green" }, AJUSTE_CONTRA: { t: "Ajuste en contra", c: "orange" }, ADELANTO: { t: "Adelanto", c: "amber" }, PAGO: { t: "Pago", c: "blue" } };
 export type AccionPanel = "liquidacion" | "adelanto" | "pago" | "ajuste";
 
 /** Cuenta corriente del chofer elegido, al costado de la lista (FB-042), con los botones de liquidación, adelanto y pago. */
@@ -34,6 +35,8 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
   // su propio saldo acumulado; «Todo» muestra la cuenta corriente completa
   const todo = mostrar === "todo";
   if (!todo) cc.movimientos = soloPendiente(cc.movimientos, pend);
+  // FB-353: al final, con la fecha de hoy, lo que falta liquidar (informativo)
+  const aLiquidar = await renglonALiquidar(choferId, cc.movimientos.at(-1)?.saldo ?? (todo ? cc.saldoAnterior : new Decimal(0)), hasta);
   // Ajustes sin clasificar del chofer: se avisa y se clasifican en la pantalla Ajustes (FB-119)
   const vaA = new Map(imputaciones.map((j) => [`j${j.id}`, j.imputacion ?? ""]));
   const sinClasificar = imputaciones.filter((j) => vaA.get(`j${j.id}`) === "").map((j) => j.id);
@@ -187,7 +190,7 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
           </form>
         </div>
         {sinClasificar.length > 0 && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{sinClasificar.length} ajuste(s) de este chofer sin clasificar (no entran al resultado): aclará a qué van en <Link className="underline" href={`/ajustes-choferes?ver=sin&chofer=${choferId}`}>Ajustes</Link>.</p>}
-        {cc.movimientos.length === 0 && !todo ? <Vacio>No tiene nada pendiente de pago{desde || hasta ? " en esas fechas" : ""}.</Vacio> : cc.movimientos.length === 0 && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
+        {cc.movimientos.length === 0 && !aLiquidar && !todo ? <Vacio>No tiene nada pendiente de pago{desde || hasta ? " en esas fechas" : ""}.</Vacio> : cc.movimientos.length === 0 && !aLiquidar && !desde ? <Vacio>Sin movimientos todavía.</Vacio> : (
           <SumaSeleccion>
           {/* Con su propia barra para subir y bajar y el encabezado fijo (FB-118) */}
           <div className="max-h-[70vh] overflow-auto rounded-md border border-gray-100">
@@ -209,6 +212,16 @@ export async function PanelChofer({ u, choferId, accion, desde: sDesde, hasta: s
                   <td className="text-right font-medium">{pesos(m.saldo)}</td>
                 </tr>
               ))}
+              {aLiquidar && (
+                <tr className="bg-gray-50 italic text-gray-700" data-suma-clave={aLiquidar.clave} data-suma-importe={aLiquidar.importe.toString()}>
+                  <td className="whitespace-nowrap">{fecha(aLiquidar.fecha)}</td>
+                  <td><Insignia color="gray">A liquidar</Insignia></td>
+                  <td>—</td>
+                  <td>{aLiquidar.descripcion}</td>
+                  <td className="text-right">{pesos(aLiquidar.importe)}</td>
+                  <td className="text-right font-medium">{pesos(aLiquidar.saldo)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
           </div>

@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.83.1 — Km del GPS sin viaje en PDF: una hoja por camión; letra más chica (2026-12-10)
+## v0.83.1 — Km del GPS sin viaje en PDF: una hoja por camión; letra más chica; pendiente de liquidar en la cuenta del chofer; campos con ganado (2026-12-10)
+- **Lo pendiente de liquidar al final de la cuenta corriente del chofer** (FB-353): al final de la cuenta (pendiente o completa), con la **fecha de hoy**, el renglón «A liquidar»: **«Pendiente de liquidar: N viajes»** con la comisión de los viajes finalizados sin liquidar (calculada como en la liquidación, con el % de la ficha). No es un movimiento de la cuenta: se calcula al momento (cuando se liquidan, aparece la liquidación) y su saldo es el de la cuenta con lo pendiente incluido. También en el PDF y el Excel de la cuenta.
+- **Stock de hacienda: solo los campos con ganado** (FB-354): al cargar stock inicial, compra, venta o traslado, la lista de campos (y la de destino del traslado) muestra solo los campos con ganado (con encargado o lotes de uso ganadero, o con movimientos de hacienda), los mismos de la tabla «Stock de hoy por campo».
 - **Letra más chica** (FB-352): el botón **A−** (arriba a la derecha) ahora achica dos pasos más: «letra más chica» y «letra mínima», para ver más datos en pantalla. Se recuerda en cada navegador.
 - **Una hoja por camión** (FB-351): en el PDF de **Km del GPS sin viaje**, cada camión empieza en una hoja nueva (si sus días a revisar no entran en una hoja, siguen en la siguiente, con el encabezado).
 
