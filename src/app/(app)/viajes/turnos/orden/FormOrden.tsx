@@ -18,12 +18,47 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
   const [v, setV] = useState<Record<string, string>>(estado?.valores ?? inicial);
   const [todosCampos, setTodosCampos] = useState(false);
   const err = estado?.errores ?? {};
+  // FB-344: choferes y dominios de todos los fleteros, para ir del chofer (o del dominio) al fletero
+  const norm = (t: string | undefined) => (t ?? "").trim().replace(/\s+/g, " ").toUpperCase();
+  const fleterosDe = (campo: "choferes" | "equipos", t: string) =>
+    Object.entries(op.datosFleteros).filter(([, d]) => campo === "choferes" ? d.choferes.some((c) => norm(c.nombre) === norm(t)) : d.equipos.some((q) => norm(q.dominio) === norm(t))).map(([id]) => id);
+  const nombreFletero = (id: string) => op.transportistas.find((x) => x.valor === id)?.etiqueta ?? "";
   const poner = (k: string, val: string) => setV((p) => {
     const n = { ...p, [k]: val };
-    if (k === "unidadId" && !p.choferId) n.choferId = op.unidades.find((u) => u.valor === val)?.chofer ?? "";
+    if (p.tipoTransporte === "CONTRATADO") {
+      const d = (id: string | undefined) => op.datosFleteros[id ?? ""];
+      // Con un solo chofer / equipo, el fletero los completa solo
+      const completar = (x: Record<string, string>) => {
+        const f = d(x.transportistaId);
+        if (!f) return;
+        if (!x.choferTexto && f.choferes.length === 1) { x.choferTexto = f.choferes[0].nombre; x.choferCuil = f.choferes[0].cuil; }
+        if (!x.patente && f.equipos.length === 1) { x.patente = f.equipos[0].dominio; x.acoplado = f.equipos[0].acoplado; }
+      };
+      if (k === "transportistaId") {
+        // Al cambiar de fletero, se borran el chofer y el dominio que eran de otro fletero
+        const f = d(val);
+        if (n.choferTexto && fleterosDe("choferes", n.choferTexto).length && !f?.choferes.some((c) => norm(c.nombre) === norm(n.choferTexto))) { n.choferTexto = ""; n.choferCuil = ""; }
+        if (n.patente && fleterosDe("equipos", n.patente).length && !f?.equipos.some((q) => norm(q.dominio) === norm(n.patente))) { n.patente = ""; n.acoplado = ""; }
+        completar(n);
+      }
+      if (k === "choferTexto") {
+        const ids = fleterosDe("choferes", val);
+        const id = ids.includes(n.transportistaId ?? "") ? n.transportistaId! : ids.length === 1 ? ids[0] : "";
+        const c = d(id)?.choferes.find((x) => norm(x.nombre) === norm(val));
+        if (c) { n.choferCuil = c.cuil || n.choferCuil || ""; if (id !== n.transportistaId) { n.transportistaId = id; if (n.patente && !d(id)?.equipos.some((q) => norm(q.dominio) === norm(n.patente))) { n.patente = ""; n.acoplado = ""; } } completar(n); }
+      }
+      if (k === "patente") {
+        const ids = fleterosDe("equipos", val);
+        const id = ids.includes(n.transportistaId ?? "") ? n.transportistaId! : ids.length === 1 ? ids[0] : "";
+        const q = d(id)?.equipos.find((x) => norm(x.dominio) === norm(val));
+        if (q) { n.acoplado = q.acoplado || n.acoplado || ""; if (id !== n.transportistaId) { n.transportistaId = id; if (n.choferTexto && !d(id)?.choferes.some((c) => norm(c.nombre) === norm(n.choferTexto))) { n.choferTexto = ""; n.choferCuil = ""; } } completar(n); }
+      }
+    }
+    // FB-344: el chofer trae su equipo asignado y el equipo su chofer (si tienen uno)
+    if (k === "unidadId") n.choferId = op.unidades.find((u) => u.valor === val)?.chofer || p.choferId || "";
     // FB-317: si el campo elegido no tiene el cereal nuevo, se limpia
     if (k === "productoId" && val && !todosCampos && p.campoId && !op.campos.find((c) => c.valor === p.campoId)?.cereales.includes(val) && op.campos.some((c) => c.cereales.includes(val))) n.campoId = "";
-    if (k === "choferId" && !p.unidadId) n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad ?? "";
+    if (k === "choferId") n.unidadId = op.choferes.find((c) => c.valor === val)?.unidad || p.unidadId || "";
     return n;
   });
   const propio = v.tipoTransporte !== "CONTRATADO";
@@ -67,12 +102,12 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
             {Sel({ k: "choferId", label: "Chofer", lista: op.choferes })}
           </>) : (<>
             {Sel({ k: "transportistaId", label: "Transporte (fletero)", lista: op.transportistas, req: true })}
-            {/* FB-313: elegir de los equipos y choferes del fletero */}
-            {(op.datosFleteros[v.transportistaId ?? ""]?.equipos.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Equipo del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].equipos[Number(e.target.value)]; if (q) setV((p) => ({ ...p, patente: q.dominio, acoplado: q.acoplado })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].equipos.map((q, i) => <option key={i} value={i}>{q.dominio}{q.acoplado ? ` + ${q.acoplado}` : ""}</option>)}</select></label>}
-            {(op.datosFleteros[v.transportistaId ?? ""]?.choferes.length ?? 0) > 0 && <label className="block"><span className="etiqueta">Chofer del fletero</span><select className="input" value="" onChange={(e) => { const q = op.datosFleteros[v.transportistaId ?? ""].choferes[Number(e.target.value)]; if (q) setV((p) => ({ ...p, choferTexto: q.nombre, choferCuil: q.cuil })); }}><option value="">Elegí para completar…</option>{op.datosFleteros[v.transportistaId ?? ""].choferes.map((q, i) => <option key={i} value={i}>{q.nombre}{q.cuil ? ` · CUIL ${q.cuil}` : ""}</option>)}</select></label>}
-            {Txt({ k: "patente", label: "Patente chasis", ph: "Ej. AB123CD" })}
+            {/* FB-344: el chofer y el dominio se eligen de los del fletero; si se elige primero el chofer o el dominio, completa el fletero */}
+            <datalist id="choferes-fletero">{(v.transportistaId && op.datosFleteros[v.transportistaId] ? [[v.transportistaId, op.datosFleteros[v.transportistaId]] as const] : Object.entries(op.datosFleteros)).flatMap(([id, d]) => d.choferes.map((c) => <option key={`${id}-${c.nombre}`} value={c.nombre}>{v.transportistaId ? (c.cuil ? `CUIL ${c.cuil}` : "") : nombreFletero(id)}</option>))}</datalist>
+            <datalist id="dominios-fletero">{(v.transportistaId && op.datosFleteros[v.transportistaId] ? [[v.transportistaId, op.datosFleteros[v.transportistaId]] as const] : Object.entries(op.datosFleteros)).flatMap(([id, d]) => d.equipos.map((q) => <option key={`${id}-${q.dominio}`} value={q.dominio}>{[q.acoplado && `+ ${q.acoplado}`, !v.transportistaId && nombreFletero(id)].filter(Boolean).join(" · ")}</option>))}</datalist>
+            <Campo label="Chofer (nombre y apellido)" error={err.choferTexto}><input name="choferTexto" list="choferes-fletero" autoComplete="off" placeholder={v.transportistaId ? "Elegí uno del fletero o escribí" : "Elegí un chofer: completa el fletero"} value={v.choferTexto ?? ""} onChange={(e) => poner("choferTexto", e.target.value)} className="input" /></Campo>
+            <Campo label="Patente chasis" error={err.patente}><input name="patente" list="dominios-fletero" autoComplete="off" placeholder={v.transportistaId ? "Elegí uno del fletero o escribí" : "Ej. AB123CD"} value={v.patente ?? ""} onChange={(e) => poner("patente", e.target.value)} className="input" /></Campo>
             {Txt({ k: "acoplado", label: "Patente acoplado", ph: "opcional" })}
-            {Txt({ k: "choferTexto", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
             {Txt({ k: "choferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
           </>)}
           <Campo label="Tipo" req error={err.tipoEquipo}><select name="tipoEquipo" value={v.tipoEquipo ?? ""} onChange={(e) => poner("tipoEquipo", e.target.value)} className={`input ${err.tipoEquipo ? "!border-red-400" : ""}`}><option value="">Elegí…</option>{Object.entries(TIPOS_EQUIPO_ORDEN).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></Campo>
