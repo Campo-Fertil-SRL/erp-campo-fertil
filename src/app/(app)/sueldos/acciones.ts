@@ -6,7 +6,7 @@ import { requerirPermiso } from "@/lib/auth";
 import { leerArchivo } from "@/lib/importacion";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, cargarPlus, crearAdelantoSueldo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, cargarPlus, crearAdelantosSueldo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -77,9 +77,11 @@ export async function crearAdelantoAccion(f: FormData) {
   const u = await requerirPermiso("sueldos.crear");
   const ec = await errorCuentasFormulario(u, f);
   if (ec) ir("/sueldos/adelantos", { ok: false, error: ec }, "");
-  const r = await crearAdelantoSueldo({ empleadoId: g(f, "empleadoId"), fecha: g(f, "fecha"), periodo: g(f, "periodo"), importe: g(f, "importe"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId") }, u.id);
+  // FB-360: un importe por empleado (imp_<id>); los vacíos no se registran
+  const items = [...f.entries()].filter(([k, v]) => k.startsWith("imp_") && String(v).trim()).map(([k, v]) => ({ empleadoId: k.slice(4), importe: String(v).trim() }));
+  const r = await crearAdelantosSueldo({ fecha: g(f, "fecha"), periodo: g(f, "periodo"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId") }, items, u.id);
   refrescar();
-  ir("/sueldos/adelantos", r, "Adelanto registrado");
+  ir("/sueldos/adelantos", r, r.ok && r.ids.length > 1 ? `${r.ids.length} adelantos registrados` : "Adelanto registrado");
 }
 
 export async function anularAdelantoAccion(id: number, f: FormData) {

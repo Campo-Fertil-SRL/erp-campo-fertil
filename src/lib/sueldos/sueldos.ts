@@ -148,34 +148,50 @@ export async function anularPagoSueldo(id: number, motivo: string, usuarioId: nu
   return { ok: true };
 }
 
+type DatosAdelanto = { fecha: string; periodo: string; concepto?: string; cuentaId: string };
+
 /** Adelanto / vale de sueldo: sale de una caja y se descuenta del sueldo del mes indicado. */
-export async function crearAdelantoSueldo(e: { empleadoId: string; fecha: string; periodo: string; importe: string; concepto?: string; cuentaId: string }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function crearAdelantoSueldo(e: DatosAdelanto & { empleadoId: string; importe: string }, usuarioId: number): Promise<R<{ id: number }>> {
+  const r = await crearAdelantosSueldo(e, [{ empleadoId: e.empleadoId, importe: e.importe }], usuarioId);
+  return r.ok ? { ok: true, id: r.ids[0] } : r;
+}
+
+/** FB-360: varios adelantos de una vez (misma fecha, mes, caja y concepto; un importe por empleado).
+ *  Se registran todos o ninguno; cada uno con su movimiento de caja (se anulan por separado). */
+export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId: string; importe: string }[], usuarioId: number): Promise<R<{ ids: number[] }>> {
   const fecha = fechaDe(e.fecha);
   if (!fecha) return { ok: false, error: "Fecha inválida" };
   if (!periodoValido(e.periodo)) return { ok: false, error: "Elegí el mes del sueldo del que se descuenta" };
-  const imp = numero(e.importe);
-  if (!imp || d(imp).lte(0) || d(imp).decimalPlaces() > 2) return { ok: false, error: "Importe inválido" };
+  if (!items.length) return { ok: false, error: "Poné el importe de al menos un empleado" };
+  const ids = items.map((i) => Number(i.empleadoId));
+  if (new Set(ids).size !== ids.length) return { ok: false, error: "Hay un empleado repetido" };
   try {
-    const id = await prisma.$transaction(async (tx) => {
+    const creados = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_TESORERIA);
-      const emp = await tx.empleado.findFirst({ where: { id: Number(e.empleadoId) }, include: { razonSocial: true } });
-      if (!emp) throw new Error("Elegí el empleado");
-      if (emp.esChofer) throw new Error("Los adelantos de los choferes se cargan en su cuenta corriente");
       const cuenta = await tx.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } });
       if (!cuenta) throw new Error("Elegí la caja o banco");
-      // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
-      const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo } } });
-      if (linea) {
-        const saldo = d(linea.neto).add(d(linea.plus)).sub(await adelantosLinea(tx, emp.id, e.periodo)).sub(await pagadoLinea(tx, linea.id));
-        if (d(imp).gt(saldo)) throw new Error(`Supera lo que falta pagar de ese mes ($ ${saldo.toFixed(2)})`);
+      const out: number[] = [];
+      for (const it of items) {
+        const emp = await tx.empleado.findFirst({ where: { id: Number(it.empleadoId) }, include: { razonSocial: true } });
+        if (!emp) throw new Error("Elegí el empleado");
+        const imp = numero(it.importe);
+        if (!imp || d(imp).lte(0) || d(imp).decimalPlaces() > 2) throw new Error(`${emp.nombre}: importe inválido`);
+        if (emp.esChofer) throw new Error(`${emp.nombre}: los adelantos de los choferes se cargan en su cuenta corriente`);
+        // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
+        const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo } } });
+        if (linea) {
+          const saldo = d(linea.neto).add(d(linea.plus)).sub(await adelantosLinea(tx, emp.id, e.periodo)).sub(await pagadoLinea(tx, linea.id));
+          if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar de ese mes ($ ${saldo.toFixed(2)})`);
+        }
+        const desc = `Adelanto de sueldo ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
+        const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta.id, usuarioId } });
+        await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "ADELANTO_SUELDO", importe: d(imp).neg().toString(), descripcion: desc, categoria: "SUELDO", adelantoSueldoId: a.id, usuarioId } });
+        await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: a.id, despues: { adelantoSueldo: a, empleado: emp.nombre, cuenta: cuenta.nombre } }, tx);
+        out.push(a.id);
       }
-      const desc = `Adelanto de sueldo ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
-      const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta.id, usuarioId } });
-      await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "ADELANTO_SUELDO", importe: d(imp).neg().toString(), descripcion: desc, categoria: "SUELDO", adelantoSueldoId: a.id, usuarioId } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: a.id, despues: { adelantoSueldo: a, empleado: emp.nombre, cuenta: cuenta.nombre } }, tx);
-      return a.id;
+      return out;
     });
-    return { ok: true, id };
+    return { ok: true, ids: creados };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
   }
