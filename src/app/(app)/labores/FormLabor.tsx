@@ -3,7 +3,7 @@ import { SelectorLote } from "@/components/SelectorLote";
 import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
 import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
-import { crearLaborAccion } from "./acciones";
+import { crearLaborAccion, editarLaborAccion } from "./acciones";
 
 type Op = { valor: string; etiqueta: string };
 interface Props {
@@ -21,13 +21,40 @@ interface Props {
   articulosManual?: { nombre: string; categoria: string; unidad: string; precio: string | null; moneda: string }[]; // FB-328: lotes con stock por "articulo-deposito"
   divisas: { fecha: string; valor: string }[]; // FB-272: dólar divisa venta por fecha
   inicial: Record<string, string>;
+  /** FB-343: corregir una labor cargada */
+  editarId?: number;
+  inicialInsumos?: Record<string, string>;
 }
 
 export function FormLabor(p: Props) {
-  const [estado, enviar, pendiente] = useActionState(crearLaborAccion, undefined);
+  const [estado, enviar, pendiente] = useActionState(p.editarId ? editarLaborAccion : crearLaborAccion, undefined);
   const [v, setV] = useState<Record<string, string>>({ fecha: new Date().toISOString().slice(0, 10), ...p.inicial });
-  const [lineas, setLineas] = useState<number[]>([0]);
-  const [ins, setIns] = useState<Record<string, string>>({});
+  const [lineas, setLineas] = useState<number[]>(() => { const n = Object.keys(p.inicialInsumos ?? {}).filter((k) => k.startsWith("origen_")).map((k) => Number(k.slice(7))).sort((a, b) => a - b); return n.length ? n : [0]; });
+  // FB-342: labor repartida en varios campos / lotes (una fila por parte, con sus hectáreas)
+  const [repartir, setRepartir] = useState(false);
+  type Parte = { campoId: string; loteId: string; siembraId: string; ha: string };
+  const [partes, setPartes] = useState<Parte[]>([{ campoId: "", loteId: "", siembraId: "", ha: "" }, { campoId: "", loteId: "", siembraId: "", ha: "" }]);
+  const haSugerida = (campaniaId: string | undefined, campoId: string, loteId: string) => {
+    const s = p.siembras.filter((x) => x.campaniaId === campaniaId && x.campoId === campoId && (!loteId || x.loteId === loteId));
+    if (loteId) return s[0]?.superficie || p.lotes.find((l) => l.valor === loteId)?.superficie || "";
+    const sembradas = s.reduce((a, x) => a + (Number(x.superficie) || 0), 0);
+    return sembradas > 0 ? String(Math.round(sembradas * 100) / 100) : "";
+  };
+  const cambiarParte = (i: number, k: keyof Parte, val: string) => setPartes((prev) => {
+    const n = prev.map((x, j) => (j !== i ? x : { ...x, [k]: val }));
+    const f = n[i];
+    if (k === "campoId") { f.loteId = ""; f.siembraId = ""; }
+    if (k === "campoId" || k === "loteId") {
+      const s = p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === f.campoId && (!f.loteId || x.loteId === f.loteId));
+      f.siembraId = f.loteId && s.length === 1 ? s[0].valor : "";
+      const h = haSugerida(v.campaniaId, f.campoId, f.loteId);
+      if (h) f.ha = h;
+    }
+    const total = n.reduce((a, x) => a + (Number(String(x.ha).replace(",", ".")) || 0), 0);
+    setV((pv) => ({ ...pv, hectareas: total ? String(Math.round(total * 100) / 100) : "" }));
+    return n;
+  });
+  const [ins, setIns] = useState<Record<string, string>>(p.inicialInsumos ?? {});
   const e = estado?.errores ?? {};
   // FB-266: solo los campos que tienen siembras (ese cultivo) en la campaña elegida; si la campaña no tiene ninguna, todos
   const camposDe = (campaniaId: string | undefined) => {
@@ -80,12 +107,14 @@ export function FormLabor(p: Props) {
   );
   return (
     <form action={enviar} className="space-y-5">
+      {p.editarId && <input type="hidden" name="editarId" value={p.editarId} />}
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Dónde y qué</legend>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
+          {!repartir && (<>
           <div>
             <label className="etiqueta">Campo <span className="text-red-500">*</span></label>
             <select name="campoId" value={v.campoId ?? ""} onChange={(ev) => set("campoId", ev.target.value)} className={`input ${e.campoId ? "!border-red-400" : ""}`} disabled={!v.campaniaId}>
@@ -119,9 +148,36 @@ export function FormLabor(p: Props) {
             <p className="mt-1 text-xs text-gray-500">Si elegís el cultivo, la labor queda en su lote. Sin cultivo, el costo queda en el campo / lote de la campaña.</p>
           </div>
           )}
+          </>)}
           {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })}
+          {!repartir ? Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })
+            : <input type="hidden" name="hectareas" value={v.hectareas ?? ""} />}
         </div>
+        {/* FB-342: repartir la labor en varios campos / lotes */}
+        {!p.editarId && <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-700"><input type="checkbox" checked={repartir} onChange={(ev) => setRepartir(ev.target.checked)} className="h-4 w-4 accent-marca-600" disabled={!v.campaniaId} /> Repartir en varios campos / lotes {!v.campaniaId && <span className="text-xs font-normal text-gray-500">(elegí primero la campaña)</span>}</label>}
+        {repartir && (
+          <div className="mt-3 space-y-2">
+            {partes.map((pt, i) => {
+              const lotesP = p.lotes.filter((l) => l.campoId === pt.campoId);
+              const sP = p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === pt.campoId && (!pt.loteId || x.loteId === pt.loteId));
+              return (
+                <div key={i} className="grid gap-2 rounded-md border border-gray-200 p-2 sm:grid-cols-[2fr_1.5fr_1.8fr_1fr_auto]">
+                  <select name={`rep_campo_${i}`} value={pt.campoId} onChange={(ev) => cambiarParte(i, "campoId", ev.target.value)} className="input" aria-label="Campo"><option value="">Campo…</option>{camposDe(v.campaniaId).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <select name={`rep_lote_${i}`} value={pt.loteId} onChange={(ev) => cambiarParte(i, "loteId", ev.target.value)} className="input" disabled={!pt.campoId} aria-label="Lote"><option value="">— Todo el campo —</option>{lotesP.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <select name={`rep_siembra_${i}`} value={pt.siembraId} onChange={(ev) => cambiarParte(i, "siembraId", ev.target.value)} className="input" disabled={!pt.campoId} aria-label="Cultivo"><option value="">— Cultivo de la campaña / sin cultivo —</option>{sP.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <input name={`rep_ha_${i}`} value={pt.ha} onChange={(ev) => cambiarParte(i, "ha", ev.target.value)} inputMode="decimal" placeholder="Hectáreas" className="input" aria-label="Hectáreas" />
+                  <button type="button" className="btn-secundario" aria-label="Quitar" disabled={partes.length <= 2} onClick={() => setPartes(partes.filter((_, j) => j !== i))}>✕</button>
+                  {e[`parte${i}`] && <p className="text-xs text-red-600 sm:col-span-5">{e[`parte${i}`]}</p>}
+                </div>
+              );
+            })}
+            <div className="flex flex-wrap items-center gap-3">
+              {partes.length < 20 && <button type="button" className="btn-secundario" onClick={() => setPartes([...partes, { campoId: "", loteId: "", siembraId: "", ha: "" }])}>+ Agregar campo / lote</button>}
+              <span className="text-sm text-gray-700">Total: <b>{v.hectareas || "0"} ha</b></span>
+            </div>
+            <p className="text-xs text-gray-500">Se registra una labor por cada campo / lote. Los insumos, el costo del servicio, las horas y el combustible cargados abajo son el total: se reparten en proporción a las hectáreas de cada uno (las dosis y el valor por ha se aplican a las ha de cada uno).</p>
+          </div>
+        )}
       </fieldset>
       {/* FB-272: insumos: cada uno sale del stock o se carga a mano */}
       <fieldset className="tarjeta p-4 md:p-5">
@@ -159,7 +215,7 @@ export function FormLabor(p: Props) {
                   <input name={`ins_cant_${i}`} inputMode="decimal" placeholder={`Cantidad aplicada ${unidad}`} className="input" value={ins[`cant_${i}`] ?? ""} onChange={(ev) => setIns({ ...ins, [`cant_${i}`]: ev.target.value })} />
                   {quitar}
                   {/* FB-320: de qué lote sale (obligatorio si hay varios) */}
-                  {ins[`art_${i}`] && (p.lotesStock?.[`${ins[`art_${i}`]}-${dep}`]?.some((l) => l.lote) ?? false) && <div className="sm:col-span-5"><SelectorLote key={`${ins[`art_${i}`]}-${dep}`} lotes={p.lotesStock ?? {}} articuloId={ins[`art_${i}`] ?? ""} depositoId={dep} name={`ins_lote_${i}`} /></div>}
+                  {ins[`art_${i}`] && (p.lotesStock?.[`${ins[`art_${i}`]}-${dep}`]?.some((l) => l.lote) ?? false) && <div className="sm:col-span-5"><SelectorLote key={`${ins[`art_${i}`]}-${dep}`} lotes={p.lotesStock ?? {}} articuloId={ins[`art_${i}`] ?? ""} depositoId={dep} name={`ins_lote_${i}`} valor={ins[`lote_${i}`]} /></div>}
                   {ins[`art_${i}`] && <p className="text-xs text-gray-500 sm:col-span-5">{st ? <>Hay {Number(st.cantidad).toLocaleString("es-AR")} {unidad} en ese depósito · valorizado a $ {Number(st.costo).toLocaleString("es-AR", { maximumFractionDigits: 2 })} por {unidad || "unidad"}{cant ? <> · total $ {(cant * Number(st.costo)).toLocaleString("es-AR", { maximumFractionDigits: 0 })}</> : null}</> : "No hay stock de ese insumo en ese depósito."}</p>}
                   {e[`insumo${nStock}`] && <p className="text-xs text-red-600 sm:col-span-5">{e[`insumo${nStock}`]}</p>}
                 </div>
@@ -185,7 +241,7 @@ export function FormLabor(p: Props) {
                     if (!t) return null;
                     const a = (p.articulosManual ?? []).find((x) => x.nombre.toLowerCase() === t.toLowerCase());
                     return a ? <span className="text-xs text-gray-500">Artículo cargado{a.precio ? ` · valor de lista ${a.moneda === "USD" ? "US$" : "$"} ${Number(a.precio).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : " · sin valor de lista"}</span>
-                      : <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" name={`man_nuevo_${i}`} defaultChecked /> Nuevo: guardarlo como artículo (insumos)</label>;
+                      : <label className="flex items-center gap-1 text-xs text-gray-600"><input type="checkbox" name={`man_nuevo_${i}`} defaultChecked={!p.editarId} /> Nuevo: guardarlo como artículo (insumos)</label>;
                   })()}
                 </div>
                 <select name={`man_cat_${i}`} className="input" value={ins[`cat_${i}`] ?? "HERBICIDA"} onChange={(ev) => setIns({ ...ins, [`cat_${i}`]: ev.target.value })}>
@@ -253,14 +309,15 @@ export function FormLabor(p: Props) {
           </div>
         )}
         {!v.servicio && <p className="text-xs text-gray-500">Elegí si la hizo la empresa o un contratista.</p>}
+        {!v.servicio && v.costoServicio && <input type="hidden" name="costoServicio" value={v.costoServicio} />}
       </fieldset>
       <div>
         <label className="etiqueta">Observaciones</label>
         <textarea name="observaciones" rows={2} value={v.observaciones ?? ""} onChange={(ev) => set("observaciones", ev.target.value)} className="input" />
       </div>
       <div className="barra-guardar">
-        <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : "Guardar labor"}</button>
-        <Link href="/labores" className="btn-secundario">Cancelar</Link>
+        <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : p.editarId ? "Guardar cambios" : "Guardar labor"}</button>
+        <Link href={p.editarId ? `/labores/${p.editarId}` : "/labores"} className="btn-secundario">Cancelar</Link>
       </div>
     </form>
   );

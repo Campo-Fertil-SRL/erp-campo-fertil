@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef } from "react";
 import { cambiarClaveAccion, type EstadoCuenta } from "./acciones";
+import { CampoClave } from "@/components/CampoClave";
 
 const CAMPOS = [["actual", "Contraseña actual", "current-password"], ["nueva", "Contraseña nueva", "new-password"], ["repetida", "Repetir la nueva", "new-password"]] as const;
 
@@ -14,7 +15,7 @@ export function FormClave() {
       {CAMPOS.map(([n, e, ac]) => (
         <label key={n} className="block max-w-sm">
           <span className="etiqueta">{e}</span>
-          <input type="password" name={n} autoComplete={ac} required className={`input ${err[n] ? "!border-red-400" : ""}`} />
+          <CampoClave name={n} autoComplete={ac} required className={`input ${err[n] ? "!border-red-400" : ""}`} />
           {err[n] && <span className="text-xs text-red-700">{err[n]}</span>}
         </label>
       ))}

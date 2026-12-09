@@ -18,12 +18,17 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
   const ok = (await searchParams).ok;
   const consumos = l.consumos.filter((c) => c.tipo === "CONSUMO");
   const ha = Number(l.hectareas);
+  // FB-342: las otras partes de una labor repartida en varios campos / lotes
+  const grupo = l.grupo ? await prisma.labor.findMany({ where: { grupo: l.grupo }, orderBy: { id: "asc" }, select: { id: true, hectareas: true, anulada: true, campo: { select: { nombre: true } }, lote: { select: { nombre: true, campo: { select: { nombre: true } } } } } }) : [];
   return (
     <>
       <Encabezado titulo={`${l.tipoLabor.nombre} · ${l.campo?.nombre ?? l.lote?.campo.nombre ?? ""}${l.lote ? ` ${l.lote.nombre}` : " (todo el campo)"}`} subtitulo={`${fecha(l.fecha)} · campaña ${l.campania.nombre}${l.siembra ? ` · ${l.siembra.cultivo.nombre}` : ""}`} volver="/labores">
         {l.anulada && <Insignia color="red">Anulada</Insignia>}
+        {!l.anulada && tienePermiso(u, "labores.editar") && <Link href={`/labores/${id}/editar`} className="btn-secundario">Modificar</Link>}
       </Encabezado>
+      {grupo.length > 1 && <Aviso tipo="info"><b>Labor repartida en {grupo.length} campos / lotes</b> ({num(grupo.reduce((t, g) => t + Number(g.hectareas), 0))} ha en total): {grupo.map((g, i) => <span key={g.id}>{i > 0 && " · "}{g.id === l.id ? <b>{g.campo?.nombre ?? g.lote?.campo.nombre}{g.lote ? ` ${g.lote.nombre}` : ""} {num(g.hectareas)} ha (esta)</b> : <Link className="underline" href={`/labores/${g.id}`}>{g.campo?.nombre ?? g.lote?.campo.nombre}{g.lote ? ` ${g.lote.nombre}` : ""} {num(g.hectareas)} ha</Link>}{g.anulada ? " (anulada)" : ""}</span>)}. Cada parte se anula por separado.</Aviso>}
       {ok === "1" && <Aviso>Labor registrada.{consumos.length ? " Los insumos del depósito se descontaron del stock." : ""}</Aviso>}
+      {ok === "editada" && <Aviso>Labor modificada.{consumos.length ? " Los insumos se volvieron a descontar del stock con los datos corregidos." : ""}</Aviso>}
       {ok === "anulada" && <Aviso>Labor anulada: los insumos volvieron al stock al mismo costo.</Aviso>}
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="tarjeta p-4 lg:col-span-2">
