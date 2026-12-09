@@ -1,0 +1,53 @@
+import Link from "next/link";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { pesos } from "@/lib/formato";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
+import { listadoPeriodos } from "@/lib/sueldos/sueldos";
+import { etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
+import { PestanasSueldos } from "./Pestanas";
+
+export const metadata = { title: "Sueldos" };
+
+/** FB-350: sueldos de cada mes y empresa (los resúmenes del contador), con lo pagado y lo que falta. */
+export default async function Sueldos({ searchParams }: { searchParams: Promise<{ empresa?: string; ok?: string; error?: string }> }) {
+  const u = await requerirPermisoPagina("sueldos.ver");
+  const sp = await searchParams;
+  const empresas = await prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
+  const empresa = Number(sp.empresa) || undefined;
+  const meses = await listadoPeriodos(empresa);
+  return (
+    <>
+      <Encabezado titulo="Sueldos" subtitulo="Los resúmenes del contador de cada empresa y mes: el Plus, los adelantos, lo pagado y lo que falta pagar">
+        {tienePermiso(u, "sueldos.importar") && <Link href="/sueldos/importar" className="btn-primario">Importar recibos o resumen</Link>}
+      </Encabezado>
+      <PestanasSueldos activa="meses" />
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      <form className="mb-4 flex flex-wrap items-end gap-2">
+        <label className="block"><span className="etiqueta">Empresa</span>
+          <select name="empresa" defaultValue={empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
+        <button className="btn-secundario">Ver</button>
+      </form>
+      {!meses.length ? <Vacio>Todavía no hay sueldos importados. Importá los recibos en PDF (por ejemplo «Recibos_CF_11-2026.pdf») o el resumen en Excel.</Vacio> : (
+        <div className="tarjeta overflow-x-auto">
+          <table className="tabla text-sm">
+            <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th /></tr></thead>
+            <tbody>{meses.map((m) => (
+              <tr key={m.per.id}>
+                <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={periodoLargo(m.per.periodo)}>{etiquetaPeriodo(m.per.periodo)}</Link></td>
+                <td>{m.per.razonSocial.nombre}</td>
+                <td className="text-right">{m.filas.filter((f) => !f.l.soloBanco).length}{m.filas.some((f) => f.l.soloBanco) && <span className="block text-xs text-gray-500">+ {m.filas.filter((f) => f.l.soloBanco).length} choferes</span>}</td>
+                <td className="whitespace-nowrap text-right">{pesos(m.totales.neto)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.plus)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.adelantos)}</td>
+                <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.aPagar)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.pagado)}</td>
+                <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.saldo)}</td>
+                <td className="whitespace-nowrap">{m.totales.saldo.lte(0) ? <Insignia color="green">Pagado</Insignia> : m.totales.pagado.gt(0) ? <Insignia color="amber">Parcial</Insignia> : <Insignia>Pendiente</Insignia>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-gray-500">A pagar = neto + Plus − adelantos del mes. Los choferes no se pagan acá (van con su liquidación); las cargas sociales de su recibo van como gasto a los camiones que manejaron en el mes. El costo de sueldos (costo total del empleador de los recibos —o remunerativo + no remunerativo si se importó el Excel— + Plus) va al estado de resultados por área.</p>
+    </>
+  );
+}

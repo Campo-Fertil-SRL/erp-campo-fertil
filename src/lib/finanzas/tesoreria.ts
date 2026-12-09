@@ -95,6 +95,7 @@ export async function anularMovimiento(id: number, motivo: string, usuarioId: nu
   if (!m) return { ok: false, error: "No existe" };
   if (m.anulado) return { ok: false, error: "Ya está anulado" };
   if (m.cobranzaId || m.pagoId || m.liquidacionId) return { ok: false, error: "Este movimiento se anula desde su cobranza, pago o liquidación" };
+  if (m.pagoSueldoId || m.adelantoSueldoId) return { ok: false, error: "Este movimiento se anula desde Sueldos (el pago o el adelanto)" }; // FB-350
   // FB-282: un egreso de caja imputado se anula junto con su adelanto o su gasto de equipo
   if (m.adelantoId && !m.adelantoAsociado) {
     const a = await prisma.adelantoChofer.findUnique({ where: { id: m.adelantoId } });

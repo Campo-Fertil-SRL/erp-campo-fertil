@@ -1506,6 +1506,9 @@ model GastoFlota {
   actualizadoEn DateTime             @updatedAt @map("actualizado_en")
 
   movimientoTesoreria MovimientoTesoreria? // FB-282: se pagó desde una caja
+  /// FB-350: cargas sociales del recibo de un chofer (se generan desde Sueldos y se rehacen al reimportar)
+  sueldoEmpleadoId    Int?                 @map("sueldo_empleado_id")
+  sueldoEmpleado      SueldoEmpleado?      @relation(fields: [sueldoEmpleadoId], references: [id])
 
   @@index([equipoId, fecha])
   @@index([viajeId])
@@ -1703,6 +1706,11 @@ model MovimientoTesoreria {
   adelantoAsociado Boolean         @default(false) @map("adelanto_asociado")
   gastoFlotaId     Int?            @unique @map("gasto_flota_id")
   gastoFlota       GastoFlota?     @relation(fields: [gastoFlotaId], references: [id])
+  /// FB-350: pago de sueldos / adelanto de sueldo que generó el movimiento (se anula desde Sueldos)
+  pagoSueldoId     Int?            @unique @map("pago_sueldo_id")
+  pagoSueldo       PagoSueldo?     @relation(fields: [pagoSueldoId], references: [id])
+  adelantoSueldoId Int?            @unique @map("adelanto_sueldo_id")
+  adelantoSueldo   AdelantoSueldo? @relation(fields: [adelantoSueldoId], references: [id])
   anulado          Boolean         @default(false)
   motivoAnulacion  String?         @map("motivo_anulacion")
   usuarioId        Int?            @map("usuario_id")
@@ -2489,6 +2497,8 @@ model RazonSocial {
   contratosCereal ContratoCereal[]
   gastosAgricolas GastoAgricola[]
   gastosAgroCiclo GastoAgroCiclo[]
+  empleados       Empleado[] // FB-350
+  periodosSueldo  PeriodoSueldo[] // FB-350
 
   @@map("razones_sociales")
 }
@@ -2900,4 +2910,166 @@ model MovimientoAcopio {
 
   @@index([acopioId, fecha])
   @@map("movimientos_acopio")
+}
+
+// ─────────────────────────── FB-350: Sueldos ───────────────────────────
+// Los sueldos los liquida el contador (un resumen por empresa y mes); acá se importan, se calcula el Plus, se pagan
+// (en partes) desde las cajas, se descuentan los adelantos y queda el costo por área. Los choferes están solo para el
+// archivo del banco: no se pagan ni suman costo acá (van por su liquidación).
+
+/// Empleado de una empresa (razón social). El mismo CUIL puede estar en las dos empresas.
+model Empleado {
+  id             Int           @id @default(autoincrement())
+  razonSocialId  Int           @map("razon_social_id")
+  razonSocial    RazonSocial   @relation(fields: [razonSocialId], references: [id])
+  legajo         String?
+  nombre         String
+  cuil           String
+  fechaIngreso   DateTime?     @map("fecha_ingreso") @db.Date
+  gremio         String? // convenio: ETA, COM, TRA, ACOP, EXC…
+  categoria      String?
+  area           String // CAMPO | PLANTA | TRANSPORTE | TALLER | ADMINISTRACION | OTRO
+  esChofer       Boolean       @default(false) @map("es_chofer") // banco + cargas sociales a los camiones (no se paga acá)
+  /// Convenio cuyo % mensual actualiza el Plus de este empleado (se elige en la ficha; no cambia)
+  convenioPlusId Int?          @map("convenio_plus_id")
+  convenioPlus   ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  banco          String?
+  cbu            String?
+  observaciones  String?
+  activo         Boolean       @default(true)
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+  actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
+
+  sueldos   SueldoEmpleado[]
+  adelantos AdelantoSueldo[]
+
+  @@unique([razonSocialId, cuil])
+  @@map("empleados")
+}
+
+/// Convenio del Plus (los define el usuario: por ejemplo los 3 que se usan). Cada empleado tiene el suyo.
+model ConvenioPlus {
+  id       Int      @id @default(autoincrement())
+  nombre   String   @unique
+  activo   Boolean  @default(true)
+  creadoEn DateTime @default(now()) @map("creado_en")
+
+  porcentajes PorcentajeConvenio[]
+  empleados   Empleado[]
+
+  @@map("convenios_plus")
+}
+
+/// % de aumento de cada convenio del Plus en cada mes: Plus del mes = Plus del mes anterior × (1 + %).
+model PorcentajeConvenio {
+  id         Int          @id @default(autoincrement())
+  convenioId Int          @map("convenio_id")
+  convenio   ConvenioPlus @relation(fields: [convenioId], references: [id])
+  periodo    String // AAAA-MM
+  porcentaje Decimal      @db.Decimal(7, 3)
+  creadoEn   DateTime     @default(now()) @map("creado_en")
+
+  @@unique([convenioId, periodo])
+  @@map("porcentajes_convenio")
+}
+
+/// Sueldos de un mes de una empresa (el resumen del contador).
+model PeriodoSueldo {
+  id            Int         @id @default(autoincrement())
+  razonSocialId Int         @map("razon_social_id")
+  razonSocial   RazonSocial @relation(fields: [razonSocialId], references: [id])
+  periodo       String // AAAA-MM
+  archivo       String?
+  usuarioId     Int?        @map("usuario_id")
+  creadoEn      DateTime    @default(now()) @map("creado_en")
+  actualizadoEn DateTime    @updatedAt @map("actualizado_en")
+
+  lineas SueldoEmpleado[]
+
+  @@unique([razonSocialId, periodo])
+  @@map("periodos_sueldo")
+}
+
+/// Sueldo de un empleado en un mes: lo del contador + el Plus. A pagar = neto + Plus − adelantos del mes.
+model SueldoEmpleado {
+  id             Int           @id @default(autoincrement())
+  periodoId      Int           @map("periodo_id")
+  periodoSueldo  PeriodoSueldo @relation(fields: [periodoId], references: [id])
+  empleadoId     Int           @map("empleado_id")
+  empleado       Empleado      @relation(fields: [empleadoId], references: [id])
+  gremio         String?
+  categoria      String?
+  remunerativo   Decimal       @db.Decimal(14, 2)
+  noRemunerativo Decimal       @map("no_remunerativo") @db.Decimal(14, 2)
+  retenciones    Decimal       @db.Decimal(14, 2) // negativas
+  neto           Decimal       @db.Decimal(14, 2)
+  /// FB-350: de los recibos en PDF: contribuciones del empleador y costo total del empleador (bruto + contribuciones)
+  contribuciones Decimal?      @db.Decimal(14, 2)
+  costoEmpleador Decimal?      @map("costo_empleador") @db.Decimal(14, 2)
+  plus           Decimal       @default(0) @db.Decimal(14, 2)
+  plusAnterior   Decimal?      @map("plus_anterior") @db.Decimal(14, 2)
+  porcentajePlus Decimal?      @map("porcentaje_plus") @db.Decimal(7, 3)
+  plusManual     Boolean       @default(false) @map("plus_manual")
+  soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+  actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
+
+  pagos       PagoSueldoItem[]
+  gastosFlota GastoFlota[] // choferes: cargas sociales del recibo repartidas a los camiones
+
+  @@unique([periodoId, empleadoId])
+  @@map("sueldos_empleado")
+}
+
+/// Pago de sueldos (a uno o varios empleados, total o parcial) desde una caja o banco: un movimiento de caja.
+model PagoSueldo {
+  id              Int      @id @default(autoincrement())
+  fecha           DateTime @db.Date
+  cuentaId        Int      @map("cuenta_id")
+  total           Decimal  @db.Decimal(14, 2)
+  descripcion     String?
+  anulado         Boolean  @default(false)
+  motivoAnulacion String?  @map("motivo_anulacion")
+  usuarioId       Int?     @map("usuario_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  items      PagoSueldoItem[]
+  movimiento MovimientoTesoreria?
+
+  @@index([fecha])
+  @@map("pagos_sueldo")
+}
+
+model PagoSueldoItem {
+  id               Int            @id @default(autoincrement())
+  pagoId           Int            @map("pago_id")
+  pago             PagoSueldo     @relation(fields: [pagoId], references: [id])
+  sueldoEmpleadoId Int            @map("sueldo_empleado_id")
+  sueldoEmpleado   SueldoEmpleado @relation(fields: [sueldoEmpleadoId], references: [id])
+  importe          Decimal        @db.Decimal(14, 2)
+
+  @@index([pagoId])
+  @@index([sueldoEmpleadoId])
+  @@map("pagos_sueldo_items")
+}
+
+/// Adelanto / vale de sueldo: sale de una caja y se descuenta del sueldo del mes indicado.
+model AdelantoSueldo {
+  id              Int      @id @default(autoincrement())
+  empleadoId      Int      @map("empleado_id")
+  empleado        Empleado @relation(fields: [empleadoId], references: [id])
+  fecha           DateTime @db.Date
+  periodo         String // AAAA-MM: mes del sueldo del que se descuenta
+  importe         Decimal  @db.Decimal(14, 2)
+  concepto        String?
+  cuentaId        Int      @map("cuenta_id")
+  anulado         Boolean  @default(false)
+  motivoAnulacion String?  @map("motivo_anulacion")
+  usuarioId       Int?     @map("usuario_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+
+  movimiento MovimientoTesoreria?
+
+  @@index([empleadoId, periodo])
+  @@map("adelantos_sueldo")
 }

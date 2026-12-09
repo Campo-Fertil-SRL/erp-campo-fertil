@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.82.1",
+  "version": "0.83.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -38,6 +38,7 @@
     "read-excel-file": "^9.3.10",
     "server-only": "^0.0.1",
     "tsx": "^4.23.15",
+    "unpdf": "2.2.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
