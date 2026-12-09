@@ -111,6 +111,15 @@ export function FormLabor(p: Props) {
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Dónde y qué</legend>
+        {/* FB-342/348: ¿la labor es de un campo / lote o se reparte entre varios? (bien a la vista, arriba de todo) */}
+        {!p.editarId && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <span className="text-sm font-medium text-gray-700">¿Dónde se hizo?</span>
+            <button type="button" onClick={() => setRepartir(false)} className={!repartir ? "btn-primario" : "btn-secundario"} aria-pressed={!repartir}>En un campo / lote</button>
+            <button type="button" onClick={() => setRepartir(true)} className={repartir ? "btn-primario" : "btn-secundario"} aria-pressed={repartir}>En varios campos / lotes</button>
+            {repartir && !v.campaniaId && <span className="text-xs text-amber-700">Elegí la campaña para ver los campos.</span>}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
@@ -153,8 +162,6 @@ export function FormLabor(p: Props) {
           {!repartir ? Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })
             : <input type="hidden" name="hectareas" value={v.hectareas ?? ""} />}
         </div>
-        {/* FB-342: repartir la labor en varios campos / lotes */}
-        {!p.editarId && <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-700"><input type="checkbox" checked={repartir} onChange={(ev) => setRepartir(ev.target.checked)} className="h-4 w-4 accent-marca-600" disabled={!v.campaniaId} /> Repartir en varios campos / lotes {!v.campaniaId && <span className="text-xs font-normal text-gray-500">(elegí primero la campaña)</span>}</label>}
         {repartir && (
           <div className="mt-3 space-y-2">
             {partes.map((pt, i) => {
