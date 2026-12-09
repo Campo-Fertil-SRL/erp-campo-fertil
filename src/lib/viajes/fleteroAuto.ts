@@ -43,10 +43,26 @@ export function completarFletero(n: Record<string, string>, k: string, datos: Da
   return n;
 }
 
-/** Opciones de la lista (datalist): las del fletero elegido o, sin fletero, las de todos (con el nombre del fletero). */
-export function opcionesFletero(datos: DatosFleterosCliente, fletero: string | undefined, que: "choferes" | "equipos", nombreFletero: (id: string) => string) {
-  const fuentes = fletero && datos[fletero] ? [[fletero, datos[fletero]] as const] : Object.entries(datos);
-  return fuentes.flatMap(([id, d]) => que === "choferes"
-    ? d.choferes.map((x) => ({ clave: `${id}-${x.nombre}`, valor: x.nombre, detalle: fletero ? (x.cuil ? `CUIL ${x.cuil}` : "") : nombreFletero(id) }))
-    : d.equipos.map((x) => ({ clave: `${id}-${x.dominio}`, valor: x.dominio, detalle: [x.acoplado && `+ ${x.acoplado}`, !fletero && nombreFletero(id)].filter(Boolean).join(" · ") })));
+/** FB-347: elegir un chofer o un equipo de la lista desplegable (valor «idFletero|índice»): pone ese fletero y completa el resto. */
+export function elegirDeFletero(prev: Record<string, string>, valor: string, que: "choferes" | "equipos", datos: DatosFleterosCliente, c: CamposFletero) {
+  const [id, i] = valor.split("|");
+  const d = datos[id], x = d?.[que][Number(i)];
+  if (!x) return prev;
+  const n = { ...prev, [c.fletero]: id };
+  completarFletero(n, c.fletero, datos, c);
+  if (que === "choferes") { const ch = x as { nombre: string; cuil: string }; n[c.chofer] = ch.nombre; n[c.cuil] = ch.cuil; completarFletero(n, c.chofer, datos, c); }
+  else { const q = x as { dominio: string; acoplado: string }; n[c.dominio] = q.dominio; n[c.acoplado] = q.acoplado; completarFletero(n, c.dominio, datos, c); }
+  return n;
+}
+
+/** Valor de la lista desplegable que corresponde a lo cargado («idFletero|índice»), o "" si no es uno de la lista. */
+export function valorElegido(n: Record<string, string>, que: "choferes" | "equipos", datos: DatosFleterosCliente, c: CamposFletero) {
+  const t = norm(n[que === "choferes" ? c.chofer : c.dominio]);
+  if (!t) return "";
+  for (const [id, d] of Object.entries(datos)) {
+    if (n[c.fletero] && id !== n[c.fletero]) continue;
+    const i = que === "choferes" ? d.choferes.findIndex((x) => norm(x.nombre) === t) : d.equipos.findIndex((x) => norm(x.dominio) === t);
+    if (i >= 0) return `${id}|${i}`;
+  }
+  return "";
 }

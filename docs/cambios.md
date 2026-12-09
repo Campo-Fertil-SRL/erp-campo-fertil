@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.82.1 — Orden de carga y viajes: chofer y equipo del fletero en listas desplegables (2026-12-09)
+- **Chofer y equipo del fletero con lista desplegable** (FB-347): en la **orden de carga** y en los **viajes** (con transporte de tercero) volvieron las listas **«Chofer del fletero»** y **«Equipo del fletero»**, ahora siempre visibles: sin fletero elegido muestran los de **todos** los fleteros (agrupados por fletero) y al elegir uno se completa **el fletero**, el chofer, su CUIL y los dominios; con fletero elegido muestran solo los suyos. Si el fletero no tiene choferes o equipos cargados, la lista lo dice (se cargan en la ficha del fletero). La lista anterior aparecía recién al escribir y en algunos navegadores no se veía. Se puede seguir escribiendo a mano un chofer o un dominio que no esté cargado.
+
 ## v0.82.0 — Labores repartidas en varios campos / lotes, modificar labores y fletero desde el chofer en la orden de carga y en los viajes (2026-12-09)
 - **Ver la contraseña al escribirla** (FB-346): los campos de contraseña (ingreso al sistema, alta y edición de usuarios, Mi cuenta → cambiar contraseña y la configuración del mail) tienen el botón **«Ver» / «Ocultar»** para ver lo que se está escribiendo.
 - **Lo mismo en los viajes** (FB-345): en **Nuevo viaje** y al **editar** un viaje, con equipo de tercero, el chofer y el dominio del camión se eligen de los del fletero, y elegir primero el chofer o el dominio completa el fletero, el CUIL y el acoplado (igual que en la orden de carga). Con equipo propio, el chofer trae siempre su equipo asignado.
