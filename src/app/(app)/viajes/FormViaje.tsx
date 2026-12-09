@@ -6,7 +6,8 @@ import { crearRapidoAccion, sugerirKmAccion, sugerirTarifasAccion, type EstadoAc
 import { Combo, type OpcionCombo } from "@/components/Combo";
 import { pesos } from "@/lib/formato";
 import { CampoMonto } from "@/components/CampoMonto";
-import { completarFletero, opcionesFletero } from "@/lib/viajes/fleteroAuto";
+import { completarFletero, elegirDeFletero, valorElegido } from "@/lib/viajes/fleteroAuto";
+import { ElegirDeFletero } from "@/components/ElegirDeFletero";
 
 type Props = {
   accion: (p: EstadoAccion, f: FormData) => Promise<EstadoAccion>;
@@ -49,6 +50,8 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
     if (estado?.valores) setV(estado.valores);
   }, [estado]);
 
+  const CF = { fletero: "transportistaId", chofer: "fleteroChofer", cuil: "fleteroChoferCuil", dominio: "fleteroDominio", acoplado: "fleteroAcoplado" };
+  const elegir = (que: "choferes" | "equipos") => (val: string) => setV((p) => elegirDeFletero(p, val, que, opciones.datosFleteros, CF));
   const set = (k: string, val: string) =>
     setV((prev) => {
       const nv = { ...prev, [k]: val };
@@ -56,7 +59,7 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
       if (k === "unidadId") nv.choferId = opciones.unidades.find((u) => u.valor === val)?.chofer || prev.choferId || "";
       if (k === "choferId") nv.unidadId = opciones.choferes.find((c) => c.valor === val)?.unidad || prev.unidadId || "";
       // FB-345: fletero ↔ chofer ↔ dominio (como en la orden de carga)
-      if (nv.tipoTransporte === "CONTRATADO") completarFletero(nv, k, opciones.datosFleteros, { fletero: "transportistaId", chofer: "fleteroChofer", cuil: "fleteroChoferCuil", dominio: "fleteroDominio", acoplado: "fleteroAcoplado" });
+      if (nv.tipoTransporte === "CONTRATADO") completarFletero(nv, k, opciones.datosFleteros, CF);
       return nv;
     });
   const tocar = (k: string, val: string) => {
@@ -201,12 +204,14 @@ export function FormViaje({ accion, opciones, valores, cancelarHref }: Props) {
           <>
             <div className="grid gap-4 sm:grid-cols-2">{Sel({ k: "transportistaId", label: "Fletero", lista: listas.fleteros, req: true, crear: crearCon("fletero", "fleteros") })}</div>
             {/* FB-345: el chofer y el dominio se eligen de los cargados en el fletero (o se escriben); elegir primero el chofer o el dominio completa el fletero */}
-            <datalist id="choferes-fletero">{opcionesFletero(opciones.datosFleteros, v.transportistaId, "choferes", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
-            <datalist id="dominios-fletero">{opcionesFletero(opciones.datosFleteros, v.transportistaId, "equipos", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <ElegirDeFletero datos={opciones.datosFleteros} fletero={v.transportistaId} que="choferes" valor={valorElegido(v, "choferes", opciones.datosFleteros, CF)} onElegir={elegir("choferes")} nombreFletero={nombreFletero} />
+              <ElegirDeFletero datos={opciones.datosFleteros} fletero={v.transportistaId} que="equipos" valor={valorElegido(v, "equipos", opciones.datosFleteros, CF)} onElegir={elegir("equipos")} nombreFletero={nombreFletero} />
+            </div>
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: v.transportistaId ? "Elegí uno del fletero o escribí" : "Ej. AB123CD", lista: "dominios-fletero" })}
+              {Inp({ k: "fleteroDominio", label: "Dominio del camión", ph: "Ej. AB123CD" })}
               {Inp({ k: "fleteroAcoplado", label: "Dominio del acoplado (opcional)", ph: "Ej. AC456EF" })}
-              {Inp({ k: "fleteroChofer", label: "Chofer (nombre y apellido)", ph: v.transportistaId ? "Elegí uno del fletero o escribí" : "Elegí un chofer: completa el fletero", lista: "choferes-fletero" })}
+              {Inp({ k: "fleteroChofer", label: "Chofer (nombre y apellido)", ph: "Nombre y apellido" })}
               {Inp({ k: "fleteroChoferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
             </div>
           </>

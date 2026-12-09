@@ -1,6 +1,6 @@
 // FB-344/345: chofer ↔ fletero ↔ dominio en la orden de carga y en el viaje.
 import { describe, expect, it } from "vitest";
-import { completarFletero, opcionesFletero } from "@/lib/viajes/fleteroAuto";
+import { completarFletero, elegirDeFletero, valorElegido } from "@/lib/viajes/fleteroAuto";
 
 const datos = {
   "1": { choferes: [{ nombre: "Luis Sosa", cuil: "20-1" }, { nombre: "Ana Díaz", cuil: "27-2" }], equipos: [{ dominio: "AB123CD", acoplado: "AC456EF" }] },
@@ -28,8 +28,21 @@ describe("FB-345: completar el fletero desde el chofer o el dominio", () => {
     expect(con({ f: "2", ch: "Juan Nuevo", do: "NUEVO1" }, "f")).toMatchObject({ ch: "Juan Nuevo", do: "NUEVO1" });
     expect(con({ ch: "Juan Nuevo" }, "ch")).toEqual({ ch: "Juan Nuevo" });
   });
-  it("la lista muestra los del fletero elegido o los de todos con el nombre del fletero", () => {
-    expect(opcionesFletero(datos, "2", "equipos", (id) => `F${id}`).map((o) => o.valor)).toEqual(["ZZ999ZZ", "YY888YY"]);
-    expect(opcionesFletero(datos, "", "choferes", (id) => `F${id}`).map((o) => `${o.valor} ${o.detalle}`)).toEqual(["Luis Sosa F1", "Ana Díaz F1", "Pedro Gil F2", "Ana Díaz F3"]);
+  it("FB-347: elegir de la lista desplegable pone el fletero y completa el resto", () => {
+    expect(elegirDeFletero({ do: "AB123CD" }, "3|0", "choferes", datos, C)).toMatchObject({ f: "3", ch: "Ana Díaz", cu: "27-9", do: "" });
+    expect(elegirDeFletero({}, "2|1", "equipos", datos, C)).toMatchObject({ f: "2", do: "YY888YY", ac: "YA111", ch: "Pedro Gil" });
+    expect(valorElegido({ f: "3", ch: "ana díaz" }, "choferes", datos, C)).toBe("3|0");
+    expect(valorElegido({ ch: "Ana Díaz" }, "choferes", datos, C)).toBe("1|1");
+    expect(valorElegido({ ch: "Otro" }, "choferes", datos, C)).toBe("");
+  });
+  it("FB-349: el chofer trae el equipo que maneja; el dominio trae su chofer", () => {
+    const dd = { "5": { choferes: [{ nombre: "Juan", cuil: "20-5", dominio: "BB222BB" }, { nombre: "Rosa", cuil: "27-6", dominio: "" }], equipos: [{ dominio: "AA111AA", acoplado: "AX1" }, { dominio: "BB222BB", acoplado: "BX2" }] } };
+    const cc = (x: Record<string, string>, k: string) => completarFletero({ ...x }, k, dd, C);
+    expect(cc({ ch: "Juan" }, "ch")).toMatchObject({ f: "5", cu: "20-5", do: "BB222BB", ac: "BX2" });
+    expect(cc({ f: "5", ch: "Juan", do: "AA111AA", ac: "AX1" }, "ch")).toMatchObject({ do: "BB222BB", ac: "BX2" });
+    expect(cc({ do: "BB222BB" }, "do")).toMatchObject({ f: "5", ch: "Juan", cu: "20-5", ac: "BX2" });
+    expect(cc({ ch: "Rosa" }, "ch").do).toBeUndefined(); // sin equipo asignado y con dos equipos: se elige
+    expect(elegirDeFletero({}, "5|0", "choferes", dd, C)).toMatchObject({ f: "5", ch: "Juan", do: "BB222BB", ac: "BX2" });
+    expect(cc({ f: "5" }, "f")).toEqual({ f: "5" }); // dos choferes: no se elige solo
   });
 });

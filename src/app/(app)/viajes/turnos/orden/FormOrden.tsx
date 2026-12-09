@@ -4,7 +4,8 @@ import { useActionState, useState } from "react";
 import Link from "next/link";
 import { crearOrdenAccion, type EstadoOrden } from "./acciones";
 import { TIPOS_EQUIPO_ORDEN } from "@/lib/viajes/ordenCargaTipos";
-import { completarFletero, opcionesFletero } from "@/lib/viajes/fleteroAuto";
+import { completarFletero, elegirDeFletero, valorElegido } from "@/lib/viajes/fleteroAuto";
+import { ElegirDeFletero } from "@/components/ElegirDeFletero";
 
 type Op = { valor: string; etiqueta: string };
 export interface OpcionesOrden { campos: (Op & { cereales: string[] })[]; productos: Op[]; lugares: Op[]; unidades: (Op & { chofer: string })[]; choferes: (Op & { unidad: string })[]; transportistas: Op[]; datosFleteros: Record<string, { choferes: { nombre: string; cuil: string }[]; equipos: { dominio: string; acoplado: string }[] }> }
@@ -20,10 +21,12 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
   const [todosCampos, setTodosCampos] = useState(false);
   const err = estado?.errores ?? {};
   const nombreFletero = (id: string) => op.transportistas.find((x) => x.valor === id)?.etiqueta ?? "";
+  const CF = { fletero: "transportistaId", chofer: "choferTexto", cuil: "choferCuil", dominio: "patente", acoplado: "acoplado" };
+  const elegir = (que: "choferes" | "equipos") => (val: string) => setV((p) => elegirDeFletero(p, val, que, op.datosFleteros, CF));
   const poner = (k: string, val: string) => setV((p) => {
     const n = { ...p, [k]: val };
     // FB-344: chofer ↔ fletero ↔ dominio
-    if (p.tipoTransporte === "CONTRATADO") completarFletero(n, k, op.datosFleteros, { fletero: "transportistaId", chofer: "choferTexto", cuil: "choferCuil", dominio: "patente", acoplado: "acoplado" });
+    if (p.tipoTransporte === "CONTRATADO") completarFletero(n, k, op.datosFleteros, CF);
     // FB-344: el chofer trae su equipo asignado y el equipo su chofer (si tienen uno)
     if (k === "unidadId") n.choferId = op.unidades.find((u) => u.valor === val)?.chofer || p.choferId || "";
     // FB-317: si el campo elegido no tiene el cereal nuevo, se limpia
@@ -73,10 +76,10 @@ export function FormOrden({ op, inicial }: { op: OpcionesOrden; inicial: Record<
           </>) : (<>
             {Sel({ k: "transportistaId", label: "Transporte (fletero)", lista: op.transportistas, req: true })}
             {/* FB-344: el chofer y el dominio se eligen de los del fletero; si se elige primero el chofer o el dominio, completa el fletero */}
-            <datalist id="choferes-fletero">{opcionesFletero(op.datosFleteros, v.transportistaId, "choferes", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
-            <datalist id="dominios-fletero">{opcionesFletero(op.datosFleteros, v.transportistaId, "equipos", nombreFletero).map((o) => <option key={o.clave} value={o.valor}>{o.detalle}</option>)}</datalist>
-            <Campo label="Chofer (nombre y apellido)" error={err.choferTexto}><input name="choferTexto" list="choferes-fletero" autoComplete="off" placeholder={v.transportistaId ? "Elegí uno del fletero o escribí" : "Elegí un chofer: completa el fletero"} value={v.choferTexto ?? ""} onChange={(e) => poner("choferTexto", e.target.value)} className="input" /></Campo>
-            <Campo label="Patente chasis" error={err.patente}><input name="patente" list="dominios-fletero" autoComplete="off" placeholder={v.transportistaId ? "Elegí uno del fletero o escribí" : "Ej. AB123CD"} value={v.patente ?? ""} onChange={(e) => poner("patente", e.target.value)} className="input" /></Campo>
+            <ElegirDeFletero datos={op.datosFleteros} fletero={v.transportistaId} que="choferes" valor={valorElegido(v, "choferes", op.datosFleteros, CF)} onElegir={elegir("choferes")} nombreFletero={nombreFletero} />
+            <ElegirDeFletero datos={op.datosFleteros} fletero={v.transportistaId} que="equipos" valor={valorElegido(v, "equipos", op.datosFleteros, CF)} onElegir={elegir("equipos")} nombreFletero={nombreFletero} />
+            <Campo label="Chofer (nombre y apellido)" error={err.choferTexto}><input name="choferTexto" placeholder="Nombre y apellido" value={v.choferTexto ?? ""} onChange={(e) => poner("choferTexto", e.target.value)} className="input" /></Campo>
+            <Campo label="Patente chasis" error={err.patente}><input name="patente" placeholder="Ej. AB123CD" value={v.patente ?? ""} onChange={(e) => poner("patente", e.target.value)} className="input" /></Campo>
             {Txt({ k: "acoplado", label: "Patente acoplado", ph: "opcional" })}
             {Txt({ k: "choferCuil", label: "CUIL del chofer", ph: "20-12345678-9" })}
           </>)}
