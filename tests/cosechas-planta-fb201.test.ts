@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { anularIngreso, guardarIngreso, sincronizarCosechas } from "@/lib/planta/servicio";
+import { anularEgreso, guardarEgreso } from "@/lib/planta/egresos";
 import { actualizar } from "@/lib/entidades/servicio";
 import { confirmarImportacion } from "@/lib/importacion";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
@@ -30,7 +31,7 @@ describe("FB-201: la cosecha sale del ingreso a planta (cereal + campo + lote)",
     if (!r.ok) return;
     // Soja de primera y de segunda en el lote: va a la última sembrada hasta la fecha del ingreso
     let k = await prisma.cosecha.findUniqueOrThrow({ where: { ingresoPlantaId: r.id } });
-    expect([k.siembraId, k.toneladas.toString(), k.humedad?.toString(), k.destino, k.activo]).toEqual([c.sie2, "29.5", "14", null, true]);
+    expect([k.siembraId, k.toneladas.toString(), k.humedad?.toString(), k.destino, k.activo]).toEqual([c.sie2, "29.5", "14", "Planta", true]); // FB-355: destino
 
     // En la cosecha se completa el precio; siembra, fecha y toneladas mandan desde el ingreso
     const def = obtenerEntidad("cosechas")!;
@@ -75,5 +76,39 @@ describe("FB-201: la cosecha sale del ingreso a planta (cereal + campo + lote)",
     const t = await sincronizarCosechas();
     expect(t.con).toBe(1);
     expect(t.faltan).toEqual([expect.stringContaining(sinSiembra.ok ? `I-${String(sinSiembra.numero).padStart(5, "0")}: No hay una siembra de maíz` : "x")]);
+  });
+});
+
+describe("FB-355: la cosecha también sale del egreso directo (del campo al cliente)", () => {
+  const egr = (o: Record<string, string> = {}) => ({ fecha: "2026-11-12", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "28000", kgDescargados: "27500", humedad: "13", directo: "1", campoId: String(c.campo), loteId: String(c.lote), campaniaId: String(c.camp), silos: {}, ...o });
+  it("egreso directo propio con lote → cosecha con el comprador; sin duplicar con el ingreso directo del mismo CTG; anular la da de baja", async () => {
+    const comp = await prisma.cliente.create({ data: { razonSocial: "Cargill" } });
+    const r = await guardarEgreso(egr({ compradorId: String(comp.id), ctg: "10100" }) as never, null, actor);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    let k = await prisma.cosecha.findUniqueOrThrow({ where: { egresoPlantaId: r.id } });
+    expect([k.siembraId, k.toneladas.toString(), k.destino, k.activo]).toEqual([c.sie2, "27.5", "Cargill", true]);
+    // La misma entrega cargada también como ingreso directo (mismo CTG): queda una sola cosecha (la del ingreso, con el comprador)
+    const i = await guardarIngreso(ing({ directo: "1", ctg: "10100" }), null, actor);
+    if (!i.ok) throw new Error("no guardó el ingreso");
+    expect(await prisma.cosecha.count({ where: { activo: true } })).toBe(1);
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { ingresoPlantaId: i.id } })).destino).toBe("Cargill");
+    // Volver a guardar el egreso no la duplica
+    await guardarEgreso(egr({ compradorId: String(comp.id), ctg: "10100" }) as never, r.id, actor);
+    expect(await prisma.cosecha.count({ where: { activo: true } })).toBe(1);
+    // Sin el ingreso, la cosecha vuelve a ser la del egreso; anular el egreso la da de baja
+    await anularIngreso(i.id, "x", actor);
+    await guardarEgreso(egr({ compradorId: String(comp.id), ctg: "10100" }) as never, r.id, actor);
+    k = await prisma.cosecha.findUniqueOrThrow({ where: { egresoPlantaId: r.id } });
+    expect(k.activo).toBe(true);
+    await anularEgreso(r.id, "error", actor);
+    expect((await prisma.cosecha.findUniqueOrThrow({ where: { id: k.id } })).activo).toBe(false);
+  });
+  it("de un tercero, no directo o sin lote no genera; lote de otro campo da error", async () => {
+    const wag = await prisma.cliente.create({ data: { razonSocial: "Wagner" } });
+    await guardarEgreso(egr({ titularId: String(wag.id) }) as never, null, actor);
+    await guardarEgreso(egr({ campoId: "", loteId: "" }) as never, null, actor);
+    expect(await prisma.cosecha.count()).toBe(0);
+    const otro = await prisma.campo.create({ data: { nombre: "Otro" } });
+    expect(await guardarEgreso(egr({ campoId: String(otro.id) }) as never, null, actor)).toMatchObject({ ok: false, errores: { loteId: expect.any(String) } });
   });
 });

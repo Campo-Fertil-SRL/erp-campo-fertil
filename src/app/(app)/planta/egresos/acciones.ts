@@ -11,17 +11,18 @@ export type EstadoEgreso = { errores?: Record<string, string>; mensaje?: string;
 export async function guardarEgresoAccion(id: number | null, _p: EstadoEgreso, f: FormData): Promise<EstadoEgreso> {
   const valores = Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])) as Record<string, string>;
   const silos = Object.fromEntries(Object.entries(valores).filter(([k]) => /^silo_\d+$/.test(k)).map(([k, v]) => [k.slice(5), v]));
-  let nuevoId: number;
+  let nuevoId: number, aviso: string | null | undefined;
   try {
     const u = await requerirPermiso(id ? "planta.editar" : "planta.crear");
     const r = await guardarEgreso({ ...(valores as unknown as EntradaEgreso), silos }, id, u.id);
     if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
-    nuevoId = r.id;
+    nuevoId = r.id; aviso = r.aviso;
   } catch (e) { return { mensaje: (e as Error).message, valores }; }
   await revalorizarCosechas(); // FB-280: lo entregado a contratos valoriza la cosecha
   revalidatePath("/planta/egresos");
   revalidatePath("/planta/stock");
-  redirect(`/planta/egresos/${nuevoId}?ok=${id ? "editado" : "creado"}`);
+  revalidatePath("/cosechas");
+  redirect(`/planta/egresos/${nuevoId}?ok=${id ? "editado" : "creado"}${aviso ? `&aviso=${encodeURIComponent(aviso)}` : ""}`);
 }
 
 export async function anularEgresoAccion(id: number, f: FormData) {

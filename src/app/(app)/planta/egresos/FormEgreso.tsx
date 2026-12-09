@@ -126,6 +126,13 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         <input type="hidden" name="contratoExcedente" value={v.contratoExcedente ?? ""} />
         {avisoViaje && <p className={`text-sm lg:col-span-4 ${avisoViaje.startsWith("No hay") ? "text-amber-700" : "text-green-800"}`}>{avisoViaje}</p>}
         <label className="flex items-center gap-2 self-end pb-2 text-sm lg:col-span-4"><input type="checkbox" name="directo" value="1" checked={directo} onChange={(e) => set("directo", e.target.checked ? "1" : "")} className="h-4 w-4 accent-marca-600" /> <b>Directo</b>: no pasó por la planta (no descuenta stock)</label>
+        {/* FB-355: directo de cereal propio: de qué campo, lote y campaña sale (genera la cosecha) */}
+        {directo && titular?.interno && (<>
+          <label className="block"><span className="etiqueta">Campo de donde sale</span><select name="campoId" value={v.campoId ?? ""} onChange={(e) => { set("campoId", e.target.value); set("loteId", ""); }} className={`input ${err.campoId ? "!border-red-400" : ""}`}><option value="">—</option>{o.campos.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select>{err.campoId && <span className="text-xs text-red-600">{err.campoId}</span>}</label>
+          <label className="block"><span className="etiqueta">Lote</span><select name="loteId" value={v.loteId ?? ""} onChange={(e) => set("loteId", e.target.value)} disabled={!v.campoId} className={`input ${err.loteId ? "!border-red-400" : ""}`}><option value="">— Elegí el lote —</option>{o.lotes.filter((l) => l.campoId === v.campoId).map((l) => <option key={l.valor} value={l.valor}>{l.etiqueta}</option>)}</select>{err.loteId && <span className="text-xs text-red-600">{err.loteId}</span>}</label>
+          <label className="block"><span className="etiqueta">Campaña</span><select name="campaniaId" value={v.campaniaId ?? ""} onChange={(e) => set("campaniaId", e.target.value)} className="input"><option value="">— La del cultivo del lote —</option>{o.campanias.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
+          <p className="self-end pb-2 text-xs text-gray-500">Con campo y lote, este egreso registra la <b>cosecha</b> (destino: el comprador). Si la misma entrega también está como ingreso directo (mismo CTG), la cosecha es una sola.</p>
+        </>)}
       </fieldset>
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">

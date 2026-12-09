@@ -6,6 +6,7 @@ import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
 import { calcularIngreso, ESTADOS_SERVICIO, OPERACIONES, ESTADO_INTERNO, mermaPropuesta, puntosHumedad } from "./calculos";
 import { reglasDe, reglasMermaCereal } from "./consultas";
+import { numeroEgreso } from "./egresos";
 
 export type Errores = Record<string, string>;
 export const numeroIngreso = (n: number) => `I-${String(n).padStart(5, "0")}`;
@@ -157,9 +158,45 @@ export async function sincronizarCosecha(tx: Tx, ingresoId: number): Promise<str
   }
   const toneladas = new Decimal(i.kgConMerma).div(1000).toDecimalPlaces(3);
   const precio = actual?.precioTn ? new Decimal(actual.precioTn.toString()) : null;
-  const datos = { siembraId: siembra, fecha: i.fecha, toneladas: toneladas.toString(), humedad: i.humedad, activo: true, ingreso: precio ? toneladas.mul(precio).toDecimalPlaces(2).toString() : "0" };
+  // FB-355: destino: la planta, o (si fue directo al cliente) el comprador del egreso directo con el mismo CTG
+  const eg = i.directo && i.ctg ? await tx.egresoPlanta.findFirst({ where: { ctg: i.ctg, directo: true, anulado: false }, include: { comprador: { select: { razonSocial: true } } } }) : null;
+  const destino = i.directo ? eg?.comprador?.razonSocial ?? eg?.destino ?? "Entrega directa" : "Planta";
+  const datos = { siembraId: siembra, fecha: i.fecha, toneladas: toneladas.toString(), humedad: i.humedad, activo: true, destino: destino.slice(0, 120), ingreso: precio ? toneladas.mul(precio).toDecimalPlaces(2).toString() : "0" };
   if (actual) await tx.cosecha.update({ where: { id: actual.id }, data: datos });
   else await tx.cosecha.create({ data: { ...datos, ingresoPlantaId: i.id, observaciones: `Ingreso a planta ${numeroIngreso(i.numero)}` } });
+  // FB-355: si la misma entrega también está como egreso directo, la cosecha es esta (la del egreso se da de baja)
+  if (eg) await tx.cosecha.updateMany({ where: { egresoPlantaId: eg.id, activo: true }, data: { activo: false } });
+  return null;
+}
+
+/**
+ * FB-355: la cosecha también sale de un egreso «directo» (del campo al cliente) de cereal propio (titular: la propia
+ * empresa) con campo y lote: fecha, toneladas (descargadas o netas) y humedad del egreso; destino, el comprador. Si la
+ * misma entrega está cargada como ingreso directo (mismo CTG) con su cosecha, no se duplica: vale la del ingreso.
+ */
+export async function sincronizarCosechaEgreso(tx: Tx, egresoId: number): Promise<string | null> {
+  const g = await tx.egresoPlanta.findUnique({ where: { id: egresoId }, include: { cosecha: true, titular: { select: { interno: true } }, comprador: { select: { razonSocial: true } }, producto: { select: { nombre: true } } } });
+  if (!g) return null;
+  const actual = g.cosecha;
+  const baja = async () => { if (actual?.activo) await tx.cosecha.update({ where: { id: actual.id }, data: { activo: false } }); };
+  const corresponde = !g.anulado && g.directo && g.titular.interno && !!(g.loteId || g.campoId);
+  if (!corresponde) { await baja(); return null; }
+  if (g.ctg) {
+    const ing = await tx.ingresoPlanta.findFirst({ where: { ctg: g.ctg, directo: true, anulado: false, cosecha: { activo: true } }, select: { id: true } });
+    if (ing) { await baja(); await sincronizarCosecha(tx, ing.id); return null; } // la cosecha es la del ingreso (y toma el comprador)
+  }
+  const siembra = await siembraDeCosecha(tx, g.loteId, g.campoId, g.productoId, g.producto.nombre, g.campaniaId, g.fecha);
+  if (!siembra) {
+    await baja();
+    const cereal = g.producto.nombre.toLowerCase();
+    return g.loteId ? `No hay una siembra de ${cereal} en ese lote: la cosecha no se pudo registrar (cargá la siembra y volvé a guardar el egreso)`
+      : `Elegí el lote: en ese campo no hay una sola siembra de ${cereal} para registrar la cosecha`;
+  }
+  const toneladas = new Decimal(g.kgDescargados ?? g.kgNetos).div(1000).toDecimalPlaces(3);
+  const precio = actual?.precioTn ? new Decimal(actual.precioTn.toString()) : null;
+  const datos = { siembraId: siembra, fecha: g.fecha, toneladas: toneladas.toString(), humedad: g.humedadDescarga ?? g.humedad, activo: true, destino: (g.comprador?.razonSocial ?? g.destino ?? "Entrega directa").slice(0, 120), ingreso: precio ? toneladas.mul(precio).toDecimalPlaces(2).toString() : "0" };
+  if (actual) await tx.cosecha.update({ where: { id: actual.id }, data: datos });
+  else await tx.cosecha.create({ data: { ...datos, egresoPlantaId: g.id, observaciones: `Egreso directo ${numeroEgreso(g.numero)}` } });
   return null;
 }
 

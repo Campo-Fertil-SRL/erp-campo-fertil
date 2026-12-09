@@ -277,7 +277,7 @@ async function antesDeGuardar(def: EntidadDef, datos: Datos, actual: Record<stri
   }
   if (def.slug === "cosechas") {
     // FB-201: si viene de un ingreso a planta, fecha, toneladas y humedad mandan desde el ingreso
-    if (actual?.ingresoPlantaId) for (const k of ["siembraId", "fecha", "toneladas", "humedad"]) datos[k] = actual[k] as never;
+    if (actual?.ingresoPlantaId || actual?.egresoPlantaId) for (const k of ["siembraId", "fecha", "toneladas", "humedad"]) datos[k] = actual[k] as never;
     // FB-232: un precio cambiado a mano queda como manual; si no se tocó el que se puso solo, sigue siendo automático
     const igual = (x: unknown, y: unknown) => (x == null && y == null) || (x != null && y != null && Number(x) === Number(y));
     if (!actual?.precioOrigen || !igual(datos.precioTn, actual.precioTn)) { datos.precioOrigen = null as never; datos.precioDetalle = null as never; }
