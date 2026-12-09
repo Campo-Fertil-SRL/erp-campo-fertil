@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote } from "@/lib/agro/stock";
+import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote, movimientosEnLote } from "@/lib/agro/stock";
 import { parsearNumero } from "@/lib/validaciones";
 
 export type EstadoStock = { mensaje?: string; ok?: boolean } | undefined;
@@ -29,62 +29,42 @@ export async function ingresoAccion(_p: EstadoStock, f: FormData): Promise<Estad
   }
 }
 
-export async function ajusteAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
+/**
+ * FB-356: pantalla «Movimientos»: ajuste, transferencia, baja o entrega a terceros de varios productos a la vez.
+ * Cada renglón trae artículo, depósito, lote y cantidad (art_N, dep_N, lote_N, cant_N); lo común va una vez.
+ * Todo o nada.
+ */
+export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja" | "entrega", _p: EstadoStock, f: FormData): Promise<EstadoStock> {
   try {
-    const u = await requerirPermiso("stock.editar");
+    const u = await requerirPermiso(tipo === "ajuste" || tipo === "baja" ? "stock.editar" : "stock.crear");
     const g = (k: string) => String(f.get(k) ?? "").trim();
-    const contada = n(g("cantidadContada"));
-    if (contada === null) return { mensaje: "Cantidad contada inválida" };
-    const r = await ajustarStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidadContada: contada, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date(), lote: g("loteNuevo") ? normalizarLote(g("loteNuevo")) : loteDeFormulario(g("lote")), vencimiento: fechaDe(g("vencimiento")) }, u.id);
+    const fecha = fechaDe(g("fecha")) ?? new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    const idx = [...new Set([...f.keys()].filter((k) => /^art_\d+$/.test(k)).map((k) => k.slice(4)))].filter((i) => g(`art_${i}`));
+    const renglones = idx.map((i) => ({ articuloId: Number(g(`art_${i}`)), depositoId: Number(g(`dep_${i}`) || g("desdeId") || g("depositoId")), cantidad: g(`cant_${i}`), lote: g(`lote_${i}Nuevo`) ? normalizarLote(g(`lote_${i}Nuevo`)) : loteDeFormulario(g(`lote_${i}`)), vencimiento: fechaDe(g(`venc_${i}`)) }));
+    for (const [k, r] of renglones.entries()) {
+      const c = n(r.cantidad);
+      if (c === null || (tipo !== "ajuste" && Number(c) <= 0)) return { mensaje: `Renglón ${k + 1}: cantidad inválida` };
+      r.cantidad = c;
+      if (!r.depositoId) return { mensaje: `Renglón ${k + 1}: elegí el depósito` };
+    }
+    let r;
+    if (tipo === "ajuste") {
+      if (!g("motivo")) return { mensaje: "El motivo es obligatorio" };
+      r = await movimientosEnLote(renglones, (x, tx) => ajustarStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidadContada: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote, vencimiento: x.vencimiento }, u.id, tx));
+    } else if (tipo === "transferencia") {
+      r = await movimientosEnLote(renglones, (x, tx) => transferirStock({ articuloId: x.articuloId, desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad: x.cantidad, fecha, observaciones: g("observaciones") || null, lote: x.lote }, u.id, tx));
+    } else if (tipo === "baja") {
+      if (!g("motivo")) return { mensaje: "El motivo es obligatorio" };
+      r = await movimientosEnLote(renglones, (x, tx) => darDeBajaStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote }, u.id, tx));
+    } else {
+      if (!g("destinatario")) return { mensaje: "Indicá a quién se entregó" };
+      r = await movimientosEnLote(renglones, (x, tx) => entregarATercero({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha, lote: x.lote }, u.id, tx));
+    }
+    if (!r.ok) return { mensaje: `No se registró nada. ${r.error}` };
     revalidatePath("/stock");
-    return { ok: true, mensaje: `Ajuste registrado (diferencia ${r.diferencia}).` };
-  } catch (e) {
-    return { mensaje: (e as Error).message };
-  }
-}
-
-export async function transferenciaAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
-  try {
-    const u = await requerirPermiso("stock.crear");
-    const g = (k: string) => String(f.get(k) ?? "").trim();
-    const cantidad = n(g("cantidad")), fecha = fechaDe(g("fecha"));
-    if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
-    if (!cantidad) return { mensaje: "Cantidad inválida" };
-    if (!fecha) return { mensaje: "Fecha inválida" };
-    await transferirStock({ articuloId: Number(g("articuloId")), desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad, fecha, observaciones: g("observaciones") || null, lote: loteDeFormulario(g("lote")) }, u.id);
-    revalidatePath("/stock");
-    return { ok: true, mensaje: "Transferencia registrada." };
-  } catch (e) {
-    return { mensaje: (e as Error).message };
-  }
-}
-
-export async function bajaAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
-  try {
-    const u = await requerirPermiso("stock.editar");
-    const g = (k: string) => String(f.get(k) ?? "").trim();
-    const cantidad = n(g("cantidad"));
-    if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
-    if (!cantidad) return { mensaje: "Cantidad inválida" };
-    await darDeBajaStock({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, motivo: g("motivo"), fecha: fechaDe(g("fecha")) ?? new Date(), lote: loteDeFormulario(g("lote")) }, u.id);
-    revalidatePath("/stock");
-    return { ok: true, mensaje: "Baja registrada." };
-  } catch (e) {
-    return { mensaje: (e as Error).message };
-  }
-}
-
-/** FB-334: entrega de mercadería a un tercero. */
-export async function entregaAccion(_p: EstadoStock, f: FormData): Promise<EstadoStock> {
-  try {
-    const u = await requerirPermiso("stock.crear");
-    const g = (k: string) => String(f.get(k) ?? "").trim();
-    const cantidad = n(g("cantidad"));
-    if (!g("articuloId")) return { mensaje: "Elegí el artículo" };
-    if (!cantidad) return { mensaje: "Cantidad inválida" };
-    await entregarATercero({ articuloId: Number(g("articuloId")), depositoId: Number(g("depositoId")), cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha: fechaDe(g("fecha")) ?? new Date(), lote: loteDeFormulario(g("lote")) }, u.id);
-    revalidatePath("/stock");
-    return { ok: true, mensaje: "Entrega registrada." };
+    revalidatePath("/stock/movimientos");
+    const nombre = { ajuste: "Ajuste", transferencia: "Transferencia", baja: "Baja", entrega: "Entrega" }[tipo];
+    return { ok: true, mensaje: `${nombre} registrada: ${r.cantidad} producto${r.cantidad === 1 ? "" : "s"}.` };
   } catch (e) {
     return { mensaje: (e as Error).message };
   }

@@ -5,7 +5,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos, diasHasta } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
-import { FormAjuste, FormBaja, FormEntrega, FormIngreso, FormTransferencia } from "./Formularios";
+import { FormIngreso } from "./Formularios";
 import { pedidoPendientePorArticulo } from "@/lib/compras/ordenes";
 import { lotesPorArticulo } from "@/lib/agro/stock";
 import { numeroOrden } from "@/lib/compras/calculos";
@@ -44,8 +44,6 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     prisma.cubierta.findMany({ where: { estado: "STOCK" }, select: { articuloId: true, medida: true, costoCompra: true } }),
   ]);
   const lotes = await lotesPorArticulo();
-  // FB-334: a quién se entrega: clientes y proveedores cargados (o se escribe otro)
-  const terceros = tienePermiso(u, "stock.crear") ? [...new Set([...(await prisma.cliente.findMany({ where: { activo: true }, select: { razonSocial: true } })).map((c) => c.razonSocial), ...proveedores.map((p) => p.razonSocial)])].sort((a, b) => a.localeCompare(b)) : [];
   // FB-331: filtros del listado por depósito y por producto (nombre o código)
   const raw = await searchParams;
   const depFiltro = Number(raw.deposito) || null;
@@ -70,6 +68,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <Encabezado titulo="Stock" subtitulo={`Valorizado al costo promedio: ${pesos(total)}`}>
+        {(tienePermiso(u, "stock.crear") || tienePermiso(u, "stock.editar")) && <Link href="/stock/movimientos" className="btn-primario">MOVIMIENTOS</Link>}{/* FB-356 */}
         {tienePermiso(u, "articulos.crear") && <Link href="/articulos/nuevo" className="btn-secundario">+ Nuevo artículo</Link>}
         {tienePermiso(u, "compras.crear") && <Link href="/compras/nueva" className="btn-primario">+ Orden de compra</Link>}
       </Encabezado>
@@ -125,32 +124,6 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
         <section className="tarjeta mb-5 p-4 text-sm">
           <h2 className="mb-2 font-semibold">Vencimientos próximos (60 días)</h2>
           <ul className="space-y-1">{vencimientos.map((m) => { const dd = diasHasta(m.vencimiento); return <li key={m.id}><Insignia color={dd! < 0 ? "red" : dd! <= 15 ? "orange" : "amber"}>{dd! < 0 ? "Vencido" : `${dd} d`}</Insignia> {m.articulo.nombre} · {m.lote ? `lote ${m.lote}` : "sin lote"} · {m.deposito.nombre}: quedan {num(m.cantidad)} {m.articulo.unidad.toLowerCase()} · vence {fecha(m.vencimiento)}</li>; })}</ul>
-        </section>
-      )}
-      {tienePermiso(u, "stock.editar") && (
-        <section className="tarjeta mb-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Ajuste por conteo físico</h2>
-          <FormAjuste insumos={conSaldo.map((a) => o(a.id, a.nombre))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} />
-        </section>
-      )}
-      {tienePermiso(u, "stock.crear") && depositos.length > 1 && (
-        <section className="tarjeta mb-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Transferencia entre depósitos</h2>
-          <FormTransferencia articulos={conSaldo.map((a) => o(a.id, `${a.nombre} (${a.unidad.toLowerCase()})`))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} />
-          <p className="mt-2 text-xs text-gray-500">Sale y entra al costo promedio del depósito de origen.</p>
-        </section>
-      )}
-      {tienePermiso(u, "stock.editar") && (
-        <section className="tarjeta mb-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Baja (rotura, vencimiento, pérdida)</h2>
-          <FormBaja articulos={conSaldo.map((a) => o(a.id, `${a.nombre} (${a.unidad.toLowerCase()})`))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} />
-        </section>
-      )}
-      {tienePermiso(u, "stock.crear") && (
-        <section className="tarjeta mb-5 p-4">
-          <h2 className="mb-2 text-sm font-semibold">Entrega a un tercero (venta, préstamo, entrega a un productor…)</h2>
-          <FormEntrega articulos={conSaldo.map((a) => o(a.id, `${a.nombre} (${a.unidad.toLowerCase()})`))} depositos={depositos.map((d) => o(d.id, d.nombre))} lotes={lotes} terceros={terceros} />
-          <p className="mt-2 text-xs text-gray-500">Sale del stock al costo promedio del depósito. En los movimientos queda como «Entrega a tercero» con a quién y el remito.</p>
         </section>
       )}
       <section className="tarjeta overflow-x-auto">
