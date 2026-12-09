@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.82.0 — Labores repartidas en varios campos / lotes (2026-12-09)
+- **Una labor para varios campos / lotes** (FB-342): al cargar una labor, tildando **«Repartir en varios campos / lotes»** se eligen dos o más campos (y, si se quiere, el lote y el cultivo de cada uno) con las **hectáreas** de cada uno. Se registra **una labor por campo / lote**, todas vinculadas: los **insumos**, el **costo del servicio**, las **horas** y el **combustible** que se cargan son el total y se reparten en proporción a las hectáreas; las dosis y el valor por ha se aplican a las ha de cada uno. Si falta stock o hay un error en cualquier parte, no se registra ninguna. En el detalle de cada labor se ven las otras partes con su enlace; cada parte se anula por separado.
+- Incluye una migración (columna nueva en las labores): **hacer backup antes de actualizar**.
+
 ## v0.81.0 — Consumo por equipos y movilidades, borrar y corregir en el acopio, km sin viaje en PDF (2026-12-07)
 - **Km del GPS sin viaje en PDF** (FB-341): en **Km del GPS sin viaje** hay un botón **«Descargar PDF»**: un solo PDF con **todos los camiones** (o el elegido), una sección por camión con su cuadro **por mes** (con total) y sus **días a revisar** (o todos los días, si está tildado «Ver todos los días»), con el período elegido.
 - **Corregir movimientos del acopio** (FB-340): cada ingreso y cada salida tiene **Corregir**: abre el formulario con los datos cargados para cambiar lo que esté mal. Una **salida** se corrige anulando la original y registrando la corregida (si la corregida no se puede guardar, la original queda como estaba). Un **ingreso** se corrige en el lugar (litros, precio, fecha, proveedor, comprobante) aunque esos litros ya se hayan usado: el saldo y el costo promedio se ajustan por la diferencia, sin dejar el acopio en negativo. Los ajustes por medición se anulan y se carga otro; el ingreso que llegó desde otro acopio se corrige desde la salida de origen.

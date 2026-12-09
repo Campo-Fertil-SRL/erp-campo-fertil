@@ -185,3 +185,35 @@ describe("FB-328: insumo manual nuevo se guarda como artículo", () => {
     await prisma.articulo.deleteMany({ where: { nombre: { in: ["Fungicida FB328", "Glifosato FB328"] } } });
   });
 });
+
+describe("FB-342: labor repartida en varios campos / lotes", () => {
+  it("una labor por parte, unidas por el grupo; insumos, servicio y litros en proporción a las ha; si una parte falla, no queda ninguna", async () => {
+    const { crearLaborRepartida } = await import("@/lib/agro/labores");
+    const { ingresarStock } = await import("@/lib/agro/stock");
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } }), b = await prisma.campo.create({ data: { nombre: "B" } });
+    const lb = await prisma.lote.create({ data: { campoId: b.id, nombre: "1", superficie: "40" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Pulverización" }, create: { nombre: "Pulverización" }, update: {} });
+    const dep = (await prisma.deposito.upsert({ where: { nombre: "Dep FB342" }, update: {}, create: { nombre: "Dep FB342" } })).id;
+    const art = await prisma.articulo.create({ data: { nombre: "Glifo FB342", tipo: "INSUMO_AGRO", unidad: "L" } });
+    await ingresarStock({ articuloId: art.id, depositoId: dep, cantidad: "100", costoUnitario: "10", fecha: new Date("2026-10-01T00:00:00Z") }, u);
+    const base = { fecha: "2026-10-02", campaniaId: String(camp.id), tipoLaborId: String(tipo.id), hectareas: "", costoServicio: "1000", combustibleLitros: "90",
+      insumos: [{ articuloId: String(art.id), depositoId: String(dep), cantidad: "90" }] };
+    const r = await crearLaborRepartida(base as never, [{ campoId: String(a.id), hectareas: "60" }, { campoId: String(b.id), loteId: String(lb.id), hectareas: "30" }], u);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const labs = await prisma.labor.findMany({ where: { id: { in: r.ids } }, orderBy: { id: "asc" }, include: { consumos: true } });
+    expect(labs.map((l) => [l.campoId, l.loteId, Number(l.hectareas), Number(l.costoServicio), Number(l.combustibleLitros), l.consumos.reduce((x, c) => x - Number(c.cantidad), 0)])).toEqual([[a.id, null, 60, 666.667, 60, 60], [b.id, lb.id, 30, 333.333, 30, 30]].map((x) => x.map((v) => (typeof v === "number" && !Number.isInteger(v) ? expect.closeTo(v, 2) : v))));
+    expect(new Set(labs.map((l) => l.grupo)).size).toBe(1);
+    expect(labs[0].grupo).toBeTruthy();
+    expect(Number((await prisma.stockArticulo.findFirstOrThrow({ where: { articuloId: art.id } })).cantidad)).toBe(10);
+    // No alcanza el stock en la segunda parte: no queda ninguna
+    const antes = await prisma.labor.count();
+    const r2 = await crearLaborRepartida({ ...base, insumos: [{ articuloId: String(art.id), depositoId: String(dep), cantidad: "15" }] } as never, [{ campoId: String(a.id), hectareas: "10" }, { campoId: String(b.id), hectareas: "40" }], u);
+    expect(r2.ok).toBe(false);
+    expect(await prisma.labor.count()).toBe(antes);
+    expect(Number((await prisma.stockArticulo.findFirstOrThrow({ where: { articuloId: art.id } })).cantidad)).toBe(10);
+    // Al menos dos partes
+    expect(await crearLaborRepartida(base as never, [{ campoId: String(a.id), hectareas: "10" }], u)).toMatchObject({ ok: false });
+  });
+});

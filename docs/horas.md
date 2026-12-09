@@ -468,6 +468,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-07 | — | — | 0 h 25 m | Interactivo | Desarrollo | 10 | v0.81.0: FB-339 borrar acopio vacío y tanque ↔ cisterna |
 | 2026-12-07 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.81.0: FB-340 corregir movimientos del acopio |
 | 2026-12-07 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.81.0: FB-341 km del GPS sin viaje en PDF |
+| 2026-12-09 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.82.0: FB-342 labores repartidas en varios campos / lotes |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

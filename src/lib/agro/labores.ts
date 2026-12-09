@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 // Labores: consumen insumos del stock (el costo sale del stock, nunca se carga a mano otra vez).
 import { Decimal } from "decimal.js";
-import { prisma } from "../db";
+import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { consumirTx, devolverTx, loteDeFormulario } from "./stock";
@@ -42,6 +43,8 @@ export interface EntradaLabor {
   /** FB-268: insumos cargados a mano, con su importe (no descuentan stock) */
   insumosManuales?: InsumoManual[];
   esDemo?: boolean;
+  /** FB-342: parte de una labor repartida en varios campos / lotes */
+  grupo?: string;
 }
 
 /** FB-268/271: insumo cargado a mano: valor por ha o total, en pesos o dólares, con la fecha de compra (dólar divisa) */
@@ -55,7 +58,7 @@ const num = (v: string | undefined) => {
 };
 const ent = (v: string | undefined) => (v && /^\d+$/.test(v.trim()) ? Number(v) : null);
 
-export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
+export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?: Tx): Promise<{ ok: true; id: number } | { ok: false; errores: Errores }> {
   const e: Errores = {};
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) e.fecha = "Fecha obligatoria";
   const campaniaId = ent(x.campaniaId), tipoLaborId = ent(x.tipoLaborId);
@@ -139,7 +142,9 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
   if (Object.keys(e).length) return { ok: false, errores: e };
 
   try {
-    const id = await prisma.$transaction(async (tx) => {
+    // FB-342: dentro de una labor repartida, todas las partes van en la misma transacción
+    const enTx = <T,>(fn: (tx: Tx) => Promise<T>) => (txExterna ? fn(txExterna) : prisma.$transaction(fn));
+    const id = await enTx(async (tx) => {
       // FB-264: campo obligatorio, lote opcional (si se elige, tiene que ser de ese campo)
       if (loteId) {
         const lote = await tx.lote.findFirst({ where: { id: loteId, activo: true } });
@@ -167,7 +172,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
           fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
           contratistaId: servicio === "PROPIO" ? null : ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? (servicio === "PROPIO" ? "0" : String(costo ?? 0)),
           ...(valorHa ? { precioHa: valorHa.precioHa, monedaPrecio: valorHa.monedaPrecio, fechaPrecio: valorHa.fechaPrecio, dolarPrecio: valorHa.dolarPrecio, costoServicioUsd: valorHa.costoServicioUsd } : {}),
-          combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false,
+          combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null, usuarioId, esDemo: x.esDemo ?? false, grupo: x.grupo ?? null,
         },
       });
       let costoInsumos = new Decimal(0);
@@ -190,7 +195,63 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number): Promise<{ 
     });
     return { ok: true, id };
   } catch (err) {
+    if (txExterna) throw err; // la labor repartida deshace todas las partes
     return { ok: false, errores: { _: (err as Error).message } };
+  }
+}
+
+export interface ParteLabor { campoId?: string; loteId?: string; siembraId?: string; hectareas?: string }
+
+/**
+ * FB-342: una labor cargada junta para varios campos / lotes (ej. insumos que van a dos campos vecinos): se registra una
+ * labor por parte, en la misma transacción y unidas por un grupo. Lo que se carga en total (cantidades de insumos,
+ * insumos manuales en total o por unidad, costo del servicio en total, horas y litros de combustible) se reparte en
+ * proporción a las hectáreas de cada parte; lo que va por hectárea (dosis, valor por ha) se aplica a las ha de cada una.
+ */
+export async function crearLaborRepartida(x: EntradaLabor, partes: ParteLabor[], usuarioId: number): Promise<{ ok: true; ids: number[] } | { ok: false; errores: Errores }> {
+  const filas = partes.filter((p) => p.campoId || p.loteId || p.hectareas);
+  if (filas.length < 2) return { ok: false, errores: { _: "Para repartir la labor cargá al menos dos campos / lotes" } };
+  const e: Errores = {};
+  const has = filas.map((p, i) => { const h = num(p.hectareas); if (h === null || Number.isNaN(h) || h <= 0) e[`parte${i}`] = "Hectáreas inválidas"; if (!p.campoId && !p.loteId) e[`parte${i}`] = "Elegí el campo"; return h ?? 0; });
+  if (Object.keys(e).length) return { ok: false, errores: { ...e, _: "Revisá los campos / lotes de la labor" } };
+  const totalHa = has.reduce((a, h) => a + h, 0);
+  // Reparto proporcional a las ha (3 decimales; la última parte se lleva el redondeo para que sume justo el total)
+  const repartir = (v: string | undefined): string[] => {
+    const t = num(v);
+    if (t === null || Number.isNaN(t)) return filas.map(() => v ?? "");
+    const total = new Decimal(t);
+    const partesV = has.map((h) => total.mul(h).div(totalHa).toDecimalPlaces(3));
+    partesV[partesV.length - 1] = total.sub(partesV.slice(0, -1).reduce((a, b) => a.add(b), new Decimal(0)));
+    return partesV.map((d) => d.toString().replace(".", ","));
+  };
+  const cantInsumo = x.insumos.map((l) => repartir(l.cantidad));
+  const manuales = (x.insumosManuales ?? []).map((m) => {
+    const modo = m.modo ?? "ARS";
+    // Por unidad: se reparte la cantidad; en total: el importe; por ha: va igual (se multiplica por las ha de cada parte)
+    return { cant: modo.endsWith("_U") ? repartir(m.cantidad) : modo.endsWith("_HA") ? filas.map(() => m.cantidad ?? "") : repartir(m.cantidad), valor: !modo.endsWith("_U") && !modo.endsWith("_HA") ? repartir(m.valor ?? m.importe) : filas.map(() => m.valor ?? m.importe ?? "") };
+  });
+  const costo = repartir(x.costoServicio), horas = repartir(x.horas), litros = repartir(x.combustibleLitros);
+  const grupo = randomUUID();
+  try {
+    const ids = await prisma.$transaction(async (tx) => {
+      const ids: number[] = [];
+      for (const [i, p] of filas.entries()) {
+        const r = await crearLabor({
+          ...x, campoId: p.campoId, loteId: p.loteId, siembraId: p.siembraId, hectareas: String(has[i]).replace(".", ","), grupo,
+          costoServicio: costo[i], horas: horas[i], combustibleLitros: litros[i],
+          insumos: x.insumos.map((l, k) => ({ ...l, cantidad: l.cantidad ? cantInsumo[k][i] : l.cantidad })),
+          insumosManuales: (x.insumosManuales ?? []).map((m, k) => ({ ...m, cantidad: manuales[k].cant[i], valor: manuales[k].valor[i], importe: undefined })),
+        }, usuarioId, tx);
+        if (!r.ok) throw Object.assign(new Error("parte"), { parte: i, errores: r.errores });
+        ids.push(r.id);
+      }
+      return ids;
+    }, { timeout: 120000 });
+    return { ok: true, ids };
+  } catch (err) {
+    const x2 = err as Error & { parte?: number; errores?: Errores };
+    if (x2.errores) return { ok: false, errores: { ...x2.errores, _: `Parte ${x2.parte! + 1}: ${Object.values(x2.errores)[0]}` } };
+    return { ok: false, errores: { _: x2.message } };
   }
 }
 

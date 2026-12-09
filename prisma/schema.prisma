@@ -1044,6 +1044,8 @@ model Labor {
   costoInsumos      Decimal    @default(0) @map("costo_insumos") @db.Decimal(14, 2) // suma de consumos de stock (no se carga a mano)
   costoTotal        Decimal    @default(0) @map("costo_total") @db.Decimal(14, 2)
   observaciones     String?
+  /// FB-342: labor cargada junta para varios campos / lotes: todas las partes comparten el mismo grupo
+  grupo             String?
   anulada           Boolean    @default(false)
   usuarioId         Int?       @map("usuario_id")
   esDemo            Boolean    @default(false) @map("es_demo")

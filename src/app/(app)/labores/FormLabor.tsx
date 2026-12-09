@@ -27,6 +27,30 @@ export function FormLabor(p: Props) {
   const [estado, enviar, pendiente] = useActionState(crearLaborAccion, undefined);
   const [v, setV] = useState<Record<string, string>>({ fecha: new Date().toISOString().slice(0, 10), ...p.inicial });
   const [lineas, setLineas] = useState<number[]>([0]);
+  // FB-342: labor repartida en varios campos / lotes (una fila por parte, con sus hectáreas)
+  const [repartir, setRepartir] = useState(false);
+  type Parte = { campoId: string; loteId: string; siembraId: string; ha: string };
+  const [partes, setPartes] = useState<Parte[]>([{ campoId: "", loteId: "", siembraId: "", ha: "" }, { campoId: "", loteId: "", siembraId: "", ha: "" }]);
+  const haSugerida = (campaniaId: string | undefined, campoId: string, loteId: string) => {
+    const s = p.siembras.filter((x) => x.campaniaId === campaniaId && x.campoId === campoId && (!loteId || x.loteId === loteId));
+    if (loteId) return s[0]?.superficie || p.lotes.find((l) => l.valor === loteId)?.superficie || "";
+    const sembradas = s.reduce((a, x) => a + (Number(x.superficie) || 0), 0);
+    return sembradas > 0 ? String(Math.round(sembradas * 100) / 100) : "";
+  };
+  const cambiarParte = (i: number, k: keyof Parte, val: string) => setPartes((prev) => {
+    const n = prev.map((x, j) => (j !== i ? x : { ...x, [k]: val }));
+    const f = n[i];
+    if (k === "campoId") { f.loteId = ""; f.siembraId = ""; }
+    if (k === "campoId" || k === "loteId") {
+      const s = p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === f.campoId && (!f.loteId || x.loteId === f.loteId));
+      f.siembraId = f.loteId && s.length === 1 ? s[0].valor : "";
+      const h = haSugerida(v.campaniaId, f.campoId, f.loteId);
+      if (h) f.ha = h;
+    }
+    const total = n.reduce((a, x) => a + (Number(String(x.ha).replace(",", ".")) || 0), 0);
+    setV((pv) => ({ ...pv, hectareas: total ? String(Math.round(total * 100) / 100) : "" }));
+    return n;
+  });
   const [ins, setIns] = useState<Record<string, string>>({});
   const e = estado?.errores ?? {};
   // FB-266: solo los campos que tienen siembras (ese cultivo) en la campaña elegida; si la campaña no tiene ninguna, todos
@@ -86,6 +110,7 @@ export function FormLabor(p: Props) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
+          {!repartir && (<>
           <div>
             <label className="etiqueta">Campo <span className="text-red-500">*</span></label>
             <select name="campoId" value={v.campoId ?? ""} onChange={(ev) => set("campoId", ev.target.value)} className={`input ${e.campoId ? "!border-red-400" : ""}`} disabled={!v.campaniaId}>
@@ -119,9 +144,36 @@ export function FormLabor(p: Props) {
             <p className="mt-1 text-xs text-gray-500">Si elegís el cultivo, la labor queda en su lote. Sin cultivo, el costo queda en el campo / lote de la campaña.</p>
           </div>
           )}
+          </>)}
           {Sel({ k: "tipoLaborId", label: "Tipo de labor", lista: p.tipos, req: true, ayuda: "Siembra, pulverización, fertilización, cosecha, labranza…" })}
-          {Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })}
+          {!repartir ? Inp({ k: "hectareas", label: "Hectáreas", req: true, modo: "decimal", ayuda: "Las trabajadas; se proponen las ha sembradas de ese cultivo en el campo (o en el lote elegido)." })
+            : <input type="hidden" name="hectareas" value={v.hectareas ?? ""} />}
         </div>
+        {/* FB-342: repartir la labor en varios campos / lotes */}
+        <label className="mt-4 flex items-center gap-2 text-sm font-medium text-gray-700"><input type="checkbox" checked={repartir} onChange={(ev) => setRepartir(ev.target.checked)} className="h-4 w-4 accent-marca-600" disabled={!v.campaniaId} /> Repartir en varios campos / lotes {!v.campaniaId && <span className="text-xs font-normal text-gray-500">(elegí primero la campaña)</span>}</label>
+        {repartir && (
+          <div className="mt-3 space-y-2">
+            {partes.map((pt, i) => {
+              const lotesP = p.lotes.filter((l) => l.campoId === pt.campoId);
+              const sP = p.siembras.filter((x) => x.campaniaId === v.campaniaId && x.campoId === pt.campoId && (!pt.loteId || x.loteId === pt.loteId));
+              return (
+                <div key={i} className="grid gap-2 rounded-md border border-gray-200 p-2 sm:grid-cols-[2fr_1.5fr_1.8fr_1fr_auto]">
+                  <select name={`rep_campo_${i}`} value={pt.campoId} onChange={(ev) => cambiarParte(i, "campoId", ev.target.value)} className="input" aria-label="Campo"><option value="">Campo…</option>{camposDe(v.campaniaId).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <select name={`rep_lote_${i}`} value={pt.loteId} onChange={(ev) => cambiarParte(i, "loteId", ev.target.value)} className="input" disabled={!pt.campoId} aria-label="Lote"><option value="">— Todo el campo —</option>{lotesP.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <select name={`rep_siembra_${i}`} value={pt.siembraId} onChange={(ev) => cambiarParte(i, "siembraId", ev.target.value)} className="input" disabled={!pt.campoId} aria-label="Cultivo"><option value="">— Cultivo de la campaña / sin cultivo —</option>{sP.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>
+                  <input name={`rep_ha_${i}`} value={pt.ha} onChange={(ev) => cambiarParte(i, "ha", ev.target.value)} inputMode="decimal" placeholder="Hectáreas" className="input" aria-label="Hectáreas" />
+                  <button type="button" className="btn-secundario" aria-label="Quitar" disabled={partes.length <= 2} onClick={() => setPartes(partes.filter((_, j) => j !== i))}>✕</button>
+                  {e[`parte${i}`] && <p className="text-xs text-red-600 sm:col-span-5">{e[`parte${i}`]}</p>}
+                </div>
+              );
+            })}
+            <div className="flex flex-wrap items-center gap-3">
+              {partes.length < 20 && <button type="button" className="btn-secundario" onClick={() => setPartes([...partes, { campoId: "", loteId: "", siembraId: "", ha: "" }])}>+ Agregar campo / lote</button>}
+              <span className="text-sm text-gray-700">Total: <b>{v.hectareas || "0"} ha</b></span>
+            </div>
+            <p className="text-xs text-gray-500">Se registra una labor por cada campo / lote. Los insumos, el costo del servicio, las horas y el combustible cargados abajo son el total: se reparten en proporción a las hectáreas de cada uno (las dosis y el valor por ha se aplican a las ha de cada uno).</p>
+          </div>
+        )}
       </fieldset>
       {/* FB-272: insumos: cada uno sale del stock o se carga a mano */}
       <fieldset className="tarjeta p-4 md:p-5">
