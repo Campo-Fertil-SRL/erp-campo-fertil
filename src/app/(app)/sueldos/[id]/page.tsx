@@ -8,7 +8,7 @@ import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { anularPagoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion } from "../acciones";
+import { anularPagoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
@@ -37,14 +37,21 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         <Kpi titulo="Plus" valor={pesosEnteros(totales.plus)} />
         <Kpi titulo="A pagar" valor={pesosEnteros(totales.aPagar)} detalle={totales.adelantos.gt(0) ? `Descontados ${pesos(totales.adelantos)} de adelantos` : undefined} />
         <Kpi titulo="Pagado" valor={pesosEnteros(totales.pagado)} />
-        <Kpi titulo="Falta pagar" valor={pesosEnteros(totales.saldo)} detalle={`Costo del mes: ${pesos(totales.costo)}`} />
+        <Kpi titulo="Falta pagar" valor={pesosEnteros(totales.saldo)} detalle={`Costo del mes: ${pesos(totales.costo)}${totales.conRecibos ? " (costo del empleador + Plus)" : " (sin cargas: se importó el Excel)"}`} />
       </div>
       {sinPlusAnterior > 0 && <Aviso tipo="info">{sinPlusAnterior} empleado(s) no tienen el mes anterior cargado: su Plus no se puede calcular solo. Cargalo a mano en la columna Plus (desde el mes siguiente se calcula con el % del convenio).</Aviso>}
+      {totales.cargasChoferes.gt(0) && (
+        <Aviso tipo={totales.choferesSinCamion.length ? "error" : "info"}>
+          Cargas sociales de los choferes de este mes: <b>{pesos(totales.cargasChoferes)}</b>. Cargadas como gasto «Leyes sociales» en los camiones que manejó cada uno (según sus viajes del mes): <b>{pesos(totales.cargasCargadas)}</b>.
+          {totales.choferesSinCamion.length > 0 && <span className="mt-1 block">Sin cargar ({totales.choferesSinCamion.length}): {totales.choferesSinCamion.join(", ")}. Revisá que el chofer tenga cargado el mismo CUIL en su ficha (Choferes) y que tenga viajes en el mes o un camión asignado; después tocá «Rehacer».</span>}
+          {tienePermiso(u, "sueldos.editar") && <form action={rehacerCargasAccion.bind(null, id)} className="mt-1"><button className="underline">Rehacer con los choferes y viajes actuales</button></form>}
+        </Aviso>
+      )}
       {tienePermiso(u, "sueldos.editar") && (
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <button className="btn-secundario">Recalcular el Plus</button>
           <label className="flex items-center gap-1 text-gray-600"><input type="checkbox" name="todos" value="1" /> también los cargados a mano</label>
-          <span className="text-xs text-gray-500">Plus del mes = Plus del mes anterior × (1 + % del convenio del mes). Los % se cargan en «% de convenios».</span>
+          <span className="text-xs text-gray-500">Plus del mes = Plus del mes anterior × (1 + % del convenio del mes). Los % se cargan en «Convenios del Plus».</span>
         </form>
       )}
       <TablaSueldos

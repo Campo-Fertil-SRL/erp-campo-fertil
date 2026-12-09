@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { leerArchivo } from "@/lib/importacion";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
-import { confirmarImportacionSueldos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, cargarPlus, crearAdelantoSueldo, editarEmpleado, guardarPorcentajes, pagarSueldos, recalcularPlus } from "@/lib/sueldos/sueldos";
+import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
+import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, cargarPlus, crearAdelantoSueldo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -18,10 +18,13 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
   try {
     await requerirPermiso("sueldos.importar");
     const archivo = f.get("archivo");
-    if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí el resumen del contador (.xlsx)" };
-    if (archivo.size > 5 * 1024 * 1024) return { error: "El archivo supera los 5 MB" };
-    const matriz = await leerArchivo(archivo.name, Buffer.from(await archivo.arrayBuffer()));
-    return { previa: await prepararImportacionSueldos(matriz, { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null }) };
+    if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí los recibos (.pdf) o el resumen del contador (.xlsx)" };
+    if (archivo.size > 15 * 1024 * 1024) return { error: "El archivo supera los 15 MB" };
+    const o = { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null };
+    const datos = Buffer.from(await archivo.arrayBuffer());
+    // FB-350: los recibos en PDF (traen el costo del empleador) o el resumen en Excel
+    if (/\.pdf$/i.test(archivo.name)) return { previa: await prepararImportacionRecibos(new Uint8Array(datos), o) };
+    return { previa: await prepararImportacionSueldos(await leerArchivo(archivo.name, datos), o) };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -32,10 +35,11 @@ export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData)
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), archivo: g(f, "archivo"), filas }, u.id);
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
   if (!r.ok) return { error: r.error };
   refrescar();
-  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Resumen importado: ${filas.length} empleados (${r.nuevos} nuevos)`)}`);
+  revalidatePath("/rentabilidad");
+  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${filas.length} empleados (${r.nuevos} nuevos)${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
 }
 
 export async function cargarPlusAccion(lineaId: number, periodoId: number, f: FormData) {
@@ -96,7 +100,31 @@ export async function guardarPorcentajesAccion(f: FormData) {
 
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1" }, u.id);
+  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1" }, u.id);
   refrescar();
   ir(r.ok ? "/sueldos/empleados" : `/sueldos/empleados/${id}`, r, "Empleado guardado");
+}
+
+export async function guardarConvenioAccion(id: number | null, f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const r = await guardarConvenioPlus({ id: id ?? undefined, nombre: g(f, "nombre"), activo: id ? f.get("activo") === "1" : undefined }, u.id);
+  refrescar();
+  ir("/sueldos/convenios", r, id ? "Convenio guardado" : "Convenio creado");
+}
+
+export async function asignarConvenioAccion(f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const ids = f.getAll("emp").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0);
+  const c = g(f, "convenioPlusId");
+  const r = await asignarConvenioPlus(ids, c ? Number(c) : null, u.id);
+  refrescar();
+  ir(`/sueldos/empleados${g(f, "volver")}`, r, `Convenio del Plus asignado a ${ids.length} empleado(s)`);
+}
+
+export async function rehacerCargasAccion(periodoId: number) {
+  const u = await requerirPermiso("sueldos.editar");
+  const avisos = await rehacerCargasChoferes(periodoId, u.id);
+  refrescar();
+  revalidatePath("/rentabilidad");
+  ir(`/sueldos/${periodoId}`, { ok: true }, avisos.length ? `Cargas rehechas. ${avisos.length} chofer(es) siguen sin camión` : "Cargas sociales de los choferes rehechas en sus camiones");
 }

@@ -15,7 +15,21 @@ export function areaPorGremio(gremio: string | null | undefined) {
     default: return "ADMINISTRACION";
   }
 }
-/** Los choferes (gremio TRA) están solo para el archivo del banco. */
+/**
+ * Gremio según la categoría del recibo (los PDF no traen el gremio): PEGR, COND, ENC, PUEST, ESP → ETA;
+ * VEN, MAE, ADM → Comercio; CHOFE → Camioneros; AUX, RECIB, BALAC → Acopio; S/C → Fuera de convenio.
+ */
+export function gremioPorCategoria(cat: string | null | undefined): string | null {
+  const c = (cat ?? "").trim().toUpperCase();
+  if (!c) return null;
+  if (/^(PEGR|COND|ENC|PUEST|ESP|PEON|TRACT)/.test(c)) return "ETA";
+  if (/^(VEN|MAE|ADM|CAJ)/.test(c)) return "COM";
+  if (/^CHOF/.test(c)) return "TRA";
+  if (/^(AUX|RECIB|BALAC)/.test(c)) return "ACOP";
+  if (/^S\/C/.test(c)) return "EXC";
+  return null;
+}
+/** Los choferes (gremio TRA): figuran para el banco y sus cargas sociales van a los camiones; no se pagan acá. */
 export const esGremioChofer = (gremio: string | null | undefined) => (gremio ?? "").toUpperCase() === "TRA";
 
 const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];

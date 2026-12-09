@@ -17,6 +17,7 @@ export default async function Empleado({ params, searchParams }: { params: Promi
   const e = Number.isInteger(id) ? await prisma.empleado.findUnique({ where: { id }, include: { razonSocial: true, sueldos: { include: { periodoSueldo: true }, orderBy: { periodoSueldo: { periodo: "desc" } }, take: 12 } } }) : null;
   if (!e) notFound();
   const sp = await searchParams;
+  const convenios = await prisma.convenioPlus.findMany({ where: { OR: [{ activo: true }, { id: e.convenioPlusId ?? 0 }] }, orderBy: { nombre: "asc" } });
   const puede = tienePermiso(u, "sueldos.editar");
   return (
     <>
@@ -25,7 +26,9 @@ export default async function Empleado({ params, searchParams }: { params: Promi
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <form action={editarEmpleadoAccion.bind(null, id)} className="tarjeta grid max-w-3xl gap-4 p-4 sm:grid-cols-2">
         <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" defaultValue={e.area} className="input" disabled={!puede}>{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="esChofer" value="1" defaultChecked={e.esChofer} disabled={!puede} /> Es chofer: solo para el archivo del banco (se paga con su liquidación y no suma costo acá)</label>
+        <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="esChofer" value="1" defaultChecked={e.esChofer} disabled={!puede} /> Es chofer: no se paga acá (va con su liquidación); sus cargas sociales del recibo van a los camiones que manejó</label>
+        <label className="block"><span className="etiqueta">Convenio del Plus</span><select name="convenioPlusId" defaultValue={e.convenioPlusId ?? ""} className="input" disabled={!puede}><option value="">— Sin convenio (el Plus no se actualiza) —</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select><span className="mt-1 block text-xs text-gray-500">Su % de cada mes actualiza el Plus. Se crean en «Convenios del Plus».</span></label>
+        <label className="block"><span className="etiqueta">Gremio</span><input name="gremio" defaultValue={e.gremio ?? ""} className="input" disabled={!puede} placeholder="ETA, COM, ACOP, TRA…" /><span className="mt-1 block text-xs text-gray-500">Del resumen del contador o deducido de la categoría del recibo.</span></label>
         <label className="block"><span className="etiqueta">Banco</span><input name="banco" defaultValue={e.banco ?? ""} className="input" disabled={!puede} /></label>
         <label className="block"><span className="etiqueta">CBU</span><input name="cbu" defaultValue={e.cbu ?? ""} className="input" inputMode="numeric" placeholder="22 dígitos" disabled={!puede} /></label>
         <label className="block sm:col-span-2"><span className="etiqueta">Observaciones</span><input name="observaciones" defaultValue={e.observaciones ?? ""} className="input" disabled={!puede} /></label>

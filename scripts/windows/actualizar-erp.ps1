@@ -1,8 +1,10 @@
 ﻿# ACTUALIZAR ERP: backup -> descarga de la nueva versión -> construcción -> migraciones -> comprobación.
 # Si algo falla, vuelve automáticamente a la versión anterior. Nunca borra la base.
+# Con -Probar: instala una versión de prueba (todavía sin publicar) para probarla en esta PC antes de publicarla.
+param([switch]$Probar)
 . (Join-Path $PSScriptRoot '_comun.ps1')
 $log = Iniciar-Log 'actualizar'
-Titulo 'ACTUALIZAR ERP'
+Titulo $(if ($Probar) { 'PROBAR UNA VERSIÓN NUEVA (sin publicar)' } else { 'ACTUALIZAR ERP' })
 function Fin([int]$codigo) { [void](Mostrar-Resumen); Info "Registro detallado: $log"; Terminar-Log; Pausa; exit $codigo }
 
 Paso 'Verificando estado'
@@ -11,6 +13,18 @@ if (-not (Existe-Comando 'git')) { ERR 'Git no está instalado. Ejecutá "PREPAR
 $con = Conectar-Repositorio
 if (-not $con.Ok) { ERR "No se pudo consultar GitHub (¿hay Internet?): $($con.Error)"; Fin 1 }
 OK 'Conectado con GitHub'
+# Versión de prueba: se descarga la rama que indique quien la preparó (por ejemplo «v0830-sueldos»)
+$refRemota = 'refs/remotes/origin/main'
+if ($Probar) {
+    Info 'Esta opción instala una versión que todavía NO está publicada, para probarla en esta PC.'
+    Info 'Antes se hace un backup automático. Cuando la versión se publique, «Actualizar ERP» sigue como siempre.'
+    $rama = (Read-Host 'Escribí el nombre de la versión de prueba (te lo pasan junto con el aviso)').Trim()
+    if ($rama -notmatch '^[A-Za-z0-9._/-]{1,80}$' -or $rama -match '\.\.') { ERR 'Nombre de versión inválido.'; Fin 1 }
+    $f = Git-Repo @('fetch', 'origin', "+refs/heads/$($rama):refs/remotes/origin/prueba")
+    if ($f.Codigo -ne 0) { ERR "No se encontró la versión «$rama» en GitHub: $($f.Salida)"; Fin 1 }
+    $refRemota = 'refs/remotes/origin/prueba'
+    OK "Versión de prueba «$rama» descargada"
+}
 # Carpeta descargada como ZIP: sus archivos del programa se reemplazan por los de GitHub en la primera actualización.
 $desdeZip = Test-Path (Marca-Zip)
 $dockerOk = (Docker-Instalado) -and (Docker-Funcionando)
@@ -24,10 +38,10 @@ if (-not $desdeZip) {
     }
 }
 $anterior = (Git-Repo @('rev-parse', 'HEAD')).Salida.Trim()
-$remoto = (Git-Repo @('rev-parse', 'refs/remotes/origin/main')).Salida.Trim()
+$remoto = (Git-Repo @('rev-parse', $refRemota)).Salida.Trim()
 $imagen = $dockerOk -and ((Ejecutar 'docker' @('image', 'inspect', 'erp-app:latest')).Codigo -eq 0)
 if ($anterior -eq $remoto -and -not $desdeZip -and ($imagen -or -not $dockerOk)) {
-    OK 'El ERP ya está en la última versión.'
+    OK $(if ($Probar) { 'El ERP ya tiene esa versión de prueba.' } else { 'El ERP ya está en la última versión.' })
     if ($dockerOk -and (Estado-Contenedor 'app').Estado -ne 'running') { [void](Compose @('up', '-d')); if (Esperar-App) { OK 'ERP iniciado' } }
     Fin 0
 }

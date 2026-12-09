@@ -19,7 +19,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
   return (
     <>
       <Encabezado titulo="Sueldos" subtitulo="Los resúmenes del contador de cada empresa y mes: el Plus, los adelantos, lo pagado y lo que falta pagar">
-        {tienePermiso(u, "sueldos.importar") && <Link href="/sueldos/importar" className="btn-primario">Importar resumen del contador</Link>}
+        {tienePermiso(u, "sueldos.importar") && <Link href="/sueldos/importar" className="btn-primario">Importar recibos o resumen</Link>}
       </Encabezado>
       <PestanasSueldos activa="meses" />
       {sp.ok && <Aviso>{sp.ok}</Aviso>}
@@ -29,7 +29,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
           <select name="empresa" defaultValue={empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         <button className="btn-secundario">Ver</button>
       </form>
-      {!meses.length ? <Vacio>Todavía no hay sueldos importados. Importá el resumen del contador (por ejemplo «Resumen_CF_11-2026.xlsx»).</Vacio> : (
+      {!meses.length ? <Vacio>Todavía no hay sueldos importados. Importá los recibos en PDF (por ejemplo «Recibos_CF_11-2026.pdf») o el resumen en Excel.</Vacio> : (
         <div className="tarjeta overflow-x-auto">
           <table className="tabla text-sm">
             <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th /></tr></thead>
@@ -47,7 +47,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
           </table>
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">A pagar = neto + Plus − adelantos del mes. Los choferes figuran solo para el archivo del banco: se pagan con su liquidación y no suman acá. El costo de sueldos (remunerativo + no remunerativo + Plus, sin cargas sociales) va al estado de resultados por área.</p>
+      <p className="mt-3 text-xs text-gray-500">A pagar = neto + Plus − adelantos del mes. Los choferes no se pagan acá (van con su liquidación); las cargas sociales de su recibo van como gasto a los camiones que manejaron en el mes. El costo de sueldos (costo total del empleador de los recibos —o remunerativo + no remunerativo si se importó el Excel— + Plus) va al estado de resultados por área.</p>
     </>
   );
 }

@@ -11,7 +11,7 @@ export default async function ImportarSueldos() {
   const empresas = await prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
   return (
     <>
-      <Encabezado titulo="Importar resumen del contador" subtitulo="Un archivo por empresa y mes. La empresa y el mes se toman del nombre (ej. «Resumen_CF_11-2026.xlsx», «Resumen_JN_11-26.xlsx»)" volver="/sueldos" />
+      <Encabezado titulo="Importar sueldos del mes" subtitulo="Los recibos en PDF (ej. «Recibos_CF_11-2026.pdf») o el resumen en Excel (ej. «Resumen_CF_11-2026.xlsx»): un archivo por empresa y mes. La empresa y el mes se reconocen solos" volver="/sueldos" />
       <PestanasSueldos activa="meses" />
       <ImportadorSueldos empresas={empresas.map((e) => ({ valor: String(e.id), etiqueta: e.nombre }))} />
     </>

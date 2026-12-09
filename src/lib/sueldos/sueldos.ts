@@ -13,17 +13,18 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
 
 /**
  * Calcula el Plus de las líneas de un mes (las que no se cargaron a mano, o todas con `forzar`): toma el Plus del mismo
- * empleado en el mes anterior de esa empresa y el % de su gremio en el mes. Sin mes anterior queda en 0 (se carga a mano).
+ * empleado en el mes anterior de esa empresa y el % del mes del convenio del Plus que tiene en su ficha (sin convenio:
+ * 0 %). Sin mes anterior queda en 0 (se carga a mano).
  */
 export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
-  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: true } });
+  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true } } } } } });
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo) } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
     if (l.plusManual && !forzar) continue;
     const previa = ant?.lineas.find((x) => x.empleadoId === l.empleadoId);
     if (!previa) { if (!l.plusManual) await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plusAnterior: null, porcentajePlus: null } }); continue; }
-    const pct = pcts.find((p) => p.gremio === (l.gremio ?? ""))?.porcentaje ?? new Decimal(0);
+    const pct = pcts.find((p) => p.convenioId === l.empleado.convenioPlusId)?.porcentaje ?? new Decimal(0);
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(previa.plus.toString(), pct.toString()).toString(), plusAnterior: previa.plus, porcentajePlus: pct, plusManual: false } });
   }
 }
@@ -55,6 +56,10 @@ export async function cargarPlus(lineaId: number, valor: string, usuarioId: numb
 const pagadoLinea = async (db: Tx | typeof prisma, lineaId: number) => d((await db.pagoSueldoItem.aggregate({ where: { sueldoEmpleadoId: lineaId, pago: { anulado: false } }, _sum: { importe: true } }))._sum.importe);
 const adelantosLinea = async (db: Tx | typeof prisma, empleadoId: number, periodo: string) => d((await db.adelantoSueldo.aggregate({ where: { empleadoId, periodo, anulado: false }, _sum: { importe: true } }))._sum.importe);
 
+/** Costo de un empleado en el mes: costo total del empleador (de los recibos) o, si no está, remunerativo + no remunerativo; + Plus. */
+export const costoLinea = (l: { costoEmpleador: Decimal.Value | { toString(): string } | null; remunerativo: { toString(): string }; noRemunerativo: { toString(): string }; plus: { toString(): string } }) =>
+  (l.costoEmpleador !== null ? d(l.costoEmpleador) : d(l.remunerativo).add(d(l.noRemunerativo))).add(d(l.plus));
+
 /** Detalle de un mes: por empleado, lo del contador, el Plus, los adelantos, lo pagado y lo que falta. */
 export async function detallePeriodo(periodoId: number) {
   const per = await prisma.periodoSueldo.findUnique({ where: { id: periodoId }, include: { razonSocial: true, lineas: { include: { empleado: true, pagos: { where: { pago: { anulado: false } }, include: { pago: true } } } } } });
@@ -70,8 +75,19 @@ export async function detallePeriodo(periodoId: number) {
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));
   const pagables = filas.filter((f) => !f.l.soloBanco);
   const sum = (k: "adelantos" | "pagado" | "aPagar" | "saldo") => pagables.reduce((s, f) => s.add(f[k]), new Decimal(0));
-  const sumL = (k: "neto" | "plus" | "remunerativo" | "noRemunerativo") => pagables.reduce((s, f) => s.add(d(f.l[k])), new Decimal(0));
-  return { per, filas, totales: { neto: sumL("neto"), plus: sumL("plus"), adelantos: sum("adelantos"), aPagar: sum("aPagar"), pagado: sum("pagado"), saldo: sum("saldo"), costo: sumL("remunerativo").add(sumL("noRemunerativo")).add(sumL("plus")) } };
+  const sumL = (k: "neto" | "plus") => pagables.reduce((s, f) => s.add(d(f.l[k])), new Decimal(0));
+  const choferes = filas.filter((f) => f.l.soloBanco && f.l.contribuciones && d(f.l.contribuciones).gt(0));
+  // Cargas de los choferes que efectivamente quedaron como gasto en sus camiones
+  const cargadas = choferes.length ? await prisma.gastoFlota.groupBy({ by: ["sueldoEmpleadoId"], where: { sueldoEmpleadoId: { in: choferes.map((f) => f.l.id) } }, _sum: { importe: true } }) : [];
+  const cargado = (id: number) => d(cargadas.find((c) => c.sueldoEmpleadoId === id)?._sum.importe ?? 0);
+  return { per, filas, totales: {
+    neto: sumL("neto"), plus: sumL("plus"), adelantos: sum("adelantos"), aPagar: sum("aPagar"), pagado: sum("pagado"), saldo: sum("saldo"),
+    costo: pagables.reduce((s, f) => s.add(costoLinea(f.l)), new Decimal(0)),
+    cargasChoferes: choferes.reduce((s, f) => s.add(d(f.l.contribuciones)), new Decimal(0)),
+    cargasCargadas: choferes.reduce((s, f) => s.add(cargado(f.l.id)), new Decimal(0)),
+    choferesSinCamion: choferes.filter((f) => cargado(f.l.id).isZero()).map((f) => f.l.empleado.nombre),
+    conRecibos: per.lineas.some((l) => l.costoEmpleador !== null),
+  } };
 }
 
 /** Listado de meses importados (por empresa), con sus totales. */
@@ -178,52 +194,128 @@ export async function anularAdelantoSueldo(id: number, motivo: string, usuarioId
   return { ok: true };
 }
 
-/** % de aumento de un gremio en un mes (vacío = borrar). */
+/** % de aumento de cada convenio del Plus en un mes (clave: id del convenio; vacío = borrar). */
 export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number): Promise<R> {
   if (!periodoValido(periodo)) return { ok: false, error: "Mes inválido" };
-  const leidos: [string, string | null][] = [];
-  for (const [g, v] of Object.entries(valores)) {
-    const gremio = g.trim().toUpperCase();
-    if (!/^[A-Z0-9/-]{1,10}$/.test(gremio)) continue;
-    if (!v.trim()) { leidos.push([gremio, null]); continue; }
+  const convenios = await prisma.convenioPlus.findMany();
+  const leidos: [number, string | null][] = [];
+  for (const [k, v] of Object.entries(valores)) {
+    const c = convenios.find((x) => x.id === Number(k));
+    if (!c) continue;
+    if (!v.trim()) { leidos.push([c.id, null]); continue; }
     const n = numero(v);
-    if (n === null || d(n).lt(-100) || d(n).gt(1000) || d(n).decimalPlaces() > 3) return { ok: false, error: `% inválido para ${gremio}` };
-    leidos.push([gremio, n]);
+    if (n === null || d(n).lt(-100) || d(n).gt(1000) || d(n).decimalPlaces() > 3) return { ok: false, error: `% inválido para ${c.nombre}` };
+    leidos.push([c.id, n]);
   }
   await prisma.$transaction(async (tx) => {
-    for (const [gremio, n] of leidos) {
-      if (n === null) await tx.porcentajeConvenio.deleteMany({ where: { gremio, periodo } });
-      else await tx.porcentajeConvenio.upsert({ where: { gremio_periodo: { gremio, periodo } }, create: { gremio, periodo, porcentaje: n }, update: { porcentaje: n } });
+    for (const [convenioId, n] of leidos) {
+      if (n === null) await tx.porcentajeConvenio.deleteMany({ where: { convenioId, periodo } });
+      else await tx.porcentajeConvenio.upsert({ where: { convenioId_periodo: { convenioId, periodo } }, create: { convenioId, periodo, porcentaje: n }, update: { porcentaje: n } });
     }
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { porcentajesConvenio: periodo, valores: Object.fromEntries(leidos) } }, tx);
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { porcentajesConvenio: periodo, valores: Object.fromEntries(leidos.map(([id, n]) => [convenios.find((c) => c.id === id)!.nombre, n])) } }, tx);
+  });
+  return { ok: true };
+}
+
+/** Convenios del Plus: crear uno, cambiarle el nombre o activarlo / desactivarlo. */
+export async function guardarConvenioPlus(x: { id?: number; nombre: string; activo?: boolean }, usuarioId: number): Promise<R> {
+  const nombre = x.nombre.trim().replace(/\s+/g, " ").slice(0, 60);
+  if (!nombre) return { ok: false, error: "Escribí el nombre del convenio" };
+  const otro = await prisma.convenioPlus.findFirst({ where: { nombre: { equals: nombre, mode: "insensitive" }, ...(x.id ? { id: { not: x.id } } : {}) } });
+  if (otro) return { ok: false, error: `Ya existe el convenio «${otro.nombre}»` };
+  const c = x.id ? await prisma.convenioPlus.update({ where: { id: x.id }, data: { nombre, ...(x.activo === undefined ? {} : { activo: x.activo }) } }) : await prisma.convenioPlus.create({ data: { nombre } });
+  await auditar({ usuarioId, operacion: x.id ? "EDITAR" : "CREAR", modulo: "sueldos", registroId: c.id, despues: { convenioPlus: c } });
+  return { ok: true };
+}
+
+/** Asignar el convenio del Plus a varios empleados a la vez (null = sin convenio). */
+export async function asignarConvenioPlus(empleadoIds: number[], convenioId: number | null, usuarioId: number): Promise<R> {
+  if (!empleadoIds.length) return { ok: false, error: "Elegí los empleados" };
+  if (convenioId && !(await prisma.convenioPlus.findFirst({ where: { id: convenioId, activo: true } }))) return { ok: false, error: "Convenio inválido" };
+  await prisma.$transaction(async (tx) => {
+    await tx.empleado.updateMany({ where: { id: { in: empleadoIds } }, data: { convenioPlusId: convenioId } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { asignarConvenioPlus: convenioId, empleados: empleadoIds } }, tx);
   });
   return { ok: true };
 }
 
 /** Ficha del empleado: área, si es chofer (solo banco), banco, CBU, activo. */
-export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; banco?: string; cbu?: string; observaciones?: string; activo: boolean }, usuarioId: number): Promise<R> {
+export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; convenioPlusId?: string; gremio?: string; banco?: string; cbu?: string; observaciones?: string; activo: boolean }, usuarioId: number): Promise<R> {
   if (!AREAS_SUELDO[x.area]) return { ok: false, error: "Elegí el área" };
+  const convenioPlusId = x.convenioPlusId && /^\d+$/.test(x.convenioPlusId) ? Number(x.convenioPlusId) : null;
+  if (convenioPlusId && !(await prisma.convenioPlus.findUnique({ where: { id: convenioPlusId } }))) return { ok: false, error: "Convenio inválido" };
+  const gremio = x.gremio === undefined ? undefined : x.gremio.trim().toUpperCase().slice(0, 10) || null;
   const cbu = (x.cbu ?? "").replace(/\D/g, "");
   if (cbu && cbu.length !== 22) return { ok: false, error: "El CBU tiene que tener 22 dígitos" };
   const antes = await prisma.empleado.findUnique({ where: { id } });
   if (!antes) return { ok: false, error: "No existe" };
   await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo } });
+    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo } });
     // Si cambia «es chofer», sus meses sin pagos pasan a ser (o dejar de ser) solo banco
-    if (antes.esChofer !== x.esChofer) await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });
+    if (antes.esChofer !== x.esChofer) {
+      await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });
+      for (const p of await tx.sueldoEmpleado.findMany({ where: { empleadoId: id }, select: { periodoId: true } })) await generarCargasChoferes(tx, p.periodoId);
+    }
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: id, antes: { empleado: antes }, despues: { empleado: e } }, tx);
   });
   return { ok: true };
 }
 
 /**
- * Costo de sueldos por área (remunerativo + no remunerativo + Plus; sin choferes) de los meses del rango
- * (cada mes cuenta en su primer día). Por ahora sin cargas sociales (el resumen del contador no las trae).
+ * Costo de sueldos por área de los meses del rango (sin choferes: sus cargas van a los camiones): el costo total del
+ * empleador de los recibos (o remunerativo + no remunerativo si se importó el Excel) + Plus.
  */
 export async function costoSueldosPorArea(desde: Date, hasta: Date) {
   const p0 = desde.toISOString().slice(0, 7), p1 = hasta.toISOString().slice(0, 7);
-  const lineas = await prisma.sueldoEmpleado.findMany({ where: { soloBanco: false, periodoSueldo: { periodo: { gte: p0, lte: p1 } } }, select: { remunerativo: true, noRemunerativo: true, plus: true, empleado: { select: { area: true } } } });
+  const lineas = await prisma.sueldoEmpleado.findMany({ where: { soloBanco: false, periodoSueldo: { periodo: { gte: p0, lte: p1 } } }, select: { remunerativo: true, noRemunerativo: true, plus: true, costoEmpleador: true, empleado: { select: { area: true } } } });
   const m = new Map<string, Decimal>();
-  for (const l of lineas) m.set(l.empleado.area, (m.get(l.empleado.area) ?? new Decimal(0)).add(d(l.remunerativo)).add(d(l.noRemunerativo)).add(d(l.plus)));
+  for (const l of lineas) m.set(l.empleado.area, (m.get(l.empleado.area) ?? new Decimal(0)).add(costoLinea(l)));
   return m;
+}
+
+/**
+ * Choferes: las contribuciones del empleador de su recibo van como gasto «Leyes sociales» a los camiones que manejó
+ * en el mes, repartidas por cantidad de viajes (sin viajes: al camión de su equipo asignado). Se rehacen cada vez
+ * (al importar, al cambiar «es chofer» o con el botón del mes). Devuelve avisos de los que no se pudieron cargar.
+ */
+export async function generarCargasChoferes(tx: Tx, periodoId: number): Promise<string[]> {
+  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: true } } } });
+  await tx.gastoFlota.deleteMany({ where: { sueldoEmpleadoId: { in: per.lineas.map((l) => l.id) } } });
+  const [a, m] = per.periodo.split("-").map(Number);
+  const desde = new Date(Date.UTC(a, m - 1, 1)), hasta = new Date(Date.UTC(a, m, 0));
+  const categoria = await tx.categoriaGastoFlota.findUnique({ where: { codigo: "LEYES_SOCIALES" } });
+  const avisos: string[] = [];
+  const conCargas = per.lineas.filter((x) => x.soloBanco && x.contribuciones && d(x.contribuciones).gt(0));
+  const choferes = conCargas.length ? await tx.chofer.findMany({ where: { cuil: { not: null } }, select: { id: true, cuil: true } }) : [];
+  for (const l of conCargas) {
+    const digitos = l.empleado.cuil.replace(/\D/g, "");
+    const chofer = choferes.find((c) => c.cuil!.replace(/\D/g, "") === digitos);
+    if (!chofer) { avisos.push(`${l.empleado.nombre}: no hay un chofer con ese CUIL (las cargas no se cargaron a ningún camión)`); continue; }
+    const viajes = await tx.viaje.findMany({ where: { choferId: chofer.id, fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } }, select: { camionId: true } });
+    const porCamion = new Map<number, number>();
+    for (const v of viajes) porCamion.set(v.camionId!, (porCamion.get(v.camionId!) ?? 0) + 1);
+    if (!porCamion.size) {
+      const u = await tx.unidad.findFirst({ where: { choferId: chofer.id, activo: true }, select: { camionId: true } });
+      if (u) porCamion.set(u.camionId, 1);
+      else { avisos.push(`${l.empleado.nombre}: sin viajes en el mes ni camión asignado (las cargas no se cargaron a ningún camión)`); continue; }
+    }
+    const total = d(l.contribuciones), cant = [...porCamion.values()].reduce((s, n) => s + n, 0);
+    let resto = total;
+    const camiones = [...porCamion.entries()];
+    for (const [i, [camionId, n]] of camiones.entries()) {
+      const parte = i === camiones.length - 1 ? resto : total.mul(n).div(cant).toDecimalPlaces(2);
+      resto = resto.sub(parte);
+      await tx.gastoFlota.create({ data: { fecha: hasta, equipoId: camionId, categoria: "LEYES_SOCIALES", categoriaId: categoria?.id ?? null, descripcion: `Cargas sociales ${l.empleado.nombre} (recibo ${etiquetaPeriodo(per.periodo)}${camiones.length > 1 ? `, ${n} de ${cant} viajes` : ""})`.slice(0, 300), importe: parte.toString(), sueldoEmpleadoId: l.id } });
+    }
+  }
+  return avisos;
+}
+
+/** Rehacer las cargas de los choferes de un mes (por ejemplo, después de cargar viajes del mes). */
+export async function rehacerCargasChoferes(periodoId: number, usuarioId: number) {
+  return prisma.$transaction(async (tx) => {
+    const avisos = await generarCargasChoferes(tx, periodoId);
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: periodoId, despues: { cargasChoferes: "rehechas", avisos } }, tx);
+    return avisos;
+  });
 }

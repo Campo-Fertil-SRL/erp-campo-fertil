@@ -26,6 +26,7 @@ echo  11 - Restaurar un backup en las pruebas online
 echo  12 - Limpiar las pruebas online (dejar solo choferes, unidades y campos)
 echo.
 echo  13 - Borrar campos para volver a importarlos (local u online)
+echo  15 - Probar una version nueva antes de publicarla
 echo.
 set "op="
 set /p op="Elegi una opcion: "
@@ -43,6 +44,7 @@ if "%op%"=="11" set "S=restaurar-online"
 if "%op%"=="12" set "S=limpiar-online"
 if "%op%"=="13" set "S=borrar-campos"
 if "%op%"=="14" set "S=drive-servidor"
+if "%op%"=="15" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\actualizar-erp.ps1" -Probar & goto menu
 if "%op%"=="8" exit /b 0
 if not defined S goto menu
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\windows\%S%-erp.ps1"
