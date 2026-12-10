@@ -18,7 +18,7 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
  * 0 %). Sin mes anterior queda en 0 (se carga a mano).
  */
 export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
-  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true } } } } } });
+  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true, sector: { select: { convenioPlusId: true } } } } } } } });
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo) } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
@@ -29,7 +29,9 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
     const base = l.empleado.plusBasePeriodo === periodoAnterior(per.periodo) && l.empleado.plusBase !== null ? { plus: l.empleado.plusBase } : undefined;
     const previa = ant?.lineas.find((x) => x.empleadoId === l.empleadoId) ?? base;
     if (!previa) { if (!l.plusManual) await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plusAnterior: null, porcentajePlus: null } }); continue; }
-    const pct = pcts.find((p) => p.convenioId === l.empleado.convenioPlusId)?.porcentaje ?? new Decimal(0);
+    // FB-364: el convenio propio del empleado o, si no tiene, el de su sector; sin ninguno, 0 %
+    const convenioId = l.empleado.convenioPlusId ?? l.empleado.sector?.convenioPlusId ?? null;
+    const pct = pcts.find((p) => p.convenioId === convenioId)?.porcentaje ?? new Decimal(0);
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(previa.plus.toString(), pct.toString()).toString(), plusAnterior: previa.plus, porcentajePlus: pct, plusManual: false } });
   }
 }
@@ -262,8 +264,10 @@ export async function asignarConvenioPlus(empleadoIds: number[], convenioId: num
 }
 
 /** Ficha del empleado: área, si es chofer (solo banco), banco, CBU, activo. */
-export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; convenioPlusId?: string; gremio?: string; banco?: string; cbu?: string; observaciones?: string; activo: boolean; sueldoFijo?: string; cobraPlus?: boolean }, usuarioId: number): Promise<R> {
+export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; convenioPlusId?: string; gremio?: string; banco?: string; cbu?: string; observaciones?: string; activo: boolean; sueldoFijo?: string; cobraPlus?: boolean; sectorId?: string }, usuarioId: number): Promise<R> {
   if (!AREAS_SUELDO[x.area]) return { ok: false, error: "Elegí el área" };
+  const sectorId = x.sectorId === undefined ? undefined : /^\d+$/.test(x.sectorId) ? Number(x.sectorId) : null;
+  if (sectorId && !(await prisma.sectorSueldo.findUnique({ where: { id: sectorId } }))) return { ok: false, error: "Sector inválido" };
   // FB-362: sueldo fijo (vacío = tiene recibo)
   const fijo = x.sueldoFijo === undefined ? undefined : x.sueldoFijo.trim() ? numero(x.sueldoFijo) : null;
   if (fijo === null && x.sueldoFijo?.trim()) return { ok: false, error: "Sueldo fijo inválido" };
@@ -277,7 +281,7 @@ export async function editarEmpleado(id: number, x: { area: string; esChofer: bo
   const antes = await prisma.empleado.findUnique({ where: { id } });
   if (!antes) return { ok: false, error: "No existe" };
   await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }) } });
+    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }) } });
     // Si cambia «es chofer», sus meses sin pagos pasan a ser (o dejar de ser) solo banco
     if (antes.esChofer !== x.esChofer) {
       await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });
@@ -379,7 +383,7 @@ export async function actualizarSueldosFijos(periodoId: number, usuarioId: numbe
 }
 
 /** FB-362: alta a mano de un empleado sin recibo (sueldo fijo). */
-export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: string; cuil: string; legajo?: string; area: string; sueldoFijo: string; cobraPlus: boolean; convenioPlusId?: string; cbu?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: string; cuil: string; legajo?: string; area: string; sueldoFijo: string; cobraPlus: boolean; convenioPlusId?: string; sectorId?: string; cbu?: string }, usuarioId: number): Promise<R<{ id: number }>> {
   const rs = await prisma.razonSocial.findFirst({ where: { id: Number(x.razonSocialId), activo: true } });
   if (!rs) return { ok: false, error: "Elegí la empresa" };
   if (!x.nombre.trim()) return { ok: false, error: "Falta el nombre" };
@@ -392,10 +396,42 @@ export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: stri
   if (cbu && cbu.length !== 22) return { ok: false, error: "El CBU tiene que tener 22 dígitos" };
   if (await prisma.empleado.findUnique({ where: { razonSocialId_cuil: { razonSocialId: rs.id, cuil } } })) return { ok: false, error: `Ya hay un empleado con ese CUIL en ${rs.nombre}: cargale el sueldo fijo en su ficha` };
   const convenioPlusId = x.convenioPlusId && /^\d+$/.test(x.convenioPlusId) ? Number(x.convenioPlusId) : null;
+  const sector = x.sectorId && /^\d+$/.test(x.sectorId) ? await prisma.sectorSueldo.findUnique({ where: { id: Number(x.sectorId) } }) : null;
   const e = await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.create({ data: { razonSocialId: rs.id, nombre: x.nombre.trim().toUpperCase().slice(0, 120), cuil, legajo: x.legajo?.trim() || null, area: x.area, sueldoFijo: fijo, cobraPlus: x.cobraPlus, convenioPlusId: x.cobraPlus ? convenioPlusId : null, cbu: cbu || null } });
+    const e = await tx.empleado.create({ data: { razonSocialId: rs.id, nombre: x.nombre.trim().toUpperCase().slice(0, 120), cuil, legajo: x.legajo?.trim() || null, area: sector?.area ?? x.area, sectorId: sector?.id ?? null, sueldoFijo: fijo, cobraPlus: x.cobraPlus, convenioPlusId: x.cobraPlus ? convenioPlusId : null, cbu: cbu || null } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: e.id, despues: { empleado: e } }, tx);
     return e;
   });
   return { ok: true, id: e.id };
+}
+
+/** FB-364: alta / edición de un sector: con qué convenio se actualiza el Plus de los suyos y su área para el costo. */
+export async function guardarSector(x: { id?: number; nombre: string; convenioPlusId?: string; area: string; activo?: boolean }, usuarioId: number): Promise<R> {
+  const nombre = x.nombre.trim().slice(0, 60);
+  if (!nombre) return { ok: false, error: "Poné el nombre del sector" };
+  if (!AREAS_SUELDO[x.area]) return { ok: false, error: "Elegí el área para el costo" };
+  const convenioPlusId = x.convenioPlusId && /^\d+$/.test(x.convenioPlusId) ? Number(x.convenioPlusId) : null;
+  const otro = await prisma.sectorSueldo.findFirst({ where: { nombre: { equals: nombre, mode: "insensitive" }, ...(x.id ? { NOT: { id: x.id } } : {}) } });
+  if (otro) return { ok: false, error: "Ya existe un sector con ese nombre" };
+  await prisma.$transaction(async (tx) => {
+    const sec = x.id
+      ? await tx.sectorSueldo.update({ where: { id: x.id }, data: { nombre, convenioPlusId, area: x.area, ...(x.activo === undefined ? {} : { activo: x.activo }) } })
+      : await tx.sectorSueldo.create({ data: { nombre, convenioPlusId, area: x.area } });
+    // Los empleados del sector toman su área para el costo
+    await tx.empleado.updateMany({ where: { sectorId: sec.id }, data: { area: sec.area } });
+    await auditar({ usuarioId, operacion: x.id ? "EDITAR" : "CREAR", modulo: "sueldos", registroId: sec.id, despues: { sectorSueldo: sec } }, tx);
+  });
+  return { ok: true };
+}
+
+/** FB-364: asignar el sector a varios empleados (toman su área). Con «quitarPropio», además se les borra el convenio propio. */
+export async function asignarSector(empleadoIds: number[], sectorId: number | null, quitarPropio: boolean, usuarioId: number): Promise<R> {
+  if (!empleadoIds.length) return { ok: false, error: "Elegí los empleados" };
+  const sec = sectorId ? await prisma.sectorSueldo.findFirst({ where: { id: sectorId, activo: true } }) : null;
+  if (sectorId && !sec) return { ok: false, error: "Sector inválido" };
+  await prisma.$transaction(async (tx) => {
+    await tx.empleado.updateMany({ where: { id: { in: empleadoIds } }, data: { sectorId, ...(sec ? { area: sec.area } : {}), ...(quitarPropio ? { convenioPlusId: null } : {}) } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { asignarSector: sectorId, quitarPropio, empleados: empleadoIds } }, tx);
+  });
+  return { ok: true };
 }

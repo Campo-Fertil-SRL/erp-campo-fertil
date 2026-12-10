@@ -2950,6 +2950,9 @@ model Empleado {
   /// Convenio cuyo % mensual actualiza el Plus de este empleado (se elige en la ficha; no cambia)
   convenioPlusId  Int?          @map("convenio_plus_id")
   convenioPlus    ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  /// FB-364: su sector (el Plus se actualiza con el convenio del sector, salvo que tenga uno propio en convenioPlusId)
+  sectorId        Int?          @map("sector_id")
+  sector          SectorSueldo? @relation(fields: [sectorId], references: [id])
   banco           String?
   cbu             String?
   /// FB-361: Plus de un mes que no se importó (ej. septiembre), base para calcular el del mes siguiente con el %
@@ -2979,8 +2982,25 @@ model ConvenioPlus {
 
   porcentajes PorcentajeConvenio[]
   empleados   Empleado[]
+  sectores    SectorSueldo[]
 
   @@map("convenios_plus")
+}
+
+/// FB-364: sector del empleado (Administración, Ventas, Campo…): define con qué convenio (índice) se actualiza su Plus
+/// y el área para el costo. En la ficha se le puede poner otro convenio a un empleado puntual.
+model SectorSueldo {
+  id             Int           @id @default(autoincrement())
+  nombre         String        @unique
+  convenioPlusId Int?          @map("convenio_plus_id")
+  convenioPlus   ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  area           String        @default("OTRO") // área para el costo (AREAS_SUELDO)
+  activo         Boolean       @default(true)
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+
+  empleados Empleado[]
+
+  @@map("sectores_sueldo")
 }
 
 /// % de aumento de cada convenio del Plus en cada mes: Plus del mes = Plus del mes anterior × (1 + %).
