@@ -153,7 +153,7 @@ export async function cargarPlusCbuAccion(f: FormData) {
   }
   const r = await cargarPlusCbu(matriz, mes, u.id);
   refrescar();
-  ir(volver, r, r.ok ? `Cargados: ${r.plus} Plus de ${etiquetaPeriodo(mes)} y ${r.cbu} CBU${r.recalculados ? `. Se recalculó el Plus del mes siguiente` : ""}` : "");
+  ir(volver, r, r.ok ? `Cargados: ${r.plus} Plus de ${etiquetaPeriodo(mes)}, ${r.cbu} CBU y ${r.convenios} convenios del Plus (según el gremio)${r.recalculados ? ". Se recalculó el Plus del mes siguiente" : ""}.${r.omitidas.length ? ` Salteados (${r.omitidas.length}): ${r.omitidas.slice(0, 25).join(" · ")}${r.omitidas.length > 25 ? " · …" : ""}` : ""}` : "");
 }
 
 /** FB-362: alta de un empleado sin recibo (sueldo fijo). */

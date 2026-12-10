@@ -492,6 +492,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-10 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.83.2: FB-360 adelantos de sueldo masivos (mismo monto o % del recibo) |
 | 2026-12-10 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.83.3: FB-361 Plus base y CBU de forma masiva |
 | 2026-12-10 | — | — | 1 h 00 m | Interactivo | Desarrollo | 10 | v0.83.4: FB-362 sueldos fijos sin recibo |
+| 2026-12-10 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.83.4: FB-363 carga de la base de datos de sueldos (CBU, Plus septiembre, convenio por gremio) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
