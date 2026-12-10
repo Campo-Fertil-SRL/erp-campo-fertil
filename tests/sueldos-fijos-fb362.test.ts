@@ -1,0 +1,58 @@
+// FB-362: sueldos fijos (sin recibo): se agregan solos a cada mes importado; algunos cobran Plus y otros no.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { adminId, limpiar } from "./helpers";
+import { confirmarImportacionSueldos, prepararImportacionSueldos } from "@/lib/sueldos/importar";
+import { actualizarSueldosFijos, cargarPlus, crearEmpleadoFijo, detallePeriodo, editarEmpleado, pagarSueldos } from "@/lib/sueldos/sueldos";
+import { armarArchivoBanco } from "@/lib/sueldos/archivoBanco";
+
+const ENC = ["Legajo", "Nombre", "Fcha ing", "CUIL", "Gremio", "Categ", "Remunerativo", "No Remun", "Retenciones", "Neto"];
+const A = "20123456786", F1 = "27111111117", F2 = "20222222223";
+const CBU = "0110012345678901234567";
+
+describe("FB-362: sueldos fijos", () => {
+  let u = 0, rs = 0, caja = 0;
+  beforeEach(async () => {
+    await limpiar(); u = await adminId();
+    rs = (await prisma.razonSocial.upsert({ where: { nombre: "Campo Fértil SRL" }, update: { activo: true }, create: { nombre: "Campo Fértil SRL" } })).id;
+    caja = (await prisma.cuentaTesoreria.create({ data: { nombre: "Caja", tipo: "CAJA" } })).id;
+  });
+  const importar = async (periodo: string) => {
+    const pv = await prepararImportacionSueldos([ENC, ["1", "PEREZ JUAN", "24-May-16", A, "ETA", "X", "1000", "0", "-100", "900"]], { archivo: `Resumen_CF_${periodo.slice(5)}-${periodo.slice(0, 4)}.xlsx` });
+    const r = await confirmarImportacionSueldos({ razonSocialId: rs, periodo, archivo: pv.archivo, filas: pv.filas }, u);
+    if (!r.ok) throw new Error(r.error);
+    return r.periodoId;
+  };
+
+  it("se agregan al importar, con o sin Plus, van al archivo del banco y se actualizan si cambia el monto", async () => {
+    expect(await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "Gerente Uno", cuil: F1, area: "ADMINISTRACION", sueldoFijo: "2.000.000", cobraPlus: false, cbu: CBU }, u)).toMatchObject({ ok: true });
+    const f2 = await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "Director Dos", cuil: F2, area: "ADMINISTRACION", sueldoFijo: "1500000", cobraPlus: true }, u);
+    if (!f2.ok) throw new Error(f2.error);
+    expect(await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "x", cuil: F2, area: "ADMINISTRACION", sueldoFijo: "1", cobraPlus: true }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/Ya hay/) });
+    const per = await importar("2026-11");
+    let det = (await detallePeriodo(per))!;
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.neto.toString(), f.l.sinRecibo])).toEqual([["PEREZ JUAN", "900", false], ["DIRECTOR DOS", "1500000", true], ["GERENTE UNO", "2000000", true]]);
+    // Plus: el que no cobra Plus no se puede cargar; el otro sí
+    const lin = (n: string) => det.filas.find((f) => f.l.empleado.nombre === n)!.l;
+    expect(await cargarPlus(lin("GERENTE UNO").id, "1000", u)).toMatchObject({ ok: false, error: expect.stringMatching(/no cobra Plus/) });
+    expect((await cargarPlus(lin("DIRECTOR DOS").id, "1000", u)).ok).toBe(true);
+    // Archivo del banco (recibo): va el que tiene CBU
+    det = (await detallePeriodo(per))!;
+    expect(armarArchivoBanco(det.filas, "2026-11", "recibo").renglones.map((r) => [r[0], r[1]])).toEqual([[CBU, "2.000.000,00"]]);
+    // Reimportar no los quita
+    await importar("2026-11");
+    expect((await detallePeriodo(per))!.filas).toHaveLength(3);
+    // Cambia el monto del gerente: con «Actualizar sueldos fijos» toma el nuevo; al director (ya pagado) no se le toca
+    const ger = lin("GERENTE UNO").empleadoId;
+    expect((await pagarSueldos({ fecha: "2026-12-01", cuentaId: String(caja), items: [{ lineaId: lin("DIRECTOR DOS").id, importe: "1000" }] }, u)).ok).toBe(true);
+    expect((await editarEmpleado(ger, { area: "ADMINISTRACION", esChofer: false, activo: true, sueldoFijo: "2200000", cobraPlus: false }, u)).ok).toBe(true);
+    expect((await editarEmpleado(f2.id, { area: "ADMINISTRACION", esChofer: false, activo: true, sueldoFijo: "9", cobraPlus: true }, u)).ok).toBe(true);
+    expect(await actualizarSueldosFijos(per, u)).toEqual({ ok: true, cantidad: 2 });
+    det = (await detallePeriodo(per))!;
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.neto.toString()])).toEqual([["PEREZ JUAN", "900"], ["DIRECTOR DOS", "1500000"], ["GERENTE UNO", "2200000"]]);
+    // Si deja de tener sueldo fijo y no tiene pagos, sale del mes
+    expect((await editarEmpleado(ger, { area: "ADMINISTRACION", esChofer: false, activo: true, sueldoFijo: "", cobraPlus: false }, u)).ok).toBe(true);
+    await actualizarSueldosFijos(per, u);
+    expect((await detallePeriodo(per))!.filas.map((f) => f.l.empleado.nombre)).toEqual(["PEREZ JUAN", "DIRECTOR DOS"]);
+  });
+});

@@ -55,7 +55,7 @@ describe("FB-350: sueldos", () => {
     expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.estado])).toEqual([["PEREZ JUAN", "105000", "PENDIENTE"], ["GOMEZ ANA", "55000", "PENDIENTE"], ["SOSA LUIS", "0", "SOLO_BANCO"]]);
     // A pagar = neto + Plus − adelantos (el chofer no suma)
     const juan = lin("PEREZ JUAN");
-    expect(await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "200000", cuentaId: String(caja) }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/Supera/) });
+    expect(await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "200000", cuentaId: String(caja) }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/supera/i) });
     const ad = await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "5000", cuentaId: String(caja) }, u);
     if (!ad.ok) throw new Error(ad.error);
     det = (await detallePeriodo(r2.periodoId))!;

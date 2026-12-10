@@ -4,14 +4,15 @@ import { prisma } from "@/lib/db";
 import { fecha } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { formatearCuit } from "@/lib/validaciones";
-import { AREAS_SUELDO, nombreGremio } from "@/lib/sueldos/tipos";
+import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio, periodoAnterior, periodoValido } from "@/lib/sueldos/tipos";
+import { pesos } from "@/lib/formato";
 import { PestanasSueldos } from "../Pestanas";
-import { asignarConvenioAccion } from "../acciones";
+import { asignarConvenioAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
 
 export const metadata = { title: "Empleados" };
 
 /** FB-350: empleados de cada empresa (se crean al importar el resumen del contador). */
-export default async function Empleados({ searchParams }: { searchParams: Promise<{ empresa?: string; q?: string; inactivos?: string; ok?: string; error?: string }> }) {
+export default async function Empleados({ searchParams }: { searchParams: Promise<{ empresa?: string; q?: string; inactivos?: string; mes?: string; ok?: string; error?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const sp = await searchParams;
   const empresas = await prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
@@ -22,6 +23,9 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
   });
   const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
   const puede = tienePermiso(u, "sueldos.editar");
+  // FB-361: por defecto, el mes anterior al primero importado (su Plus es la base del cálculo con el %)
+  const primero = await prisma.periodoSueldo.findFirst({ orderBy: { periodo: "asc" }, select: { periodo: true } });
+  const mesPlus = periodoValido(sp.mes) ? sp.mes : primero ? periodoAnterior(primero.periodo) : new Date().toISOString().slice(0, 7);
   const volver = `?${new URLSearchParams(Object.entries({ empresa: sp.empresa ?? "", q: q ?? "", inactivos: sp.inactivos ?? "" }).filter(([, v]) => v)).toString()}`;
   return (
     <>
@@ -29,10 +33,41 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
       <PestanasSueldos activa="empleados" />
       {sp.ok && <Aviso>{sp.ok}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {puede && (
+        <details className="tarjeta mb-4 p-3 text-sm" open={!!sp.mes}>
+          <summary className="cursor-pointer font-medium">Cargar de forma masiva el Plus de un mes y los CBU</summary>
+          <p className="mt-2 text-gray-600">Bajá la planilla (trae a todos los empleados con lo que ya tienen cargado), completá las columnas <b>CBU</b> y <b>Plus</b> y subila. También sirve la base de datos de sueldos (Empresa, Legajo, Nombre, CUIL, Gremio, CBU, «Plus septiembre…»). Las celdas vacías o con «-» no cambian nada. Si trae la columna Gremio, a cada uno se le asigna el convenio del Plus de su gremio (los % se cargan en «Convenios del Plus»). El Plus de un mes que no se importó (por ejemplo septiembre) queda como base y desde el mes siguiente se calcula solo con el %. Lo que no se pueda cargar se saltea y se avisa la fila y el motivo.</p>
+          <form action={cargarPlusCbuAccion} className="mt-2 flex flex-wrap items-end gap-2">
+            <label className="block"><span className="etiqueta">Mes del Plus</span><input type="month" name="mes" defaultValue={mesPlus} required className="input" /></label>
+            <button className="btn-secundario" formAction="/api/sueldos-plus-cbu" formMethod="get" formNoValidate>Bajar planilla de ese mes</button>
+            <label className="block"><span className="etiqueta">Planilla completa</span><input type="file" name="archivo" accept=".xlsx,.csv" required className="input" /></label>
+            <button className="btn-primario">Cargar</button>
+          </form>
+        </details>
+      )}
+      {puede && (
+        <details className="tarjeta mb-4 p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Nuevo empleado con sueldo fijo (sin recibo)</summary>
+          <p className="mt-2 text-gray-600">Para los que cobran un monto fijo mensual que decide el directorio o la gerencia y no vienen en los recibos. Se agregan solos a cada mes que importes de su empresa. A uno que ya existe, el monto fijo se le carga en su ficha.</p>
+          <form action={crearEmpleadoFijoAccion} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block"><span className="etiqueta">Empresa</span><select name="razonSocialId" required className="input" defaultValue=""><option value="">Elegí…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Nombre y apellido</span><input name="nombre" required className="input" /></label>
+            <label className="block"><span className="etiqueta">CUIL</span><input name="cuil" required inputMode="numeric" className="input" /></label>
+            <label className="block"><span className="etiqueta">Legajo (opcional)</span><input name="legajo" className="input" /></label>
+            <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" required className="input" defaultValue="ADMINISTRACION">{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Sueldo fijo mensual</span><input name="sueldoFijo" required inputMode="decimal" className="input" /></label>
+            <label className="block"><span className="etiqueta">CBU (opcional)</span><input name="cbu" inputMode="numeric" placeholder="22 dígitos" className="input" /></label>
+            <label className="block"><span className="etiqueta">Convenio del Plus</span><select name="convenioPlusId" className="input" defaultValue=""><option value="">— Sin convenio —</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cobraPlus" value="1" /> Cobra el Plus del mes</label>
+            <div className="flex items-end lg:col-start-4"><button className="btn-primario w-full">Crear</button></div>
+          </form>
+        </details>
+      )}
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <label className="block"><span className="etiqueta">Empresa</span><select name="empresa" defaultValue={sp.empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Buscar</span><input name="q" defaultValue={q ?? ""} placeholder="Nombre, CUIL o legajo" className="input" /></label>
         <label className="flex items-center gap-1 pb-2 text-sm"><input type="checkbox" name="inactivos" value="1" defaultChecked={!!sp.inactivos} /> Ver inactivos</label>
+        <input type="hidden" name="mes" value={mesPlus} />
         <button className="btn-secundario">Ver</button>
       </form>
       {!emps.length ? <Vacio>No hay empleados. Se cargan al importar el resumen del contador.</Vacio> : (
@@ -47,7 +82,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
             </div>
           )}
           <table className="tabla text-sm">
-            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Convenio del Plus</th><th>CBU</th><th /></tr></thead>
+            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Convenio del Plus</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
             <tbody>{emps.map((e) => (
               <tr key={e.id} className={e.activo ? "" : "text-gray-400"}>
                 {puede && <td>{!e.esChofer && <input type="checkbox" name="emp" value={e.id} aria-label={`Elegir a ${e.nombre}`} />}</td>}
@@ -55,9 +90,10 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
                 <td><Link className="text-marca-700 hover:underline" href={`/sueldos/empleados/${e.id}`}>{e.nombre}</Link></td>
                 <td className="whitespace-nowrap">{formatearCuit(e.cuil)}</td><td className="whitespace-nowrap">{e.fechaIngreso ? fecha(e.fechaIngreso) : "—"}</td>
                 <td>{nombreGremio(e.gremio)}{e.categoria ? ` · ${e.categoria}` : ""}</td>
-                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}</td>
+                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
                 <td>{e.esChofer ? "—" : e.convenioPlus?.nombre ?? <span className="text-amber-700">Sin convenio</span>}</td>
                 <td className="text-xs">{e.cbu ?? "—"}</td>
+                <td className="whitespace-nowrap text-right text-xs">{e.plusBase !== null && e.plusBasePeriodo ? `${pesos(e.plusBase)} (${etiquetaPeriodo(e.plusBasePeriodo)})` : ""}</td>
                 <td>{!e.activo && <Insignia color="red">Inactivo</Insignia>}</td>
               </tr>
             ))}</tbody>

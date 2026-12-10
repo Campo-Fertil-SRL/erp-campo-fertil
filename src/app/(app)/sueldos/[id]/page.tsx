@@ -9,7 +9,7 @@ import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { anularPagoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
+import { actualizarSueldosFijosAccion, anularPagoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
@@ -25,7 +25,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     prisma.pagoSueldo.findMany({ where: { items: { some: { sueldoEmpleado: { periodoId: id } } } }, include: { items: { include: { sueldoEmpleado: { include: { empleado: true } } } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }] }),
   ]);
   const nombresCuenta = Object.fromEntries((await prisma.cuentaTesoreria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
-  const sinPlusAnterior = filas.filter((f) => !f.l.soloBanco && f.l.plusAnterior === null && !f.l.plusManual).length;
+  const sinPlusAnterior = filas.filter((f) => !f.l.soloBanco && f.l.empleado.cobraPlus && f.l.plusAnterior === null && !f.l.plusManual).length;
   const volver = `/sueldos/${id}`;
   // FB-359: archivos para Cresium (lo del recibo y el Plus)
   const banco = (["recibo", "plus"] as const).map((t) => ({ t, ...armarArchivoBanco(filas, per.periodo, t) }));
@@ -69,6 +69,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <button className="btn-secundario">Recalcular el Plus</button>
           <label className="flex items-center gap-1 text-gray-600"><input type="checkbox" name="todos" value="1" /> también los cargados a mano</label>
+          <button className="btn-secundario" formAction={actualizarSueldosFijosAccion.bind(null, id)}>Actualizar sueldos fijos</button>
           <span className="text-xs text-gray-500">Plus del mes = Plus del mes anterior × (1 + % del convenio del mes). Los % se cargan en «Convenios del Plus».</span>
         </form>
       )}
@@ -80,9 +81,9 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
         filas={filas.map((f) => ({
-          id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
+          id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: f.l.sinRecibo ? "Sueldo fijo (sin recibo)" : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), plus: f.l.plus.toString(), plusManual: f.l.plusManual,
-          plusInfo: f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %` : f.l.soloBanco ? "" : "sin mes anterior",
+          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %` : f.l.soloBanco ? "" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}
       />

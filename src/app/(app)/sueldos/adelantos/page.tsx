@@ -5,6 +5,7 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { etiquetaPeriodo, periodoValido } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "../Pestanas";
+import { FormAdelantos } from "./FormAdelantos";
 import { anularAdelantoAccion, crearAdelantoAccion } from "../acciones";
 
 export const metadata = { title: "Adelantos de sueldo" };
@@ -16,7 +17,7 @@ export default async function AdelantosSueldo({ searchParams }: { searchParams: 
   const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const mes = periodoValido(sp.mes) ? sp.mes : undefined;
   const [emps, cuentas, adelantos] = await Promise.all([
-    prisma.empleado.findMany({ where: { activo: true, esChofer: false }, include: { razonSocial: true }, orderBy: [{ razonSocialId: "asc" }, { nombre: "asc" }] }),
+    prisma.empleado.findMany({ where: { activo: true, esChofer: false }, include: { razonSocial: true, sueldos: { select: { neto: true, periodoSueldo: { select: { periodo: true } } } } }, orderBy: [{ razonSocialId: "asc" }, { nombre: "asc" }] }),
     opcionesCuentas(u),
     prisma.adelantoSueldo.findMany({ where: mes ? { periodo: mes } : {}, include: { empleado: { include: { razonSocial: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
   ]);
@@ -28,15 +29,7 @@ export default async function AdelantosSueldo({ searchParams }: { searchParams: 
       {sp.ok && <Aviso>{sp.ok}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       {tienePermiso(u, "sueldos.crear") && (
-        <form action={crearAdelantoAccion} className="tarjeta mb-5 grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
-          <label className="block lg:col-span-2"><span className="etiqueta">Empleado</span><select name="empleadoId" required className="input" defaultValue=""><option value="">Elegí…</option>{emps.map((e) => <option key={e.id} value={e.id}>{e.nombre} ({e.razonSocial.nombre})</option>)}</select></label>
-          <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
-          <label className="block"><span className="etiqueta">Se descuenta del sueldo de</span><input type="month" name="periodo" defaultValue={hoy.slice(0, 7)} required className="input" /></label>
-          <label className="block"><span className="etiqueta">Importe</span><input name="importe" required inputMode="decimal" className="input" /></label>
-          <label className="block"><span className="etiqueta">Desde (caja o banco)</span><select name="cuentaId" required className="input" defaultValue=""><option value="">Elegí…</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
-          <label className="block lg:col-span-5"><span className="etiqueta">Concepto (opcional)</span><input name="concepto" className="input" placeholder="Ej. vale" /></label>
-          <div className="flex items-end"><button className="btn-primario w-full">Registrar adelanto</button></div>
-        </form>
+        <FormAdelantos accion={crearAdelantoAccion} hoy={hoy} cuentas={cuentas} empleados={emps.map((e) => ({ id: e.id, nombre: e.nombre, legajo: e.legajo ?? "", empresaId: e.razonSocialId, empresa: e.razonSocial.nombre, recibos: e.sueldos.map((x) => ({ periodo: x.periodoSueldo.periodo, neto: Number(x.neto) })).sort((a, b) => b.periodo.localeCompare(a.periodo)) }))} />
       )}
       <form className="mb-3 flex items-end gap-2"><label className="block"><span className="etiqueta">Mes del sueldo</span><input type="month" name="mes" defaultValue={mes ?? ""} className="input" /></label><button className="btn-secundario">Ver</button></form>
       {!adelantos.length ? <Vacio>No hay adelantos{mes ? " de ese mes" : ""}.</Vacio> : (

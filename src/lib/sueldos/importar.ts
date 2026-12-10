@@ -9,7 +9,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { cuitValido, normalizarCuit, parsearNumero } from "../validaciones";
 import { areaPorGremio, esGremioChofer, gremioPorCategoria, periodoValido } from "./tipos";
-import { calcularPlusLineas, generarCargasChoferes } from "./sueldos";
+import { agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes } from "./sueldos";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
 
@@ -272,7 +272,7 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
           : await tx.empleado.create({ data: { ...datos, razonSocialId: rs.id, cuil, area: areaPorGremio(gremio), esChofer: esGremioChofer(gremio), banco: f.banco?.slice(0, 60) || null } });
         if (!ya) nuevos++;
         ids.push(emp.id);
-        const montos = { gremio, categoria: f.categoria || null, remunerativo: f.remunerativo, noRemunerativo: f.noRemunerativo, retenciones: f.retenciones, neto: f.neto, contribuciones: f.contribuciones, costoEmpleador: f.costoEmpleador, soloBanco: emp.esChofer };
+        const montos = { sinRecibo: false, gremio, categoria: f.categoria || null, remunerativo: f.remunerativo, noRemunerativo: f.noRemunerativo, retenciones: f.retenciones, neto: f.neto, contribuciones: f.contribuciones, costoEmpleador: f.costoEmpleador, soloBanco: emp.esChofer };
         const linea = await tx.sueldoEmpleado.findUnique({ where: { periodoId_empleadoId: { periodoId: per.id, empleadoId: emp.id } } });
         if (linea) {
           // Del Excel no vienen las contribuciones: si ya estaban (de los recibos) se mantienen
@@ -280,6 +280,8 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
           actualizados++;
         } else await tx.sueldoEmpleado.create({ data: { ...montos, periodoId: per.id, empleadoId: emp.id } });
       }
+      // FB-362: los sueldos fijos (sin recibo) de la empresa se agregan solos con el monto de la ficha
+      ids.push(...(await agregarSueldosFijos(tx, per.id, ids)));
       // Los que ya no vienen en el archivo (los que tienen pagos, aunque estén anulados, no se quitan: quedan en el historial)
       const sobran = await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id, empleadoId: { notIn: ids } }, include: { empleado: true, pagos: { include: { pago: true } } } });
       const conPago = sobran.filter((l) => l.pagos.some((p) => !p.pago.anulado));

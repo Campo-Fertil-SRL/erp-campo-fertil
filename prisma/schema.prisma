@@ -2936,26 +2936,32 @@ model MovimientoAcopio {
 
 /// Empleado de una empresa (razón social). El mismo CUIL puede estar en las dos empresas.
 model Empleado {
-  id             Int           @id @default(autoincrement())
-  razonSocialId  Int           @map("razon_social_id")
-  razonSocial    RazonSocial   @relation(fields: [razonSocialId], references: [id])
-  legajo         String?
-  nombre         String
-  cuil           String
-  fechaIngreso   DateTime?     @map("fecha_ingreso") @db.Date
-  gremio         String? // convenio: ETA, COM, TRA, ACOP, EXC…
-  categoria      String?
-  area           String // CAMPO | PLANTA | TRANSPORTE | TALLER | ADMINISTRACION | OTRO
-  esChofer       Boolean       @default(false) @map("es_chofer") // banco + cargas sociales a los camiones (no se paga acá)
+  id              Int           @id @default(autoincrement())
+  razonSocialId   Int           @map("razon_social_id")
+  razonSocial     RazonSocial   @relation(fields: [razonSocialId], references: [id])
+  legajo          String?
+  nombre          String
+  cuil            String
+  fechaIngreso    DateTime?     @map("fecha_ingreso") @db.Date
+  gremio          String? // convenio: ETA, COM, TRA, ACOP, EXC…
+  categoria       String?
+  area            String // CAMPO | PLANTA | TRANSPORTE | TALLER | ADMINISTRACION | OTRO
+  esChofer        Boolean       @default(false) @map("es_chofer") // banco + cargas sociales a los camiones (no se paga acá)
   /// Convenio cuyo % mensual actualiza el Plus de este empleado (se elige en la ficha; no cambia)
-  convenioPlusId Int?          @map("convenio_plus_id")
-  convenioPlus   ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
-  banco          String?
-  cbu            String?
-  observaciones  String?
-  activo         Boolean       @default(true)
-  creadoEn       DateTime      @default(now()) @map("creado_en")
-  actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
+  convenioPlusId  Int?          @map("convenio_plus_id")
+  convenioPlus    ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  banco           String?
+  cbu             String?
+  /// FB-361: Plus de un mes que no se importó (ej. septiembre), base para calcular el del mes siguiente con el %
+  plusBase        Decimal?      @map("plus_base") @db.Decimal(14, 2)
+  plusBasePeriodo String?       @map("plus_base_periodo") // AAAA-MM
+  /// FB-362: sueldo sin recibo: monto fijo mensual (lo decide el directorio / la gerencia); se agrega solo a cada mes importado
+  sueldoFijo      Decimal?      @map("sueldo_fijo") @db.Decimal(14, 2)
+  cobraPlus       Boolean       @default(true) @map("cobra_plus")
+  observaciones   String?
+  activo          Boolean       @default(true)
+  creadoEn        DateTime      @default(now()) @map("creado_en")
+  actualizadoEn   DateTime      @updatedAt @map("actualizado_en")
 
   sueldos   SueldoEmpleado[]
   adelantos AdelantoSueldo[]
@@ -3028,6 +3034,7 @@ model SueldoEmpleado {
   porcentajePlus Decimal?      @map("porcentaje_plus") @db.Decimal(7, 3)
   plusManual     Boolean       @default(false) @map("plus_manual")
   soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
+  sinRecibo      Boolean       @default(false) @map("sin_recibo") // FB-362: sueldo fijo (no viene en los recibos)
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
 
