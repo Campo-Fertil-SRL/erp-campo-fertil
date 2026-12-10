@@ -17,12 +17,14 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
  * 0 %). Sin mes anterior queda en 0 (se carga a mano).
  */
 export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
-  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true } } } } } });
+  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true } } } } } });
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo) } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
     if (l.plusManual && !forzar) continue;
-    const previa = ant?.lineas.find((x) => x.empleadoId === l.empleadoId);
+    // FB-361: sin el mes anterior importado, el Plus base cargado para ese mes en la ficha
+    const base = l.empleado.plusBasePeriodo === periodoAnterior(per.periodo) && l.empleado.plusBase !== null ? { plus: l.empleado.plusBase } : undefined;
+    const previa = ant?.lineas.find((x) => x.empleadoId === l.empleadoId) ?? base;
     if (!previa) { if (!l.plusManual) await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plusAnterior: null, porcentajePlus: null } }); continue; }
     const pct = pcts.find((p) => p.convenioId === l.empleado.convenioPlusId)?.porcentaje ?? new Decimal(0);
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(previa.plus.toString(), pct.toString()).toString(), plusAnterior: previa.plus, porcentajePlus: pct, plusManual: false } });

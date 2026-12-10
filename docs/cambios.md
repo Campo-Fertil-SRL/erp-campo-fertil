@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.83.3 — Plus de un mes y CBU de forma masiva (2026-12-10)
+- **Plus y CBU masivos** (FB-361): en Sueldos → Empleados, «Cargar de forma masiva el Plus de un mes y los CBU»: se elige el mes (por defecto, el anterior al primero importado, ej. septiembre), se baja la planilla con todos los empleados y lo que ya tienen cargado, se completan las columnas **CBU** y **Plus** y se sube. Las celdas vacías no cambian nada; si alguna fila está mal (CBU sin 22 dígitos o guardado como número, empleado que no existe, Plus a un chofer) no se carga nada y se avisa la fila. El Plus de un mes que **no se importó** queda como **Plus base** en la ficha (se ve en la lista de empleados) y el mes siguiente lo usa para calcular el Plus con el % del convenio; si el mes siguiente ya estaba importado, se recalcula solo. Si el mes del Plus sí está importado, el Plus va a ese mes (como cargado a mano).
+- Incluye una migración chica (dos columnas nuevas en empleados, no borra nada): **hacer backup antes de actualizar** (la actualización del servidor lo hace sola).
+
 ## v0.83.2 — Adelantos de sueldo de varios empleados a la vez (2026-12-10)
 - **Adelantos masivos** (FB-360): en Sueldos → Adelantos se cargan **varios empleados de una vez**: fecha, mes del sueldo, caja o banco y concepto una sola vez, y un importe por empleado (se puede filtrar por empresa y buscar). Dos atajos para la lista: **mismo importe a todos**, o **un % del neto del recibo** (del mes elegido o, si todavía no está importado, del último recibo; se ve el neto al lado de cada uno). Los empleados sin importe no se registran; si alguno no se puede (por ejemplo, supera lo que falta pagar), no se registra ninguno y se avisa cuál. Cada adelanto queda con su movimiento de caja y se anula por separado, como antes.
 
