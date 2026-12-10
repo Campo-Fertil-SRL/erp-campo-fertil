@@ -7,7 +7,7 @@ import { formatearCuit } from "@/lib/validaciones";
 import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio, periodoAnterior, periodoValido } from "@/lib/sueldos/tipos";
 import { pesos } from "@/lib/formato";
 import { PestanasSueldos } from "../Pestanas";
-import { asignarConvenioAccion, cargarPlusCbuAccion } from "../acciones";
+import { asignarConvenioAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
 
 export const metadata = { title: "Empleados" };
 
@@ -45,6 +45,24 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
           </form>
         </details>
       )}
+      {puede && (
+        <details className="tarjeta mb-4 p-3 text-sm">
+          <summary className="cursor-pointer font-medium">Nuevo empleado con sueldo fijo (sin recibo)</summary>
+          <p className="mt-2 text-gray-600">Para los que cobran un monto fijo mensual que decide el directorio o la gerencia y no vienen en los recibos. Se agregan solos a cada mes que importes de su empresa. A uno que ya existe, el monto fijo se le carga en su ficha.</p>
+          <form action={crearEmpleadoFijoAccion} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block"><span className="etiqueta">Empresa</span><select name="razonSocialId" required className="input" defaultValue=""><option value="">Elegí…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Nombre y apellido</span><input name="nombre" required className="input" /></label>
+            <label className="block"><span className="etiqueta">CUIL</span><input name="cuil" required inputMode="numeric" className="input" /></label>
+            <label className="block"><span className="etiqueta">Legajo (opcional)</span><input name="legajo" className="input" /></label>
+            <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" required className="input" defaultValue="ADMINISTRACION">{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Sueldo fijo mensual</span><input name="sueldoFijo" required inputMode="decimal" className="input" /></label>
+            <label className="block"><span className="etiqueta">CBU (opcional)</span><input name="cbu" inputMode="numeric" placeholder="22 dígitos" className="input" /></label>
+            <label className="block"><span className="etiqueta">Convenio del Plus</span><select name="convenioPlusId" className="input" defaultValue=""><option value="">— Sin convenio —</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cobraPlus" value="1" /> Cobra el Plus del mes</label>
+            <div className="flex items-end lg:col-start-4"><button className="btn-primario w-full">Crear</button></div>
+          </form>
+        </details>
+      )}
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <label className="block"><span className="etiqueta">Empresa</span><select name="empresa" defaultValue={sp.empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Buscar</span><input name="q" defaultValue={q ?? ""} placeholder="Nombre, CUIL o legajo" className="input" /></label>
@@ -72,7 +90,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
                 <td><Link className="text-marca-700 hover:underline" href={`/sueldos/empleados/${e.id}`}>{e.nombre}</Link></td>
                 <td className="whitespace-nowrap">{formatearCuit(e.cuil)}</td><td className="whitespace-nowrap">{e.fechaIngreso ? fecha(e.fechaIngreso) : "—"}</td>
                 <td>{nombreGremio(e.gremio)}{e.categoria ? ` · ${e.categoria}` : ""}</td>
-                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}</td>
+                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
                 <td>{e.esChofer ? "—" : e.convenioPlus?.nombre ?? <span className="text-amber-700">Sin convenio</span>}</td>
                 <td className="text-xs">{e.cbu ?? "—"}</td>
                 <td className="whitespace-nowrap text-right text-xs">{e.plusBase !== null && e.plusBasePeriodo ? `${pesos(e.plusBase)} (${etiquetaPeriodo(e.plusBasePeriodo)})` : ""}</td>

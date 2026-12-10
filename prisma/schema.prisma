@@ -2955,6 +2955,9 @@ model Empleado {
   /// FB-361: Plus de un mes que no se importó (ej. septiembre), base para calcular el del mes siguiente con el %
   plusBase        Decimal?      @map("plus_base") @db.Decimal(14, 2)
   plusBasePeriodo String?       @map("plus_base_periodo") // AAAA-MM
+  /// FB-362: sueldo sin recibo: monto fijo mensual (lo decide el directorio / la gerencia); se agrega solo a cada mes importado
+  sueldoFijo      Decimal?      @map("sueldo_fijo") @db.Decimal(14, 2)
+  cobraPlus       Boolean       @default(true) @map("cobra_plus")
   observaciones   String?
   activo          Boolean       @default(true)
   creadoEn        DateTime      @default(now()) @map("creado_en")
@@ -3031,6 +3034,7 @@ model SueldoEmpleado {
   porcentajePlus Decimal?      @map("porcentaje_plus") @db.Decimal(7, 3)
   plusManual     Boolean       @default(false) @map("plus_manual")
   soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
+  sinRecibo      Boolean       @default(false) @map("sin_recibo") // FB-362: sueldo fijo (no viene en los recibos)
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")
 

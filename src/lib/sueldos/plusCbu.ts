@@ -17,7 +17,7 @@ export async function planillaPlusCbu(periodo: string) {
   const emps = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: true, sueldos: { where: { periodoSueldo: { periodo } }, select: { plus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }] });
   const filas = emps.map((e) => {
     const plus = e.sueldos[0]?.plus ?? (e.plusBasePeriodo === periodo ? e.plusBase : null);
-    return [e.razonSocial.nombre, e.legajo ?? "", e.cuil, e.nombre, e.cbu ?? "", e.esChofer ? "" : plus !== null && plus !== undefined ? Number(plus) : ""];
+    return [e.razonSocial.nombre, e.legajo ?? "", e.cuil, e.nombre, e.cbu ?? "", e.esChofer || !e.cobraPlus ? "" : plus !== null && plus !== undefined ? Number(plus) : ""];
   });
   return crearXlsx([{ nombre: `Plus ${etiquetaPeriodo(periodo)} y CBU`, filas: [COLUMNAS_PLUS_CBU, ...filas], titulos: true, anchos: [26, 9, 15, 32, 26, 14] }]);
 }
@@ -56,6 +56,7 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
       const v = typeof f[cPlus] === "number" ? String(f[cPlus]) : numero(txt(cPlus));
       if (v === null || !Number.isFinite(Number(v)) || d(v).lt(0) || d(v).decimalPlaces() > 2) { errores.push(`Fila ${n} (${e.nombre}): Plus inválido`); return; }
       if (e.esChofer) { errores.push(`Fila ${n} (${e.nombre}): es chofer, no tiene Plus`); return; }
+      if (!e.cobraPlus) { errores.push(`Fila ${n} (${e.nombre}): no cobra Plus (se cambia en su ficha)`); return; }
       c.plus = d(v).toString();
     }
     if (cambios.some((x) => x.id === e.id)) { errores.push(`Fila ${n} (${e.nombre}): está repetido`); return; }

@@ -21,13 +21,15 @@ export default async function Empleado({ params, searchParams }: { params: Promi
   const puede = tienePermiso(u, "sueldos.editar");
   return (
     <>
-      <Encabezado titulo={e.nombre} subtitulo={`${e.razonSocial.nombre} · legajo ${e.legajo ?? "—"} · CUIL ${formatearCuit(e.cuil)} · ${nombreGremio(e.gremio)}${e.categoria ? ` · ${e.categoria}` : ""}${e.fechaIngreso ? ` · ingreso ${fecha(e.fechaIngreso)}` : ""}`} volver="/sueldos/empleados" />
+      <Encabezado titulo={e.nombre} subtitulo={`${e.sueldoFijo ? "Sueldo fijo (sin recibo) · " : ""}${e.razonSocial.nombre} · legajo ${e.legajo ?? "—"} · CUIL ${formatearCuit(e.cuil)} · ${nombreGremio(e.gremio)}${e.categoria ? ` · ${e.categoria}` : ""}${e.fechaIngreso ? ` · ingreso ${fecha(e.fechaIngreso)}` : ""}`} volver="/sueldos/empleados" />
       <PestanasSueldos activa="empleados" />
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <form action={editarEmpleadoAccion.bind(null, id)} className="tarjeta grid max-w-3xl gap-4 p-4 sm:grid-cols-2">
         <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" defaultValue={e.area} className="input" disabled={!puede}>{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="esChofer" value="1" defaultChecked={e.esChofer} disabled={!puede} /> Es chofer: no se paga acá (va con su liquidación); sus cargas sociales del recibo van a los camiones que manejó</label>
         <label className="block"><span className="etiqueta">Convenio del Plus</span><select name="convenioPlusId" defaultValue={e.convenioPlusId ?? ""} className="input" disabled={!puede}><option value="">— Sin convenio (el Plus no se actualiza) —</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select><span className="mt-1 block text-xs text-gray-500">Su % de cada mes actualiza el Plus. Se crean en «Convenios del Plus».</span></label>
+        <label className="block"><span className="etiqueta">Sueldo fijo mensual (sin recibo)</span><input name="sueldoFijo" defaultValue={e.sueldoFijo ? String(e.sueldoFijo).replace(".", ",") : ""} inputMode="decimal" className="input" disabled={!puede || e.esChofer} placeholder="Vacío = cobra por recibo" /><span className="mt-1 block text-xs text-gray-500">Lo decide el directorio / la gerencia. Se agrega solo a cada mes que se importe de su empresa; al cambiarlo, rige desde los meses que todavía no tienen pagos.</span></label>
+        <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="cobraPlus" value="1" defaultChecked={e.cobraPlus} disabled={!puede} /> Cobra el Plus del mes</label>
         <label className="block"><span className="etiqueta">Gremio</span><input name="gremio" defaultValue={e.gremio ?? ""} className="input" disabled={!puede} placeholder="ETA, COM, ACOP, TRA…" /><span className="mt-1 block text-xs text-gray-500">Del resumen del contador o deducido de la categoría del recibo.</span></label>
         <label className="block"><span className="etiqueta">Banco</span><input name="banco" defaultValue={e.banco ?? ""} className="input" disabled={!puede} /></label>
         <label className="block"><span className="etiqueta">CBU</span><input name="cbu" defaultValue={e.cbu ?? ""} className="input" inputMode="numeric" placeholder="22 dígitos" disabled={!puede} /></label>
@@ -40,7 +42,7 @@ export default async function Empleado({ params, searchParams }: { params: Promi
         {!e.sueldos.length ? <p className="text-sm text-gray-500">Sin sueldos importados.</p> : (
           <table className="tabla text-sm"><thead><tr><th>Mes</th><th className="text-right">Remunerativo</th><th className="text-right">No remun.</th><th className="text-right">Neto</th><th className="text-right">Plus</th></tr></thead>
             <tbody>{e.sueldos.map((s) => (
-              <tr key={s.id}><td><Link className="text-marca-700 hover:underline" href={`/sueldos/${s.periodoId}`}>{etiquetaPeriodo(s.periodoSueldo.periodo)}</Link></td><td className="text-right">{pesos(s.remunerativo)}</td><td className="text-right">{pesos(s.noRemunerativo)}</td><td className="text-right">{pesos(s.neto)}</td><td className="text-right">{pesos(s.plus)}</td></tr>
+              <tr key={s.id}><td><Link className="text-marca-700 hover:underline" href={`/sueldos/${s.periodoId}`}>{etiquetaPeriodo(s.periodoSueldo.periodo)}</Link></td><td className="text-right">{pesos(s.remunerativo)}</td><td className="text-right">{pesos(s.noRemunerativo)}</td><td className="text-right">{pesos(s.neto)}{s.sinRecibo && <span className="block text-xs text-gray-500">fijo</span>}</td><td className="text-right">{pesos(s.plus)}</td></tr>
             ))}</tbody></table>
         )}
       </section>
