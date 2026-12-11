@@ -65,6 +65,28 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, puedePagar, puedePlu
               </tr>
             );
           })}</tbody>
+          {/* FB-368: totales de cada columna (los choferes, que van por su liquidación, en un renglón aparte) */}
+          <tfoot className="border-t-2 border-gray-300 font-semibold">
+            {(() => {
+              const sum = (fs: FilaTabla[], k: "neto" | "plus" | "adelantos" | "aPagar" | "pagado" | "saldo") => fs.reduce((a, f) => a + n(f[k]), 0);
+              const p = filas.filter((f) => !f.soloBanco), ch = filas.filter((f) => f.soloBanco);
+              return (<>
+                <tr>
+                  {puedePagar && <td />}<td colSpan={2}>Total ({p.length} empleados)</td>
+                  <td className="whitespace-nowrap text-right">{$(sum(p, "neto"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "plus"))}</td>
+                  <td className="whitespace-nowrap text-right">{sum(p, "adelantos") ? `− ${$(sum(p, "adelantos"))}` : "—"}</td>
+                  <td className="whitespace-nowrap text-right">{$(sum(p, "aPagar"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "pagado"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "saldo"))}</td>
+                  <td />{puedePagar && <td className="whitespace-nowrap text-right">{total ? $(total) : ""}</td>}
+                </tr>
+                {ch.length > 0 && (
+                  <tr className="font-normal text-gray-500">
+                    {puedePagar && <td />}<td colSpan={2}>Choferes ({ch.length}, van por su liquidación)</td>
+                    <td className="whitespace-nowrap text-right">{$(sum(ch, "neto"))}</td><td colSpan={puedePagar ? 7 : 6} />
+                  </tr>
+                )}
+              </>);
+            })()}
+          </tfoot>
         </table>
       </div>
     </div>

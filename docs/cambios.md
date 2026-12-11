@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido (2026-12-11)
+## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos (2026-12-11)
+- **Totales en la tabla de sueldos del mes** (FB-368): al pie de la tabla, el total de cada columna (Neto, Plus, Adelantos, A pagar, Pagado, Falta y lo que se está por pagar); los choferes, que van por su liquidación, en un renglón aparte con su neto.
 - **Servicio de tercero: valor por ha opcional y sugerido** (FB-367): en la labor hecha por un contratista, el **valor por ha ya no es obligatorio**: si no se tiene, se guarda igual (el servicio queda «pendiente») y se carga después con «Modificar». Al elegir el contratista se propone el **último valor por ha que se le cargó** (para ese tipo de labor, o si no el último en general) con su moneda; se puede cambiar.
 - **Labor de varios campos / lotes como una sola** (FB-366): la labor cargada con «Repartir en varios campos / lotes» se ve como **una sola** en la lista (con los lotes, el total de ha y de costo) y en su pantalla (con el detalle de cada campo / lote). **Modificar** la corrige entera de una vez (se pueden cambiar cantidades, hectáreas, agregar o quitar lotes) y **Anular** anula la labor entera. El costo sigue yendo a cada campo / lote en proporción a sus hectáreas, como antes.
 - **Labores: todas las campañas** (FB-365): la lista de labores muestra por defecto las de **todas las campañas** (con la columna Campaña); en el filtro se elige una campaña para ver solo esa.
