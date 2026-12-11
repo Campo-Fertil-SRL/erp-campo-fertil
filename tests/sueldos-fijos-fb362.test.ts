@@ -56,3 +56,25 @@ describe("FB-362: sueldos fijos", () => {
     expect((await detallePeriodo(per))!.filas.map((f) => f.l.empleado.nombre)).toEqual(["PEREZ JUAN", "DIRECTOR DOS"]);
   });
 });
+
+describe("FB-376/377: centro de costo y empleados que cobran solo el Plus (L2)", () => {
+  it("el de solo Plus se agrega al mes con neto 0 y su Plus; centro de costo por empleado", async () => {
+    const { asignarCentroCosto } = await import("@/lib/sueldos/sueldos");
+    await limpiar();
+    const u = await adminId();
+    const rs = (await prisma.razonSocial.upsert({ where: { nombre: "Campo Fértil SRL" }, update: { activo: true }, create: { nombre: "Campo Fértil SRL" } })).id;
+    await prisma.centroCosto.upsert({ where: { codigo: "ADM367" }, update: { activo: true }, create: { codigo: "ADM367", nombre: "Administración", area: "ADMINISTRACION" } });
+    expect(await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "Solo Plus", cuil: F1, area: "CAMPO", sueldoFijo: "", cobraPlus: false, soloPlus: true, centroCosto: "ADM367" }, u)).toMatchObject({ ok: true });
+    const e = await prisma.empleado.findFirstOrThrow({ where: { cuil: F1 } });
+    expect([e.soloPlus, e.cobraPlus, e.sueldoFijo, e.centroCosto]).toEqual([true, true, null, "ADM367"]);
+    await prisma.empleado.update({ where: { id: e.id }, data: { plusBase: 50000, plusBasePeriodo: "2026-10" } });
+    const pv = await prepararImportacionSueldos([ENC, ["1", "PEREZ JUAN", "24-May-16", A, "ETA", "X", "1000", "0", "-100", "900"]], { archivo: "Resumen_CF_11-2026.xlsx" });
+    const r = await confirmarImportacionSueldos({ razonSocialId: rs, periodo: "2026-11", archivo: pv.archivo, filas: pv.filas }, u);
+    if (!r.ok) throw new Error(r.error);
+    const f = (await detallePeriodo(r.periodoId))!.filas.find((x) => x.l.empleadoId === e.id)!;
+    expect([f.l.neto.toString(), f.l.plus.toString(), f.l.sinRecibo, f.aPagar.toString()]).toEqual(["0", "50000", true, "50000"]);
+    expect((await asignarCentroCosto([e.id], null, u)).ok).toBe(true);
+    expect(await asignarCentroCosto([e.id], "NOEXISTE", u)).toMatchObject({ ok: false });
+    expect((await prisma.empleado.findUniqueOrThrow({ where: { id: e.id } })).centroCosto).toBeNull();
+  });
+});

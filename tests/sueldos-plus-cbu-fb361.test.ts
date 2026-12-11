@@ -25,7 +25,7 @@ describe("FB-361: Plus base y CBU masivos", () => {
     const conv = await prisma.convenioPlus.findFirstOrThrow();
     await prisma.empleado.updateMany({ where: { esChofer: false }, data: { convenioPlusId: conv.id } });
     await guardarPorcentajes("2026-10", { [conv.id]: "5" }, u);
-    const r = await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["Campo Fértil SRL", "P", A, "PEREZ JUAN", CBU1, 100000], ["CF", "G", B, "GOMEZ ANA", "", "50.000,50"], ["", "S", C, "SOSA LUIS", CBU2, ""]], "2026-09", u);
+    const r = await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["Campo Fértil SRL", "P", A, "PEREZ JUAN", "", CBU1, 100000], ["CF", "G", B, "GOMEZ ANA", "", "", "50.000,50"], ["", "S", C, "SOSA LUIS", "", CBU2, ""]], "2026-09", u);
     expect(r).toMatchObject({ ok: true, plus: 2, cbu: 2, recalculados: 0, omitidas: [] });
     const emps = await prisma.empleado.findMany({ orderBy: { cuil: "asc" } });
     expect(emps.map((e) => [e.nombre, e.cbu, e.plusBase?.toString() ?? null, e.plusBasePeriodo])).toEqual([
@@ -39,16 +39,16 @@ describe("FB-361: Plus base y CBU masivos", () => {
     const det = (await detallePeriodo(imp.periodoId))!;
     expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["PEREZ JUAN", "105000", "100000"], ["GOMEZ ANA", "52500.53", "50000.5"]]);
     // Cambiar la base de septiembre después recalcula octubre
-    expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "200000"]], "2026-09", u)).toMatchObject({ ok: true, plus: 1, cbu: 0, recalculados: 1 });
+    expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "200000"]], "2026-09", u)).toMatchObject({ ok: true, plus: 1, cbu: 0, recalculados: 1 });
     expect((await detallePeriodo(imp.periodoId))!.filas[0].l.plus.toString()).toBe("210000");
     // Si el mes ya está importado, el Plus va a su línea (como cargado a mano)
-    expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "111111"]], "2026-10", u)).toMatchObject({ ok: true, plus: 1 });
+    expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "111111"]], "2026-10", u)).toMatchObject({ ok: true, plus: 1 });
     const l = (await detallePeriodo(imp.periodoId))!.filas[0].l;
     expect([l.plus.toString(), l.plusManual]).toEqual(["111111", true]);
   });
 
   it("saltea las filas que no se pueden cargar y carga el resto", async () => {
-    const r = await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", CBU1, "100"], ["CF", "G", B, "", 2.85059094009004e21, ""], ["CF", "S", C, "", "", "10"], ["CF", "X", "20333333334", "NADIE", "", "1"], ["CF", "G", B, "", "123", "REVISAR"], ["OTRA SA", "", A, "", "", "5"]], "2026-09", u);
+    const r = await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", CBU1, "100"], ["CF", "G", B, "", "", 2.85059094009004e21, ""], ["CF", "S", C, "", "", "", "10"], ["CF", "X", "20333333334", "NADIE", "", "", "1"], ["CF", "G", B, "", "", "123", "REVISAR"], ["OTRA SA", "", A, "", "", "", "5"]], "2026-09", u);
     if (!r.ok) throw new Error(r.error);
     expect([r.plus, r.cbu]).toEqual([1, 1]);
     const t = r.omitidas.join(" | ");
@@ -61,24 +61,30 @@ describe("FB-361: Plus base y CBU masivos", () => {
     expect(await prisma.empleado.count({ where: { OR: [{ cbu: { not: null } }, { plusBase: { not: null } }] } })).toBe(1);
   });
 
-  it("acepta la base de datos de sueldos: busca sin CUIL por nombre y asigna el convenio según el gremio", async () => {
+  it("acepta la base de datos de sueldos: busca sin CUIL por nombre y asigna el sector (crea los que faltan)", async () => {
     await prisma.empleado.update({ where: { razonSocialId_cuil: { razonSocialId: rs, cuil: B } }, data: { cuil: "27999999990" } });
     const enc = ["Empresa", "Legajo", "Nombre", "Fcha ing", "CUIL", "Gremio", "Categ", "CBU", "SECTOR", "PLUS SEPTIEMBRE DE 2026"];
     const r = await cargarPlusCbu([enc,
       ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "PEGR", CBU1, "CAMPO", 791247.91],
       ["CAMPO FERTIL", null, "GOMEZ ANA", "", null, "COM", null, CBU2, "ADM", 2216717.35],
-      ["CAMPO FERTIL", 9, "SOSA LUIS", "", Number(C), "TRA", "CHOFE", null, "CHOFER", "-"],
+      ["CAMPO FERTIL", 9, "SOSA LUIS", "", Number(C), "TRA", "CHOFE", null, "REVISAR", "-"],
     ], "2026-09", u);
     if (!r.ok) throw new Error(r.error);
-    expect([r.plus, r.cbu, r.convenios, r.omitidas]).toEqual([2, 2, 2, []]);
-    const emps = await prisma.empleado.findMany({ include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
-    expect(emps.map((e) => [e.nombre, e.cbu, e.plusBase?.toString() ?? null, e.convenioPlus?.nombre ?? null])).toEqual([
-      ["GOMEZ ANA", CBU2, "2216717.35", "COM"], ["PEREZ JUAN", CBU1, "791247.91", "ETA"], ["SOSA LUIS", null, null, null],
+    expect([r.plus, r.cbu, r.sectores, r.convenios]).toEqual([2, 2, 2, 0]);
+    expect(r.omitidas).toEqual([expect.stringMatching(/Fila 4 \(SOSA LUIS\): el sector dice «REVISAR»/)]);
+    const emps = await prisma.empleado.findMany({ include: { sector: true }, orderBy: { nombre: "asc" } });
+    expect(emps.map((e) => [e.nombre, e.cbu, e.plusBase?.toString() ?? null, e.sector?.nombre ?? null, e.area])).toEqual([
+      ["GOMEZ ANA", CBU2, "2216717.35", "ADM", "ADMINISTRACION"], ["PEREZ JUAN", CBU1, "791247.91", "CAMPO", "CAMPO"], ["SOSA LUIS", null, null, null, "CAMPO"],
     ]);
-    // Otra vez: no cambia nada ni duplica convenios
-    const r2 = await cargarPlusCbu([enc, ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "", CBU1, "", 791247.91]], "2026-09", u);
-    expect(r2).toMatchObject({ ok: true, cbu: 0, convenios: 0 });
-    expect(await prisma.convenioPlus.count()).toBe(2);
+    // Otra vez: no cambia nada ni duplica sectores
+    const r2 = await cargarPlusCbu([enc, ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "", CBU1, "Campo", 791247.91]], "2026-09", u);
+    expect(r2).toMatchObject({ ok: true, cbu: 0, sectores: 0 });
+    expect(await prisma.sectorSueldo.count()).toBe(2);
+  });
+
+  it("sin columna Sector (planilla vieja), el gremio sigue definiendo el convenio", async () => {
+    const r = await cargarPlusCbu([["Empresa", "Nombre", "CUIL", "Gremio", "CBU"], ["CF", "PEREZ JUAN", A, "ETA", CBU1]], "2026-09", u);
+    expect(r).toMatchObject({ ok: true, convenios: 1 });
   });
 
   it("la planilla trae a los empleados con el CBU como texto", async () => {
@@ -87,6 +93,6 @@ describe("FB-361: Plus base y CBU masivos", () => {
     const datos = hojas[0].data;
     expect(datos[0]).toEqual(COLUMNAS_PLUS_CBU);
     const juan = datos.find((f) => f[2] === A)!;
-    expect([juan[4], juan[5]]).toEqual([CBU1, 7000]);
+    expect([juan[5], juan[6]]).toEqual([CBU1, 7000]);
   });
 });

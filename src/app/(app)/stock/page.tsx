@@ -6,10 +6,9 @@ import { prisma } from "@/lib/db";
 import { fecha, num, pesos, diasHasta } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormIngreso } from "./Formularios";
+import { TablaMovimientosStock, TIPO_MOV_STOCK as TIPO, INCLUIR_MOV_STOCK } from "./TablaMovimientos";
 import { pedidoPendientePorArticulo } from "@/lib/compras/ordenes";
 import { lotesPorArticulo } from "@/lib/agro/stock";
-import { TIPOS_ENTREGA } from "@/lib/agro/tiposEntrega";
-import { numeroOrden } from "@/lib/compras/calculos";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
@@ -22,7 +21,6 @@ const COLUMNAS: ColumnaTV[] = [
   { clave: "alerta", titulo: "Alerta" },
 ];
 const TIPO_ARTICULO: Record<string, string> = { INSUMO_AGRO: "Insumo", REPUESTO: "Repuesto", CUBIERTA: "Cubierta", COMBUSTIBLE: "Combustible", OTRO: "Otro" };
-const TIPO: Record<string, string> = { INGRESO: "Ingreso", CONSUMO: "Consumo", DEVOLUCION: "Devolución", AJUSTE: "Ajuste", TRANSFERENCIA: "Transferencia", BAJA: "Baja", ENTREGA: "Entrega a tercero" };
 
 export default async function Stock({ searchParams }: { searchParams: Promise<{ articulo?: string; tipo?: string; vista?: string; deposito?: string; q?: string; todos?: string }> }) {
   const u = await requerirPermisoPagina("stock.ver");
@@ -38,7 +36,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
     prisma.deposito.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" } }),
     prisma.stockArticulo.findMany({ include: { articulo: true, deposito: true } }),
-    prisma.movimientoStock.findMany({ where: whereMov, include: { articulo: true, deposito: true, labor: { include: { tipoLabor: true } }, mantenimiento: { select: { id: true, servicio: true } }, recepcion: { select: { orden: { select: { id: true, numero: true } } } }, proveedor: true, usuario: { select: { nombre: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 150 }),
+    prisma.movimientoStock.findMany({ where: whereMov, include: INCLUIR_MOV_STOCK, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 150 }),
     // FB-320: lo que queda de cada lote que vence en los próximos 60 días (o ya venció)
     prisma.stockLote.findMany({ where: { cantidad: { gt: 0 }, vencimiento: { not: null, lte: new Date(Date.now() + 60 * 86400000) } }, include: { articulo: true, deposito: true }, orderBy: { vencimiento: "asc" }, take: 30 }),
     pedidoPendientePorArticulo(),
@@ -137,25 +135,7 @@ export default async function Stock({ searchParams }: { searchParams: Promise<{ 
             ]} />
         </div>
         {movimientos.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
-          <table className="tabla mt-2">
-            <thead><tr><th>Fecha</th><th>Tipo</th><th>Artículo</th><th>Depósito</th><th>Lote</th><th className="text-right">Cantidad</th><th className="text-right">Costo unit.</th><th className="text-right">Total</th><th>Origen</th><th>Usuario</th></tr></thead>
-            <tbody>
-              {movimientos.map((m) => (
-                <tr key={m.id}>
-                  <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
-                  <td>{TIPO[m.tipo] ?? m.tipo}{m.tipoEntrega && <span className="block text-xs text-gray-500">{TIPOS_ENTREGA[m.tipoEntrega] ?? m.tipoEntrega}</span>}</td>
-                  <td>{m.articulo.nombre}</td><td>{m.deposito.nombre}</td><td className="whitespace-nowrap text-xs">{m.loteProveedor ?? "—"}{m.vencimiento && <div className="text-gray-500">vence {fecha(m.vencimiento)}</div>}</td>
-                  <td className={`text-right ${Number(m.cantidad) < 0 ? "text-red-700" : "text-green-700"}`}>{Number(m.cantidad) > 0 ? "+" : ""}{num(m.cantidad)}</td>
-                  <td className="text-right">{pesos(m.costoUnitario)}</td><td className="text-right">{pesos(m.costoTotal)}</td>
-                  <td className="text-xs">{m.labor ? <Link className="text-marca-700 hover:underline" href={`/labores/${m.labor.id}`}>{m.labor.tipoLabor.nombre} #{m.labor.id}</Link>
-                    : m.recepcion ? <Link className="text-marca-700 hover:underline" href={`/compras/${m.recepcion.orden.id}`}>Compra {numeroOrden(m.recepcion.orden.numero)}{m.proveedor ? ` · ${m.proveedor.razonSocial}` : ""}</Link>
-                    : m.mantenimiento ? <>Mantenimiento: {m.mantenimiento.servicio}</>
-                    : [m.proveedor?.razonSocial, m.comprobante, m.observaciones].filter(Boolean).join(" · ") || "—"}</td>
-                  <td className="text-xs">{m.usuario?.nombre ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TablaMovimientosStock movimientos={movimientos} />
         )}
       </section>
     </>

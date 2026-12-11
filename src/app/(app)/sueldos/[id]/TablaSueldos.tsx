@@ -2,13 +2,13 @@
 // FB-350: sueldos de un mes: elegir a quién se paga y cuánto (todo el saldo, un % o un importe), y cargar el Plus.
 import { useMemo, useState } from "react";
 
-export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; plus: string; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; estado: string; soloBanco: boolean }
+export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; estado: string; soloBanco: boolean }
 const n = (v: string) => Number(v) || 0;
 const $ = (v: number | string) => `$ ${n(String(v)).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
 const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"] };
 
-export function TablaSueldos({ filas, cuentas, pagar, plus, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
+export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
   const pagables = useMemo(() => filas.filter((f) => !f.soloBanco && n(f.saldo) > 0), [filas]);
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [imp, setImp] = useState<Record<number, string>>({});
@@ -41,7 +41,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, puedePagar, puedePlu
       )}
       <div className="tarjeta overflow-x-auto">
         <table className="tabla text-sm">
-          <thead><tr>{puedePagar && <th><input type="checkbox" aria-label="Elegir todos" checked={pagables.length > 0 && elegidos.length === pagables.length} onChange={(e) => setSel(Object.fromEntries(pagables.map((f) => [f.id, e.target.checked])))} /></th>}<th>Legajo</th><th>Empleado</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta</th><th>Estado</th>{puedePagar && <th className="text-right">Pagar ahora</th>}</tr></thead>
+          <thead><tr>{puedePagar && <th><input type="checkbox" aria-label="Elegir todos" checked={pagables.length > 0 && elegidos.length === pagables.length} onChange={(e) => setSel(Object.fromEntries(pagables.map((f) => [f.id, e.target.checked])))} /></th>}<th>Legajo</th><th>Empleado</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right" title="Se suma al Plus de este mes; el mes que viene el Plus parte de Plus + ajuste y el ajuste vuelve a 0">Ajuste plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta</th><th>Estado</th>{puedePagar && <th className="text-right">Pagar ahora</th>}</tr></thead>
           <tbody>{filas.map((f) => {
             const pg = !f.soloBanco && n(f.saldo) > 0;
             return (
@@ -56,6 +56,11 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, puedePagar, puedePlu
                   ) : $(f.plus)}
                   {f.plusInfo && <span className="block text-xs text-gray-500">{f.plusInfo}</span>}
                 </td>
+                <td className="text-right">
+                  {puedePlus && !f.soloBanco && f.cobraPlus ? (
+                    <form action={ajuste[f.id]} className="flex items-center justify-end gap-1"><input name="ajuste" defaultValue={n(f.ajustePlus) ? f.ajustePlus.replace(".", ",") : ""} placeholder="0" className="input w-24 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Ajuste del Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar ajuste">✓</button></form>
+                  ) : n(f.ajustePlus) ? $(f.ajustePlus) : "—"}
+                </td>
                 <td className="whitespace-nowrap text-right">{n(f.adelantos) ? `− ${$(f.adelantos)}` : "—"}</td>
                 <td className="whitespace-nowrap text-right font-medium">{f.soloBanco ? "—" : $(f.aPagar)}</td>
                 <td className="whitespace-nowrap text-right">{f.soloBanco ? "—" : $(f.pagado)}</td>
@@ -65,6 +70,28 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, puedePagar, puedePlu
               </tr>
             );
           })}</tbody>
+          {/* FB-368: totales de cada columna (los choferes, que van por su liquidación, en un renglón aparte) */}
+          <tfoot className="border-t-2 border-gray-300 font-semibold">
+            {(() => {
+              const sum = (fs: FilaTabla[], k: "neto" | "plus" | "ajustePlus" | "adelantos" | "aPagar" | "pagado" | "saldo") => fs.reduce((a, f) => a + n(f[k]), 0);
+              const p = filas.filter((f) => !f.soloBanco), ch = filas.filter((f) => f.soloBanco);
+              return (<>
+                <tr>
+                  {puedePagar && <td />}<td colSpan={2}>Total ({p.length} empleados)</td>
+                  <td className="whitespace-nowrap text-right">{$(sum(p, "neto"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "plus"))}</td><td className="whitespace-nowrap text-right">{sum(p, "ajustePlus") ? $(sum(p, "ajustePlus")) : "—"}</td>
+                  <td className="whitespace-nowrap text-right">{sum(p, "adelantos") ? `− ${$(sum(p, "adelantos"))}` : "—"}</td>
+                  <td className="whitespace-nowrap text-right">{$(sum(p, "aPagar"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "pagado"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "saldo"))}</td>
+                  <td />{puedePagar && <td className="whitespace-nowrap text-right">{total ? $(total) : ""}</td>}
+                </tr>
+                {ch.length > 0 && (
+                  <tr className="font-normal text-gray-500">
+                    {puedePagar && <td />}<td colSpan={2}>Choferes ({ch.length}, van por su liquidación)</td>
+                    <td className="whitespace-nowrap text-right">{$(sum(ch, "neto"))}</td><td colSpan={puedePagar ? 8 : 7} />
+                  </tr>
+                )}
+              </>);
+            })()}
+          </tfoot>
         </table>
       </div>
     </div>

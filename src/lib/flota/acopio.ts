@@ -70,7 +70,7 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
   const destinoTexto = destino === "OTRO" ? (x.destinoTexto ?? "").trim().slice(0, 120) : "";
   if (destino === "EQUIPO" && !equipoId) return { ok: false, error: "Elegí el equipo o la camioneta" };
   if (destino === "CAMPO" && !campoId) return { ok: false, error: "Elegí el campo" };
-  if (destino === "OTRO" && !destinoTexto) return { ok: false, error: "Escribí para qué se usó (y el dominio, si es un vehículo)" };
+  // FB-374: en «Otro», el detalle (y el dominio) es opcional
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a || !a.activo) return { ok: false, error: "Acopio inexistente o inactivo" };
   const responsable = (x.responsable ?? "").trim().replace(/\s+/g, " ").slice(0, 80);

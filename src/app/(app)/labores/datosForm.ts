@@ -22,6 +22,10 @@ export async function datosFormLabor() {
     prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(Date.now() - 730 * 86400000) } }, orderBy: { fecha: "asc" }, select: { fecha: true, valor: true } }),
     lotesPorArticulo(),
   ]);
+  // FB-367: último valor por ha de cada contratista (y por tipo de labor), para sugerirlo
+  const previos = await prisma.labor.findMany({ where: { anulada: false, contratistaId: { not: null }, precioHa: { not: null } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { contratistaId: true, tipoLaborId: true, precioHa: true, monedaPrecio: true, fecha: true }, take: 3000 });
+  const preciosContratista: Record<string, { precioHa: string; moneda: string; fecha: string }> = {};
+  for (const l of previos) for (const k of [`${l.contratistaId}`, `${l.contratistaId}-${l.tipoLaborId}`]) preciosContratista[k] ??= { precioHa: l.precioHa!.toString(), moneda: l.monedaPrecio === "ARS" ? "ARS" : "USD", fecha: l.fecha.toISOString().slice(0, 10) };
   const o = (valor: number, etiqueta: string) => ({ valor: String(valor), etiqueta });
   return {
     siembrasRaw: siembras,
@@ -38,6 +42,7 @@ export async function datosFormLabor() {
       depositos: depositos.map((d) => o(d.id, d.nombre)),
       lotesStock,
       stock: Object.fromEntries(stock.map((x) => [`${x.articuloId}-${x.depositoId}`, { cantidad: x.cantidad.toString(), costo: x.costoPromedio.toString() }])) as Record<string, { cantidad: string; costo: string }>,
+      preciosContratista,
       divisas: divisas.map((x) => ({ fecha: x.fecha.toISOString().slice(0, 10), valor: x.valor.toString() })),
     },
   };

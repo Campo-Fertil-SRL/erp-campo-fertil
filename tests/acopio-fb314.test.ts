@@ -36,8 +36,8 @@ describe("FB-314: acopio de combustible", () => {
     expect(await prisma.categoriaGasto.count({ where: { nombre: "Combustible" } })).toBe(1);
 
     // Otro uso
-    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "100", destino: "OTRO" }, actor)).toMatchObject({ ok: false });
-    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "100", destino: "OTRO", destinoTexto: "Camioneta contratista AA111BB" }, actor)).toMatchObject({ ok: true });
+    // FB-374: en «Otro», el detalle es opcional
+    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "100", destino: "OTRO" }, actor)).toMatchObject({ ok: true });
     a = await acopio();
     expect(Number(a.litros)).toBe(1400);
 

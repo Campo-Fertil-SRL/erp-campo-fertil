@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { crearLabor, crearLaborRepartida, anularLabor, type LineaInsumo } from "@/lib/agro/labores";
+import { crearLabor, crearLaborRepartida, editarLaborRepartida, anularLabor, type LineaInsumo } from "@/lib/agro/labores";
 
 export type EstadoLabor = { errores?: Record<string, string>; mensaje?: string } | undefined;
 
@@ -60,6 +60,15 @@ export async function editarLaborAccion(_p: EstadoLabor, f: FormData): Promise<E
   }
   const id = Number(f.get("editarId"));
   if (!id) return { mensaje: "Falta la labor" };
+  // FB-366: labor repartida: se modifican todas sus partes de una vez
+  const grupo = String(f.get("editarGrupo") ?? "");
+  if (grupo) {
+    const { entrada, partes } = leerLabor(f);
+    const rr = await editarLaborRepartida(grupo, entrada, partes, u.id);
+    if (!rr.ok) return { errores: rr.errores, mensaje: rr.errores._ ?? "Revisá los campos marcados" };
+    revalidatePath("/labores");
+    redirect(`/labores/${rr.ids[0]}?ok=editada`);
+  }
   const r = await crearLabor(leerLabor(f).entrada, u.id, undefined, id);
   if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados" };
   revalidatePath("/labores");

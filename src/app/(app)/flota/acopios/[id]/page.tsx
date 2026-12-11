@@ -12,7 +12,7 @@ import { BotonAnularMovAcopio } from "../BotonAnular";
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
 
-export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string }> }) {
+export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const { id } = await params;
   const sp = await searchParams;
@@ -21,7 +21,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   const [movs, op, campos, acopios] = await Promise.all([
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
     opcionesCarga(),
-    prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, activo: true } }),
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
   ]);
   const nombreAcopio = new Map(acopios.map((x) => [x.id, x.nombre]));
@@ -48,11 +48,12 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     if (m.tipo === "AJUSTE") return m.observaciones ?? "";
     if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
     if (m.destino === "CAMPO") return `Campo ${m.campoId ? nombreCampo.get(m.campoId) ?? `#${m.campoId}` : ""}`;
-    return m.destinoTexto ?? "";
+    return m.destinoTexto || "Otro";
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
+  const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
   const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
   const movCorr = sp.corregir ? movs.find((m) => m.id === Number(sp.corregir) && corregible(m)) : undefined;
   const datosCorr = movCorr ? await valoresDeMovimiento(movCorr.id) : null;
@@ -63,16 +64,22 @@ export default async function Acopio({ params, searchParams }: { params: Promise
       {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer, responsables }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">
-        <h2 className="mb-2 font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
-        {movs.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
+        {/* FB-372: los anulados no se muestran salvo que se pidan */}
+        {(() => { const n = movs.filter((m) => m.anulado).length; return (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
+            {n > 0 && <Link href={sp.anulados ? `/flota/acopios/${a.id}` : `/flota/acopios/${a.id}?anulados=1`} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}
+          </div>
+        ); })()}
+        {visibles.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla">
             <thead><tr><th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
             <tbody>
-              {movs.map((m) => (
+              {visibles.map((m) => (
                 <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
                   <td>{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>

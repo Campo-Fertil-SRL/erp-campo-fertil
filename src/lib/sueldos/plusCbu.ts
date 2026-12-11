@@ -8,21 +8,33 @@ import { calcularPlusLineas } from "./sueldos";
 import { inicialesEmpresa } from "./importar";
 import { esGremioChofer, etiquetaPeriodo, nombreGremio, periodoValido } from "./tipos";
 
-export const COLUMNAS_PLUS_CBU = ["Empresa", "Legajo", "CUIL", "Nombre", "CBU", "Plus"];
+export const COLUMNAS_PLUS_CBU = ["Empresa", "Legajo", "CUIL", "Nombre", "Sector", "CBU", "Plus"];
+
+/** FB-364: área para el costo de un sector nuevo, según su nombre. */
+export function areaDeSector(nombre: string) {
+  const n = norm(nombre);
+  if (/chof|transp|camion/.test(n)) return "TRANSPORTE";
+  if (/planta|acop|silo/.test(n)) return "PLANTA";
+  if (/taller|mecan/.test(n)) return "TALLER";
+  if (/campo|pulv|dron|tract|agro/.test(n)) return "CAMPO";
+  if (/adm|geren|gte|vend|venta|direc|contab/.test(n)) return "ADMINISTRACION";
+  return "OTRO";
+}
+const SIN_SECTOR = new Set(["", "-", "--", "—", "revisar"]);
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 const siguiente = (p: string) => { const [a, m] = p.split("-").map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`; };
 
 /** Planilla con los empleados activos (no choferes con Plus; los choferes van para el CBU) y lo que ya tienen cargado. */
 export async function planillaPlusCbu(periodo: string) {
-  const emps = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: true, sueldos: { where: { periodoSueldo: { periodo } }, select: { plus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }] });
+  const emps = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: true, sector: true, sueldos: { where: { periodoSueldo: { periodo } }, select: { plus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }] });
   const filas = emps.map((e) => {
     const plus = e.sueldos[0]?.plus ?? (e.plusBasePeriodo === periodo ? e.plusBase : null);
-    return [e.razonSocial.nombre, e.legajo ?? "", e.cuil, e.nombre, e.cbu ?? "", e.esChofer || !e.cobraPlus ? "" : plus !== null && plus !== undefined ? Number(plus) : ""];
+    return [e.razonSocial.nombre, e.legajo ?? "", e.cuil, e.nombre, e.sector?.nombre ?? "", e.cbu ?? "", e.esChofer || !e.cobraPlus ? "" : plus !== null && plus !== undefined ? Number(plus) : ""];
   });
-  return crearXlsx([{ nombre: `Plus ${etiquetaPeriodo(periodo)} y CBU`, filas: [COLUMNAS_PLUS_CBU, ...filas], titulos: true, anchos: [26, 9, 15, 32, 26, 14] }]);
+  return crearXlsx([{ nombre: `Plus ${etiquetaPeriodo(periodo)} y CBU`, filas: [COLUMNAS_PLUS_CBU, ...filas], titulos: true, anchos: [26, 9, 15, 32, 18, 26, 14] }]);
 }
 
-type Resultado = { ok: true; plus: number; cbu: number; convenios: number; recalculados: number; omitidas: string[] } | { ok: false; error: string };
+type Resultado = { ok: true; plus: number; cbu: number; convenios: number; sectores: number; recalculados: number; omitidas: string[] } | { ok: false; error: string };
 
 const VACIO = new Set(["", "-", "--", "—", "0"]);
 
@@ -37,12 +49,14 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
   if (!periodoValido(periodo)) return { ok: false, error: "Elegí el mes del Plus" };
   const enc = (matriz[0] ?? []).map((c) => norm(String(c ?? "")));
   const col = (...n: string[]) => enc.findIndex((h) => n.some((x) => h === norm(x)));
-  const cEmp = col("Empresa"), cCuil = col("CUIL"), cCbu = col("CBU"), cNom = col("Nombre"), cLeg = col("Legajo"), cGre = col("Gremio");
+  const cEmp = col("Empresa"), cCuil = col("CUIL"), cCbu = col("CBU"), cNom = col("Nombre"), cLeg = col("Legajo"), cSec = col("Sector", "Área", "Area");
+  // Con la columna Sector, el convenio sale del sector; sin ella (planillas viejas), del gremio
+  const cGre = cSec >= 0 ? -1 : col("Gremio");
   const cPlus = enc.findIndex((h) => h === "plus" || h.startsWith("plus "));
-  if ((cCuil < 0 && cNom < 0) || (cCbu < 0 && cPlus < 0 && cGre < 0)) return { ok: false, error: `La planilla tiene que tener las columnas ${COLUMNAS_PLUS_CBU.join(", ")} (bajá la planilla modelo)` };
-  const [rs, emps, convenios] = await Promise.all([prisma.razonSocial.findMany(), prisma.empleado.findMany(), prisma.convenioPlus.findMany()]);
+  if ((cCuil < 0 && cNom < 0) || (cCbu < 0 && cPlus < 0 && cGre < 0 && cSec < 0)) return { ok: false, error: `La planilla tiene que tener las columnas ${COLUMNAS_PLUS_CBU.join(", ")} (bajá la planilla modelo)` };
+  const [rs, emps, convenios, sectores] = await Promise.all([prisma.razonSocial.findMany(), prisma.empleado.findMany(), prisma.convenioPlus.findMany(), prisma.sectorSueldo.findMany()]);
   const omitidas: string[] = [];
-  const cambios: { id: number; nombre: string; cbu?: string; plus?: string; gremio?: string }[] = [];
+  const cambios: { id: number; nombre: string; cbu?: string; plus?: string; gremio?: string; sector?: string }[] = [];
   matriz.slice(1).forEach((f, i) => {
     const n = i + 2;
     const txt = (c: number) => (c < 0 || f[c] === null || f[c] === undefined ? "" : String(f[c]).trim());
@@ -80,9 +94,12 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
     }
     const gremio = txt(cGre).toUpperCase();
     if (cGre >= 0 && gremio && !e.esChofer && !esGremioChofer(gremio)) c.gremio = gremio;
-    if (c.cbu !== undefined || c.plus !== undefined || c.gremio !== undefined) cambios.push(c);
+    const sector = txt(cSec);
+    if (cSec >= 0 && norm(sector) === "revisar") omitidas.push(`Fila ${n} (${e.nombre}): el sector dice «REVISAR» (queda sin sector: no se le aplica %)`);
+    else if (cSec >= 0 && !SIN_SECTOR.has(norm(sector))) c.sector = sector.slice(0, 60);
+    if (c.cbu !== undefined || c.plus !== undefined || c.gremio !== undefined || c.sector !== undefined) cambios.push(c);
   });
-  let recalculados = 0, conveniosCambiados = 0;
+  let recalculados = 0, conveniosCambiados = 0, sectoresCambiados = 0;
   await prisma.$transaction(async (tx) => {
     // FB-363: el convenio del Plus de cada uno es el de su gremio (se crea si no existe)
     const convenioDe = async (g: string) => {
@@ -90,9 +107,20 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
       if (!cv) { cv = await tx.convenioPlus.create({ data: { nombre: g } }); convenios.push(cv); }
       return cv.id;
     };
+    // FB-364: sector del empleado (se crea si no existe, sin convenio: el % se elige en «Convenios del Plus»)
+    const sectorDe = async (nombre: string) => {
+      let sc = sectores.find((x) => norm(x.nombre) === norm(nombre));
+      if (!sc) { sc = await tx.sectorSueldo.create({ data: { nombre, area: areaDeSector(nombre) } }); sectores.push(sc); }
+      return sc;
+    };
     for (const c of cambios) {
       const e = emps.find((x) => x.id === c.id)!;
-      const data: { cbu?: string; convenioPlusId?: number; gremio?: string } = {};
+      const data: { cbu?: string; convenioPlusId?: number | null; gremio?: string; sectorId?: number; area?: string } = {};
+      if (c.sector) {
+        const sc = await sectorDe(c.sector);
+        // El sector define el convenio: se quita el convenio propio que tuviera (las excepciones se ponen después en la ficha)
+        if (sc.id !== e.sectorId || e.convenioPlusId !== null) { data.sectorId = sc.id; data.area = sc.area; data.convenioPlusId = null; sectoresCambiados++; }
+      }
       if (c.cbu) data.cbu = c.cbu;
       if (c.gremio) {
         const cid = await convenioDe(c.gremio);
@@ -112,6 +140,6 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
     await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", despues: { plusCbu: periodo, cambios, omitidas } }, tx);
   });
   const plus = cambios.filter((c) => c.plus !== undefined).length, cbu = cambios.filter((c) => c.cbu).length;
-  if (!plus && !cbu && !conveniosCambiados && omitidas.length) return { ok: false, error: `No se cargó nada. ${omitidas.slice(0, 20).join(" · ")}` };
-  return { ok: true, plus, cbu, convenios: conveniosCambiados, recalculados, omitidas };
+  if (!plus && !cbu && !conveniosCambiados && !sectoresCambiados && omitidas.length) return { ok: false, error: `No se cargó nada. ${omitidas.slice(0, 20).join(" · ")}` };
+  return { ok: true, plus, cbu, convenios: conveniosCambiados, sectores: sectoresCambiados, recalculados, omitidas };
 }

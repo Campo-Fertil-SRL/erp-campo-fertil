@@ -151,7 +151,7 @@ describe("FB-272: servicio propio o de tercero; insumo manual por unidad", () =>
     expect(await prisma.labor.findUniqueOrThrow({ where: { id: (p1 as { id: number }).id } })).toMatchObject({ contratistaId: null, precioHa: null });
     expect(String((await prisma.labor.findUniqueOrThrow({ where: { id: (p1 as { id: number }).id } })).costoServicio)).toBe("0");
     // Tercero sin contratista ni valor: error
-    expect(await crearLabor({ ...base, servicio: "TERCERO" }, u)).toMatchObject({ ok: false, errores: { contratistaId: expect.any(String), precioHa: expect.any(String) } });
+    expect(await crearLabor({ ...base, servicio: "TERCERO" }, u)).toMatchObject({ ok: false, errores: { contratistaId: expect.any(String) } }); // FB-367: el valor por ha ya no es obligatorio
     // Tercero con cotización cargada a mano (1.500): US$ 10 × 100 = US$ 1.000 = $ 1.500.000
     const t1 = await crearLabor({ ...base, servicio: "TERCERO", contratistaId: String(cont.id), precioHa: "10", monedaPrecio: "USD", cotizacion: "1500" }, u);
     const l1 = await prisma.labor.findUniqueOrThrow({ where: { id: (t1 as { id: number }).id } });

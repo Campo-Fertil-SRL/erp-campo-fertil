@@ -447,6 +447,9 @@ model Equipo {
   estado             EstadoEquipo @relation(fields: [estadoId], references: [id])
   choferHabitualId   Int?         @map("chofer_habitual_id")
   choferHabitual     Chofer?      @relation(fields: [choferHabitualId], references: [id])
+  /// FB-378: centro de costo (movilidades)
+  centroCostoId      Int?         @map("centro_costo_id")
+  centroCosto        CentroCosto? @relation(fields: [centroCostoId], references: [id])
   /// FB-321: movilidades (camionetas, autos…): descripción y responsable
   descripcion        String?
   responsable        String?
@@ -1927,6 +1930,8 @@ model CentroCosto {
   area   String // TRANSPORTE | FLOTA | AGRICULTURA | ADMINISTRACION | OTRO (para agrupar en el estado de resultados)
   activo Boolean @default(true)
 
+  equipos Equipo[]
+
   @@map("centros_costo")
 }
 
@@ -2950,6 +2955,11 @@ model Empleado {
   /// Convenio cuyo % mensual actualiza el Plus de este empleado (se elige en la ficha; no cambia)
   convenioPlusId  Int?          @map("convenio_plus_id")
   convenioPlus    ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  /// FB-364: su sector (el Plus se actualiza con el convenio del sector, salvo que tenga uno propio en convenioPlusId)
+  sectorId        Int?          @map("sector_id")
+  sector          SectorSueldo? @relation(fields: [sectorId], references: [id])
+  /// FB-376: centro de costo (código de CentroCosto, como en compras y gastos)
+  centroCosto     String?       @map("centro_costo")
   banco           String?
   cbu             String?
   /// FB-361: Plus de un mes que no se importó (ej. septiembre), base para calcular el del mes siguiente con el %
@@ -2957,6 +2967,8 @@ model Empleado {
   plusBasePeriodo String?       @map("plus_base_periodo") // AAAA-MM
   /// FB-362: sueldo sin recibo: monto fijo mensual (lo decide el directorio / la gerencia); se agrega solo a cada mes importado
   sueldoFijo      Decimal?      @map("sueldo_fijo") @db.Decimal(14, 2)
+  /// FB-377: cobra solo el Plus (L2): sin recibo ni sueldo fijo; se agrega solo a cada mes importado de su empresa
+  soloPlus        Boolean       @default(false) @map("solo_plus")
   cobraPlus       Boolean       @default(true) @map("cobra_plus")
   observaciones   String?
   activo          Boolean       @default(true)
@@ -2975,12 +2987,31 @@ model ConvenioPlus {
   id       Int      @id @default(autoincrement())
   nombre   String   @unique
   activo   Boolean  @default(true)
+  /// FB-371: orden en que se muestran (menor primero)
+  orden    Int      @default(0)
   creadoEn DateTime @default(now()) @map("creado_en")
 
   porcentajes PorcentajeConvenio[]
   empleados   Empleado[]
+  sectores    SectorSueldo[]
 
   @@map("convenios_plus")
+}
+
+/// FB-364: sector del empleado (Administración, Ventas, Campo…): define con qué convenio (índice) se actualiza su Plus
+/// y el área para el costo. En la ficha se le puede poner otro convenio a un empleado puntual.
+model SectorSueldo {
+  id             Int           @id @default(autoincrement())
+  nombre         String        @unique
+  convenioPlusId Int?          @map("convenio_plus_id")
+  convenioPlus   ConvenioPlus? @relation(fields: [convenioPlusId], references: [id])
+  area           String        @default("OTRO") // área para el costo (AREAS_SUELDO)
+  activo         Boolean       @default(true)
+  creadoEn       DateTime      @default(now()) @map("creado_en")
+
+  empleados Empleado[]
+
+  @@map("sectores_sueldo")
 }
 
 /// % de aumento de cada convenio del Plus en cada mes: Plus del mes = Plus del mes anterior × (1 + %).
@@ -3033,6 +3064,8 @@ model SueldoEmpleado {
   plusAnterior   Decimal?      @map("plus_anterior") @db.Decimal(14, 2)
   porcentajePlus Decimal?      @map("porcentaje_plus") @db.Decimal(7, 3)
   plusManual     Boolean       @default(false) @map("plus_manual")
+  /// FB-375: ajuste del Plus de ese mes (se suma al Plus; el mes siguiente parte de Plus + ajuste y vuelve a 0)
+  ajustePlus     Decimal       @default(0) @map("ajuste_plus") @db.Decimal(14, 2)
   soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
   sinRecibo      Boolean       @default(false) @map("sin_recibo") // FB-362: sueldo fijo (no viene en los recibos)
   creadoEn       DateTime      @default(now()) @map("creado_en")
