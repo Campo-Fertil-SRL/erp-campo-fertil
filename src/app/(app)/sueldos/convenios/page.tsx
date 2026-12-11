@@ -14,7 +14,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const mes = periodoValido(sp.mes) ? sp.mes : new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
   const meses = [mes]; for (let i = 0; i < 11; i++) meses.push(periodoAnterior(meses[meses.length - 1]));
-  const convenios = await prisma.convenioPlus.findMany({ orderBy: [{ activo: "desc" }, { nombre: "asc" }], include: { porcentajes: { where: { periodo: { in: meses } } }, _count: { select: { empleados: { where: { activo: true } } } } } });
+  const convenios = await prisma.convenioPlus.findMany({ orderBy: [{ activo: "desc" }, { orden: "asc" }, { nombre: "asc" }], include: { porcentajes: { where: { periodo: { in: meses } } }, _count: { select: { empleados: { where: { activo: true } } } } } });
   const activos = convenios.filter((c) => c.activo);
   const pct = (c: (typeof convenios)[number], p: string) => c.porcentajes.find((x) => x.periodo === p)?.porcentaje;
   const puede = tienePermiso(u, "sueldos.editar");
@@ -27,10 +27,12 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <div className="grid gap-5 lg:grid-cols-2">
         <section className="tarjeta p-4">
-          <h2 className="mb-3 font-semibold">Convenios</h2>
+          <h2 className="mb-1 font-semibold">Convenios</h2>
+          <p className="mb-3 text-xs text-gray-500">El número de la izquierda es el orden en que se muestran (1 primero).</p>
           {!convenios.length && <p className="mb-3 text-sm text-gray-500">Todavía no hay convenios. Creá los que usan (por ejemplo, los tres del Plus) y después elegí el de cada empleado en su ficha o en el listado de empleados.</p>}
           <div className="space-y-2">{convenios.map((c) => (
             <form key={c.id} action={guardarConvenioAccion.bind(null, c.id)} className="flex flex-wrap items-center gap-2">
+              <input name="orden" defaultValue={c.orden} className="input w-14 text-center" inputMode="numeric" disabled={!puede} aria-label="Orden" title="Orden en que se muestra (1 primero)" />
               <input name="nombre" defaultValue={c.nombre} className="input max-w-xs flex-1" disabled={!puede} aria-label="Nombre del convenio" />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="activo" value="1" defaultChecked={c.activo} disabled={!puede} /> Activo</label>
               <span className="text-xs text-gray-500">{c._count.empleados} empleado(s)</span>

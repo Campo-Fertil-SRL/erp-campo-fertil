@@ -242,12 +242,14 @@ export async function guardarPorcentajes(periodo: string, valores: Record<string
 }
 
 /** Convenios del Plus: crear uno, cambiarle el nombre o activarlo / desactivarlo. */
-export async function guardarConvenioPlus(x: { id?: number; nombre: string; activo?: boolean }, usuarioId: number): Promise<R> {
+export async function guardarConvenioPlus(x: { id?: number; nombre: string; activo?: boolean; orden?: string }, usuarioId: number): Promise<R> {
+  // FB-371: orden en que se muestran (vacío: no cambia; al crear, al final)
+  const orden = x.orden !== undefined && /^\d{1,4}$/.test(x.orden.trim()) ? Number(x.orden.trim()) : undefined;
   const nombre = x.nombre.trim().replace(/\s+/g, " ").slice(0, 60);
   if (!nombre) return { ok: false, error: "Escribí el nombre del convenio" };
   const otro = await prisma.convenioPlus.findFirst({ where: { nombre: { equals: nombre, mode: "insensitive" }, ...(x.id ? { id: { not: x.id } } : {}) } });
   if (otro) return { ok: false, error: `Ya existe el convenio «${otro.nombre}»` };
-  const c = x.id ? await prisma.convenioPlus.update({ where: { id: x.id }, data: { nombre, ...(x.activo === undefined ? {} : { activo: x.activo }) } }) : await prisma.convenioPlus.create({ data: { nombre } });
+  const c = x.id ? await prisma.convenioPlus.update({ where: { id: x.id }, data: { nombre, ...(x.activo === undefined ? {} : { activo: x.activo }), ...(orden === undefined ? {} : { orden }) } }) : await prisma.convenioPlus.create({ data: { nombre, orden: orden ?? ((await prisma.convenioPlus.aggregate({ _max: { orden: true } }))._max.orden ?? 0) + 1 } });
   await auditar({ usuarioId, operacion: x.id ? "EDITAR" : "CREAR", modulo: "sueldos", registroId: c.id, despues: { convenioPlus: c } });
   return { ok: true };
 }

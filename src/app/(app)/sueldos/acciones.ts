@@ -112,7 +112,7 @@ export async function editarEmpleadoAccion(id: number, f: FormData) {
 
 export async function guardarConvenioAccion(id: number | null, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await guardarConvenioPlus({ id: id ?? undefined, nombre: g(f, "nombre"), activo: id ? f.get("activo") === "1" : undefined }, u.id);
+  const r = await guardarConvenioPlus({ id: id ?? undefined, nombre: g(f, "nombre"), activo: id ? f.get("activo") === "1" : undefined, orden: f.has("orden") ? g(f, "orden") : undefined }, u.id);
   refrescar();
   ir("/sueldos/convenios", r, id ? "Convenio guardado" : "Convenio creado");
 }

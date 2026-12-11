@@ -2978,6 +2978,8 @@ model ConvenioPlus {
   id       Int      @id @default(autoincrement())
   nombre   String   @unique
   activo   Boolean  @default(true)
+  /// FB-371: orden en que se muestran (menor primero)
+  orden    Int      @default(0)
   creadoEn DateTime @default(now()) @map("creado_en")
 
   porcentajes PorcentajeConvenio[]

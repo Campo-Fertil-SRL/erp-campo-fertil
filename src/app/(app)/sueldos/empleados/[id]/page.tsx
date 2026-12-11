@@ -17,7 +17,7 @@ export default async function Empleado({ params, searchParams }: { params: Promi
   const e = Number.isInteger(id) ? await prisma.empleado.findUnique({ where: { id }, include: { razonSocial: true, sueldos: { include: { periodoSueldo: true }, orderBy: { periodoSueldo: { periodo: "desc" } }, take: 12 } } }) : null;
   if (!e) notFound();
   const sp = await searchParams;
-  const convenios = await prisma.convenioPlus.findMany({ where: { OR: [{ activo: true }, { id: e.convenioPlusId ?? 0 }] }, orderBy: { nombre: "asc" } });
+  const convenios = await prisma.convenioPlus.findMany({ where: { OR: [{ activo: true }, { id: e.convenioPlusId ?? 0 }] }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
   const puede = tienePermiso(u, "sueldos.editar");
   const sectores = await prisma.sectorSueldo.findMany({ where: { OR: [{ activo: true }, { id: e.sectorId ?? 0 }] }, include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
   const delSector = sectores.find((x) => x.id === e.sectorId)?.convenioPlus?.nombre;

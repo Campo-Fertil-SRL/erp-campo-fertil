@@ -21,7 +21,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
     where: { ...(Number(sp.empresa) ? { razonSocialId: Number(sp.empresa) } : {}), ...(sp.inactivos ? {} : { activo: true }), ...(q ? { OR: [{ nombre: { contains: q, mode: "insensitive" } }, { cuil: { contains: q.replace(/\D/g, "") || q } }, { legajo: { contains: q } }] } : {}) },
     include: { razonSocial: true, convenioPlus: true, sector: { include: { convenioPlus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }],
   });
-  const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
+  const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
   const sectores = await prisma.sectorSueldo.findMany({ where: { activo: true }, include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
   const puede = tienePermiso(u, "sueldos.editar");
   // FB-361: por defecto, el mes anterior al primero importado (su Plus es la base del cálculo con el %)
