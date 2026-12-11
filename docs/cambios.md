@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.83.6 — Combustible por canje de cereal (2026-12-11)
+- **Ingreso de combustible por canje de cereal** (FB-379): en el acopio, «Ingreso de litros» tiene la opción **«Por canje de cereal»**: se cargan el cereal, las toneladas y el precio por tonelada (y el proveedor, obligatorio); el monto es toneladas × precio y el **precio por litro** sale solo (monto ÷ litros), con el que se valoriza el combustible.
+- **Cuenta del canje por proveedor**: nueva pantalla Flota → **Canje de cereal**, con el saldo de cada proveedor en monto (combustible recibido − cereal entregado) y las toneladas pendientes por cereal; ahí se registra el **cereal entregado** a cuenta del canje (toneladas × precio) y se ve la cuenta de cada uno con su saldo. Anular el ingreso en el acopio lo saca de la cuenta; un ingreso por canje no se corrige (se anula y se carga de nuevo).
+- Incluye una migración (tabla nueva de canjes, no borra nada): **hacer backup antes de actualizar** (la actualización del servidor lo hace sola).
+
 ## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo; ajuste del Plus; ficha del empleado, centro de costo y solo Plus; centro de costo de las movilidades (2026-12-11)
 - **Centro de costo de las movilidades** (FB-378): en el alta y la edición de una movilidad se elige el **centro de costo**, y se ve en una columna de la lista de Movilidades.
 - **Empleados que cobran solo el Plus (L2)** (FB-377): en la ficha, «Cómo cobra»: **por recibo**, **sueldo fijo (sin recibo)** o **solo el Plus (L2)**; y en «Nuevo empleado sin recibo» se elige sueldo fijo o solo Plus. Los de solo Plus se agregan solos a cada mes que se importe de su empresa, con neto 0 y su Plus (que se actualiza con el % como el de los demás).

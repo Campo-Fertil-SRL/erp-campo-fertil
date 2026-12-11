@@ -27,7 +27,7 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
 /** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
@@ -37,6 +37,10 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
   const cv = corrige?.valores ?? {};
   const [tipo, setTipo] = useState(corrige?.tipo ?? "SALIDA");
   const [destino, setDestino] = useState(cv.destino || "EQUIPO");
+  // FB-379: ingreso por canje de cereal (toneladas × precio por tonelada)
+  const [canje, setCanje] = useState(false);
+  const [cj, setCj] = useState({ litros: "", t: "", p: "" });
+  const nro = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
   // FB-327: al elegir el chofer se propone su equipo / movilidad (se puede cambiar)
   const respIni = cv.responsable ? opciones.responsables.findIndex((r) => r.nombre === cv.responsable && r.equipo === cv.equipoId) : -1;
   const [chofer, setChofer] = useState(cv.choferId ? `c:${cv.choferId}` : respIni >= 0 ? `r:${respIni}` : ""), [equipo, setEquipo] = useState(cv.equipoId ?? "");
@@ -70,12 +74,19 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <label className="block sm:col-span-2"><span className="etiqueta">Motivo *</span><input name="motivo" className="input" defaultValue={v.motivo} placeholder="Ej.: medición con varilla" /></label>
           </>
         ) : (
-          <label className="block"><span className="etiqueta">Litros *</span><input name="litros" inputMode="decimal" className="input" defaultValue={v.litros} /></label>
+          <label className="block"><span className="etiqueta">Litros *</span><input name="litros" inputMode="decimal" className="input" defaultValue={v.litros} onChange={(e) => setCj((c) => ({ ...c, litros: e.target.value }))} /></label>
         )}
         {tipo === "INGRESO" && (
           <>
-            <label className="block"><span className="etiqueta">Precio por litro *</span><input name="precioLitro" inputMode="decimal" className="input" defaultValue={v.precioLitro} /></label>
-            <label className="block"><span className="etiqueta">Proveedor</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            {!corrige && <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="canje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> Por canje de cereal</label>}
+            {canje ? (<>
+              <label className="block"><span className="etiqueta">Cereal *</span><select name="cultivoId" className="input" defaultValue={v.cultivoId ?? ""}><option value="">Elegí…</option>{(opciones.cultivos ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+              <label className="block"><span className="etiqueta">Toneladas *</span><input name="toneladas" inputMode="decimal" className="input" defaultValue={v.toneladas} onChange={(e) => setCj({ ...cj, t: e.target.value })} /></label>
+              <label className="block"><span className="etiqueta">Precio por tonelada ($) *</span><input name="precioTonelada" inputMode="decimal" className="input" defaultValue={v.precioTonelada} onChange={(e) => setCj({ ...cj, p: e.target.value })} />
+                {(() => { const monto = nro(cj.t) * nro(cj.p), l = nro(cj.litros); return monto ? <span className="mt-1 block text-xs text-gray-600">Monto $ {monto.toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l ? ` · $ ${(monto / l).toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : ""}</span> : null; })()}</label>
+            </>) : (
+            <label className="block"><span className="etiqueta">Precio por litro *</span><input name="precioLitro" inputMode="decimal" className="input" defaultValue={v.precioLitro} /></label>)}
+            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
             <label className="block"><span className="etiqueta">Comprobante</span><input name="comprobante" className="input" defaultValue={v.comprobante} /></label>
           </>
         )}

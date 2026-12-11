@@ -4,6 +4,7 @@
 // campaña) u otro uso (texto, con el dominio si es un vehículo que no está cargado). Las salidas van al costo promedio.
 // FB-322: un acopio puede ser una CISTERNA: se carga con una salida de otro acopio (que le da ingreso a la cisterna
 // al mismo costo) y después informa su uso como cualquier acopio. En la pantalla ya no se ofrece «campo» como destino.
+import { montoCanje, registrarRecibidoTx, type DatosCanje } from "./canjes";
 import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
@@ -27,10 +28,18 @@ export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo
 }
 
 /** Ingreso de litros (compra o recarga del tanque): recalcula el costo promedio. */
-export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string }, usuarioId: number): Promise<R> {
-  const fecha = fechaDe(x.fecha), litros = num(x.litros), precio = num(x.precioLitro);
+export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string; canje?: string } & DatosCanje, usuarioId: number): Promise<R> {
+  const fecha = fechaDe(x.fecha), litros = num(x.litros);
+  let precio = num(x.precioLitro);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0) || litros.gt(1000000)) return { ok: false, error: "Litros inválidos" };
+  // FB-379: por canje de cereal: toneladas × precio por tonelada; el precio por litro = monto ÷ litros
+  const canje = x.canje === "1" ? montoCanje(x) : null;
+  if (canje && !canje.ok) return canje;
+  if (canje?.ok) {
+    if (!id(x.proveedorId)) return { ok: false, error: "Elegí el proveedor del canje" };
+    precio = canje.monto.div(litros).toDecimalPlaces(4);
+  }
   if (!precio || precio.lte(0)) return { ok: false, error: "Precio por litro inválido" };
   await prisma.$transaction(async (tx) => {
     const a = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: acopioId } });
@@ -38,7 +47,8 @@ export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litro
     const saldo = antes.add(litros);
     const nuevoCosto = antes.lte(0) ? precio : antes.mul(costo).add(litros.mul(precio)).div(saldo);
     await tx.acopioCombustible.update({ where: { id: acopioId }, data: { litros: saldo.toString(), costoPromedio: nuevoCosto.toDecimalPlaces(4).toString() } });
-    const m = await tx.movimientoAcopio.create({ data: { acopioId, fecha, tipo: "INGRESO", litros: litros.toString(), precioLitro: precio.toString(), importe: litros.mul(precio).toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
+    const m = await tx.movimientoAcopio.create({ data: { acopioId, fecha, tipo: "INGRESO", litros: litros.toString(), precioLitro: precio!.toString(), importe: canje?.ok ? canje.monto.toString() : litros.mul(precio!).toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
+    if (canje?.ok) await registrarRecibidoTx(tx, { fecha, proveedorId: id(x.proveedorId)!, cultivoId: canje.cultivoId, toneladas: canje.toneladas, precio: canje.precio, monto: canje.monto, movimientoAcopioId: m.id, comprobante: m.comprobante, observaciones: m.observaciones }, usuarioId);
     await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: m }, tx);
   });
   return { ok: true };
@@ -166,6 +176,8 @@ export async function anularMovimientoAcopio(movId: number, usuarioId: number): 
       // Primero el ingreso en la cisterna (si esos litros ya se usaron, no se puede) y después la salida
       const orden = [m, ...(par && !par.anulado ? [par] : [])].sort((x, y) => (x.tipo === "INGRESO" ? -1 : 0) - (y.tipo === "INGRESO" ? -1 : 0));
       for (const x of orden) await deshacerTx(tx, x, usuarioId);
+      // FB-379: si era combustible por canje, sale de la cuenta del canje
+      await tx.canjeCereal.updateMany({ where: { movimientoAcopioId: m.id }, data: { anulado: true } });
     });
   } catch (e) { return { ok: false, error: (e as Error).message }; }
   if (m.cargaCombustibleId) await anularCarga(m.cargaCombustibleId, usuarioId);
@@ -216,6 +228,7 @@ export async function valoresDeMovimiento(movId: number): Promise<{ tipo: string
  * corrigen (se anulan y se carga otro); el ingreso en una cisterna se corrige desde la salida del acopio de origen.
  */
 export async function corregirMovimientoAcopio(movId: number, nuevo: EntradaSalida & { precioLitro?: string; proveedorId?: string; comprobante?: string }, usuarioId: number): Promise<R<{ aviso?: string }>> {
+  if (await prisma.canjeCereal.findFirst({ where: { movimientoAcopioId: movId } })) return { ok: false, error: "Un ingreso por canje no se corrige: anulalo y cargalo de nuevo" };
   const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
   if (!m || m.anulado) return { ok: false, error: "El movimiento no existe o ya está anulado" };
   if (m.tipo === "AJUSTE") return { ok: false, error: "Los ajustes por medición no se corrigen: anulalo y cargá otro" };

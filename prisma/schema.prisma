@@ -213,6 +213,7 @@ model Proveedor {
   ordenesCompra      OrdenCompra[]
   comprobantes       ComprobanteProveedor[]
   pagos              Pago[]
+  canjesCereal       CanjeCereal[]
 
   @@map("proveedores")
 }
@@ -865,6 +866,7 @@ model Cultivo {
   siembras        Siembra[]
   reglasComision  ReglaComisionAgricola[]
   campanias       Campania[]
+  canjesCereal    CanjeCereal[]
 
   @@map("cultivos")
 }
@@ -2930,8 +2932,35 @@ model MovimientoAcopio {
   usuarioId          Int?              @map("usuario_id")
   creadoEn           DateTime          @default(now()) @map("creado_en")
 
+  canje CanjeCereal?
+
   @@index([acopioId, fecha])
   @@map("movimientos_acopio")
+}
+
+/// FB-379: cuenta del canje de cereal con un proveedor: el combustible recibido (toneladas × precio, desde el ingreso
+/// al acopio) contra el cereal que se le entrega. El saldo se lleva en monto (y en toneladas).
+model CanjeCereal {
+  id                 Int               @id @default(autoincrement())
+  fecha              DateTime          @db.Date
+  tipo               String // RECIBIDO (combustible por canje) | ENTREGA (cereal entregado)
+  proveedorId        Int               @map("proveedor_id")
+  proveedor          Proveedor         @relation(fields: [proveedorId], references: [id])
+  cultivoId          Int               @map("cultivo_id")
+  cultivo            Cultivo           @relation(fields: [cultivoId], references: [id])
+  toneladas          Decimal           @db.Decimal(14, 3)
+  precioTonelada     Decimal           @map("precio_tonelada") @db.Decimal(14, 2)
+  monto              Decimal           @db.Decimal(16, 2)
+  movimientoAcopioId Int?              @unique @map("movimiento_acopio_id")
+  movimientoAcopio   MovimientoAcopio? @relation(fields: [movimientoAcopioId], references: [id])
+  comprobante        String?
+  observaciones      String?
+  anulado            Boolean           @default(false)
+  usuarioId          Int?              @map("usuario_id")
+  creadoEn           DateTime          @default(now()) @map("creado_en")
+
+  @@index([proveedorId, fecha])
+  @@map("canjes_cereal")
 }
 
 // ─────────────────────────── FB-350: Sueldos ───────────────────────────

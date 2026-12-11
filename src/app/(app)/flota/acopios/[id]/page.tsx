@@ -18,8 +18,9 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   const sp = await searchParams;
   const a = /^\d+$/.test(id) ? await prisma.acopioCombustible.findUnique({ where: { id: Number(id) } }) : null;
   if (!a) notFound();
+  const cultivos = await prisma.cultivo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } });
   const [movs, op, campos, acopios] = await Promise.all([
-    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300, include: { canje: { include: { cultivo: { select: { nombre: true } } } } } }),
     opcionesCarga(),
     prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, activo: true } }),
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
@@ -43,7 +44,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   ]);
   const nombreCampo = new Map(campos.map((c) => [c.id, c.nombre]));
   const destinoDe = (m: (typeof movs)[number]) => {
-    if (m.tipo === "INGRESO") return m.vinculadoId ? m.comprobante ?? "Desde otro acopio" : provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? "";
+    if (m.tipo === "INGRESO") return m.vinculadoId ? m.comprobante ?? "Desde otro acopio" : `${provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? ""}${m.canje ? ` · canje: ${num(m.canje.toneladas.toString())} t de ${m.canje.cultivo.nombre} × ${pesos(m.canje.precioTonelada.toString())}` : ""}`;
     if (m.destino === "CISTERNA") return `A la cisterna: ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}`;
     if (m.tipo === "AJUSTE") return m.observaciones ?? "";
     if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
@@ -54,7 +55,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
   const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
-  const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
+  const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId && !m.canje));
   const movCorr = sp.corregir ? movs.find((m) => m.id === Number(sp.corregir) && corregible(m)) : undefined;
   const datosCorr = movCorr ? await valoresDeMovimiento(movCorr.id) : null;
   const corrige = movCorr && datosCorr ? { id: movCorr.id, tipo: datosCorr.tipo, fecha: datosCorr.valores.fecha, valores: datosCorr.valores } : undefined;
@@ -64,7 +65,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
       {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", cultivos: cultivos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">
