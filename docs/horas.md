@@ -503,6 +503,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-11 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.83.5: FB-370 movimientos de stock con filtros |
 | 2026-12-11 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.83.5: FB-371 orden de los convenios del Plus |
 | 2026-12-11 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.83.5: FB-372 combustible sin anulados |
+| 2026-12-11 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.83.5: FB-373 cisterna a gasto del campo |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

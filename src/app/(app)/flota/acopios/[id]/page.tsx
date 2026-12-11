@@ -21,7 +21,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   const [movs, op, campos, acopios] = await Promise.all([
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
     opcionesCarga(),
-    prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, activo: true } }),
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
   ]);
   const nombreAcopio = new Map(acopios.map((x) => [x.id, x.nombre]));
@@ -64,7 +64,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
       {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), equipoDeChofer, responsables }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
       <section className="tarjeta overflow-x-auto p-4">

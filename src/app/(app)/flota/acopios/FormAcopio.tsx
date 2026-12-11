@@ -27,7 +27,7 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
 /** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
@@ -84,7 +84,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <span className="etiqueta">¿Para qué se usó? *</span>
             <input type="hidden" name="destino" value={destino} />
             <div className="flex flex-wrap gap-3 pt-2 text-sm">
-              {[["EQUIPO", "Equipo / camioneta"], ["CISTERNA", "Cisterna"], ["OTRO", "Otro"]].map(([k, t]) => (
+              {[["EQUIPO", "Equipo / camioneta"], ...(opciones.esCisterna ? [["CAMPO", "Campo (gasto del campo)"]] : []), ["CISTERNA", "Cisterna"], ["OTRO", "Otro"]].map(([k, t]) => (
                 <label key={k} className="flex items-center gap-1"><input type="radio" name="destinoOpcion" value={k} checked={destino === k} onChange={() => setDestino(k)} /> {t}</label>
               ))}
             </div>
@@ -114,6 +114,10 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
           {destino === "CISTERNA" && (opciones.cisternas.length
             ? <label className="block sm:col-span-2"><span className="etiqueta">Cisterna *</span><select name="cisternaId" className="input" defaultValue={v.cisternaId ?? ""}><option value="">Elegí…</option>{opciones.cisternas.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
             : <p className="text-sm text-amber-700 sm:col-span-2">No hay cisternas cargadas: creá una en Acopio de combustible (tipo «Cisterna»).</p>)}
+          {/* FB-373: desde una cisterna, el combustible se puede imputar como gasto del campo (en la campaña de la fecha) */}
+          {destino === "CAMPO" && (
+            <label className="block sm:col-span-2"><span className="etiqueta">Campo *</span><select name="campoId" className="input" defaultValue={v.campoId ?? ""}><option value="">Elegí…</option>{(opciones.campos ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select><span className="text-xs text-gray-500">Queda como gasto de combustible del campo (se reparte por hectáreas), al costo promedio de la cisterna.</span></label>
+          )}
           {destino === "OTRO" && (
             <label className="block sm:col-span-2"><span className="etiqueta">¿Para qué? (con el dominio si es un vehículo) *</span><input name="destinoTexto" className="input" defaultValue={v.destinoTexto} placeholder="Ej.: camioneta AB123CD de un contratista" /></label>
           )}
