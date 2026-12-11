@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { AREAS_SUELDO, etiquetaPeriodo, periodoAnterior, periodoLargo, periodoValido } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "../Pestanas";
+import { MesConvenios } from "./MesConvenios";
 import { guardarConvenioAccion, guardarPorcentajesAccion, guardarSectorAccion } from "../acciones";
 
 export const metadata = { title: "Convenios del Plus" };
@@ -45,7 +46,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
           )}
         </section>
         <section className="tarjeta p-4">
-          <form className="mb-3 flex items-end gap-2"><label className="block"><span className="etiqueta">Mes</span><input type="month" name="mes" defaultValue={mes} className="input" /></label><button className="btn-secundario">Ver</button></form>
+          <MesConvenios key={mes} mes={mes} />
           {!activos.length ? <p className="text-sm text-gray-500">Creá los convenios para cargar su % de cada mes.</p> : (
             <form action={guardarPorcentajesAccion}>
               <input type="hidden" name="periodo" value={mes} />
@@ -54,7 +55,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
                 <label key={c.id} className="block"><span className="etiqueta">{c.nombre}</span>
                   <span className="flex items-center gap-1"><input name={`pct_${c.id}`} defaultValue={pct(c, mes)?.toString().replace(".", ",") ?? ""} className="input" inputMode="decimal" placeholder="0" disabled={!puede} /> %</span></label>
               ))}</div>
-              {puede && <button className="btn-primario mt-4">Guardar</button>}
+              {puede && <button className="btn-primario mt-4">Guardar los % de {periodoLargo(mes)}</button>}
               <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, después de cargar los % entrá a ese mes y tocá «Recalcular el Plus».</p>
             </form>
           )}
