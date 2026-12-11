@@ -4,6 +4,9 @@ import { prisma } from "@/lib/db";
 import { Encabezado } from "@/components/ui";
 import { lotesPorArticulo } from "@/lib/agro/stock";
 import { FormMovimientos, type TipoMov } from "./FormMovimientos";
+import { Vacio } from "@/components/ui";
+import { TablaMovimientosStock, TIPO_MOV_STOCK, INCLUIR_MOV_STOCK } from "../TablaMovimientos";
+import type { Prisma } from "@/generated/prisma/client";
 
 export const metadata = { title: "Movimientos de stock" };
 
@@ -15,7 +18,7 @@ const TIPOS: { k: TipoMov; titulo: string; ayuda: string; permiso: string }[] = 
 ];
 
 /** FB-356: los movimientos manuales del stock (ajuste, transferencia, baja y entrega), de varios productos a la vez. */
-export default async function MovimientosStock({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
+export default async function MovimientosStock({ searchParams }: { searchParams: Promise<{ tipo?: string; desde?: string; hasta?: string; articulo?: string; deposito?: string; mov?: string; tercero?: string }> }) {
   const u = await requerirPermisoPagina(["stock.crear", "stock.editar"]);
   const sp = await searchParams;
   const disponibles = TIPOS.filter((t) => tienePermiso(u, t.permiso));
@@ -26,6 +29,22 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
     prisma.cliente.findMany({ where: { activo: true }, select: { razonSocial: true } }),
     prisma.proveedor.findMany({ where: { activo: true }, select: { razonSocial: true } }),
   ]);
+  // FB-370: los movimientos registrados, con filtros (fechas, producto, cliente / tercero, depósito y tipo)
+  const fechaOk = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : undefined);
+  const desde = fechaOk(sp.desde), hasta = fechaOk(sp.hasta), tercero = sp.tercero?.trim();
+  const where: Prisma.MovimientoStockWhereInput = {
+    ...(desde || hasta ? { fecha: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}),
+    ...(Number(sp.articulo) ? { articuloId: Number(sp.articulo) } : {}),
+    ...(Number(sp.deposito) ? { depositoId: Number(sp.deposito) } : {}),
+    ...(sp.mov && TIPO_MOV_STOCK[sp.mov] ? { tipo: sp.mov } : {}),
+    ...(tercero ? { OR: [{ observaciones: { contains: tercero, mode: "insensitive" } }, { proveedor: { razonSocial: { contains: tercero, mode: "insensitive" } } }, { comprobante: { contains: tercero, mode: "insensitive" } }] } : {}),
+  };
+  const TOPE = 1000;
+  const [movs, cantidad] = await Promise.all([
+    prisma.movimientoStock.findMany({ where, include: INCLUIR_MOV_STOCK, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: TOPE }),
+    prisma.movimientoStock.count({ where }),
+  ]);
+  const filtrando = !!(desde || hasta || Number(sp.articulo) || Number(sp.deposito) || sp.mov || tercero);
   const actual = disponibles.find((t) => t.k === sp.tipo && !(t.k === "transferencia" && depositos.length < 2)) ?? null;
   const terceros = [...new Set([...clientes, ...proveedores].map((x) => x.razonSocial))].sort((a, b) => a.localeCompare(b));
   return (
@@ -47,6 +66,24 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
             stock={Object.fromEntries(saldos.map((s) => [`${s.articuloId}-${s.depositoId}`, s.cantidad.toString()]))} />
         </section>
       )}
+      <section className="tarjeta mt-5 overflow-x-auto">
+        <div className="px-4 pt-4">
+          <h2 className="text-sm font-semibold">Movimientos registrados <span className="font-normal text-gray-500">({cantidad}{cantidad > TOPE ? `; se muestran los últimos ${TOPE}` : ""})</span></h2>
+          <form className="mt-2 flex flex-wrap items-end gap-2 text-sm">
+            {actual && <input type="hidden" name="tipo" value={actual.k} />}
+            <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde ?? ""} className="input" /></label>
+            <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta ?? ""} className="input" /></label>
+            <label className="block"><span className="etiqueta">Producto</span><select name="articulo" defaultValue={sp.articulo ?? ""} className="input max-w-xs"><option value="">Todos</option>{articulos.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Cliente / tercero</span><input name="tercero" defaultValue={tercero ?? ""} list="terceros-mov" className="input" placeholder="Nombre o remito" /></label>
+            <datalist id="terceros-mov">{terceros.map((t) => <option key={t} value={t} />)}</datalist>
+            <label className="block"><span className="etiqueta">Depósito</span><select name="deposito" defaultValue={sp.deposito ?? ""} className="input"><option value="">Todos</option>{depositos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Movimiento</span><select name="mov" defaultValue={sp.mov ?? ""} className="input"><option value="">Todos</option>{Object.entries(TIPO_MOV_STOCK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+            <button className="btn-secundario">Filtrar</button>
+            {filtrando && <Link href={`/stock/movimientos${actual ? `?tipo=${actual.k}` : ""}`} className="pb-2 text-xs text-marca-700 underline">Quitar filtros</Link>}
+          </form>
+        </div>
+        {movs.length === 0 ? <Vacio>No hay movimientos{filtrando ? " con esos filtros" : ""}.</Vacio> : <TablaMovimientosStock movimientos={movs} />}
+      </section>
     </>
   );
 }
