@@ -24,6 +24,9 @@ interface Props {
   /** FB-343: corregir una labor cargada */
   editarId?: number;
   inicialInsumos?: Record<string, string>;
+  /** FB-366: modificar de una vez una labor repartida en varios campos / lotes */
+  editarGrupo?: string;
+  inicialPartes?: { campoId: string; loteId: string; siembraId: string; ha: string }[];
 }
 
 export function FormLabor(p: Props) {
@@ -31,9 +34,9 @@ export function FormLabor(p: Props) {
   const [v, setV] = useState<Record<string, string>>({ fecha: new Date().toISOString().slice(0, 10), ...p.inicial });
   const [lineas, setLineas] = useState<number[]>(() => { const n = Object.keys(p.inicialInsumos ?? {}).filter((k) => k.startsWith("origen_")).map((k) => Number(k.slice(7))).sort((a, b) => a - b); return n.length ? n : [0]; });
   // FB-342: labor repartida en varios campos / lotes (una fila por parte, con sus hectáreas)
-  const [repartir, setRepartir] = useState(false);
+  const [repartir, setRepartir] = useState(!!p.inicialPartes?.length);
   type Parte = { campoId: string; loteId: string; siembraId: string; ha: string };
-  const [partes, setPartes] = useState<Parte[]>([{ campoId: "", loteId: "", siembraId: "", ha: "" }, { campoId: "", loteId: "", siembraId: "", ha: "" }]);
+  const [partes, setPartes] = useState<Parte[]>(p.inicialPartes?.length ? p.inicialPartes : [{ campoId: "", loteId: "", siembraId: "", ha: "" }, { campoId: "", loteId: "", siembraId: "", ha: "" }]);
   const haSugerida = (campaniaId: string | undefined, campoId: string, loteId: string) => {
     const s = p.siembras.filter((x) => x.campaniaId === campaniaId && x.campoId === campoId && (!loteId || x.loteId === loteId));
     if (loteId) return s[0]?.superficie || p.lotes.find((l) => l.valor === loteId)?.superficie || "";
@@ -108,6 +111,7 @@ export function FormLabor(p: Props) {
   return (
     <form action={enviar} className="space-y-5">
       {p.editarId && <input type="hidden" name="editarId" value={p.editarId} />}
+      {p.editarGrupo && <input type="hidden" name="editarGrupo" value={p.editarGrupo} />}
       {estado?.mensaje && <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{estado.mensaje}</div>}
       <fieldset className="tarjeta p-4 md:p-5">
         <legend className="px-1 text-sm font-semibold text-gray-700">Dónde y qué</legend>
@@ -175,7 +179,7 @@ export function FormLabor(p: Props) {
               {partes.length < 20 && <button type="button" className="btn-secundario" onClick={() => setPartes([...partes, { campoId: "", loteId: "", siembraId: "", ha: "" }])}>+ Agregar campo / lote</button>}
               <span className="text-sm text-gray-700">Total: <b>{v.hectareas || "0"} ha</b></span>
             </div>
-            <p className="text-xs text-gray-500">Se registra una labor por cada campo / lote. Los insumos, el costo del servicio, las horas y el combustible cargados abajo son el total: se reparten en proporción a las hectáreas de cada uno (las dosis y el valor por ha se aplican a las ha de cada uno).</p>
+            <p className="text-xs text-gray-500">Queda como una sola labor (se ve y se modifica de una vez); el costo va a cada campo / lote. Los insumos, el costo del servicio, las horas y el combustible cargados abajo son el total: se reparten en proporción a las hectáreas de cada uno (las dosis y el valor por ha se aplican a las ha de cada uno).</p>
           </div>
         )}
       </fieldset>

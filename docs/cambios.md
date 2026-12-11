@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.83.5 — Plus por sector (2026-12-10)
+## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola (2026-12-11)
+- **Labor de varios campos / lotes como una sola** (FB-366): la labor cargada con «Repartir en varios campos / lotes» se ve como **una sola** en la lista (con los lotes, el total de ha y de costo) y en su pantalla (con el detalle de cada campo / lote). **Modificar** la corrige entera de una vez (se pueden cambiar cantidades, hectáreas, agregar o quitar lotes) y **Anular** anula la labor entera. El costo sigue yendo a cada campo / lote en proporción a sus hectáreas, como antes.
+- **Labores: todas las campañas** (FB-365): la lista de labores muestra por defecto las de **todas las campañas** (con la columna Campaña); en el filtro se elige una campaña para ver solo esa.
 - **El Plus se actualiza por sector** (FB-364): cada empleado tiene un **sector** (Administración, Ventas, Campo, Planta, Choferes…) y cada sector se actualiza con un **convenio** (índice): por ejemplo Administración y Ventas con Comercio. Se configuran en Sueldos → Convenios del Plus → **Sectores** (convenio y área para el costo). Los que no tienen sector, o cuyo sector no tiene convenio (ej. choferes), no se actualizan. La excepción de un empleado puntual se pone en su ficha («Convenio del Plus propio»). En Empleados, a los tildados se les asigna el sector. La planilla de carga masiva trae la columna **Sector**: con la base de datos de sueldos (columna SECTOR) se asigna el sector de cada uno y se crean los que falten (sin convenio: se elige en Sectores); «REVISAR» queda sin sector y se avisa.
 - Incluye una migración chica (tabla de sectores y el sector del empleado; no borra nada): **hacer backup antes de actualizar** (la actualización del servidor lo hace sola).
 

@@ -229,7 +229,8 @@ export interface ParteLabor { campoId?: string; loteId?: string; siembraId?: str
  * insumos manuales en total o por unidad, costo del servicio en total, horas y litros de combustible) se reparte en
  * proporción a las hectáreas de cada parte; lo que va por hectárea (dosis, valor por ha) se aplica a las ha de cada una.
  */
-export async function crearLaborRepartida(x: EntradaLabor, partes: ParteLabor[], usuarioId: number): Promise<{ ok: true; ids: number[] } | { ok: false; errores: Errores }> {
+/** Entradas de cada parte de una labor repartida (lo total se reparte por ha; lo por ha va igual). */
+function planRepartida(x: EntradaLabor, partes: ParteLabor[], grupo: string): { ok: true; entradas: EntradaLabor[] } | { ok: false; errores: Errores } {
   const filas = partes.filter((p) => p.campoId || p.loteId || p.hectareas);
   if (filas.length < 2) return { ok: false, errores: { _: "Para repartir la labor cargá al menos dos campos / lotes" } };
   const e: Errores = {};
@@ -252,17 +253,28 @@ export async function crearLaborRepartida(x: EntradaLabor, partes: ParteLabor[],
     return { cant: modo.endsWith("_U") ? repartir(m.cantidad) : modo.endsWith("_HA") ? filas.map(() => m.cantidad ?? "") : repartir(m.cantidad), valor: !modo.endsWith("_U") && !modo.endsWith("_HA") ? repartir(m.valor ?? m.importe) : filas.map(() => m.valor ?? m.importe ?? "") };
   });
   const costo = repartir(x.costoServicio), horas = repartir(x.horas), litros = repartir(x.combustibleLitros);
-  const grupo = randomUUID();
+  return { ok: true, entradas: filas.map((p, i) => ({
+    ...x, campoId: p.campoId, loteId: p.loteId, siembraId: p.siembraId, hectareas: String(has[i]).replace(".", ","), grupo,
+    costoServicio: costo[i], horas: horas[i], combustibleLitros: litros[i],
+    insumos: x.insumos.map((l, k) => ({ ...l, cantidad: l.cantidad ? cantInsumo[k][i] : l.cantidad })),
+    insumosManuales: (x.insumosManuales ?? []).map((m, k) => ({ ...m, cantidad: manuales[k].cant[i], valor: manuales[k].valor[i], importe: undefined })),
+  })) };
+}
+
+const errorDeParte = (err: unknown): { ok: false; errores: Errores } => {
+  const x2 = err as Error & { parte?: number; errores?: Errores };
+  if (x2.errores) return { ok: false, errores: { ...x2.errores, _: `Parte ${x2.parte! + 1}: ${Object.values(x2.errores)[0]}` } };
+  return { ok: false, errores: { _: x2.message } };
+};
+
+export async function crearLaborRepartida(x: EntradaLabor, partes: ParteLabor[], usuarioId: number): Promise<{ ok: true; ids: number[] } | { ok: false; errores: Errores }> {
+  const plan = planRepartida(x, partes, randomUUID());
+  if (!plan.ok) return plan;
   try {
     const ids = await prisma.$transaction(async (tx) => {
       const ids: number[] = [];
-      for (const [i, p] of filas.entries()) {
-        const r = await crearLabor({
-          ...x, campoId: p.campoId, loteId: p.loteId, siembraId: p.siembraId, hectareas: String(has[i]).replace(".", ","), grupo,
-          costoServicio: costo[i], horas: horas[i], combustibleLitros: litros[i],
-          insumos: x.insumos.map((l, k) => ({ ...l, cantidad: l.cantidad ? cantInsumo[k][i] : l.cantidad })),
-          insumosManuales: (x.insumosManuales ?? []).map((m, k) => ({ ...m, cantidad: manuales[k].cant[i], valor: manuales[k].valor[i], importe: undefined })),
-        }, usuarioId, tx);
+      for (const [i, en] of plan.entradas.entries()) {
+        const r = await crearLabor(en, usuarioId, tx);
         if (!r.ok) throw Object.assign(new Error("parte"), { parte: i, errores: r.errores });
         ids.push(r.id);
       }
@@ -270,19 +282,62 @@ export async function crearLaborRepartida(x: EntradaLabor, partes: ParteLabor[],
     }, { timeout: 120000 });
     return { ok: true, ids };
   } catch (err) {
-    const x2 = err as Error & { parte?: number; errores?: Errores };
-    if (x2.errores) return { ok: false, errores: { ...x2.errores, _: `Parte ${x2.parte! + 1}: ${Object.values(x2.errores)[0]}` } };
-    return { ok: false, errores: { _: x2.message } };
+    return errorDeParte(err);
   }
 }
 
-/** Anular una labor devuelve sus insumos al stock al mismo costo; la labor queda registrada como anulada. */
+/**
+ * FB-366: modificar de una sola vez una labor repartida en varios campos / lotes. Primero vuelve al stock todo lo que
+ * consumieron las partes (así alcanza aunque se cambien cantidades entre lotes) y después aplica los datos nuevos: las
+ * partes que siguen se corrigen en el lugar, las que se quitaron quedan anuladas y las nuevas se agregan al mismo grupo.
+ */
+export async function editarLaborRepartida(grupo: string, x: EntradaLabor, partes: ParteLabor[], usuarioId: number): Promise<{ ok: true; ids: number[] } | { ok: false; errores: Errores }> {
+  const plan = planRepartida(x, partes, grupo);
+  if (!plan.ok) return plan;
+  try {
+    const ids = await prisma.$transaction(async (tx) => {
+      const viejas = await tx.labor.findMany({ where: { grupo, anulada: false }, orderBy: { id: "asc" }, include: { consumos: true } });
+      if (!viejas.length) throw new Error("La labor no existe o está anulada");
+      const motivo = "Corrección de labor repartida";
+      for (const l of viejas) {
+        const devueltos: number[] = [];
+        for (const m of l.consumos.filter((c) => c.tipo === "CONSUMO")) devueltos.push((await devolverTx(tx, m.id, usuarioId, `${motivo} #${l.id}`)).id);
+        const ids = [...l.consumos.map((c) => c.id), ...devueltos];
+        if (ids.length) await tx.movimientoStock.updateMany({ where: { id: { in: ids } }, data: { laborId: null, observaciones: `${motivo} #${l.id}` } });
+      }
+      const out: number[] = [];
+      for (const [i, en] of plan.entradas.entries()) {
+        const r = await crearLabor(en, usuarioId, tx, viejas[i]?.id);
+        if (!r.ok) throw Object.assign(new Error("parte"), { parte: i, errores: r.errores });
+        out.push(r.id);
+      }
+      for (const l of viejas.slice(plan.entradas.length)) {
+        await tx.insumoManualLabor.deleteMany({ where: { laborId: l.id } });
+        await tx.labor.update({ where: { id: l.id }, data: { anulada: true, observaciones: [l.observaciones, "ANULADA: se quitó de la labor repartida"].filter(Boolean).join(" · ") } });
+        await auditar({ usuarioId, operacion: "ANULAR", modulo: "labores", registroId: l.id, despues: { anulada: true, motivo: "se quitó de la labor repartida" } }, tx);
+      }
+      return out;
+    }, { timeout: 120000 });
+    return { ok: true, ids };
+  } catch (err) {
+    return errorDeParte(err);
+  }
+}
+
+/** Anular una labor devuelve sus insumos al stock al mismo costo; la labor queda registrada como anulada.
+ *  FB-366: si es parte de una labor repartida, se anula la labor entera (todas sus partes). */
 export async function anularLabor(id: number, usuarioId: number, motivo: string) {
   await prisma.$transaction(async (tx) => {
+    const l0 = await tx.labor.findUniqueOrThrow({ where: { id } });
+    if (l0.anulada) throw new Error("La labor ya está anulada");
+    const partes = l0.grupo ? await tx.labor.findMany({ where: { grupo: l0.grupo, anulada: false }, select: { id: true } }) : [{ id }];
+    for (const { id } of partes) await anularUna(tx, id, usuarioId, motivo);
+  });
+}
+
+async function anularUna(tx: Tx, id: number, usuarioId: number, motivo: string) {
     const l = await tx.labor.findUniqueOrThrow({ where: { id }, include: { consumos: true } });
-    if (l.anulada) throw new Error("La labor ya está anulada");
     for (const m of l.consumos.filter((c) => c.tipo === "CONSUMO")) await devolverTx(tx, m.id, usuarioId, `Anulación de labor #${id}: ${motivo}`);
     await tx.labor.update({ where: { id }, data: { anulada: true, observaciones: [l.observaciones, `ANULADA: ${motivo}`].filter(Boolean).join(" · ") } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "labores", registroId: id, antes: { anulada: false }, despues: { anulada: true, motivo } }, tx);
-  });
 }
