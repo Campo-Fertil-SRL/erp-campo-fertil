@@ -16,12 +16,12 @@ export function montoCresium(v: Decimal.Value) {
   return `${ent.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${dec}`;
 }
 
-type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
+type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; ajustePlus?: Decimal.Value | { toString(): string } | null; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
 type Fila = { l: Linea; adelantos: Decimal };
 
 /** Importe de cada empleado según el archivo: recibo = neto − adelantos (choferes incluidos); plus = Plus (sin choferes). */
 export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
-  if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : new Decimal(f.l.plus.toString());
+  if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0); // FB-375: con el ajuste
   return Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos));
 }
 

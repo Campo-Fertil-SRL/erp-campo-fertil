@@ -9,7 +9,7 @@ import { cargarPlusCbu } from "@/lib/sueldos/plusCbu";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarSector, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarSector, cargarAjustePlus, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -50,6 +50,14 @@ export async function cargarPlusAccion(lineaId: number, periodoId: number, f: Fo
   const r = await cargarPlus(lineaId, g(f, "plus"), u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, "Plus guardado");
+}
+
+/** FB-375: ajuste del Plus del mes */
+export async function cargarAjustePlusAccion(lineaId: number, periodoId: number, f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const r = await cargarAjustePlus(lineaId, g(f, "ajuste"), u.id);
+  refrescar();
+  ir(`/sueldos/${periodoId}`, r, "Ajuste del Plus guardado");
 }
 
 export async function recalcularPlusAccion(periodoId: number, f: FormData) {

@@ -1,6 +1,8 @@
 # Registro de cambios
 
-## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo (2026-12-11)
+## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo; ajuste del Plus (2026-12-11)
+- **Ajuste del Plus** (FB-375): en la tabla del mes, columna nueva **«Ajuste plus»** al lado del Plus: lo que se cargue se **suma al Plus de ese mes** (a pagar, archivo del Plus para el banco, costo y totales); puede ser negativo, sin dejar el Plus en negativo. Al mes siguiente el ajuste arranca vacío y el Plus se calcula sobre **Plus + ajuste del mes anterior × (1 + % del convenio)**. Si se cambia el ajuste de un mes cuando el siguiente ya está importado, el siguiente se recalcula solo.
+- Incluye una migración chica (columna nueva, no borra nada).
 - **Combustible: «Otro» sin detalle obligatorio** (FB-374): en la salida con uso «Otro», el texto de para qué fue (y el dominio) ya no es obligatorio; si se deja vacío, en los movimientos figura «Otro».
 - **Cisterna: salida como gasto del campo** (FB-373): en una cisterna, la salida tiene la opción **«Campo (gasto del campo)»**: se elige el campo y los litros quedan como gasto de combustible de ese campo (repartido por hectáreas, en la campaña de la fecha) al costo promedio de la cisterna. Anular la salida anula el gasto.
 - **Combustible: los anulados no se muestran** (FB-372): en cada acopio / cisterna, la lista de movimientos ya no muestra los anulados; el botón **«Ver anulados (N)»** los muestra y **«Ocultar anulados»** los vuelve a sacar.

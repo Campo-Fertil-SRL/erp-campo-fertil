@@ -9,7 +9,7 @@ import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { actualizarSueldosFijosAccion, anularPagoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
+import { actualizarSueldosFijosAccion, anularPagoAccion, cargarAjustePlusAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
@@ -80,9 +80,10 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         puedePlus={tienePermiso(u, "sueldos.editar")}
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
+        ajuste={Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}
         filas={filas.map((f) => ({
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: f.l.sinRecibo ? "Sueldo fijo (sin recibo)" : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
-          neto: f.l.neto.toString(), plus: f.l.plus.toString(), plusManual: f.l.plusManual,
+          neto: f.l.neto.toString(), plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
           plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %` : f.l.soloBanco ? "" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}

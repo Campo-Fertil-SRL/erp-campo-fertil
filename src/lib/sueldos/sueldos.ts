@@ -32,7 +32,9 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
     // FB-364: el convenio propio del empleado o, si no tiene, el de su sector; sin ninguno, 0 %
     const convenioId = l.empleado.convenioPlusId ?? l.empleado.sector?.convenioPlusId ?? null;
     const pct = pcts.find((p) => p.convenioId === convenioId)?.porcentaje ?? new Decimal(0);
-    await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(previa.plus.toString(), pct.toString()).toString(), plusAnterior: previa.plus, porcentajePlus: pct, plusManual: false } });
+    // FB-375: parte del Plus del mes anterior más su ajuste
+    const desde = d(previa.plus).add(d((previa as { ajustePlus?: Decimal.Value | { toString(): string } }).ajustePlus ?? 0));
+    await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(desde.toString(), pct.toString()).toString(), plusAnterior: desde.toString(), porcentajePlus: pct, plusManual: false } });
   }
 }
 
@@ -53,7 +55,7 @@ export async function cargarPlus(lineaId: number, valor: string, usuarioId: numb
   if (!l.empleado.cobraPlus && d(v).gt(0)) return { ok: false, error: "Este empleado no cobra Plus (se cambia en su ficha)" };
   const pagado = await pagadoLinea(prisma, lineaId);
   const adel = await adelantosLinea(prisma, l.empleadoId, (await prisma.periodoSueldo.findUniqueOrThrow({ where: { id: l.periodoId } })).periodo);
-  if (d(l.neto).add(v).sub(adel).lt(pagado)) return { ok: false, error: "Con ese Plus lo pagado supera lo que corresponde pagar" };
+  if (d(l.neto).add(v).add(d(l.ajustePlus)).sub(adel).lt(pagado)) return { ok: false, error: "Con ese Plus lo pagado supera lo que corresponde pagar" };
   await prisma.$transaction(async (tx) => {
     await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { plus: v, plusManual: true } });
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, plus: l.plus.toString() }, despues: { lineaId, plus: v } }, tx);
@@ -64,9 +66,12 @@ export async function cargarPlus(lineaId: number, valor: string, usuarioId: numb
 const pagadoLinea = async (db: Tx | typeof prisma, lineaId: number) => d((await db.pagoSueldoItem.aggregate({ where: { sueldoEmpleadoId: lineaId, pago: { anulado: false } }, _sum: { importe: true } }))._sum.importe);
 const adelantosLinea = async (db: Tx | typeof prisma, empleadoId: number, periodo: string) => d((await db.adelantoSueldo.aggregate({ where: { empleadoId, periodo, anulado: false }, _sum: { importe: true } }))._sum.importe);
 
+/** FB-375: lo que se paga de Plus en el mes = Plus + ajuste del Plus. */
+export const plusTotal = (l: { plus: { toString(): string }; ajustePlus?: { toString(): string } | null }) => d(l.plus).add(d(l.ajustePlus ?? 0));
+
 /** Costo de un empleado en el mes: costo total del empleador (de los recibos) o, si no está, remunerativo + no remunerativo; + Plus. */
-export const costoLinea = (l: { costoEmpleador: Decimal.Value | { toString(): string } | null; remunerativo: { toString(): string }; noRemunerativo: { toString(): string }; plus: { toString(): string } }) =>
-  (l.costoEmpleador !== null ? d(l.costoEmpleador) : d(l.remunerativo).add(d(l.noRemunerativo))).add(d(l.plus));
+export const costoLinea = (l: { costoEmpleador: Decimal.Value | { toString(): string } | null; remunerativo: { toString(): string }; noRemunerativo: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null }) =>
+  (l.costoEmpleador !== null ? d(l.costoEmpleador) : d(l.remunerativo).add(d(l.noRemunerativo))).add(plusTotal(l));
 
 /** Detalle de un mes: por empleado, lo del contador, el Plus, los adelantos, lo pagado y lo que falta. */
 export async function detallePeriodo(periodoId: number) {
@@ -76,14 +81,14 @@ export async function detallePeriodo(periodoId: number) {
   const filas = per.lineas.map((l) => {
     const adelantos = adel.filter((a) => a.empleadoId === l.empleadoId).reduce((s, a) => s.add(d(a.importe)), new Decimal(0));
     const pagado = l.pagos.reduce((s, p) => s.add(d(p.importe)), new Decimal(0));
-    const aPagar = l.soloBanco ? new Decimal(0) : d(l.neto).add(d(l.plus)).sub(adelantos);
+    const aPagar = l.soloBanco ? new Decimal(0) : d(l.neto).add(plusTotal(l)).sub(adelantos);
     const saldo = aPagar.sub(pagado);
     const estado = l.soloBanco ? "SOLO_BANCO" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
     return { l, adelantos, pagado, aPagar, saldo, estado };
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || Number(a.l.sinRecibo) - Number(b.l.sinRecibo) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));
   const pagables = filas.filter((f) => !f.l.soloBanco);
   const sum = (k: "adelantos" | "pagado" | "aPagar" | "saldo") => pagables.reduce((s, f) => s.add(f[k]), new Decimal(0));
-  const sumL = (k: "neto" | "plus") => pagables.reduce((s, f) => s.add(d(f.l[k])), new Decimal(0));
+  const sumL = (k: "neto" | "plus") => pagables.reduce((s, f) => s.add(k === "plus" ? plusTotal(f.l) : d(f.l[k])), new Decimal(0));
   const choferes = filas.filter((f) => f.l.soloBanco && f.l.contribuciones && d(f.l.contribuciones).gt(0));
   // Cargas de los choferes que efectivamente quedaron como gasto en sus camiones
   const cargadas = choferes.length ? await prisma.gastoFlota.groupBy({ by: ["sueldoEmpleadoId"], where: { sueldoEmpleadoId: { in: choferes.map((f) => f.l.id) } }, _sum: { importe: true } }) : [];
@@ -126,7 +131,7 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       for (const i of items) {
         const l = lineas.find((x) => x.id === i.lineaId)!;
         if (l.soloBanco) throw new Error(`${l.empleado.nombre} es chofer: se paga con su liquidación`);
-        const saldo = d(l.neto).add(d(l.plus)).sub(await adelantosLinea(tx, l.empleadoId, l.periodoSueldo.periodo)).sub(await pagadoLinea(tx, l.id));
+        const saldo = d(l.neto).add(plusTotal(l)).sub(await adelantosLinea(tx, l.empleadoId, l.periodoSueldo.periodo)).sub(await pagadoLinea(tx, l.id));
         if (d(i.importe).gt(saldo)) throw new Error(`${l.empleado.nombre}: se paga $ ${d(i.importe).toFixed(2)} y falta pagar $ ${saldo.toFixed(2)}`);
       }
       const total = items.reduce((s, i) => s.add(d(i.importe)), new Decimal(0));
@@ -188,7 +193,7 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
         // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
         const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo } } });
         if (linea) {
-          const saldo = d(linea.neto).add(d(linea.plus)).sub(await adelantosLinea(tx, emp.id, e.periodo)).sub(await pagadoLinea(tx, linea.id));
+          const saldo = d(linea.neto).add(plusTotal(linea)).sub(await adelantosLinea(tx, emp.id, e.periodo)).sub(await pagadoLinea(tx, linea.id));
           if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar de ese mes ($ ${saldo.toFixed(2)})`);
         }
         const desc = `Adelanto de sueldo ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
@@ -437,3 +442,25 @@ export async function asignarSector(empleadoIds: number[], sectorId: number | nu
   });
   return { ok: true };
 }
+
+/** FB-375: ajuste del Plus de un empleado en el mes (se suma a lo que cobra de Plus; puede ser negativo, no más que el Plus). */
+export async function cargarAjustePlus(lineaId: number, valor: string, usuarioId: number): Promise<R> {
+  const v = valor.trim() ? numero(valor) : "0";
+  if (v === null || d(v).decimalPlaces() > 2) return { ok: false, error: "Ajuste inválido" };
+  const l = await prisma.sueldoEmpleado.findUnique({ where: { id: lineaId }, include: { empleado: { select: { cobraPlus: true } }, periodoSueldo: true } });
+  if (!l) return { ok: false, error: "No existe" };
+  if (l.soloBanco || !l.empleado.cobraPlus) return { ok: false, error: "Este empleado no cobra Plus" };
+  if (d(l.plus).add(v).lt(0)) return { ok: false, error: "El ajuste no puede dejar el Plus en negativo" };
+  const pagado = await pagadoLinea(prisma, lineaId), adel = await adelantosLinea(prisma, l.empleadoId, l.periodoSueldo.periodo);
+  if (d(l.neto).add(l.plus.toString()).add(v).sub(adel).lt(pagado)) return { ok: false, error: "Con ese ajuste lo pagado supera lo que corresponde pagar" };
+  await prisma.$transaction(async (tx) => {
+    await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { ajustePlus: v } });
+    // El mes siguiente (si ya está importado) parte de Plus + ajuste
+    const sig = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: l.periodoSueldo.razonSocialId, periodo: periodoSiguiente(l.periodoSueldo.periodo) } } });
+    if (sig) await calcularPlusLineas(tx, sig.id, false);
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, ajustePlus: l.ajustePlus.toString() }, despues: { lineaId, ajustePlus: v } }, tx);
+  });
+  return { ok: true };
+}
+
+const periodoSiguiente = (p: string) => { const [a, m] = p.split("-").map(Number); return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`; };
