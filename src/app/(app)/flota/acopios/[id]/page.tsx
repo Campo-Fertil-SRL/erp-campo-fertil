@@ -48,7 +48,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     if (m.tipo === "AJUSTE") return m.observaciones ?? "";
     if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
     if (m.destino === "CAMPO") return `Campo ${m.campoId ? nombreCampo.get(m.campoId) ?? `#${m.campoId}` : ""}`;
-    return m.destinoTexto ?? "";
+    return m.destinoTexto || "Otro";
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;

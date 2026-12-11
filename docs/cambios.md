@@ -1,6 +1,7 @@
 # Registro de cambios
 
 ## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo (2026-12-11)
+- **Combustible: «Otro» sin detalle obligatorio** (FB-374): en la salida con uso «Otro», el texto de para qué fue (y el dominio) ya no es obligatorio; si se deja vacío, en los movimientos figura «Otro».
 - **Cisterna: salida como gasto del campo** (FB-373): en una cisterna, la salida tiene la opción **«Campo (gasto del campo)»**: se elige el campo y los litros quedan como gasto de combustible de ese campo (repartido por hectáreas, en la campaña de la fecha) al costo promedio de la cisterna. Anular la salida anula el gasto.
 - **Combustible: los anulados no se muestran** (FB-372): en cada acopio / cisterna, la lista de movimientos ya no muestra los anulados; el botón **«Ver anulados (N)»** los muestra y **«Ocultar anulados»** los vuelve a sacar.
 - **Orden de los convenios del Plus** (FB-371): cada convenio tiene un número de orden (en Convenios del Plus, a la izquierda del nombre) y se muestran en ese orden en todas las listas. Al actualizar quedan **Comercio (COM), URGARA, UATRE** y después el resto; los nuevos van al final.

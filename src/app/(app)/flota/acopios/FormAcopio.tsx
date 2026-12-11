@@ -119,7 +119,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <label className="block sm:col-span-2"><span className="etiqueta">Campo *</span><select name="campoId" className="input" defaultValue={v.campoId ?? ""}><option value="">Elegí…</option>{(opciones.campos ?? []).map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select><span className="text-xs text-gray-500">Queda como gasto de combustible del campo (se reparte por hectáreas), al costo promedio de la cisterna.</span></label>
           )}
           {destino === "OTRO" && (
-            <label className="block sm:col-span-2"><span className="etiqueta">¿Para qué? (con el dominio si es un vehículo) *</span><input name="destinoTexto" className="input" defaultValue={v.destinoTexto} placeholder="Ej.: camioneta AB123CD de un contratista" /></label>
+            <label className="block sm:col-span-2"><span className="etiqueta">¿Para qué? (opcional; el dominio si es un vehículo)</span><input name="destinoTexto" className="input" defaultValue={v.destinoTexto} placeholder="Ej.: camioneta AB123CD de un contratista" /></label>
           )}
           <label className="block sm:col-span-2"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" defaultValue={v.observaciones} /></label>
         </div>
