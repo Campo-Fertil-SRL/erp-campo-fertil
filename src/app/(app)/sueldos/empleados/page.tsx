@@ -7,7 +7,8 @@ import { formatearCuit } from "@/lib/validaciones";
 import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio, periodoAnterior, periodoValido } from "@/lib/sueldos/tipos";
 import { pesos } from "@/lib/formato";
 import { PestanasSueldos } from "../Pestanas";
-import { asignarSectorAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
+import { asignarCentroAccion, asignarSectorAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
+import { centrosCosto } from "@/lib/costos/centros";
 
 export const metadata = { title: "Empleados" };
 
@@ -22,6 +23,8 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
     include: { razonSocial: true, convenioPlus: true, sector: { include: { convenioPlus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }],
   });
   const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
+  const centros = await centrosCosto(false);
+  const nombreCentro = new Map(centros.map((c) => [c.valor, c.etiqueta]));
   const sectores = await prisma.sectorSueldo.findMany({ where: { activo: true }, include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
   const puede = tienePermiso(u, "sueldos.editar");
   // FB-361: por defecto, el mes anterior al primero importado (su Plus es la base del cálculo con el %)
@@ -48,7 +51,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
       )}
       {puede && (
         <details className="tarjeta mb-4 p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Nuevo empleado con sueldo fijo (sin recibo)</summary>
+          <summary className="cursor-pointer font-medium">Nuevo empleado sin recibo (sueldo fijo o solo Plus / L2)</summary>
           <p className="mt-2 text-gray-600">Para los que cobran un monto fijo mensual que decide el directorio o la gerencia y no vienen en los recibos. Se agregan solos a cada mes que importes de su empresa. A uno que ya existe, el monto fijo se le carga en su ficha.</p>
           <form action={crearEmpleadoFijoAccion} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block"><span className="etiqueta">Empresa</span><select name="razonSocialId" required className="input" defaultValue=""><option value="">Elegí…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
@@ -56,7 +59,9 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
             <label className="block"><span className="etiqueta">CUIL</span><input name="cuil" required inputMode="numeric" className="input" /></label>
             <label className="block"><span className="etiqueta">Legajo (opcional)</span><input name="legajo" className="input" /></label>
             <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" required className="input" defaultValue="ADMINISTRACION">{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label className="block"><span className="etiqueta">Sueldo fijo mensual</span><input name="sueldoFijo" required inputMode="decimal" className="input" /></label>
+            <label className="block"><span className="etiqueta">Cómo cobra</span><select name="modalidad" className="input" defaultValue="FIJO"><option value="FIJO">Sueldo fijo mensual</option><option value="SOLO_PLUS">Solo el Plus (L2)</option></select></label>
+            <label className="block"><span className="etiqueta">Sueldo fijo mensual (si es sueldo fijo)</span><input name="sueldoFijo" inputMode="decimal" className="input" /></label>
+            <label className="block"><span className="etiqueta">Centro de costo</span><select name="centroCosto" className="input" defaultValue=""><option value="">— Sin centro —</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
             <label className="block"><span className="etiqueta">CBU (opcional)</span><input name="cbu" inputMode="numeric" placeholder="22 dígitos" className="input" /></label>
             <label className="block"><span className="etiqueta">Sector</span><select name="sectorId" className="input" defaultValue=""><option value="">— Sin sector —</option>{sectores.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cobraPlus" value="1" /> Cobra el Plus del mes</label>
@@ -80,11 +85,14 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
               <select name="sectorId" className="input max-w-xs" defaultValue=""><option value="">— Sin sector (no se actualiza) —</option>{sectores.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.convenioPlus ? ` (${c.convenioPlus.nombre})` : " (no se actualiza)"}</option>)}</select>
               <label className="flex items-center gap-1 pb-2"><input type="checkbox" name="quitarPropio" value="1" defaultChecked /> quitar el convenio propio que tengan</label>
               <button className="btn-secundario">Asignar</button>
+              <span className="pb-2 pl-3 text-gray-600">Centro de costo:</span>
+              <select name="centroCosto" className="input max-w-xs" defaultValue=""><option value="">— Sin centro —</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select>
+              <button className="btn-secundario" formAction={asignarCentroAccion}>Asignar centro</button>
               {!sectores.length && <span className="pb-2 text-xs text-amber-700">Primero creá los sectores en «Convenios del Plus» (o subí la planilla con la columna Sector).</span>}
             </div>
           )}
           <table className="tabla text-sm">
-            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Sector · se actualiza con</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
+            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Sector · se actualiza con</th><th>Centro de costo</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
             <tbody>{emps.map((e) => (
               <tr key={e.id} className={e.activo ? "" : "text-gray-400"}>
                 {puede && <td><input type="checkbox" name="emp" value={e.id} aria-label={`Elegir a ${e.nombre}`} /></td>}
@@ -92,8 +100,9 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
                 <td><Link className="text-marca-700 hover:underline" href={`/sueldos/empleados/${e.id}`}>{e.nombre}</Link></td>
                 <td className="whitespace-nowrap">{formatearCuit(e.cuil)}</td><td className="whitespace-nowrap">{e.fechaIngreso ? fecha(e.fechaIngreso) : "—"}</td>
                 <td>{nombreGremio(e.gremio)}{e.categoria ? ` · ${e.categoria}` : ""}</td>
-                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
+                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.soloPlus ? <span className="block text-xs text-gray-500">Solo Plus (L2)</span> : e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
                 <td>{e.sector?.nombre ?? <span className="text-gray-400">Sin sector</span>}<span className="block text-xs text-gray-500">{e.esChofer || !e.cobraPlus ? "no cobra Plus" : e.convenioPlus ? `${e.convenioPlus.nombre} (propio)` : e.sector?.convenioPlus?.nombre ?? "no se actualiza"}</span></td>
+                <td className="text-xs">{e.centroCosto ? nombreCentro.get(e.centroCosto) ?? e.centroCosto : "—"}</td>
                 <td className="text-xs">{e.cbu ?? "—"}</td>
                 <td className="whitespace-nowrap text-right text-xs">{e.plusBase !== null && e.plusBasePeriodo ? `${pesos(e.plusBase)} (${etiquetaPeriodo(e.plusBasePeriodo)})` : ""}</td>
                 <td>{!e.activo && <Insignia color="red">Inactivo</Insignia>}</td>

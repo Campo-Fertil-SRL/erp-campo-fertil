@@ -2953,6 +2953,8 @@ model Empleado {
   /// FB-364: su sector (el Plus se actualiza con el convenio del sector, salvo que tenga uno propio en convenioPlusId)
   sectorId        Int?          @map("sector_id")
   sector          SectorSueldo? @relation(fields: [sectorId], references: [id])
+  /// FB-376: centro de costo (código de CentroCosto, como en compras y gastos)
+  centroCosto     String?       @map("centro_costo")
   banco           String?
   cbu             String?
   /// FB-361: Plus de un mes que no se importó (ej. septiembre), base para calcular el del mes siguiente con el %
@@ -2960,6 +2962,8 @@ model Empleado {
   plusBasePeriodo String?       @map("plus_base_periodo") // AAAA-MM
   /// FB-362: sueldo sin recibo: monto fijo mensual (lo decide el directorio / la gerencia); se agrega solo a cada mes importado
   sueldoFijo      Decimal?      @map("sueldo_fijo") @db.Decimal(14, 2)
+  /// FB-377: cobra solo el Plus (L2): sin recibo ni sueldo fijo; se agrega solo a cada mes importado de su empresa
+  soloPlus        Boolean       @default(false) @map("solo_plus")
   cobraPlus       Boolean       @default(true) @map("cobra_plus")
   observaciones   String?
   activo          Boolean       @default(true)

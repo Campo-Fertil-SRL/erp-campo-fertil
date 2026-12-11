@@ -1,6 +1,10 @@
 # Registro de cambios
 
-## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo; ajuste del Plus (2026-12-11)
+## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados; cisterna a gasto del campo; ajuste del Plus; ficha del empleado, centro de costo y solo Plus (2026-12-11)
+- **Empleados que cobran solo el Plus (L2)** (FB-377): en la ficha, «Cómo cobra»: **por recibo**, **sueldo fijo (sin recibo)** o **solo el Plus (L2)**; y en «Nuevo empleado sin recibo» se elige sueldo fijo o solo Plus. Los de solo Plus se agregan solos a cada mes que se importe de su empresa, con neto 0 y su Plus (que se actualiza con el % como el de los demás).
+- **Centro de costo de cada empleado** (FB-376): en la ficha se elige el centro de costo (los mismos de compras y gastos); en la lista de Empleados se ve en una columna y se asigna a varios a la vez (tildados → «Asignar centro»).
+- **Ficha del empleado a todo el ancho** de la pantalla.
+- Incluye una migración chica (dos columnas nuevas en empleados, no borra nada).
 - **Ajuste del Plus** (FB-375): en la tabla del mes, columna nueva **«Ajuste plus»** al lado del Plus: lo que se cargue se **suma al Plus de ese mes** (a pagar, archivo del Plus para el banco, costo y totales); puede ser negativo, sin dejar el Plus en negativo. Al mes siguiente el ajuste arranca vacío y el Plus se calcula sobre **Plus + ajuste del mes anterior × (1 + % del convenio)**. Si se cambia el ajuste de un mes cuando el siguiente ya está importado, el siguiente se recalcula solo.
 - Incluye una migración chica (columna nueva, no borra nada).
 - **Combustible: «Otro» sin detalle obligatorio** (FB-374): en la salida con uso «Otro», el texto de para qué fue (y el dominio) ya no es obligatorio; si se deja vacío, en los movimientos figura «Otro».
