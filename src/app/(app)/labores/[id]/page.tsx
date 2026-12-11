@@ -60,7 +60,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
           <table className="w-full">
             <tbody>
               <tr><td>Insumos{l.insumosManuales.length && consumos.length ? " (a mano y del stock)" : consumos.length ? " (del stock)" : l.insumosManuales.length ? " (cargados a mano)" : ""}</td><td className="text-right">{pesos(l.costoInsumos)}</td></tr>
-              <tr><td>Servicio / labor</td><td className="text-right">{!l.contratistaId && Number(l.costoServicio) === 0 ? <span className="text-xs text-amber-700">Propio: pendiente</span> : pesos(l.costoServicio)}</td></tr>
+              <tr><td>Servicio / labor</td><td className="text-right">{Number(l.costoServicio) === 0 ? <span className="text-xs text-amber-700">{l.contratistaId ? "Sin valor por ha: pendiente (cargalo con «Modificar»)" : "Propio: pendiente"}</span> : pesos(l.costoServicio)}</td></tr>
               {l.precioHa && <tr><td colSpan={2} className="text-xs text-gray-500">{num(Number(l.hectareas))} ha × {l.monedaPrecio === "USD" ? "US$" : "$"} {num(Number(l.precioHa))}/ha · dólar divisa $ {num(Number(l.dolarPrecio))}{l.costoServicioUsd ? ` · US$ ${num(Number(l.costoServicioUsd))}` : ""}</td></tr>}
               <tr className="border-t font-semibold"><td>Total</td><td className="text-right">{pesos(l.costoTotal)}</td></tr>
               <tr className="text-gray-500"><td>Por hectárea</td><td className="text-right">{ha ? pesos(Number(l.costoTotal) / ha) : "—"}</td></tr>

@@ -83,7 +83,7 @@ export default async function EditarLabor({ params }: { params: Promise<{ id: st
 
   const servicio = l.contratistaId ? "TERCERO" : l.equipoId || l.horas || l.operador || l.combustibleLitros || new Decimal(l.costoServicio.toString()).isZero() ? "PROPIO" : "";
   const ha = new Decimal(l.hectareas.toString());
-  const precioHa = l.precioHa ?? (servicio === "TERCERO" && !ha.isZero() ? new Decimal(l.costoServicio.toString()).div(ha).toDecimalPlaces(2) : null);
+  const precioHa = l.precioHa ?? (servicio === "TERCERO" && !ha.isZero() && !new Decimal(l.costoServicio.toString()).isZero() ? new Decimal(l.costoServicio.toString()).div(ha).toDecimalPlaces(2) : null);
   const inicial: Record<string, string> = {
     fecha: l.fecha.toISOString().slice(0, 10), campaniaId: String(l.campaniaId), campoId: l.campoId ? String(l.campoId) : "", loteId: l.loteId ? String(l.loteId) : "", siembraId: l.siembraId ? String(l.siembraId) : "",
     tipoLaborId: String(l.tipoLaborId), hectareas: c(l.hectareas), servicio, equipoId: l.equipoId ? String(l.equipoId) : "", operador: l.operador ?? "", horas: c(l.horas), combustibleLitros: c(l.combustibleLitros),

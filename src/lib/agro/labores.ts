@@ -86,7 +86,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?:
   const cotizacion = num(x.cotizacion);
   let valorHa: { precioHa: string; monedaPrecio: string; fechaPrecio: Date; dolarPrecio: string; costoServicio: string; costoServicioUsd: string } | null = null;
   if (Number.isNaN(precioHa) || (precioHa ?? 0) < 0) e.precioHa = "Inválido";
-  else if (servicio === "TERCERO" && !precioHa) e.precioHa = "Cargá el valor por ha";
+  // FB-367: de tercero, el valor por ha no es obligatorio (si no se tiene, queda pendiente y se carga después)
   else if (Number.isNaN(cotizacion) || (cotizacion ?? 0) < 0) e.cotizacion = "Cotización inválida";
   else if (precioHa) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaPrecio)) e.fechaPrecio = "Fecha inválida";

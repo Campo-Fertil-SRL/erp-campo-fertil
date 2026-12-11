@@ -47,3 +47,23 @@ describe("FB-366: labor repartida como una sola", () => {
     expect(await saldo()).toBe(100);
   });
 });
+
+describe("FB-367: servicio de tercero sin valor por ha", () => {
+  it("se puede guardar sin el valor (queda pendiente en 0) y cargarlo después", async () => {
+    const { crearLabor } = await import("@/lib/agro/labores");
+    const u = await adminId();
+    const camp = await prisma.campania.create({ data: { nombre: "2026/2027", ciclo: "2026/2027" } });
+    const a = await prisma.campo.create({ data: { nombre: "A" } });
+    const tipo = await prisma.tipoLabor.upsert({ where: { nombre: "Pulverización" }, create: { nombre: "Pulverización" }, update: {} });
+    const con = await prisma.proveedor.create({ data: { razonSocial: "Contratista FB367" } });
+    const base = { fecha: "2026-10-02", campaniaId: String(camp.id), campoId: String(a.id), tipoLaborId: String(tipo.id), hectareas: "100", servicio: "TERCERO", contratistaId: String(con.id), insumos: [] };
+    const r = await crearLabor(base, u);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    expect(Number((await prisma.labor.findUniqueOrThrow({ where: { id: r.id } })).costoServicio)).toBe(0);
+    const e = await crearLabor({ ...base, precioHa: "1000", monedaPrecio: "ARS", cotizacion: "1000" }, u, undefined, r.id);
+    if (!e.ok) throw new Error(JSON.stringify(e.errores));
+    expect(Number((await prisma.labor.findUniqueOrThrow({ where: { id: r.id } })).costoServicio)).toBe(100000);
+    // Sin contratista sigue siendo obligatorio
+    expect(await crearLabor({ ...base, contratistaId: "" }, u)).toMatchObject({ ok: false, errores: { contratistaId: expect.any(String) } });
+  });
+});

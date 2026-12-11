@@ -20,6 +20,8 @@ interface Props {
   lotesStock?: LotesPorArticulo; // FB-320
   articulosManual?: { nombre: string; categoria: string; unidad: string; precio: string | null; moneda: string }[]; // FB-328: lotes con stock por "articulo-deposito"
   divisas: { fecha: string; valor: string }[]; // FB-272: dólar divisa venta por fecha
+  /** FB-367: último valor por ha de cada contratista ("id" o "id-tipoLabor") */
+  preciosContratista?: Record<string, { precioHa: string; moneda: string; fecha: string }>;
   inicial: Record<string, string>;
   /** FB-343: corregir una labor cargada */
   editarId?: number;
@@ -67,6 +69,12 @@ export function FormLabor(p: Props) {
   const set = (k: string, val: string) =>
     setV((prev) => {
       const n = { ...prev, [k]: val };
+      // FB-367: al elegir el contratista (o el tipo de labor), si el valor por ha está vacío se propone el último que se le cargó
+      if ((k === "contratistaId" || k === "tipoLaborId") && n.servicio === "TERCERO" && n.contratistaId && (!prev.precioHa || prev.precioSugerido === prev.precioHa)) {
+        const sug = p.preciosContratista?.[`${n.contratistaId}-${n.tipoLaborId}`] ?? p.preciosContratista?.[n.contratistaId];
+        if (sug) { n.precioHa = sug.precioHa.replace(".", ","); n.monedaPrecio = sug.moneda; n.precioSugerido = n.precioHa; }
+        else if (prev.precioSugerido === prev.precioHa) { n.precioHa = ""; n.precioSugerido = ""; }
+      }
       // FB-264: campo obligatorio; lote opcional (de ese campo); el cultivo, de las siembras del lote o del campo
       // FB-266: al cambiar la campaña, si el campo elegido no tiene siembras de esa campaña, se borra
       if (k === "campaniaId" && n.campoId && !camposDe(val).some((c) => c.valor === n.campoId)) { n.campoId = ""; n.loteId = ""; }
@@ -295,12 +303,14 @@ export function FormLabor(p: Props) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {Sel({ k: "contratistaId", label: "Contratista", lista: p.contratistas, req: true })}
             <div>
-              <label className="etiqueta">Valor por ha <span className="text-red-500">*</span></label>
+              <label className="etiqueta">Valor por ha</label>
               <div className="flex gap-2">
                 <input name="precioHa" inputMode="decimal" value={v.precioHa ?? ""} onChange={(ev) => set("precioHa", ev.target.value)} className={`input ${e.precioHa ? "!border-red-400" : ""}`} placeholder="ej. 25" />
                 <select name="monedaPrecio" value={v.monedaPrecio ?? "USD"} onChange={(ev) => set("monedaPrecio", ev.target.value)} className="input w-24"><option value="USD">US$</option><option value="ARS">$</option></select>
               </div>
-              {e.precioHa && <p className="mt-1 text-xs text-red-600">{e.precioHa}</p>}
+              {e.precioHa ? <p className="mt-1 text-xs text-red-600">{e.precioHa}</p>
+                : v.precioSugerido && v.precioSugerido === v.precioHa ? (() => { const sug = p.preciosContratista?.[`${v.contratistaId}-${v.tipoLaborId}`] ?? p.preciosContratista?.[v.contratistaId ?? ""]; return sug ? <p className="mt-1 text-xs text-gray-500">Sugerido: el último que se le cargó a este contratista ({sug.fecha.split("-").reverse().join("/")}). Se puede cambiar.</p> : null; })()
+                : !v.precioHa ? <p className="mt-1 text-xs text-gray-500">Si todavía no lo tenés, dejalo vacío y cargalo después con «Modificar».</p> : null}
             </div>
             <div>
               <label className="etiqueta">Cotización (dólar divisa venta)</label>
