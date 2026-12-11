@@ -447,6 +447,9 @@ model Equipo {
   estado             EstadoEquipo @relation(fields: [estadoId], references: [id])
   choferHabitualId   Int?         @map("chofer_habitual_id")
   choferHabitual     Chofer?      @relation(fields: [choferHabitualId], references: [id])
+  /// FB-378: centro de costo (movilidades)
+  centroCostoId      Int?         @map("centro_costo_id")
+  centroCosto        CentroCosto? @relation(fields: [centroCostoId], references: [id])
   /// FB-321: movilidades (camionetas, autos…): descripción y responsable
   descripcion        String?
   responsable        String?
@@ -1926,6 +1929,8 @@ model CentroCosto {
   nombre String
   area   String // TRANSPORTE | FLOTA | AGRICULTURA | ADMINISTRACION | OTRO (para agrupar en el estado de resultados)
   activo Boolean @default(true)
+
+  equipos Equipo[]
 
   @@map("centros_costo")
 }
