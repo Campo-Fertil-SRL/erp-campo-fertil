@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios (2026-12-11)
+## v0.83.5 — Plus por sector; labores de todas las campañas; labor de varios lotes como una sola; valor del contratista opcional y sugerido; totales en sueldos; movimientos de stock con filtros; orden de los convenios; combustible sin anulados (2026-12-11)
+- **Combustible: los anulados no se muestran** (FB-372): en cada acopio / cisterna, la lista de movimientos ya no muestra los anulados; el botón **«Ver anulados (N)»** los muestra y **«Ocultar anulados»** los vuelve a sacar.
 - **Orden de los convenios del Plus** (FB-371): cada convenio tiene un número de orden (en Convenios del Plus, a la izquierda del nombre) y se muestran en ese orden en todas las listas. Al actualizar quedan **Comercio (COM), URGARA, UATRE** y después el resto; los nuevos van al final.
 - **Stock → MOVIMIENTOS: todos los registrados, con filtros** (FB-370): debajo de los botones se ven todos los movimientos de stock registrados (ingresos, consumos, ajustes, transferencias, bajas, entregas), del más nuevo al más viejo, con filtros por **fecha desde / hasta**, **producto**, **cliente / tercero** (nombre o remito), **depósito** y tipo de movimiento.
 - **Corrección: los % del Plus se guardaban en otro mes** (FB-369): en Convenios del Plus, al cambiar el mes había que tocar «Ver»; si no, los % se guardaban en el mes que estaba antes (ej. diciembre en vez de octubre). Ahora, al elegir el mes se cargan enseguida los de ese mes y el botón dice en qué mes se guardan («Guardar los % de octubre 2026»).
