@@ -188,7 +188,9 @@ describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
     const e1 = await egreso("2026-10-02", "28000", { contrato: "0901-510446" }); // con guiones y cero adelante
     const e2 = await egreso("2026-10-03", "10000"); // sin contrato: queda pendiente
     const { porEgreso } = await asignarEntregas();
-    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 28]]);
+    // FB-397: el N° de contrato del egreso es referencia: no se aplica solo (se aplica al liquidar)
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 28]]);
+    expect(await aplicarEgreso(e1, nuevo, actor)).toMatchObject({ ok: true });
     expect(porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 10]]);
     const ap = await aplicarEgreso(e2, viejo, actor);
     expect(ap.ok && [t(ap.aplicado), t(ap.pendiente)]).toEqual([10, 0]);
@@ -196,6 +198,7 @@ describe("FB-251: el egreso con N° de contrato va a ese contrato", () => {
     expect((await aplicarEgreso(e2, viejo, actor)).ok).toBe(false); // ya aplicado ahí
     // Otro egreso al mismo contrato que se pasa: 2 t van ahí y el resto queda pendiente; se aplica el resto al viejo
     const e3 = await egreso("2026-10-04", "5000", { contrato: "901510446" });
+    await aplicarEgreso(e3, nuevo, actor);
     expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [null, 3]]);
     await aplicarEgreso(e3, viejo, actor);
     expect((await asignarEntregas()).porEgreso.get(e3)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[nuevo, 2], [viejo, 3]]);
@@ -231,8 +234,10 @@ describe("FB-256: a quién se entrega y a qué contrato va lo que sobra", () => 
     const cc = await contrato("C", "2026-05-03", "20");
     const e1 = await egreso("2026-10-01", "15000", { contrato: "A", contratoExcedente: "C", compradorId: String(c.cargill) });
     const { porEgreso } = await asignarEntregas();
-    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [cc, 5]]);
+    // FB-397: ya no se aplica solo (ni al contrato ni al del excedente): queda pendiente de liquidar
+    expect(porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 15]]);
     expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e1 } })).compradorId).toBe(c.cargill);
+    await aplicarEgreso(e1, a, actor); await aplicarEgreso(e1, cc, actor);
     // Pendientes: A cumplido no aparece; al editar el egreso, lo suyo vuelve a contar
     expect((await contratosPendientes()).map((x) => [x.numero, x.saldo])).toEqual([["B", 20], ["C", 15]]);
     expect((await contratosPendientes(e1)).map((x) => [x.numero, x.saldo])).toEqual([["A", 10], ["B", 20], ["C", 20]]);
@@ -310,27 +315,53 @@ describe("FB-289: egresos y liquidaciones independientes; los egresos se aplican
     expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 0, B: 30 });
     // FB-395: desaplicar varios egresos a la vez (de todos sus contratos)
     const { desaplicarEgresos } = await import("@/lib/planta/contratos");
-    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 1, aplicaciones: 1 });
+    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 1, aplicaciones: 1, liquidadas: 0 });
     expect((await egresosPendientes()).map((x) => t(x.pendiente))).toEqual([30]);
-    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 0, aplicaciones: 0 });
+    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 0, aplicaciones: 0, liquidadas: 0 });
     expect(await aplicarEgreso(e, b, actor)).toMatchObject({ ok: true });
     // Un egreso de un tercero no se aplica a contratos
     const e3 = await egreso("2026-10-03", "1000", { titularId: String(c.wag) });
     expect(await aplicarEgreso(e3, b, actor)).toMatchObject({ ok: false });
   });
 
-  it("al cargar el egreso con N° de contrato se aplica hasta el saldo (el resto pendiente); editar sin cambiar el contrato no toca lo aplicado a mano", async () => {
-    const a = await contrato("A", "2026-05-01", "10");
-    const b = await contrato("B", "2026-05-02", "50");
+  it("FB-397: al cargar el egreso con N° de contrato NO se aplica: queda pendiente de liquidar", async () => {
+    await contrato("A", "2026-05-01", "10");
     const e = await egreso("2026-10-02", "15000", { contrato: "A" });
-    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [null, 5]]);
-    await aplicarEgreso(e, b, actor);
-    // Edito el egreso (ej. llegan los kg aplicados) sin cambiar el contrato: se mantiene lo aplicado a mano al B
+    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 15]]);
     expect(await guardarEgreso({ fecha: "2026-10-02", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "15000", kgAplicados: "14000", directo: "1", silos: {}, contrato: "A" }, e, actor)).toMatchObject({ ok: true });
-    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 10], [b, 4]]);
-    // Cambio el contrato a B: se rehace (todo al B)
-    await guardarEgreso({ fecha: "2026-10-02", productoId: String(c.soja), titularId: String(c.cf), kgNetos: "15000", kgAplicados: "14000", directo: "1", silos: {}, contrato: "B" }, e, actor);
-    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[b, 14]]);
+    expect((await asignarEntregas()).porEgreso.get(e)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[null, 14]]);
+  });
+});
+
+describe("FB-397: los egresos se aplican al liquidar, eligiendo las CTG", () => {
+  it("una CTG se reparte entre dos contratos; lo liquidado no se puede quitar; anular la liquidación la libera", async () => {
+    const { ctgPendientesLiquidar, desaplicarEgreso, desaplicarEgresos } = await import("@/lib/planta/contratos");
+    const a = await contrato("A", "2026-05-01", "20");
+    const b = await contrato("B", "2026-05-02", "50");
+    const e1 = await egreso("2026-10-01", "15000", { compradorId: String(c.cargill) });
+    const e2 = await egreso("2026-10-02", "12000", { compradorId: String(c.cargill) });
+    let p = await ctgPendientesLiquidar(c.soja, c.cargill);
+    expect(p.map((x) => [x.id, t(x.pendiente), x.mismoComprador])).toEqual([[e1, 15, true], [e2, 12, true]]);
+    // Más de lo que le queda al contrato: no
+    expect(await guardarLiquidacion(a, { fecha: "2026-11-01", precioTn: "300", monedaPrecio: "ARS", [`ctg__${e1}`]: "15", [`ctg__${e2}`]: "12" }, actor)).toMatchObject({ ok: false, error: /quedan 20 t/ });
+    // A: toda la e1 y 5 t de la e2 (sin toneladas: se toma la suma)
+    expect(await guardarLiquidacion(a, { fecha: "2026-11-01", numero: "LA", precioTn: "300", monedaPrecio: "ARS", [`ctg__${e1}`]: "15", [`ctg__${e2}`]: "5" }, actor)).toEqual({ ok: true });
+    const la = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: a }, include: { aplicaciones: true } });
+    expect([t(la.toneladas!), t(la.importeBruto!), la.aplicaciones.length]).toEqual([20, 6000, 2]);
+    p = await ctgPendientesLiquidar(c.soja, c.cargill);
+    expect(p.map((x) => [x.id, t(x.pendiente)])).toEqual([[e2, 7]]);
+    // El resto de la e2, al B
+    expect(await guardarLiquidacion(b, { fecha: "2026-11-02", precioTn: "310", monedaPrecio: "ARS", [`ctg__${e2}`]: "8" }, actor)).toMatchObject({ ok: false, error: /7 t pendientes/ });
+    expect(await guardarLiquidacion(b, { fecha: "2026-11-02", precioTn: "310", monedaPrecio: "ARS", [`ctg__${e2}`]: "7" }, actor)).toEqual({ ok: true });
+    expect((await asignarEntregas()).porEgreso.get(e2)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 5], [b, 7]]);
+    expect(await ctgPendientesLiquidar(c.soja)).toEqual([]);
+    // Liquidado: no se quita a mano ni en masa
+    expect(await desaplicarEgreso(e1, a, actor)).toMatchObject({ ok: false, error: /anulá la liquidación/ });
+    expect(await desaplicarEgresos([e1, e2], actor)).toEqual({ egresos: 0, aplicaciones: 0, liquidadas: 3 });
+    // Anular la liquidación del A: sus CTG vuelven a quedar pendientes
+    expect(await anularLiquidacion(la.id, "mal cargada", actor)).toMatchObject({ ok: true });
+    p = await ctgPendientesLiquidar(c.soja, c.cargill);
+    expect(p.map((x) => [x.id, t(x.pendiente)])).toEqual([[e1, 15], [e2, 5]]);
   });
 });
 

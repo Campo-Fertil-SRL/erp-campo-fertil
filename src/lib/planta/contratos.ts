@@ -325,6 +325,8 @@ export interface ParteCosecha {
   origen?: "LIQUIDACION" | "ENTREGA" | "PONDERADO";
   /** FB-396: parte que sale de egresos APLICADOS al contrato: sus t aplicadas (las del comprador; tn son las netas de planta). */
   aplicado?: boolean; tnAplicadas?: Decimal;
+  /** FB-397: parte que sale de egresos entregados todavía sin liquidar (sin contrato): va al precio ponderado. */
+  pendienteLiquidar?: boolean;
 }
 export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
 
@@ -445,6 +447,7 @@ export async function asignacionCosechas() {
   }
   // Precio por t neta: así lo entregado vale lo aplicado (o descargado) × el promedio ponderado
   for (const [pid, netas] of pendientesCereal) if (netas.gt(0)) ponderadoNeto.set(pid, ponderado.get(pid)!.mul(aplicadasCereal.get(pid)!).div(netas));
+  const ratioPend = new Map([...pendientesCereal].map(([pid, n]) => [pid, n.gt(0) ? aplicadasCereal.get(pid)!.div(n) : new Decimal(1)])); // FB-397
   for (const c of cosechas) {
     const a = porCosecha.get(c.id)!;
     const nuevas: ParteCosecha[] = [];
@@ -464,16 +467,22 @@ export async function asignacionCosechas() {
     const pid = a.productoId, pond = pid ? ponderadoNeto.get(pid) : undefined;
     let pend = pid ? pendientesCereal.get(pid) ?? new Decimal(0) : new Decimal(0);
     if (pond && pend.gt(0)) {
-      const conPond: ParteCosecha[] = [];
-      for (const p of nuevas) {
-        if (p.origen || p.fijo || pend.lte(0)) { conPond.push(p); continue; }
-        const t = Decimal.min(p.tn, pend);
-        conPond.push({ ...p, tn: t, precio: pond, fijo: true, origen: "PONDERADO" });
-        if (p.tn.gt(t)) conPond.push({ ...p, tn: p.tn.sub(t) });
-        pend = pend.sub(t);
+      // Primero lo que iba a cotización; FB-397: después lo de contratos todavía no entregado (los egresos se aplican al
+      // liquidar, así que lo entregado sin liquidar también cubre la parte de la cosecha en un contrato con precio)
+      let partes = nuevas;
+      for (const pasada of [false, true]) {
+        const conPond: ParteCosecha[] = [];
+        for (const p of partes) {
+          if (p.origen || p.fijo !== pasada || pend.lte(0)) { conPond.push(p); continue; }
+          const t = Decimal.min(p.tn, pend);
+          conPond.push({ ...p, tn: t, precio: pond, fijo: true, origen: "PONDERADO", pendienteLiquidar: true, tnAplicadas: t.mul(ratioPend.get(pid!) ?? 1) }); // FB-397: entregado pendiente de liquidar
+          if (p.tn.gt(t)) conPond.push({ ...p, tn: p.tn.sub(t) });
+          pend = pend.sub(t);
+        }
+        partes = conPond;
       }
       pendientesCereal.set(pid!, pend);
-      a.partes = conPond;
+      a.partes = partes;
     } else a.partes = nuevas;
   }
   return { cosechas, porCosecha };
@@ -564,6 +573,31 @@ export const nombreConceptoGasto = (k: string) => CONCEPTOS_GASTO_COMPRADOR.find
 /** Alta de una liquidación del comprador: fecha, N° y los gastos («gasto__SECADA», «moneda__SECADA», «detalle__SECADA»). */
 export async function guardarLiquidacion(contratoId: number, x: Record<string, string | undefined>, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha ?? "")) return { ok: false, error: "Elegí la fecha de la liquidación" };
+  const c = await prisma.contratoCereal.findUnique({ where: { id: contratoId } });
+  if (!c || c.anulado) return { ok: false, error: "Contrato inexistente o anulado" };
+  // FB-397: las CTG (egresos) que se liquidan, con las toneladas de cada una que van a este contrato («ctg__<egresoId>»)
+  const ctgs: { egresoId: number; tn: Decimal }[] = [];
+  for (const [k, v] of Object.entries(x)) {
+    if (!k.startsWith("ctg__") || !v?.trim()) continue;
+    const egresoId = Number(k.slice(5)), t = Number(parsearNumero(v.trim().replace(/\s/g, "")) ?? "NaN");
+    if (!Number.isInteger(egresoId) || !Number.isFinite(t) || t < 0) return { ok: false, error: "Revisá las toneladas de las CTG elegidas" };
+    if (t > 0) ctgs.push({ egresoId, tn: new Decimal(t).toDecimalPlaces(3, Decimal.ROUND_DOWN) });
+  }
+  let tnCtg = new Decimal(0);
+  if (ctgs.length) {
+    const asig = await asignarEntregas(c.productoId);
+    const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: ctgs.map((q) => q.egresoId) } }, select: { id: true, numero: true, productoId: true, anulado: true, titular: { select: { interno: true } } } });
+    for (const q of ctgs) {
+      const e = egs.find((z) => z.id === q.egresoId);
+      if (!e || e.anulado || !e.titular.interno || e.productoId !== c.productoId) return { ok: false, error: "Una de las CTG elegidas no es un egreso propio de este cereal" };
+      const pend = sumaTn(asig.porEgreso.get(e.id) ?? [], (z) => z.contratoId === null);
+      if (q.tn.gt(pend.add(0.0005))) return { ok: false, error: `El egreso ${e.numero} tiene ${pend.toDecimalPlaces(3).toString()} t pendientes de liquidar` };
+      tnCtg = tnCtg.add(q.tn);
+    }
+    const saldo = Decimal.max(efectivas(c).sub(sumaTn(asig.porContrato.get(c.id) ?? [], () => true)), 0);
+    if (tnCtg.gt(saldo.add(0.0005))) return { ok: false, error: `Las CTG elegidas suman ${tnCtg.toString()} t y al contrato le quedan ${saldo.toDecimalPlaces(3).toString()} t: aplicá solo una parte de la última` };
+    if (!(x.toneladas ?? "").trim()) x = { ...x, toneladas: tnCtg.toString().replace(".", ",") };
+  }
   const gastos: { concepto: string; importe: string; moneda: string; detalle: string | null }[] = [];
   for (const [k] of CONCEPTOS_GASTO_COMPRADOR) {
     const t = (x[`gasto__${k}`] ?? "").trim().replace(/\s/g, "");
@@ -589,13 +623,15 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     venta = { toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: r2(moneda === "USD" ? bruto.mul(cot!) : bruto).toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
-  const c = await prisma.contratoCereal.findUnique({ where: { id: contratoId } });
-  if (!c || c.anulado) return { ok: false, error: "Contrato inexistente o anulado" };
-  const l = await prisma.liquidacionContrato.create({
-    data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), gastos: { create: gastos } },
-    include: { gastos: true },
+  await prisma.$transaction(async (tx) => {
+    const l = await tx.liquidacionContrato.create({
+      data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), gastos: { create: gastos } },
+      include: { gastos: true },
+    });
+    // FB-397: las CTG elegidas quedan aplicadas a este contrato por esta liquidación
+    if (ctgs.length) await tx.aplicacionContrato.createMany({ data: ctgs.map((q) => ({ egresoId: q.egresoId, contratoId, toneladas: q.tn.toString(), usuarioId, liquidacionId: l.id })) });
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { liquidacion: l, ctg: ctgs.map((q) => ({ egresoId: q.egresoId, toneladas: q.tn.toString() })) } }, tx);
   });
-  await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { liquidacion: l } });
   return { ok: true };
 }
 
@@ -603,8 +639,13 @@ export async function anularLiquidacion(id: number, motivo: string, usuarioId: n
   if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo", contratoId: null };
   const l = await prisma.liquidacionContrato.findUnique({ where: { id } });
   if (!l || l.anulada) return { ok: false as const, error: "Liquidación inexistente o ya anulada", contratoId: l?.contratoId ?? null };
-  const g = await prisma.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
-  await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l }, despues: { liquidacion: g } });
+  // FB-397: las CTG que aplicó vuelven a quedar pendientes de liquidar
+  await prisma.$transaction(async (tx) => {
+    const aps = await tx.aplicacionContrato.findMany({ where: { liquidacionId: id } });
+    await tx.aplicacionContrato.deleteMany({ where: { liquidacionId: id } });
+    const g = await tx.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
+    await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l, aplicaciones: aps }, despues: { liquidacion: g } }, tx);
+  });
   return { ok: true as const, contratoId: l.contratoId };
 }
 
@@ -627,6 +668,8 @@ export async function gastosComprador(contratoIds?: number[]) {
 }
 
 // ───────── FB-289: aplicación manual de los egresos a los contratos ─────────
+/** FB-397: ya no se aplica solo al guardar el egreso con N° de contrato: se aplica al liquidar. */
+const APLICAR_AL_GUARDAR = false;
 
 /** Egresos propios con toneladas pendientes de aplicar a un contrato (y los contratos del mismo cereal con saldo). */
 export async function egresosPendientes(productoId?: number) {
@@ -684,6 +727,7 @@ export async function aplicarEgreso(egresoId: number, contratoId: number, usuari
 export async function desaplicarEgreso(egresoId: number, contratoId: number, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
   const aps = await prisma.aplicacionContrato.findMany({ where: { egresoId, contratoId } });
   if (!aps.length) return { ok: false, error: "El egreso no está aplicado a ese contrato" };
+  if (aps.some((a) => a.liquidacionId !== null)) return { ok: false, error: "Ese egreso está liquidado en el contrato: para quitarlo, anulá la liquidación" }; // FB-397
   const [e, c] = await Promise.all([prisma.egresoPlanta.findUnique({ where: { id: egresoId } }), prisma.contratoCereal.findUnique({ where: { id: contratoId } })]);
   await prisma.aplicacionContrato.deleteMany({ where: { egresoId, contratoId } });
   // El N° de contrato cargado en el egreso, si era ese, se borra (para que no se vuelva a aplicar al editar el egreso)
@@ -700,6 +744,7 @@ export async function desaplicarEgreso(egresoId: number, contratoId: number, usu
  * primero al contrato, hasta su saldo; lo que pasa, al del excedente; el resto queda pendiente.
  */
 export async function aplicarSegunCampos(egresoId: number, usuarioId: number, antes: { contrato: string | null; contratoExcedente: string | null } | null) {
+  if (!APLICAR_AL_GUARDAR) return; // FB-397: los egresos se aplican al liquidar el contrato (eligiendo las CTG)
   const e = await prisma.egresoPlanta.findUnique({ where: { id: egresoId }, include: { titular: true } });
   if (!e || e.anulado || !e.titular.interno) return;
   const igual = (a: string | null, b: string | null) => normNro(a) === normNro(b);
@@ -797,8 +842,27 @@ export async function resumenPorComprador(productoId?: number): Promise<FilaComp
 
 /** FB-395: desaplicar de todos sus contratos varios egresos a la vez (cada uno queda pendiente de aplicar). */
 export async function desaplicarEgresos(egresoIds: number[], usuarioId: number) {
-  const aps = await prisma.aplicacionContrato.findMany({ where: { egresoId: { in: egresoIds } }, select: { egresoId: true, contratoId: true } });
+  const aps = await prisma.aplicacionContrato.findMany({ where: { egresoId: { in: egresoIds }, liquidacionId: null }, select: { egresoId: true, contratoId: true } }); // FB-397: las liquidadas no
   const pares = [...new Map(aps.map((a) => [`${a.egresoId}-${a.contratoId}`, a])).values()];
   for (const a of pares) await desaplicarEgreso(a.egresoId, a.contratoId, usuarioId);
-  return { egresos: new Set(pares.map((a) => a.egresoId)).size, aplicaciones: pares.length };
+  const liquidadas = await prisma.aplicacionContrato.count({ where: { egresoId: { in: egresoIds }, liquidacionId: { not: null } } });
+  return { egresos: new Set(pares.map((a) => a.egresoId)).size, aplicaciones: pares.length, liquidadas };
+}
+
+/**
+ * FB-397: CTG (egresos propios) con toneladas pendientes de liquidar de un cereal: primero las entregadas al comprador
+ * del contrato. Al liquidar se eligen y se aplican a ese contrato (una CTG puede quedar repartida en dos contratos).
+ */
+export async function ctgPendientesLiquidar(productoId: number, compradorId?: number | null) {
+  const asig = await asignarEntregas(productoId);
+  const pend = [...asig.porEgreso.values()].flatMap((ps) => ps.filter((p) => p.contratoId === null && p.tn.gt(0)));
+  if (!pend.length) return [];
+  const egs = await prisma.egresoPlanta.findMany({
+    where: { id: { in: pend.map((p) => p.egresoId) } },
+    select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, destino: true, compradorId: true, comprador: { select: { razonSocial: true } }, kgNetos: true, kgDescargados: true, kgAplicados: true },
+  });
+  return egs.map((e) => ({
+    id: e.id, numero: e.numero, fecha: e.fecha, ctg: e.ctg, cartaPorte: e.cartaPorte, destino: e.destino, comprador: e.comprador?.razonSocial ?? null,
+    mismoComprador: !!compradorId && e.compradorId === compradorId, tnEgreso: tnEgreso(e), pendiente: sumaTn(pend.filter((p) => p.egresoId === e.id), () => true),
+  })).sort((a, b) => Number(b.mismoComprador) - Number(a.mismoComprador) || a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
 }
