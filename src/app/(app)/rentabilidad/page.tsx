@@ -72,7 +72,7 @@ export default async function Rentabilidad({ searchParams }: { searchParams: Pro
               <li>Los fletes de cosecha propia sin facturar son internos: su costo real ya está en los camiones y no suman ingreso ({$(er.internos)} en el período).</li>
               <li>El transporte de la cosecha no se resta dos veces: el propio va en Transporte y el contratado en Fleteros. El combustible cargado a labores va en Agricultura.</li>
               <li>El sueldo fijo de cada chofer se prorratea al período y se reparte entre los camiones que manejó; su pago (liquidación) no es un gasto nuevo.</li>
-              <li>Agricultura se muestra por fecha de cada operación; para el resultado por campaña, lote y cultivo usá <Link className="text-marca-700 underline" href="/rendimientos">Resultados agrícolas</Link>.</li>
+              <li>Agricultura se muestra por fecha de cada operación; para el resultado por campaña, lote y cultivo usá <Link className="text-marca-700 underline" href="/resultado-agricola">Estado de resultados agrícola</Link>.</li>
             </ul>
           </section>
         </>

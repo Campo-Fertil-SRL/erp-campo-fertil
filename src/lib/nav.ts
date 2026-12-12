@@ -12,7 +12,7 @@ export const NAVEGACION: GrupoNav[] = [
     items: [
       { href: "/rentabilidad", etiqueta: "Rentabilidad", permiso: "rentabilidad.ver" },
       { href: "/rentabilidad-flota", etiqueta: "Rentabilidad de flota", permiso: "rentabilidad_flota.ver" }, // FB-161
-      { href: "/rendimientos", etiqueta: "Resultados agrícolas", permiso: "rendimientos.ver" },
+      // FB-394: «Resultados agrícolas» (/rendimientos) salió del menú: repetía el Estado de resultados agrícola
       { href: "/resultado-agricola", etiqueta: "Estado de resultados agrícola", permiso: "campos.ver" },
     ],
   },
