@@ -1,5 +1,20 @@
 # Registro de cambios
 
+## v0.84.0 — Contratos: los egresos se aplican al liquidar, eligiendo las CTG (2026-12-12)
+- **Nueva forma de aplicar los egresos** (FB-397): un egreso ya **no se aplica solo** a un contrato (el N° de contrato que se carga en el egreso queda como referencia). Queda **pendiente de liquidar** hasta que se carga la liquidación del comprador.
+- **Al liquidar un contrato** aparecen las **CTG pendientes de liquidar** (primero las entregadas a ese comprador; con una casilla, también las de otros). Se tildan las que liquida: al tildar, se completa hasta lo que le queda al contrato; si una CTG no entra entera, el resto queda pendiente para otro contrato (una CTG puede quedar en dos contratos). Las toneladas liquidadas se completan con la suma (se pueden cambiar).
+- **En el contrato**: tarjetas **Liquidado** (t) y **Pendiente de liquidar** (lo entregado a ese comprador sin liquidar); cada liquidación muestra cuántas CTG y toneladas aplicó. Lo liquidado no se puede quitar a mano: se anula la liquidación y sus CTG vuelven a quedar pendientes.
+- **Contratos de venta**: la lista «Egresos pendientes de liquidar» tiene accesos para liquidar en cada contrato del cereal.
+- **Estado de resultados agrícola**: lo entregado y todavía sin liquidar suma al **precio ponderado** de los contratos; lo liquidado, al precio de la liquidación.
+- Lo que ya estaba aplicado antes de esta versión no se tocó (se puede desaplicar con «Desaplicar contratos» en Egresos).
+
+## v0.83.9 — Combustible: litros estimados con el canje; importar y borrar cargas solo administradores (2026-12-12)
+- **Egresos: desaplicar contratos de varios a la vez** (FB-395): en la lista de egresos, tildá los que quieras y tocá **«Desaplicar contratos»**: quedan pendientes de aplicar y los contratos recuperan esas toneladas.
+- **Estado de resultados agrícola: ingreso con los kg aplicados de los egresos** (FB-396): el ingreso por granos son los **kg aplicados que figuran en los egresos** aplicados a contratos × el precio: el de la **liquidación** si el contrato está liquidado; si no, el del contrato o, a fijar, el **promedio ponderado** de los contratos. En el detalle de cada cosecha se ve cuántas t y a qué precio. Lo cosechado que no salió en egresos aplicados no suma.
+- **Menú: sin «Resultados agrícolas»** (FB-394): repetía el **Estado de resultados agrícola**, que queda como el único en Costos. Los rendimientos se siguen viendo desde su botón «Rendimientos».
+- **Litros estimados con el crédito del canje** (FB-393): al cargar el PDF «A cuenta del canje de cereal», si en el acopio no hay litros suficientes, los que faltan entran solos como un ingreso **«Canje (estimado)»** al precio promedio de los remitos, siempre que el crédito que le queda al proveedor en el canje alcance. En la revisión se ve el crédito del canje, a cuántos litros equivale y cuánto suman las cargas.
+- **Solo administradores** (FB-392): la carga masiva del PDF de combustible en el acopio la ve y la usa solo un administrador, igual que «Borrar definitivamente» (en el acopio y en Combustible) y «Borrar cargas importadas».
+
 ## v0.83.8 — Carga masiva de combustible por fechas (2026-12-12)
 - **Filtrar por fecha al cargar el PDF de combustible** (FB-391): en la revisión hay **Desde / Hasta**: se muestran y se registran solo los renglones de esas fechas; al registrar, los de las otras fechas quedan en la lista para cargarlos después. Lo ya registrado se sigue pudiendo **Corregir** o **Anular** renglón por renglón en el acopio.
 

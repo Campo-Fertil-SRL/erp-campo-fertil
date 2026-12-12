@@ -7,7 +7,8 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
-import { CONCEPTOS_GASTO_COMPRADOR, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
+import { CONCEPTOS_GASTO_COMPRADOR, ctgPendientesLiquidar, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
+import { ElegirCtg } from "./ElegirCtg";
 import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion, desaplicarEgresoAccion } from "../acciones";
 
 const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada.", desaplicado: "El egreso se quitó del contrato: quedó pendiente de aplicar." };
@@ -20,10 +21,15 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const [c] = Number.isInteger(id) ? await resumenContratos({ id }) : [];
   if (!c) notFound();
   const [x, egresos] = await Promise.all([
-    prisma.contratoCereal.findUnique({ where: { id }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, liquidaciones: { include: { gastos: true }, orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
+    prisma.contratoCereal.findUnique({ where: { id }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] }, liquidaciones: { include: { gastos: true, aplicaciones: { select: { egresoId: true, toneladas: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
     prisma.egresoPlanta.findMany({ where: { id: { in: c.entregas.map((e) => e.egresoId) } }, select: { id: true, destino: true, ctg: true, cartaPorte: true, titular: { select: { razonSocial: true } } } }),
   ]);
   const eg = new Map(egresos.map((e) => [e.id, e]));
+  // FB-397: CTG pendientes de liquidar (primero las de este comprador) y lo ya liquidado
+  const pendientes = x ? await ctgPendientesLiquidar(x.productoId, x.compradorId) : [];
+  const delCliente = pendientes.filter((p) => p.mismoComprador).reduce((a, p) => a + Number(p.pendiente), 0);
+  const liquidadas = (x?.liquidaciones ?? []).filter((l) => !l.anulada).reduce((a, l) => a + Number(l.toneladas ?? 0), 0);
+  const egresosLiquidados = new Set((x?.liquidaciones ?? []).filter((l) => !l.anulada).flatMap((l) => l.aplicaciones.map((a) => a.egresoId)));
   const gastos = (await gastosComprador([id])).get(id);
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
@@ -47,9 +53,10 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         </div>
       )}
       {anulado && <Aviso tipo="info">Anulado: {x?.motivoAnulacion}. Sus entregas quedan pendientes de aplicar.</Aviso>}
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
         <Kpi titulo="Pactado" valor={`${tn(c.pactado)} t`}{...(c.cancelado.gt(0) ? { detalle: `de ${tn(c.pactadoOriginal)} t: ${tn(c.cancelado)} t de saldo cancelado` } : {})} detalle={c.entregaHasta ? `Entrega hasta el ${fecha(c.entregaHasta)}` : undefined} />
-        <Kpi titulo="Entregado" valor={`${tn(c.entregado)} t`} detalle={`${c.entregas.length} entrega(s)`} />
+        <Kpi titulo="Liquidado" valor={`${tn(liquidadas)} t`} detalle={`${tn(c.entregado)} t aplicadas en ${c.entregas.length} CTG`} />
+        <Kpi titulo="Pendiente de liquidar" valor={`${tn(delCliente)} t`} detalle={`Entregadas a ${c.comprador} sin liquidar`} />
         <Kpi titulo="Saldo a entregar" valor={`${tn(c.saldo)} t`} />
         <Kpi titulo="Fijado" valor={`${tn(c.fijado)} t`} detalle={c.sinFijar.gt(0) ? `${tn(c.sinFijar)} t a fijar` : "Todo fijado"} />
         <Kpi titulo="Valor de lo entregado" valor={pesosEnteros(c.valorEntregadoArs.add(c.valorEstimadoArs))}
@@ -101,7 +108,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               const tot = (m: string) => l.gastos.filter((g) => g.moneda === m).reduce((a, g) => a + Number(g.importe), 0);
               return (
                 <tr key={l.id} className={l.anulada ? "opacity-50 line-through" : ""}>
-                  <td className="whitespace-nowrap">{fecha(l.fecha)}</td><td>{l.numero ?? "—"}</td>
+                  <td className="whitespace-nowrap">{fecha(l.fecha)}</td><td>{l.numero ?? "—"}{l.aplicaciones.length > 0 && <span className="block text-xs text-gray-500">{l.aplicaciones.length} CTG · {tn(l.aplicaciones.reduce((a, q) => a + Number(q.toneladas), 0))} t</span>}</td>
                   <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
                   <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}</td>
                   <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
@@ -127,9 +134,10 @@ export default async function FichaContrato({ params, searchParams }: { params: 
               <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
               <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
             </div>
+            <ElegirCtg saldo={Number(c.saldo)} ctgs={pendientes.map((p) => ({ id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "—", destino: p.destino ?? "—", pendiente: Number(p.pendiente), mismoComprador: p.mismoComprador }))} />
             {/* FB-280: lo que liquida por el cereal (es el ingreso de la cosecha en el estado de resultados) */}
             <div className="flex flex-wrap items-end gap-2 rounded-md bg-gray-50 p-2">
-              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" inputMode="decimal" className="input w-36 text-right" /></label>
+              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" inputMode="decimal" className="input w-36 text-right" placeholder="vacío = las CTG" /></label>
               <label className="block"><span className="etiqueta">Precio por tonelada</span><input name="precioTn" inputMode="decimal" className="input w-36 text-right" /></label>
               <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" className="input w-auto" defaultValue="USD"><option value="USD">US$</option><option value="ARS">$</option></select></label>
               <label className="block"><span className="etiqueta">Cotización (dólar divisa venta)</span><input name="cotizacion" inputMode="decimal" className="input w-40 text-right" placeholder="vacío = la del día" /></label>
@@ -151,9 +159,9 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         </details>
       )}
 
-      <h2 className="mb-2 font-semibold">Entregas aplicadas a este contrato</h2>
+      <h2 className="mb-2 font-semibold">CTG aplicadas a este contrato (al liquidar)</h2>
       <div className="tarjeta overflow-x-auto p-0">
-        {c.entregas.length === 0 ? <div className="p-4"><Vacio>Todavía no hay egresos de {c.cereal} aplicados a este contrato.</Vacio></div> : (
+        {c.entregas.length === 0 ? <div className="p-4"><Vacio>Todavía no hay CTG liquidadas en este contrato: se aplican al cargar la liquidación.</Vacio></div> : (
           <table className="tabla text-sm">
             <thead><tr><th>Egreso</th><th>Fecha</th><th>De quién</th><th>CP / CTG</th><th>Destino</th><th className="text-right">Toneladas aplicadas</th><th>Fijación (precio)</th><th className="text-right">Importe</th>{puedeAplicar && <th />}</tr></thead>
             <tbody>{c.entregas.map((e, i) => {
@@ -177,7 +185,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                     );
                   })()}
                   {/* FB-289: quitar el egreso del contrato (vuelve a quedar pendiente de aplicar) */}
-                  {puedeAplicar && <td><form action={desaplicarEgresoAccion.bind(null, e.egresoId, c.id)}><button className="text-xs text-red-700 hover:underline" title="El egreso vuelve a quedar pendiente de aplicar">Quitar</button></form></td>}
+                  {puedeAplicar && <td>{egresosLiquidados.has(e.egresoId) ? <span className="text-xs text-gray-500">Liquidada</span> : <form action={desaplicarEgresoAccion.bind(null, e.egresoId, c.id)}><button className="text-xs text-red-700 hover:underline" title="El egreso vuelve a quedar pendiente de aplicar">Quitar</button></form>}</td>}
                 </tr>
               );
             })}</tbody>

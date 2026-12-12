@@ -364,6 +364,12 @@ describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a c
     expect(p[1].origenPrecio).toMatch(/Entregado al contrato S-9/);
     // 32 M + 14 M + 17,5 M + 30 M (la cosecha guarda el precio promedio a centavos)
     expect(s(empresa(r).ingresos.ars)).toBe(s(new Decimal(93500000).div(300).toDecimalPlaces(2).mul(300)));
+    // FB-396: con «contratos», el ingreso son las 140 t APLICADAS del egreso: 100 liquidadas a 320.000 + 40 al precio del contrato
+    const rc = await cargarResultadoAgricola({ ciclos: [CICLO], ingreso: "contratos" });
+    const ing = rc.filas.filter((x) => x.linea === "ingreso");
+    expect(s(ing.reduce((a, x) => a.add(x.ars), new Decimal(0)))).toBe("46000000");
+    expect(s(ing.reduce((a, x) => a.add(x.tn ?? 0), new Decimal(0)))).toBe("140");
+    expect(ing[0].detalle).toMatch(/100 t contrato S-9 × \$ 320\.000 \(liquidado\) \+ 40 t contrato S-9 × \$ 350\.000 \(precio del contrato\)/);
   });
 });
 
@@ -397,6 +403,25 @@ describe("FB-385: ingreso por granos solo con lo aplicado a contratos", () => {
     const ing = (r: typeof prod) => r.filas.filter((f) => f.linea === "ingreso");
     expect(s(ing(prod).reduce((a, f) => a.add(f.ars), new Decimal(0)))).toBe("30000000");
     expect(ing(cont)).toEqual([]); // sin contratos no hay ingreso
-    expect(JSON.stringify(cont.avisos)).toMatch(/100 t sin aplicar a contratos/);
+    expect(JSON.stringify(cont.avisos)).toMatch(/100 t sin egresos aplicados a contratos/);
+  });
+});
+
+describe("FB-397: lo entregado sin liquidar suma al precio ponderado de los contratos", () => {
+  it("con «contratos», las t aplicadas de los egresos sin liquidar van al ponderado", async () => {
+    const b = await base();
+    const { ls } = await campo("A", [100]);
+    const si = await sembrar(b, ls[0].id, b.soja.id, "100");
+    await contrato(b, "S-1", "200", [{ fecha: "2027-03-10", tn: "200", precio: "350000" }]);
+    const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
+    // 105 t netas salen de la planta; el comprador aplica 100 t; todavía no se liquidó (no está aplicada a ningún contrato)
+    await prisma.egresoPlanta.create({ data: { fecha: f("2027-04-20"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 105000, kgAplicados: 100000, contrato: "S-1" } as never });
+    await cosechar(si.id, "2027-04-01", "300");
+    await valorizarCosechas();
+    const rc = await cargarResultadoAgricola({ ciclos: [CICLO], ingreso: "contratos" });
+    const ing = rc.filas.filter((x) => x.linea === "ingreso");
+    expect(s(ing.reduce((a, x) => a.add(x.ars), new Decimal(0)))).toBe("35000000");
+    expect(s(ing.reduce((a, x) => a.add(x.tn ?? 0), new Decimal(0)))).toBe("100");
+    expect(ing[0].detalle).toMatch(/100 t entregadas sin liquidar × \$ 350\.000 \(precio ponderado\)/);
   });
 });

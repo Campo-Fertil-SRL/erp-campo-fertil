@@ -5,7 +5,8 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
-import { salidaAcopio } from "./acopio";
+import { ingresoAcopio, salidaAcopio } from "./acopio";
+import { creditoCanjeRestante } from "./canjes";
 
 export interface FilaCarga {
   n: number; fecha: string; remito: string; producto: string; cantidad: string; importe: string | null; factura: string; obs: string;
@@ -89,7 +90,22 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   const litros = elegidas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t.add(num(f.cantidad)), new Decimal(0));
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a) return { ok: false as const, error: "Acopio inexistente" };
-  if (litros.gt(a.litros.toString())) return { ok: false as const, error: `No alcanza: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} l. Cargá primero el ingreso (lo que compraron al proveedor).` };
+  if (litros.gt(a.litros.toString())) {
+    if (!opc.porCanje) return { ok: false as const, error: `No alcanza: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} l. Cargá primero el ingreso (lo que compraron al proveedor) o marcá «A cuenta del canje de cereal».` };
+    // FB-393: a cuenta del canje, los litros que faltan se estiman con el crédito del canje del proveedor: entra un
+    // ingreso por los litros que faltan al precio promedio de los remitos (no se cuenta dos veces en el canje: lo que
+    // descuenta del crédito son las cargas).
+    const comb = elegidas.filter((f) => f.destino !== "GASTO");
+    const importe = comb.reduce((t, f) => t.add(num(f.cantidad).mul(precioDe(f.precioLitro))), new Decimal(0));
+    const prom = litros.gt(0) ? importe.div(litros) : new Decimal(0);
+    if (prom.lte(0)) return { ok: false as const, error: "Falta el precio de los remitos" };
+    const credito = await creditoCanjeRestante(Number(opc.proveedorId));
+    if (importe.gt(credito.restante)) return { ok: false as const, error: `No alcanza el crédito del canje con ${credito.proveedor || "ese proveedor"}: queda ${pesosTxt(credito.restante)} (≈ ${credito.restante.div(prom).toDecimalPlaces(0).toNumber().toLocaleString("es-AR")} l a ${pesosTxt(prom)}/l) y las cargas suman ${pesosTxt(importe)} (${litros.toNumber().toLocaleString("es-AR")} l). Cargá el canje o elegí menos fechas.` };
+    const faltan = litros.sub(a.litros.toString());
+    const primera = comb.map((f) => f.fecha).sort()[0];
+    const ing = await ingresoAcopio(acopioId, { fecha: primera, litros: faltan.toFixed(2).replace(".", ","), precioLitro: prom.toFixed(4).replace(".", ","), proveedorId: opc.proveedorId, comprobante: "Canje (estimado)", observaciones: "Litros estimados con el crédito del canje para la carga masiva del PDF" }, usuarioId);
+    if (!ing.ok) return { ok: false as const, error: ing.error };
+  }
   const categoria = await prisma.categoriaGastoFlota.findFirst({ where: { codigo: "OTRO" } });
   let hechas = 0;
   const errores: string[] = [];
@@ -107,3 +123,6 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   }
   return { ok: true as const, hechas, errores };
 }
+
+const precioDe = (t: string) => { const x = t.trim(); try { return x.includes(",") ? num(x) : new Decimal(x || 0); } catch { return new Decimal(0); } };
+const pesosTxt = (v: Decimal) => `$ ${v.toDecimalPlaces(2).toNumber().toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

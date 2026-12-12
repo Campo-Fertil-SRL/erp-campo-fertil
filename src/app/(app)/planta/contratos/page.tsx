@@ -4,7 +4,7 @@ import { requerirPermisoPagina } from "@/lib/auth";
 import { tienePermiso } from "@/lib/auth-core";
 import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
-import { aplicarEgresoAccion, revalorizarAccion } from "./acciones";
+import { revalorizarAccion } from "./acciones";
 import { fecha, pesosEnteros, tn } from "@/lib/formato";
 import { asignarEntregas, egresosPendientes, resumenContratos, resumenPorComprador, type FilaCompradorCereal } from "@/lib/planta/contratos";
 import { numeroEgreso } from "@/lib/planta/egresos";
@@ -27,7 +27,6 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
   ]);
   const porComprador = await resumenPorComprador(productoId); // FB-290
   const puedeAplicar = tienePermiso(u, "planta.editar");
-  const volver = `/planta/contratos${productoId ? `?cereal=${productoId}` : ""}`;
   const lista = sp.estado ? contratos.filter((c) => c.estado === sp.estado) : contratos;
   // Lo entregado (propio) que no entra en ningún contrato, por cereal
   const egresos = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, producto: { select: { nombre: true } } } });
@@ -121,12 +120,12 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
       </div>
       <p className="mt-2 text-xs text-gray-600">* Parte de lo entregado todavía no tiene precio fijado: se estima con la cotización de hoy del cereal (pizarra o precio manual).</p>
 
-      {/* FB-289: egresos propios sin contrato (o lo que no entró en su contrato): se aplican a mano cuando se necesite */}
-      <h2 id="pendientes" className="mb-2 mt-6 scroll-mt-20 font-semibold">Egresos pendientes de aplicar <span className="text-sm font-normal text-gray-500">({pendientes.length})</span></h2>
+      {/* FB-289/397: egresos propios todavía no liquidados: se aplican a un contrato al cargar su liquidación (eligiendo las CTG) */}
+      <h2 id="pendientes" className="mb-2 mt-6 scroll-mt-20 font-semibold">Egresos pendientes de liquidar <span className="text-sm font-normal text-gray-500">({pendientes.length})</span></h2>
       <div className="tarjeta overflow-x-auto p-0">
-        {pendientes.length === 0 ? <div className="p-4"><Vacio>No hay egresos pendientes de aplicar{productoId ? " de ese cereal" : ""}.</Vacio></div> : (
+        {pendientes.length === 0 ? <div className="p-4"><Vacio>No hay egresos pendientes de liquidar{productoId ? " de ese cereal" : ""}.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Egreso</th><th>Fecha</th><th>Cereal</th><th>Se entregó a</th><th>CTG</th><th className="text-right">Pendiente (t)</th><th>Ya aplicado a</th>{puedeAplicar && <th>Aplicar al contrato</th>}</tr></thead>
+            <thead><tr><th>Egreso</th><th>Fecha</th><th>Cereal</th><th>Se entregó a</th><th>CTG</th><th className="text-right">Pendiente (t)</th><th>Ya liquidado en</th>{puedeAplicar && <th>Se aplica al liquidar</th>}</tr></thead>
             <tbody>{pendientes.map((e) => (
               <tr key={e.id}>
                 <td><Link className="text-marca-700 hover:underline" href={`/planta/egresos/${e.id}`}>{numeroEgreso(e.numero)}</Link></td>
@@ -135,15 +134,9 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
                 <td className="text-xs">{e.aplicadoA.map((x) => `${x.numero} (${tn(x.tn)} t)`).join(" · ") || "—"}</td>
                 {puedeAplicar && <td>
                   {!e.opciones.length ? <span className="text-xs text-gray-500">No hay contratos de {e.cereal} con saldo</span> : (
-                    <form action={aplicarEgresoAccion} className="flex gap-1">
-                      <input type="hidden" name="egresoId" value={e.id} /><input type="hidden" name="volver" value={volver} />
-                      <select name="contratoId" className="input !py-1 text-sm" defaultValue="">
-                        <option value="">Elegí el contrato…</option>
-                        {e.opciones.map((c) => <option key={c.id} value={c.id}>{c.numero} · {c.comprador} · saldo {tn(c.saldo)} t{c.mismoComprador ? "" : " (otro comprador)"}</option>)}
-                      </select>
-                      <input name="toneladas" inputMode="decimal" className="input w-28 !py-1 text-right text-sm" placeholder="t (todo)" title="Vacío = todo lo pendiente (hasta el saldo del contrato)" />
-                      <button className="btn-secundario !py-1 text-sm">Aplicar</button>
-                    </form>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">{/* FB-397: se aplica al liquidar el contrato */}
+                      {e.opciones.slice(0, 4).map((c) => <Link key={c.id} className="text-marca-700 underline" href={`/planta/contratos/${c.id}?liquidar=1#liquidaciones`}>Liquidar en {c.numero}{c.mismoComprador ? "" : " (otro comprador)"}</Link>)}
+                    </div>
                   )}
                 </td>}
               </tr>

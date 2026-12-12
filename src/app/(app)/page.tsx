@@ -88,7 +88,7 @@ export default async function Dashboard() {
       )}
 
       {agro && (
-        <Seccion titulo={`Agricultura · campaña ${agro.campania.nombre}`} href="/rendimientos">
+        <Seccion titulo={`Agricultura · campaña ${agro.campania.nombre}`} href="/resultado-agricola">
           <Kpi titulo="Hectáreas sembradas" valor={num(agro.ha)} href="/campos" />
           <Kpi titulo="Producción" valor={`${num(Math.round(agro.toneladas))} t`} href="/rendimientos" />
           <Kpi titulo="Rendimiento" valor={agro.kgHa ? `${num(agro.kgHa)} kg/ha` : "—"} />

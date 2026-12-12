@@ -77,7 +77,7 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   return (
     <form action={enviar} className="space-y-4" onSubmit={(e) => {
       // FB-256: si las toneladas pasan lo que le queda al contrato, antes de guardar se pregunta a cuál va lo que sobra
-      if (elegido && sobra > 0 && !respondido) { e.preventDefault(); setPreguntar(true); }
+      // FB-397: ya no se pregunta por lo que sobra: el egreso se aplica al liquidar el contrato (eligiendo las CTG)
     }}>
       {preguntar && elegido && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-label="Lo que sobra del contrato">
@@ -112,16 +112,14 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         <TraerArca ctg={v.ctg ?? ""} uso="egreso" valores={v} aplicar={(x) => setV((p) => ({ ...p, ...x }))}
           nombre={(k, x) => (k === "productoId" ? o.cereales.find((c) => c.valor === x)?.etiqueta : k === "titularId" || k === "compradorId" ? o.titulares.find((c) => c.valor === x)?.etiqueta : undefined) ?? x} />
         <div className="lg:col-span-2"><Combo id="compradorId" name="compradorId" label="Se le entrega a (comprador)" opciones={compradores} valor={v.compradorId ?? ""} onChange={(x) => { set("compradorId", x); if (elegido && x && elegido.compradorId !== x) set("contrato", ""); }} error={err.compradorId} /></div>
-        <label className="block lg:col-span-2"><span className="etiqueta">Contrato de venta (pendientes de cumplir)</span>
+        <label className="block lg:col-span-2"><span className="etiqueta">Contrato de venta (referencia: se aplica al liquidar)</span>
           <select name="contrato" value={elegido ? elegido.numero : v.contrato ?? ""} onChange={(e) => { const c = pendientes.find((x) => x.numero === e.target.value); set("contrato", e.target.value); if (c) set("compradorId", c.compradorId); set("contratoExcedente", ""); setRespondido(false); }} className="input">
-            <option value="">Sin contrato (queda pendiente de aplicar)</option>
+            <option value="">Sin contrato</option>
             {opcionesContrato.map((c) => <option key={c.numero} value={c.numero}>{c.numero} · {c.comprador} · faltan {tnf(c.saldo)} t</option>)}
             {v.contrato && !elegido && <option value={v.contrato}>{v.contrato} (sin saldo o de otro cereal)</option>}
           </select>
           {!v.productoId && <span className="mt-1 block text-xs text-gray-500">Elegí el cereal para ver sus contratos</span>}
-          {elegido && sobra > 0 && respondido && (
-            <span className="mt-1 block text-xs text-amber-700">Pasa {tnf(sobra)} t lo que le queda: {v.contratoExcedente ? `van al ${v.contratoExcedente}` : "quedan pendientes de aplicar"}</span>
-          )}
+          <span className="mt-1 block text-xs text-gray-500">La CTG queda pendiente de liquidar: se aplica al contrato cuando cargás su liquidación.</span>
         </label>
         <input type="hidden" name="contratoExcedente" value={v.contratoExcedente ?? ""} />
         {avisoViaje && <p className={`text-sm lg:col-span-4 ${avisoViaje.startsWith("No hay") ? "text-amber-700" : "text-green-800"}`}>{avisoViaje}</p>}

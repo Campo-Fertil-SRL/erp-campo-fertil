@@ -79,10 +79,18 @@ describe("FB-379: canje de cereal", () => {
       ["EQUIPO", eq.id, null, "2404.6"], ["CISTERNA", null, c.id, "2404.6"], ["OTRO", null, null, "2404.6"], ["GASTO", eq.id, null, "45200"], ["OTRO", null, null, "2404.6"],
     ]);
     // Sin stock no se registra nada
-    expect(await confirmarImportacionCargas(a.id, p.filas, { porCanje: true, proveedorId: String(prov.id) }, u)).toMatchObject({ ok: false, error: /No alcanza/ });
-    await ingresoAcopio(a.id, { fecha: "2026-11-01", litros: "5000", precioLitro: "2300" }, u);
+    expect(await confirmarImportacionCargas(a.id, p.filas, { porCanje: false, proveedorId: "" }, u)).toMatchObject({ ok: false, error: /No alcanza: las cargas suman/ });
+    // FB-393: a cuenta del canje, los litros que faltan se estiman con el crédito; sin crédito suficiente, no se registra
+    expect(await confirmarImportacionCargas(a.id, p.filas, { porCanje: true, proveedorId: String(prov.id) }, u)).toMatchObject({ ok: false, error: /No alcanza el crédito del canje/ });
+    expect(await prisma.movimientoAcopio.count({ where: { acopioId: a.id } })).toBe(0);
+    const soja = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });
+    await registrarCanje({ fecha: "2026-11-01", proveedorId: String(prov.id), cultivoId: String(soja.id), toneladas: "100", precioTonelada: "300.000" }, u);
+    await ingresoAcopio(a.id, { fecha: "2026-11-01", litros: "1000", precioLitro: "2300" }, u);
     const r = await confirmarImportacionCargas(a.id, p.filas, { porCanje: true, proveedorId: String(prov.id) }, u);
     expect(r).toMatchObject({ ok: true, hechas: 5, errores: [] });
+    const est = await prisma.movimientoAcopio.findFirstOrThrow({ where: { acopioId: a.id, comprobante: "Canje (estimado)" } });
+    expect([Number(est.litros), Number(est.precioLitro), est.porCanje, est.fecha.toISOString().slice(0, 10)]).toEqual([2060, 2404.6, false, "2026-11-18"]);
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: a.id } })).litros)).toBe(0);
     const sal = await prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: "SALIDA" }, orderBy: { id: "asc" } });
     expect(sal.map((m) => [Number(m.litros), Number(m.precioLitro), m.porCanje, m.proveedorId === prov.id, m.comprobante])).toEqual([
       [-300, 2404.6, true, true, "R 0065-00021576"], [-2500, 2404.6, true, true, "R 0065-00021616"], [-200, 2404.6, true, true, "R 0065-00021645"], [-60, 2404.6, true, true, "R 0065-00022176"],

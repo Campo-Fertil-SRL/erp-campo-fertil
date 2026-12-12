@@ -21,6 +21,8 @@ interface Props {
   pie?: React.ReactNode;
   /** FB-257: una casilla al principio de cada renglón para tildarlo y sumarlo (además de Ctrl + clic). */
   tildar?: boolean;
+  /** FB-395: acciones sobre los renglones tildados (botón arriba de la tabla, con confirmación). */
+  accionesSel?: { etiqueta: string; confirmar: string; accion: (ids: string[]) => Promise<string> }[];
 }
 
 type Config = { columnas: string[]; orden: Orden };
@@ -35,7 +37,7 @@ export function TablaVistas(p: Props) {
   return <Tabla key={`${p.datos.pantalla}:${p.datos.activa ?? "sistema"}`} {...p} />;
 }
 
-function Tabla({ datos, columnas, filas, vacio, totales, pie, tildar }: Props) {
+function Tabla({ datos, columnas, filas, vacio, totales, pie, tildar, accionesSel }: Props) {
   const router = useRouter();
   const ruta = usePathname();
   const [pendiente, iniciar] = useTransition();
@@ -151,6 +153,18 @@ function Tabla({ datos, columnas, filas, vacio, totales, pie, tildar }: Props) {
         </form>
       )}
 
+      {accionesSel && sel.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 bg-marca-50 px-3 py-2 text-sm">
+          <span>{sel.size} tildados:</span>
+          {accionesSel.map((a) => (
+            <button key={a.etiqueta} type="button" className="btn-peligro !py-1" disabled={pendiente} onClick={() => {
+              if (!confirm(a.confirmar.replace("{n}", String(sel.size)))) return;
+              const ids = [...sel];
+              iniciar(async () => { try { setMsg(await a.accion(ids)); setSel(new Set()); router.refresh(); } catch (e) { setMsg((e as Error).message); } });
+            }}>{a.etiqueta}</button>
+          ))}
+        </div>
+      )}
       {filas.length === 0 ? vacio : (
         <div className="max-h-[75vh] overflow-auto">
           <table className="tabla">
