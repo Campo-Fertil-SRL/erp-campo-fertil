@@ -3111,6 +3111,7 @@ model SueldoEmpleado {
   ajustePlus     Decimal       @default(0) @map("ajuste_plus") @db.Decimal(14, 2)
   soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
   netoManual     Boolean       @default(false) @map("neto_manual") // FB-380: neto cargado a mano (sin recibo): no se pisa solo
+  montoBanco     Decimal?      @map("monto_banco") @db.Decimal(14, 2) // FB-390: lo que se carga en el archivo del banco (Recibo) si no es el neto − adelantos (ej. choferes)
   sinRecibo      Boolean       @default(false) @map("sin_recibo") // FB-362: sueldo fijo (no viene en los recibos)
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")

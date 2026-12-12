@@ -146,8 +146,12 @@ describe("FB-350: sueldos", () => {
     await rehacerCargasChoferes(r.periodoId, u);
     expect(await prisma.gastoFlota.count()).toBe(2);
     // Sin chofer con ese CUIL: aviso
+    // FB-389: sin CUIL lo encuentra igual por el DNI (o por el nombre)
     await prisma.chofer.update({ where: { id: ch.id }, data: { cuil: null } });
-    expect(await rehacerCargasChoferes(r.periodoId, u)).toEqual([expect.stringMatching(/no hay un chofer con ese CUIL/)]);
+    expect(await rehacerCargasChoferes(r.periodoId, u)).toEqual([]);
+    expect(await prisma.gastoFlota.count()).toBe(2);
+    await prisma.chofer.update({ where: { id: ch.id }, data: { dni: "11111111", apellido: "Otro" } });
+    expect(await rehacerCargasChoferes(r.periodoId, u)).toEqual([expect.stringMatching(/no hay un chofer con ese CUIL, DNI o nombre/)]);
     expect(await prisma.gastoFlota.count()).toBe(0);
   });
 });

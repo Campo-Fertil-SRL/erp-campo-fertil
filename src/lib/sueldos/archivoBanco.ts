@@ -16,13 +16,15 @@ export function montoCresium(v: Decimal.Value) {
   return `${ent.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${dec}`;
 }
 
-type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; ajustePlus?: Decimal.Value | { toString(): string } | null; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
+type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; ajustePlus?: Decimal.Value | { toString(): string } | null; montoBanco?: Decimal.Value | { toString(): string } | null; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
 type Fila = { l: Linea; adelantos: Decimal };
 
 /** Importe de cada empleado según el archivo: recibo = neto − adelantos (choferes incluidos); plus = Plus (sin choferes). */
 export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
   // FB-383: en pesos enteros (sin centavos)
   if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0).toDecimalPlaces(0, Decimal.ROUND_HALF_UP); // FB-375: con el ajuste
+  // FB-390: si se indicó cuánto cargar en el banco (ej. un chofer), va ese importe
+  if (f.l.montoBanco !== null && f.l.montoBanco !== undefined) return Decimal.max(0, new Decimal(f.l.montoBanco.toString())).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   return Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 }
 

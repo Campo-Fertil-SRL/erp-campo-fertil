@@ -95,12 +95,16 @@ export async function detallePeriodo(periodoId: number) {
   // Cargas de los choferes que efectivamente quedaron como gasto en sus camiones
   const cargadas = choferes.length ? await prisma.gastoFlota.groupBy({ by: ["sueldoEmpleadoId"], where: { sueldoEmpleadoId: { in: choferes.map((f) => f.l.id) } }, _sum: { importe: true } }) : [];
   const cargado = (id: number) => d(cargadas.find((c) => c.sueldoEmpleadoId === id)?._sum.importe ?? 0);
+  // FB-389: por qué no se cargó cada uno (no está en Choferes, o está pero sin viajes en el mes ni camión)
+  const sinCargar = choferes.filter((f) => cargado(f.l.id).isZero());
+  const listaCh = sinCargar.length ? await prisma.chofer.findMany({ select: { id: true, cuil: true, dni: true, nombre: true, apellido: true } }) : [];
+  const motivo = (f: (typeof filas)[number]) => { const c = choferDeEmpleado(listaCh, f.l.empleado); return c ? `${f.l.empleado.nombre} (es ${c.apellido}, ${c.nombre} en Choferes: sin viajes en el mes ni camión asignado)` : `${f.l.empleado.nombre} (no lo encuentro en Choferes por CUIL, DNI ni nombre)`; };
   return { per, filas, totales: {
     neto: sumL("neto"), plus: sumL("plus"), adelantos: sum("adelantos"), aPagar: sum("aPagar"), pagado: sum("pagado"), saldo: sum("saldo"),
     costo: pagables.reduce((s, f) => s.add(costoLinea(f.l)), new Decimal(0)),
     cargasChoferes: choferes.reduce((s, f) => s.add(d(f.l.contribuciones)), new Decimal(0)),
     cargasCargadas: choferes.reduce((s, f) => s.add(cargado(f.l.id)), new Decimal(0)),
-    choferesSinCamion: choferes.filter((f) => cargado(f.l.id).isZero()).map((f) => f.l.empleado.nombre),
+    choferesSinCamion: sinCargar.map(motivo),
     conRecibos: per.lineas.some((l) => l.costoEmpleador !== null),
   } };
 }
@@ -335,11 +339,10 @@ export async function generarCargasChoferes(tx: Tx, periodoId: number): Promise<
   const categoria = await tx.categoriaGastoFlota.findUnique({ where: { codigo: "LEYES_SOCIALES" } });
   const avisos: string[] = [];
   const conCargas = per.lineas.filter((x) => x.soloBanco && x.contribuciones && d(x.contribuciones).gt(0));
-  const choferes = conCargas.length ? await tx.chofer.findMany({ where: { cuil: { not: null } }, select: { id: true, cuil: true } }) : [];
+  const choferes = conCargas.length ? await tx.chofer.findMany({ select: { id: true, cuil: true, dni: true, nombre: true, apellido: true } }) : [];
   for (const l of conCargas) {
-    const digitos = l.empleado.cuil.replace(/\D/g, "");
-    const chofer = choferes.find((c) => c.cuil!.replace(/\D/g, "") === digitos);
-    if (!chofer) { avisos.push(`${l.empleado.nombre}: no hay un chofer con ese CUIL (las cargas no se cargaron a ningún camión)`); continue; }
+    const chofer = choferDeEmpleado(choferes, l.empleado);
+    if (!chofer) { avisos.push(`${l.empleado.nombre}: no hay un chofer con ese CUIL, DNI o nombre (las cargas no se cargaron a ningún camión)`); continue; }
     const viajes = await tx.viaje.findMany({ where: { choferId: chofer.id, fecha: { gte: desde, lte: hasta }, estado: { not: "CANCELADO" }, tipoTransporte: { not: "CONTRATADO" }, camionId: { not: null } }, select: { camionId: true } });
     const porCamion = new Map<number, number>();
     for (const v of viajes) porCamion.set(v.camionId!, (porCamion.get(v.camionId!) ?? 0) + 1);
@@ -358,6 +361,23 @@ export async function generarCargasChoferes(tx: Tx, periodoId: number): Promise<
     }
   }
   return avisos;
+}
+
+/**
+ * FB-389: el chofer (de Choferes) que corresponde a un empleado: por CUIL; si no, por DNI (el del medio del CUIL);
+ * si no, por apellido y nombre (sin tildes ni mayúsculas), solo si hay uno solo.
+ */
+export function choferDeEmpleado<C extends { id: number; cuil: string | null; dni: string; nombre: string; apellido: string }>(choferes: C[], e: { cuil: string; nombre: string }): C | undefined {
+  const cuil = e.cuil.replace(/\D/g, "");
+  const porCuil = choferes.find((c) => c.cuil && c.cuil.replace(/\D/g, "") === cuil);
+  if (porCuil) return porCuil;
+  const dni = cuil.length === 11 ? cuil.slice(2, 10).replace(/^0+/, "") : "";
+  const porDni = dni ? choferes.filter((c) => c.dni.replace(/\D/g, "").replace(/^0+/, "") === dni) : [];
+  if (porDni.length === 1) return porDni[0];
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-ZÑ ]/g, " ").split(/\s+/).filter(Boolean);
+  const pal = new Set(norm(e.nombre));
+  const porNombre = choferes.filter((c) => { const ap = norm(c.apellido), no = norm(c.nombre); return ap.length > 0 && no.length > 0 && ap.every((w) => pal.has(w)) && pal.has(no[0]); });
+  return porNombre.length === 1 ? porNombre[0] : undefined;
 }
 
 /** Rehacer las cargas de los choferes de un mes (por ejemplo, después de cargar viajes del mes). */
@@ -512,6 +532,21 @@ export async function cargarAjustePlus(lineaId: number, valor: string, usuarioId
     const sig = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: l.periodoSueldo.razonSocialId, periodo: periodoSiguiente(l.periodoSueldo.periodo) } } });
     if (sig) await calcularPlusLineas(tx, sig.id, false);
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, ajustePlus: l.ajustePlus.toString() }, despues: { lineaId, ajustePlus: v } }, tx);
+  });
+  return { ok: true };
+}
+
+/** FB-390: cuánto se carga en el archivo del banco (Recibo) para un chofer (vacío = el neto del recibo). */
+export async function cargarMontoBanco(lineaId: number, valor: string, usuarioId: number): Promise<R> {
+  const v = valor.trim() ? numero(valor) : null;
+  if (v === null && valor.trim()) return { ok: false, error: "Importe inválido" };
+  if (v !== null && (d(v).lt(0) || d(v).decimalPlaces() > 2)) return { ok: false, error: "Importe inválido" };
+  const l = await prisma.sueldoEmpleado.findUnique({ where: { id: lineaId } });
+  if (!l) return { ok: false, error: "No existe" };
+  if (!l.soloBanco) return { ok: false, error: "Solo para los choferes (los demás van por lo que se paga)" };
+  await prisma.$transaction(async (tx) => {
+    await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { montoBanco: v } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, montoBanco: l.montoBanco?.toString() ?? null }, despues: { lineaId, montoBanco: v } }, tx);
   });
   return { ok: true };
 }
