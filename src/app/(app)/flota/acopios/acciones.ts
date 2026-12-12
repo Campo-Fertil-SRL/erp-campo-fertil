@@ -2,6 +2,7 @@
 // FB-314: acciones del acopio de combustible.
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
+import { confirmarImportacionCargas, prepararImportacionCargas, type FilaCarga } from "@/lib/flota/importarCargas";
 import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
@@ -62,4 +63,36 @@ export async function cambiarTipoAcopioAccion(id: number) {
   const r = await cambiarTipoAcopio(id, u.id);
   if (!r.ok) throw new Error(r.error);
   revalidatePath("/flota/acopios");
+}
+
+// FB-379: carga masiva de las cargas del resumen del proveedor (PDF)
+export type EstadoImportCargas = { error?: string; filas?: FilaCarga[]; resultado?: string } | undefined;
+
+export async function revisarCargasAccion(acopioId: number, _p: EstadoImportCargas, f: FormData): Promise<EstadoImportCargas> {
+  const u = await conPermiso("combustible.crear");
+  if (typeof u === "string") return { error: u };
+  const archivo = f.get("archivo");
+  if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí el PDF con las cargas" };
+  if (archivo.size > 10 * 1024 * 1024) return { error: "El archivo supera los 10 MB" };
+  try {
+    const { extractText, getDocumentProxy } = await import("unpdf");
+    const pdf = await getDocumentProxy(new Uint8Array(await archivo.arrayBuffer()));
+    const { text } = await extractText(pdf, { mergePages: true });
+    const r = await prepararImportacionCargas(acopioId, Array.isArray(text) ? text.join("\n") : text);
+    return "error" in r ? { error: r.error } : { filas: r.filas };
+  } catch (e) {
+    return { error: `No se pudo leer el PDF: ${(e as Error).message}` };
+  }
+}
+
+export async function confirmarCargasAccion(acopioId: number, _p: EstadoImportCargas, f: FormData): Promise<EstadoImportCargas> {
+  const u = await conPermiso("combustible.crear");
+  if (typeof u === "string") return { error: u };
+  let filas: FilaCarga[];
+  try { filas = JSON.parse(String(f.get("filas") ?? "[]")); } catch { return { error: "Datos inválidos" }; }
+  if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
+  const r = await confirmarImportacionCargas(acopioId, filas, { porCanje: f.get("porCanje") === "1", proveedorId: String(f.get("proveedorId") ?? "") }, u.id);
+  if (!r.ok) return { error: r.error, filas };
+  revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/acopios"); revalidatePath("/flota/combustible"); revalidatePath("/flota/canjes");
+  return { resultado: `Registradas ${r.hechas} cargas.${r.errores.length ? ` No se pudieron (${r.errores.length}): ${r.errores.join(" · ")}` : ""}` };
 }

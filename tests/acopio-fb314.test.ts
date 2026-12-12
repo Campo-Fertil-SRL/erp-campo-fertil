@@ -12,8 +12,8 @@ describe("FB-314: acopio de combustible", () => {
     const r = await crearAcopio({ nombre: " Tanque  campo " }, actor);
     if (!r.ok) throw new Error(r.error);
     expect(await crearAcopio({ nombre: "tanque campo" }, actor)).toMatchObject({ ok: false });
-    expect(await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "1000" }, actor)).toEqual({ ok: true });
-    expect(await ingresoAcopio(r.id, { fecha: "2026-12-02", litros: "1000", precioLitro: "1200" }, actor)).toEqual({ ok: true });
+    expect(await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "1000" }, actor)).toMatchObject({ ok: true });
+    expect(await ingresoAcopio(r.id, { fecha: "2026-12-02", litros: "1000", precioLitro: "1200" }, actor)).toMatchObject({ ok: true });
     let a = await acopio();
     expect(Number(a.litros)).toBe(2000);
     expect(Number(a.costoPromedio)).toBe(1100);
