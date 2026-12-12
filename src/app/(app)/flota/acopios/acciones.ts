@@ -71,6 +71,7 @@ export type EstadoImportCargas = { error?: string; filas?: FilaCarga[]; resultad
 export async function revisarCargasAccion(acopioId: number, _p: EstadoImportCargas, f: FormData): Promise<EstadoImportCargas> {
   const u = await conPermiso("combustible.crear");
   if (typeof u === "string") return { error: u };
+  if (u.rolCodigo !== "ADMINISTRADOR") return { error: "Solo un administrador puede importar el PDF" }; // FB-392
   const archivo = f.get("archivo");
   if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí el PDF con las cargas" };
   if (archivo.size > 10 * 1024 * 1024) return { error: "El archivo supera los 10 MB" };
@@ -88,6 +89,7 @@ export async function revisarCargasAccion(acopioId: number, _p: EstadoImportCarg
 export async function confirmarCargasAccion(acopioId: number, _p: EstadoImportCargas, f: FormData): Promise<EstadoImportCargas> {
   const u = await conPermiso("combustible.crear");
   if (typeof u === "string") return { error: u };
+  if (u.rolCodigo !== "ADMINISTRADOR") return { error: "Solo un administrador puede importar el PDF" }; // FB-392
   let filas: FilaCarga[];
   try { filas = JSON.parse(String(f.get("filas") ?? "[]")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };

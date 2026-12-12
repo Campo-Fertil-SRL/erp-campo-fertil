@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.83.9 — Importar y borrar cargas de combustible: solo administradores (2026-12-12)
+- **Solo administradores** (FB-392): la carga masiva del PDF de combustible en el acopio la ve y la usa solo un administrador, igual que «Borrar definitivamente» (en el acopio y en Combustible) y «Borrar cargas importadas».
+
 ## v0.83.8 — Carga masiva de combustible por fechas (2026-12-12)
 - **Filtrar por fecha al cargar el PDF de combustible** (FB-391): en la revisión hay **Desde / Hasta**: se muestran y se registran solo los renglones de esas fechas; al registrar, los de las otras fechas quedan en la lista para cargarlos después. Lo ya registrado se sigue pudiendo **Corregir** o **Anular** renglón por renglón en el acopio.
 
