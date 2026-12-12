@@ -132,3 +132,9 @@ export async function saldosCanje() {
   }
   return [...por.values()].map((x) => ({ ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente: x.retencion.sub(x.cobrado) })).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
 }
+
+/** FB-393: crédito del canje que le queda a un proveedor para cargas nuevas: lo acreditado − lo aplicado en recibos − las cargas todavía sin recibo. */
+export async function creditoCanjeRestante(proveedorId: number) {
+  const s = (await saldosCanje()).find((x) => x.proveedorId === proveedorId);
+  return { proveedor: s?.proveedor ?? "", restante: s ? Decimal.max(0, s.disponible.sub(s.sinRecibo)) : new Decimal(0) };
+}

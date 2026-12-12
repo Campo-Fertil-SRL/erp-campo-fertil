@@ -521,6 +521,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-12 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.83.8: FB-391 filtro por fecha en la carga masiva de combustible |
 | 2026-12-12 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.83.8 (merge PR #106) |
 | 2026-12-12 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | v0.83.9: FB-392 importar PDF y borrar cargas solo administradores |
+| 2026-12-12 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.83.9: FB-393 litros estimados con el crédito del canje |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

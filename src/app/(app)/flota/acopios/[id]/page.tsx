@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Decimal } from "decimal.js";
 import { notFound } from "next/navigation";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -7,6 +8,7 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
 import { valoresDeMovimiento } from "@/lib/flota/acopio";
+import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
 import { ImportarCargas } from "../ImportarCargas";
 import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
@@ -71,7 +73,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
           <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
-      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
+      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} litrosAcopio={Number(a.litros)} creditos={Object.fromEntries((await saldosCanje()).map((c) => [String(c.proveedorId), Number(Decimal.max(0, c.disponible.sub(c.sinRecibo)))]))} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
       <section className="tarjeta overflow-x-auto p-4">
         {/* FB-372: los anulados no se muestran salvo que se pidan */}
         {(() => { const n = movs.filter((m) => m.anulado).length; return (

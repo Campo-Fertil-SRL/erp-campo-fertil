@@ -5,13 +5,17 @@ import type { FilaCarga } from "@/lib/flota/importarCargas";
 import { confirmarCargasAccion, revisarCargasAccion } from "./acciones";
 
 type Op = { valor: string; etiqueta: string };
+const numAR = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
+const precioNum = (t: string) => Number(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t) || 0;
+const pesos = (v: number) => `$ ${v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmt = (t: string) => t.split("-").reverse().join("/");
 
-export function ImportarCargas({ acopioId, proveedores, equipos, cisternas }: { acopioId: number; proveedores: Op[]; equipos: Op[]; cisternas: Op[] }) {
+export function ImportarCargas({ acopioId, proveedores, equipos, cisternas, litrosAcopio = 0, creditos = {} }: { acopioId: number; proveedores: Op[]; equipos: Op[]; cisternas: Op[]; litrosAcopio?: number; creditos?: Record<string, number> }) {
   const [rev, revisar, revisando] = useActionState(revisarCargasAccion.bind(null, acopioId), undefined);
   const [conf, confirmar, confirmando] = useActionState(confirmarCargasAccion.bind(null, acopioId), undefined);
   const [filas, setFilas] = useState<FilaCarga[]>([]);
   const [canje, setCanje] = useState(true);
+  const [prov, setProv] = useState("");
   // FB-391: cargar solo un rango de fechas (los renglones de afuera no se registran ni se muestran)
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -40,11 +44,17 @@ export function ImportarCargas({ acopioId, proveedores, equipos, cisternas }: { 
           <input type="hidden" name="filas" value={JSON.stringify(visibles)} />
           <div className="mb-2 flex flex-wrap items-end gap-3 text-sm">
             <label className="flex items-center gap-2 pb-2"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
-            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue=""><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" value={prov} onChange={(e) => setProv(e.target.value)}><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
             <label className="block"><span className="etiqueta">Desde</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="input w-auto" /></label>
             <label className="block"><span className="etiqueta">Hasta</span><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="input w-auto" /></label>
             {(desde || hasta) && <button type="button" className="pb-2 text-xs text-gray-500 underline" onClick={() => { setDesde(""); setHasta(""); }}>Todas las fechas</button>}
             <span className="pb-2">{activas.length} de {filas.length} renglones · {litros.toLocaleString("es-AR")} l de combustible</span>
+            {/* FB-393: a cuenta del canje, los litros que faltan en el acopio se estiman con el crédito del proveedor */}
+            {canje && prov && (() => {
+              const cred = creditos[prov] ?? 0, imp = activas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t + numAR(f.cantidad) * precioNum(f.precioLitro), 0), prom = litros ? imp / litros : 0;
+              const ok = imp <= cred + 0.005;
+              return <span className={`pb-2 text-xs ${ok ? "text-gray-600" : "text-red-700"}`}>Crédito del canje: {pesos(cred)}{prom ? ` ≈ ${Math.floor(cred / prom).toLocaleString("es-AR")} l` : ""} · estas cargas: {pesos(imp)}{litros > litrosAcopio ? ` · entran ${Math.round(litros - litrosAcopio).toLocaleString("es-AR")} l estimados del canje` : ""}{ok ? "" : " · no alcanza"}</span>;
+            })()}
             <button className="btn-primario" disabled={confirmando || !activas.length}>{confirmando ? "Registrando…" : "Registrar"}</button>
           </div>
           <div className="max-h-[32rem] overflow-auto">

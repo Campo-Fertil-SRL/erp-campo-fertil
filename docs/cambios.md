@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.83.9 — Importar y borrar cargas de combustible: solo administradores (2026-12-12)
+## v0.83.9 — Combustible: litros estimados con el canje; importar y borrar cargas solo administradores (2026-12-12)
+- **Litros estimados con el crédito del canje** (FB-393): al cargar el PDF «A cuenta del canje de cereal», si en el acopio no hay litros suficientes, los que faltan entran solos como un ingreso **«Canje (estimado)»** al precio promedio de los remitos, siempre que el crédito que le queda al proveedor en el canje alcance. En la revisión se ve el crédito del canje, a cuántos litros equivale y cuánto suman las cargas.
 - **Solo administradores** (FB-392): la carga masiva del PDF de combustible en el acopio la ve y la usa solo un administrador, igual que «Borrar definitivamente» (en el acopio y en Combustible) y «Borrar cargas importadas».
 
 ## v0.83.8 — Carga masiva de combustible por fechas (2026-12-12)
