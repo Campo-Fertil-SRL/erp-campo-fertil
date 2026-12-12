@@ -1,0 +1,124 @@
+import Link from "next/link";
+import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { fecha, num, pesos } from "@/lib/formato";
+import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
+import { saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
+import { anularCanjeAccion, canjeAccion, cobroRetencionAccion, reciboAccion } from "./acciones";
+import { CalculoCanje } from "./CalculoCanje";
+
+export const metadata = { title: "Canje de cereal" };
+const N = (v: { toString(): string } | null | undefined) => Number(v ?? 0);
+
+/** FB-379: canje de cereal por combustible: crédito de los canjes, cargas a cuenta, recibos del proveedor y el 10 % a cobrar. */
+export default async function Canjes({ searchParams }: { searchParams: Promise<{ proveedor?: string; ok?: string; error?: string }> }) {
+  const u = await requerirPermisoPagina("combustible.ver");
+  const sp = await searchParams;
+  const provId = Number(sp.proveedor) || null;
+  const [saldos, proveedores, cultivos] = await Promise.all([
+    saldosCanje(),
+    prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
+    prisma.cultivo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+  ]);
+  const [movs, cargas] = provId ? await Promise.all([
+    prisma.canjeCereal.findMany({ where: { proveedorId: provId }, include: { cultivo: true, cargas: { select: { id: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.movimientoAcopio.findMany({ where: { proveedorId: provId, porCanje: true, anulado: false }, include: { acopio: { select: { nombre: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+  ]) : [[], []];
+  const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const prov = provId ? proveedores.find((p) => p.id === provId) : null;
+  const sinRecibo = cargas.filter((c) => !c.canjeReciboId);
+  const s = saldos.find((x) => x.proveedorId === provId);
+  const puede = tienePermiso(u, "combustible.crear"), puedeAnular = tienePermiso(u, "combustible.anular");
+  const selProv = <label className="block"><span className="etiqueta">Proveedor *</span><select name="proveedorId" required defaultValue={provId ?? ""} className="input"><option value="">Elegí…</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></label>;
+  return (
+    <>
+      <Encabezado titulo="Canje de cereal" subtitulo="El cereal entregado deja un crédito (subtotal + IVA 10,5 % − comisión 1 % + IVA 21 % − 10 % que se cobra al final). Las cargas de combustible a cuenta del canje las cubre el proveedor con recibos, que descuentan del crédito" volver="/flota/acopios" />
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      <section className="tarjeta mb-5 overflow-x-auto p-4">
+        <h2 className="mb-2 font-semibold">Por proveedor</h2>
+        {!saldos.length ? <Vacio>Todavía no hay canjes ni cargas a cuenta del canje.</Vacio> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Proveedor</th><th className="text-right">Crédito de los canjes</th><th className="text-right">Aplicado (recibos)</th><th className="text-right">Crédito disponible</th><th className="text-right">Cargas a cuenta</th><th className="text-right">Cargas sin recibo</th><th className="text-right">10 % a cobrar</th><th>Cereal entregado</th></tr></thead>
+            <tbody>{saldos.map((x) => (
+              <tr key={x.proveedorId} className={x.proveedorId === provId ? "bg-marca-50" : ""}>
+                <td><Link className="text-marca-700 hover:underline" href={`/flota/canjes?proveedor=${x.proveedorId}`}>{x.proveedor}</Link></td>
+                <td className="text-right">{pesos(x.credito.toNumber())}</td><td className="text-right">{pesos(x.aplicado.toNumber())}</td>
+                <td className="text-right font-medium">{pesos(x.disponible.toNumber())}</td>
+                <td className="text-right">{pesos(x.cargas.toNumber())}<span className="block text-xs text-gray-500">{num(x.litros.toNumber())} l</span></td>
+                <td className={`text-right ${x.sinRecibo.gt(0) ? "text-amber-800" : ""}`}>{pesos(x.sinRecibo.toNumber())}</td>
+                <td className="text-right">{pesos(x.retencionPendiente.toNumber())}</td>
+                <td className="text-xs">{[...x.toneladas.entries()].map(([c, t]) => `${num(t.toNumber())} t ${c}`).join(" · ") || "—"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+        <form className="mt-3 flex flex-wrap items-end gap-2 text-sm"><label className="block"><span className="etiqueta">Ver la cuenta de</span><select name="proveedor" defaultValue={provId ?? ""} className="input"><option value="">Elegí el proveedor…</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></label><button className="btn-secundario">Ver</button></form>
+      </section>
+      {puede && (
+        <div className="mb-5 grid gap-5 xl:grid-cols-2">
+          <form action={canjeAccion} className="tarjeta grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <p className="font-semibold sm:col-span-2 lg:col-span-4">Nuevo canje (cereal entregado)</p>
+            <label className="block"><span className="etiqueta">Fecha *</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
+            {selProv}
+            <label className="block"><span className="etiqueta">Cereal *</span><select name="cultivoId" required className="input" defaultValue=""><option value="">Elegí…</option>{cultivos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
+            <label className="block"><span className="etiqueta">Comprobante / CTG</span><input name="comprobante" className="input" /></label>
+            <CalculoCanje />
+            <label className="block sm:col-span-2 lg:col-span-3"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
+            <div className="flex items-end"><button className="btn-primario w-full">Registrar canje</button></div>
+          </form>
+          <div className="space-y-5">
+            {prov && (
+              <form action={reciboAccion} className="tarjeta grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                <p className="font-semibold sm:col-span-2 lg:col-span-4">Recibo del proveedor · {prov.razonSocial}</p>
+                <input type="hidden" name="proveedorId" value={prov.id} />
+                <label className="block"><span className="etiqueta">Fecha *</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
+                <label className="block"><span className="etiqueta">N° de recibo</span><input name="comprobante" className="input" /></label>
+                <label className="block"><span className="etiqueta">Monto aplicado</span><input name="monto" inputMode="decimal" className="input" placeholder="Vacío = suma de las cargas tildadas" /></label>
+                <div className="flex items-end"><button className="btn-primario w-full">Registrar recibo</button></div>
+                <div className="max-h-56 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
+                  {!sinRecibo.length ? <p className="text-gray-500">No hay cargas a cuenta del canje sin recibo.</p> : sinRecibo.map((c) => (
+                    <label key={c.id} className="flex items-center gap-2 py-0.5"><input type="checkbox" name="carga" value={c.id} /> {fecha(c.fecha)} · {c.comprobante ?? ""} · {num(Math.abs(N(c.litros)))} l · {pesos(Math.abs(N(c.importe)))} · {c.acopio.nombre}</label>
+                  ))}
+                </div>
+              </form>
+            )}
+            {prov && (
+              <form action={cobroRetencionAccion} className="tarjeta grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                <p className="font-semibold sm:col-span-2 lg:col-span-4">Cobro del 10 % · {prov.razonSocial} {s && <span className="font-normal text-gray-500">(falta cobrar {pesos(s.retencionPendiente.toNumber())})</span>}</p>
+                <input type="hidden" name="proveedorId" value={prov.id} />
+                <label className="block"><span className="etiqueta">Fecha *</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
+                <label className="block"><span className="etiqueta">Monto *</span><input name="monto" required inputMode="decimal" className="input" /></label>
+                <label className="block"><span className="etiqueta">Comprobante</span><input name="comprobante" className="input" /></label>
+                <div className="flex items-end"><button className="btn-primario w-full">Registrar cobro</button></div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+      {prov && (
+        <section className="tarjeta overflow-x-auto p-4">
+          <h2 className="mb-2 font-semibold">Cuenta del canje · {prov.razonSocial}</h2>
+          {!movs.length ? <Vacio>Sin canjes, recibos ni cobros.</Vacio> : (
+            <table className="tabla text-sm">
+              <thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th className="text-right">Subtotal</th><th className="text-right">IVA</th><th className="text-right">Comisión + IVA</th><th className="text-right">10 %</th><th className="text-right">Importe</th><th>Comprobante</th><th /></tr></thead>
+              <tbody>{movs.map((m) => (
+                <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
+                  <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
+                  <td>{TIPOS_CANJE[m.tipo] ?? m.tipo}</td>
+                  <td className="text-xs">{m.tipo === "CANJE" ? `${num(N(m.toneladas))} t ${m.cultivo?.nombre ?? ""} × ${pesos(N(m.precioTonelada))}` : m.tipo === "RECIBO" ? `${m.cargas.length} carga(s)` : ""}{m.observaciones ? ` · ${m.observaciones}` : ""}</td>
+                  <td className="text-right">{m.subtotal ? pesos(N(m.subtotal)) : ""}</td><td className="text-right">{m.iva ? pesos(N(m.iva)) : ""}</td>
+                  <td className="text-right">{m.comision ? `− ${pesos(N(m.comision) + N(m.comisionIva))}` : ""}</td><td className="text-right">{m.retencion ? `− ${pesos(N(m.retencion))}` : ""}</td>
+                  <td className="text-right font-medium">{m.tipo === "CANJE" ? "+ " : "− "}{pesos(N(m.monto))}</td>
+                  <td className="text-xs">{m.comprobante}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
+                  <td>{!m.anulado && puedeAnular && <form action={anularCanjeAccion.bind(null, m.id, m.proveedorId)}><button className="text-xs text-red-700 underline">Anular</button></form>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+          {s && <p className="mt-2 text-sm">Crédito disponible: <b>{pesos(s.disponible.toNumber())}</b> · Cargas sin recibo: <b>{pesos(s.sinRecibo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}
+        </section>
+      )}
+    </>
+  );
+}

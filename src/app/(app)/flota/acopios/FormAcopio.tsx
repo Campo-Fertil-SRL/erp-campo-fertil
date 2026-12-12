@@ -27,7 +27,7 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
 /** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
@@ -37,6 +37,8 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
   const cv = corrige?.valores ?? {};
   const [tipo, setTipo] = useState(corrige?.tipo ?? "SALIDA");
   const [destino, setDestino] = useState(cv.destino || "EQUIPO");
+  // FB-379: carga a cuenta del canje de cereal
+  const [canje, setCanje] = useState(cv.porCanje === "1");
   // FB-327: al elegir el chofer se propone su equipo / movilidad (se puede cambiar)
   const respIni = cv.responsable ? opciones.responsables.findIndex((r) => r.nombre === cv.responsable && r.equipo === cv.equipoId) : -1;
   const [chofer, setChofer] = useState(cv.choferId ? `c:${cv.choferId}` : respIni >= 0 ? `r:${respIni}` : ""), [equipo, setEquipo] = useState(cv.equipoId ?? "");
@@ -75,7 +77,8 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
         {tipo === "INGRESO" && (
           <>
             <label className="block"><span className="etiqueta">Precio por litro *</span><input name="precioLitro" inputMode="decimal" className="input" defaultValue={v.precioLitro} /></label>
-            <label className="block"><span className="etiqueta">Proveedor</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
+            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
             <label className="block"><span className="etiqueta">Comprobante</span><input name="comprobante" className="input" defaultValue={v.comprobante} /></label>
           </>
         )}

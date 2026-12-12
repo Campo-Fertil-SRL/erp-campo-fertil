@@ -1,0 +1,90 @@
+// FB-379: canje de cereal por combustible: crédito del canje, cargas a cuenta, recibos, 10 % a cobrar; carga masiva del PDF.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { anularMovimientoAcopio, crearAcopio, ingresoAcopio } from "@/lib/flota/acopio";
+import { anularMovimientoCanje, calcularCanje, registrarCanje, registrarCobroRetencion, registrarReciboCanje, saldosCanje } from "@/lib/flota/canjes";
+import { confirmarImportacionCargas, dominioDe, leerRenglonesCargas, prepararImportacionCargas } from "@/lib/flota/importarCargas";
+import { adminId, limpiar } from "./helpers";
+
+const PDF = `CAMPO FERTIL SRL
+Fecha Número Producto cantidad Importe Fac. A N° Obs.
+18/11/2026 R 0065-00021576 GAS OIL 300,0000 $ 721.380,00 Mauricio Echaniz - AB 092 TC
+19/11/2026 R 0065-00021616 GAS OIL 2.500,0000 $ 6.011.500,00 Bahima Ignacio Cisterna Lecar
+20/11/2026 R 0065-00021645 GAS OIL 200,0000 $ 480.920,00 rojas julio- meb 422
+23/11/2026 R 0065-00021718 UREA OPTI-BLUE 32 X 20 LTS1,00 $ 45.200,00 61-2864 Rojas Julio AB092TC
+09/12/2026 R 0065-00022176 GAS OIL 60,0000 Sin Facturar Sergio Ramallo Bidones
+61-2862`;
+
+describe("FB-379: canje de cereal", () => {
+  let u = 0;
+  beforeEach(async () => { await limpiar(); u = await adminId(); });
+
+  it("calcula el crédito: subtotal + IVA 10,5 % − comisión 1 % + IVA 21 % − 10 %", () => {
+    const c = calcularCanje("100", "300000"); // 30.000.000
+    expect([c.subtotal, c.iva, c.total, c.comision, c.comisionIva, c.retencion, c.neto].map((d) => d.toNumber())).toEqual([30000000, 3150000, 33150000, 300000, 63000, 3000000, 29787000]);
+  });
+
+  it("canje, cargas a cuenta, recibo que las cubre, cobro del 10 % y saldos", async () => {
+    const a = await crearAcopio({ nombre: "LEVEAL" }, u);
+    if (!a.ok) throw new Error(a.error);
+    const prov = await prisma.proveedor.create({ data: { razonSocial: "Leveal FB379" } });
+    const soja = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });
+    const cj = await registrarCanje({ fecha: "2026-11-01", proveedorId: String(prov.id), cultivoId: String(soja.id), toneladas: "100", precioTonelada: "300.000" }, u);
+    if (!cj.ok) throw new Error(cj.error);
+    expect(await ingresoAcopio(a.id, { fecha: "2026-11-02", litros: "1000", precioLitro: "2400", porCanje: "1" }, u)).toMatchObject({ ok: false, error: /proveedor/ });
+    const i1 = await ingresoAcopio(a.id, { fecha: "2026-11-02", litros: "1000", precioLitro: "2400", porCanje: "1", proveedorId: String(prov.id) }, u);
+    const i2 = await ingresoAcopio(a.id, { fecha: "2026-11-03", litros: "500", precioLitro: "2500", porCanje: "1", proveedorId: String(prov.id) }, u);
+    if (!i1.ok || !i2.ok) throw new Error("ingreso");
+    let [s] = await saldosCanje();
+    expect([s.credito, s.cargas, s.sinRecibo, s.retencionPendiente, s.disponible].map((d) => d.toNumber())).toEqual([29787000, 3650000, 3650000, 3000000, 29787000]);
+    // El proveedor hace un recibo por la primera carga (2.400.000)
+    const rc = await registrarReciboCanje({ fecha: "2026-11-10", proveedorId: String(prov.id), cargaIds: [i1.id] }, u);
+    if (!rc.ok) throw new Error(rc.error);
+    expect(await registrarReciboCanje({ fecha: "2026-11-10", proveedorId: String(prov.id), cargaIds: [i1.id] }, u)).toMatchObject({ ok: false, error: /recibo/ });
+    expect(await anularMovimientoAcopio(i1.id, u)).toMatchObject({ ok: false, error: /recibo/ });
+    expect((await registrarCobroRetencion({ fecha: "2026-12-01", proveedorId: String(prov.id), monto: "1.000.000" }, u)).ok).toBe(true);
+    [s] = await saldosCanje();
+    expect([s.aplicado, s.disponible, s.sinRecibo, s.retencionPendiente].map((d) => d.toNumber())).toEqual([2400000, 27387000, 1250000, 2000000]);
+    // Anular el recibo libera la carga
+    expect((await anularMovimientoCanje(rc.id, u)).ok).toBe(true);
+    [s] = await saldosCanje();
+    expect([s.aplicado.toNumber(), s.sinRecibo.toNumber()]).toEqual([0, 3650000]);
+  });
+
+  it("lee el PDF del proveedor: renglones, dominios, cisternas, no combustibles y sin facturar", async () => {
+    const f = leerRenglonesCargas(PDF);
+    expect(f.map((x) => [x.fecha, x.producto, x.cantidad, x.importe])).toEqual([
+      ["2026-11-18", "GAS OIL", "300,0000", "721.380,00"], ["2026-11-19", "GAS OIL", "2.500,0000", "6.011.500,00"], ["2026-11-20", "GAS OIL", "200,0000", "480.920,00"],
+      ["2026-11-23", "UREA OPTI-BLUE 32 X 20 LTS", "1,00", "45.200,00"], ["2026-12-09", "GAS OIL", "60,0000", null],
+    ]);
+    expect([dominioDe("Mauricio Echaniz - AB 092 TC"), dominioDe("rojas julio- meb 422"), dominioDe("Gerard Fernando Tanque gentili"), dominioDe("Joaquin Neifert SW4")]).toEqual(["AB092TC", "MEB422", null, null]);
+    // Con los equipos y la cisterna cargados
+    const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    const eq = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB092TC", estadoId: disp.id } });
+    const a = await crearAcopio({ nombre: "LEVEAL" }, u), c = await crearAcopio({ nombre: "CISTERNA LECAR", tipo: "CISTERNA" }, u);
+    if (!a.ok || !c.ok) throw new Error("acopio");
+    const prov = await prisma.proveedor.create({ data: { razonSocial: "Leveal FB379" } });
+    const p = await prepararImportacionCargas(a.id, PDF);
+    if ("error" in p) throw new Error(p.error);
+    expect(p.filas.map((x) => [x.destino, x.equipoId ? Number(x.equipoId) : null, x.cisternaId ? Number(x.cisternaId) : null, x.precioLitro])).toEqual([
+      ["EQUIPO", eq.id, null, "2404.6"], ["CISTERNA", null, c.id, "2404.6"], ["OTRO", null, null, "2404.6"], ["GASTO", eq.id, null, "45200"], ["OTRO", null, null, "2404.6"],
+    ]);
+    // Sin stock no se registra nada
+    expect(await confirmarImportacionCargas(a.id, p.filas, { porCanje: true, proveedorId: String(prov.id) }, u)).toMatchObject({ ok: false, error: /No alcanza/ });
+    await ingresoAcopio(a.id, { fecha: "2026-11-01", litros: "5000", precioLitro: "2300" }, u);
+    const r = await confirmarImportacionCargas(a.id, p.filas, { porCanje: true, proveedorId: String(prov.id) }, u);
+    expect(r).toMatchObject({ ok: true, hechas: 5, errores: [] });
+    const sal = await prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: "SALIDA" }, orderBy: { id: "asc" } });
+    expect(sal.map((m) => [Number(m.litros), Number(m.precioLitro), m.porCanje, m.proveedorId === prov.id, m.comprobante])).toEqual([
+      [-300, 2404.6, true, true, "R 0065-00021576"], [-2500, 2404.6, true, true, "R 0065-00021616"], [-200, 2404.6, true, true, "R 0065-00021645"], [-60, 2404.6, true, true, "R 0065-00022176"],
+    ]);
+    expect(Number((await prisma.cargaCombustible.findFirstOrThrow({ where: { equipoId: eq.id } })).precioLitro)).toBe(2404.6);
+    expect((await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } })).importe.toString()).toBe("45200");
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: c.id } })).litros)).toBe(2500);
+    // Importar de nuevo: todo aparece como ya cargado
+    const p2 = await prepararImportacionCargas(a.id, PDF);
+    if ("error" in p2) throw new Error(p2.error);
+    expect(p2.filas.every((x) => x.yaCargada && x.destino === "SALTEAR")).toBe(true);
+  });
+});

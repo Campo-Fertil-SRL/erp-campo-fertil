@@ -27,21 +27,26 @@ export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo
 }
 
 /** Ingreso de litros (compra o recarga del tanque): recalcula el costo promedio. */
-export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string }, usuarioId: number): Promise<R> {
+export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string; porCanje?: string }, usuarioId: number): Promise<R<{ id: number }>> {
   const fecha = fechaDe(x.fecha), litros = num(x.litros), precio = num(x.precioLitro);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0) || litros.gt(1000000)) return { ok: false, error: "Litros inválidos" };
   if (!precio || precio.lte(0)) return { ok: false, error: "Precio por litro inválido" };
+  // FB-379: carga a cuenta del canje de cereal (factura del proveedor): el proveedor es obligatorio
+  const porCanje = x.porCanje === "1" || x.porCanje === "true";
+  if (porCanje && !id(x.proveedorId)) return { ok: false, error: "Elegí el proveedor (la carga va a cuenta de su canje)" };
+  let nuevoId = 0;
   await prisma.$transaction(async (tx) => {
     const a = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: acopioId } });
     const antes = new Decimal(a.litros.toString()), costo = new Decimal(a.costoPromedio.toString());
     const saldo = antes.add(litros);
     const nuevoCosto = antes.lte(0) ? precio : antes.mul(costo).add(litros.mul(precio)).div(saldo);
     await tx.acopioCombustible.update({ where: { id: acopioId }, data: { litros: saldo.toString(), costoPromedio: nuevoCosto.toDecimalPlaces(4).toString() } });
-    const m = await tx.movimientoAcopio.create({ data: { acopioId, fecha, tipo: "INGRESO", litros: litros.toString(), precioLitro: precio.toString(), importe: litros.mul(precio).toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
+    const m = await tx.movimientoAcopio.create({ data: { acopioId, fecha, tipo: "INGRESO", porCanje, litros: litros.toString(), precioLitro: precio.toString(), importe: litros.mul(precio).toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
+    nuevoId = m.id;
     await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: m }, tx);
   });
-  return { ok: true };
+  return { ok: true, id: nuevoId };
 }
 
 export interface EntradaSalida {
@@ -50,6 +55,8 @@ export interface EntradaSalida {
   equipoId?: string; choferId?: string; odometro?: string;
   /** FB-337: el responsable de la movilidad (texto), cuando quien cargó no es un chofer cargado */
   responsable?: string; campoId?: string; destinoTexto?: string; observaciones?: string;
+  /** FB-379: cargas del remito del proveedor (importadas): precio del remito, proveedor, remito y si va a cuenta del canje */
+  precioLitro?: string; proveedorId?: string; comprobante?: string; porCanje?: string;
 }
 
 /** Salida del acopio informando el destino; queda como costo donde corresponde (al costo promedio del acopio). */
@@ -76,14 +83,19 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
   const responsable = (x.responsable ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   const obs = [responsable ? `Responsable: ${responsable}` : "", x.observaciones?.trim() ?? ""].filter(Boolean).join(" · ");
   if (new Decimal(a.litros.toString()).lt(litros)) return { ok: false, error: `No alcanza: en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} litros` };
-  const costo = new Decimal(a.costoPromedio.toString());
+  // FB-379: con el precio del remito (si viene) en vez del costo promedio del acopio
+  const precioRemito = x.precioLitro?.trim() ? num(x.precioLitro) : null;
+  if (x.precioLitro?.trim() && (!precioRemito || precioRemito.lte(0))) return { ok: false, error: "Precio por litro inválido" };
+  const costo = precioRemito ?? new Decimal(a.costoPromedio.toString());
   const precio = costo.gt(0) ? costo.toDecimalPlaces(2) : null;
+  const porCanje = x.porCanje === "1" || x.porCanje === "true";
+  if (porCanje && !id(x.proveedorId)) return { ok: false, error: "Elegí el proveedor (la carga va a cuenta de su canje)" };
   const dia = fecha.toISOString().slice(0, 10);
   // El costo donde corresponde (antes de mover el tanque; si después falla, se anula)
   let cargaId: number | null = null, gastoId: number | null = null, aviso: string | undefined;
   if (destino === "EQUIPO") {
     if (!precio) return { ok: false, error: "El acopio todavía no tiene costo (cargá un ingreso con precio)" };
-    const c = await crearCarga({ fecha: dia, equipoId: String(equipoId), choferId: x.choferId, litros: litros.toString(), precioLitro: precio.toString(), odometro: x.odometro, tanqueLleno: false, comprobante: `Acopio ${a.nombre}`.slice(0, 40), observaciones: obs || undefined }, usuarioId);
+    const c = await crearCarga({ fecha: dia, equipoId: String(equipoId), choferId: x.choferId, litros: litros.toString(), precioLitro: precio.toString(), odometro: x.odometro, tanqueLleno: false, comprobante: (x.comprobante?.trim() || `Acopio ${a.nombre}`).slice(0, 40), observaciones: obs || undefined }, usuarioId);
     if (!c.ok) return { ok: false, error: Object.values(c.errores)[0] };
     cargaId = c.id;
   } else if (destino === "CAMPO" && precio) {
@@ -101,6 +113,7 @@ export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId
       const m = await tx.movimientoAcopio.create({ data: {
         acopioId, fecha, tipo: "SALIDA", litros: litros.neg().toString(), precioLitro: costo.toString(), importe: litros.mul(costo).neg().toDecimalPlaces(2).toString(), saldoLitros: saldo.toString(),
         destino, equipoId, campoId, cisternaId, destinoTexto: destinoTexto || null, cargaCombustibleId: cargaId, gastoAgricolaId: gastoId, observaciones: [obs, aviso].filter(Boolean).join(" · ").slice(0, 500) || null, usuarioId,
+        porCanje, proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null,
       } });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: m }, tx);
       // FB-322: la salida a una cisterna le da ingreso a la cisterna, al mismo costo
@@ -160,6 +173,7 @@ async function deshacerTx(tx: Tx, m: { id: number; acopioId: number; tipo: strin
 export async function anularMovimientoAcopio(movId: number, usuarioId: number): Promise<R<{ acopioId: number }>> {
   const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
   if (!m || m.anulado) return { ok: false, error: "El movimiento no existe o ya está anulado" };
+  if (m.canjeReciboId) return { ok: false, error: "Esta carga está cubierta por un recibo del canje: anulá primero el recibo (Canje de cereal)" };
   const par = m.vinculadoId ? await prisma.movimientoAcopio.findUnique({ where: { id: m.vinculadoId } }) : null;
   try {
     await prisma.$transaction(async (tx: Tx) => {
@@ -202,7 +216,7 @@ export async function valoresDeMovimiento(movId: number): Promise<{ tipo: string
   const obs = m.observaciones ?? "";
   const resp = obs.match(/^Responsable: ([^·]+?)(?: · |$)/);
   const valores: Record<string, string> = { fecha: m.fecha.toISOString().slice(0, 10), litros: new Decimal(m.litros.toString()).abs().toString(), observaciones: resp ? obs.slice(resp[0].length).trim() : obs };
-  if (m.tipo === "INGRESO") Object.assign(valores, { precioLitro: s(m.precioLitro), proveedorId: s(m.proveedorId), comprobante: s(m.comprobante) });
+  if (m.tipo === "INGRESO") Object.assign(valores, { precioLitro: s(m.precioLitro), proveedorId: s(m.proveedorId), comprobante: s(m.comprobante), porCanje: m.porCanje ? "1" : "" });
   if (m.tipo === "SALIDA") {
     const carga = m.cargaCombustibleId ? await prisma.cargaCombustible.findUnique({ where: { id: m.cargaCombustibleId } }) : null;
     Object.assign(valores, { destino: s(m.destino), equipoId: s(m.equipoId), campoId: s(m.campoId), cisternaId: s(m.cisternaId), destinoTexto: s(m.destinoTexto), choferId: s(carga?.choferId), odometro: s(carga?.odometro), responsable: resp ? resp[1].trim() : "" });
@@ -215,7 +229,7 @@ export async function valoresDeMovimiento(movId: number): Promise<{ tipo: string
  * corregido no se puede guardar, el original se vuelve a cargar tal cual (queda como estaba). Los ajustes no se
  * corrigen (se anulan y se carga otro); el ingreso en una cisterna se corrige desde la salida del acopio de origen.
  */
-export async function corregirMovimientoAcopio(movId: number, nuevo: EntradaSalida & { precioLitro?: string; proveedorId?: string; comprobante?: string }, usuarioId: number): Promise<R<{ aviso?: string }>> {
+export async function corregirMovimientoAcopio(movId: number, nuevo: EntradaSalida & { precioLitro?: string; proveedorId?: string; comprobante?: string; porCanje?: string }, usuarioId: number): Promise<R<{ aviso?: string }>> {
   const m = await prisma.movimientoAcopio.findUnique({ where: { id: movId } });
   if (!m || m.anulado) return { ok: false, error: "El movimiento no existe o ya está anulado" };
   if (m.tipo === "AJUSTE") return { ok: false, error: "Los ajustes por medición no se corrigen: anulalo y cargá otro" };
@@ -240,8 +254,11 @@ export async function corregirMovimientoAcopio(movId: number, nuevo: EntradaSali
  * proveedor y comprobante; el saldo del acopio se ajusta por la diferencia de litros (no puede quedar negativo) y el
  * costo promedio, por la diferencia de importe. Las salidas ya cargadas conservan el costo con que salieron.
  */
-async function corregirIngreso(m: { id: number; acopioId: number; litros: { toString(): string }; importe: { toString(): string } }, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string }, antes: Record<string, string>, usuarioId: number): Promise<R<{ aviso?: string }>> {
+async function corregirIngreso(m: { id: number; acopioId: number; litros: { toString(): string }; importe: { toString(): string }; canjeReciboId?: number | null }, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string; porCanje?: string }, antes: Record<string, string>, usuarioId: number): Promise<R<{ aviso?: string }>> {
   const fecha = fechaDe(x.fecha), litros = num(x.litros), precio = num(x.precioLitro);
+  if (m.canjeReciboId) return { ok: false, error: "Esta carga está cubierta por un recibo del canje: anulá primero el recibo (Canje de cereal)" };
+  const porCanje = x.porCanje === "1" || x.porCanje === "true";
+  if (porCanje && !id(x.proveedorId)) return { ok: false, error: "Elegí el proveedor (la carga va a cuenta de su canje)" };
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0)) return { ok: false, error: "Litros inválidos" };
   if (!precio || precio.lte(0)) return { ok: false, error: "Precio por litro inválido" };
@@ -256,7 +273,7 @@ async function corregirIngreso(m: { id: number; acopioId: number; litros: { toSt
       const valor = new Decimal(a.litros.toString()).mul(new Decimal(a.costoPromedio.toString())).add(difImp);
       const costo = saldo.gt(0) ? Decimal.max(valor.div(saldo), 0) : new Decimal(a.costoPromedio.toString());
       await tx.acopioCombustible.update({ where: { id: a.id }, data: { litros: saldo.toString(), costoPromedio: costo.toDecimalPlaces(4).toString() } });
-      await tx.movimientoAcopio.update({ where: { id: m.id }, data: { fecha, litros: litros.toString(), precioLitro: precio.toString(), importe: importe.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null } });
+      await tx.movimientoAcopio.update({ where: { id: m.id }, data: { fecha, porCanje, litros: litros.toString(), precioLitro: precio.toString(), importe: importe.toString(), proveedorId: id(x.proveedorId), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null } });
       // El saldo que muestra cada movimiento, desde este en adelante, cambia por la diferencia de litros
       if (!difL.isZero()) await tx.movimientoAcopio.updateMany({ where: { acopioId: m.acopioId, id: { gte: m.id } }, data: { saldoLitros: { increment: difL.toString() } } });
       await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, antes, despues: { fecha: x.fecha, litros: litros.toString(), precioLitro: precio.toString(), proveedorId: x.proveedorId, comprobante: x.comprobante } }, tx);

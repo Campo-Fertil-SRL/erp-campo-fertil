@@ -8,6 +8,7 @@ import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
 import { valoresDeMovimiento } from "@/lib/flota/acopio";
 import { BotonAnularMovAcopio } from "../BotonAnular";
+import { ImportarCargas } from "../ImportarCargas";
 
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
@@ -43,7 +44,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   ]);
   const nombreCampo = new Map(campos.map((c) => [c.id, c.nombre]));
   const destinoDe = (m: (typeof movs)[number]) => {
-    if (m.tipo === "INGRESO") return m.vinculadoId ? m.comprobante ?? "Desde otro acopio" : provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? "";
+    if (m.tipo === "INGRESO") return m.vinculadoId ? m.comprobante ?? "Desde otro acopio" : `${provs.find((p) => p.id === m.proveedorId)?.razonSocial ?? ""}`;
     if (m.destino === "CISTERNA") return `A la cisterna: ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}`;
     if (m.tipo === "AJUSTE") return m.observaciones ?? "";
     if (m.destino === "EQUIPO") { const e = equipos.find((x) => x.id === m.equipoId); return `Equipo ${e ? e.patente ?? e.interno : ""}`; }
@@ -67,6 +68,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
           <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables }} />
         </div>
       )}
+      {tienePermiso(u, "combustible.crear") && <ImportarCargas acopioId={a.id} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
       <section className="tarjeta overflow-x-auto p-4">
         {/* FB-372: los anulados no se muestran salvo que se pidan */}
         {(() => { const n = movs.filter((m) => m.anulado).length; return (
@@ -88,7 +90,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
                   <td className="text-right">{pesos(m.precioLitro.toString())}</td>
                   <td className="text-right">{pesos(m.importe.toString())}</td>
                   <td className="text-right">{num(m.saldoLitros.toString())}</td>
-                  <td className="text-xs">{m.tipo !== "AJUSTE" ? m.comprobante ?? m.observaciones ?? "" : ""}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
+                  <td className="text-xs">{m.tipo !== "AJUSTE" ? [m.comprobante, m.tipo === "SALIDA" && m.comprobante ? m.observaciones : null].filter(Boolean).join(" · ") || m.observaciones || "" : ""}{m.porCanje && <span className="ml-1"><Insignia color={m.canjeReciboId ? "green" : "amber"}>{m.canjeReciboId ? "Canje · con recibo" : "Canje"}</Insignia></span>}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
                   {(puedeAnular || puedeCorregir) && <td className="whitespace-nowrap">
                     {puedeCorregir && corregible(m) && <Link href={`/flota/acopios/${a.id}?corregir=${m.id}`} className="mr-3 text-xs text-marca-700 underline">Corregir</Link>}
                     {puedeAnular && !m.anulado && <BotonAnularMovAcopio id={m.id} />}

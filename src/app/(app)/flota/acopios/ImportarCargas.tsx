@@ -1,0 +1,66 @@
+"use client";
+// FB-379: carga masiva de las cargas del resumen del proveedor (PDF): revisar renglón por renglón y registrar.
+import { useActionState, useEffect, useState } from "react";
+import type { FilaCarga } from "@/lib/flota/importarCargas";
+import { confirmarCargasAccion, revisarCargasAccion } from "./acciones";
+
+type Op = { valor: string; etiqueta: string };
+const fmt = (t: string) => t.split("-").reverse().join("/");
+
+export function ImportarCargas({ acopioId, proveedores, equipos, cisternas }: { acopioId: number; proveedores: Op[]; equipos: Op[]; cisternas: Op[] }) {
+  const [rev, revisar, revisando] = useActionState(revisarCargasAccion.bind(null, acopioId), undefined);
+  const [conf, confirmar, confirmando] = useActionState(confirmarCargasAccion.bind(null, acopioId), undefined);
+  const [filas, setFilas] = useState<FilaCarga[]>([]);
+  const [canje, setCanje] = useState(true);
+  useEffect(() => { if (rev?.filas) setFilas(rev.filas); }, [rev]);
+  useEffect(() => { if (conf?.resultado) setFilas([]); }, [conf]);
+  const cambiar = (n: number, k: keyof FilaCarga, v: string) => setFilas((fs) => fs.map((f) => (f.n === n ? { ...f, [k]: v } : f)));
+  const activas = filas.filter((f) => f.destino !== "SALTEAR");
+  const litros = activas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t + Number(f.cantidad.replace(/\./g, "").replace(",", ".")), 0);
+  return (
+    <details className="tarjeta mb-5 p-4" open={filas.length > 0 || !!conf?.resultado}>
+      <summary className="cursor-pointer font-semibold">Cargar de forma masiva las cargas del proveedor (PDF)</summary>
+      <form action={revisar} className="mt-3 flex flex-wrap items-end gap-2 text-sm">
+        <label className="block"><span className="etiqueta">Resumen de cargas (PDF)</span><input type="file" name="archivo" accept=".pdf" required className="input" /></label>
+        <button className="btn-secundario" disabled={revisando}>{revisando ? "Leyendo…" : "Revisar"}</button>
+        <span className="pb-2 text-xs text-gray-500">Cada renglón sale de este acopio al precio del remito: al equipo del dominio, a una cisterna o a «otro». Lo que no es combustible (urea, agua) va como gasto del equipo.</span>
+      </form>
+      {rev?.error && <p className="mt-2 text-sm text-red-700">{rev.error}</p>}
+      {conf?.error && <p className="mt-2 text-sm text-red-700">{conf.error}</p>}
+      {conf?.resultado && <p className="mt-2 text-sm text-green-800">{conf.resultado}</p>}
+      {filas.length > 0 && (
+        <form action={confirmar} className="mt-3">
+          <input type="hidden" name="filas" value={JSON.stringify(filas)} />
+          <div className="mb-2 flex flex-wrap items-end gap-3 text-sm">
+            <label className="flex items-center gap-2 pb-2"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
+            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue=""><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            <span className="pb-2">{activas.length} de {filas.length} renglones · {litros.toLocaleString("es-AR")} l de combustible</span>
+            <button className="btn-primario" disabled={confirmando || !activas.length}>{confirmando ? "Registrando…" : "Registrar"}</button>
+          </div>
+          <div className="max-h-[32rem] overflow-auto">
+            <table className="tabla text-xs">
+              <thead><tr><th>Fecha</th><th>Remito</th><th>Producto</th><th className="text-right">Cant.</th><th className="text-right">$/u</th><th>Observación</th><th>Va a</th><th>Detalle</th></tr></thead>
+              <tbody>{filas.map((f) => (
+                <tr key={f.n} className={f.destino === "SALTEAR" ? "opacity-50" : ""}>
+                  <td className="whitespace-nowrap">{fmt(f.fecha)}</td><td className="whitespace-nowrap">{f.remito}</td><td>{f.producto}</td>
+                  <td className="text-right">{f.cantidad}</td>
+                  <td className="text-right"><input value={f.precioLitro} onChange={(e) => cambiar(f.n, "precioLitro", e.target.value)} className="input w-24 !py-0.5 text-right text-xs" aria-label="Precio" disabled={!f.esCombustible} /></td>
+                  <td className="min-w-48">{f.obs}{f.aviso && <span className="block text-amber-700">{f.aviso}</span>}</td>
+                  <td><select value={f.destino} onChange={(e) => cambiar(f.n, "destino", e.target.value)} className="input !py-0.5 text-xs">
+                    {f.esCombustible ? <><option value="EQUIPO">Equipo</option><option value="CISTERNA">Cisterna</option><option value="OTRO">Otro</option></> : <option value="GASTO">Gasto del equipo</option>}
+                    <option value="SALTEAR">No cargar</option>
+                  </select></td>
+                  <td>
+                    {(f.destino === "EQUIPO" || f.destino === "GASTO") && <select value={f.equipoId} onChange={(e) => cambiar(f.n, "equipoId", e.target.value)} className="input !py-0.5 text-xs"><option value="">Elegí…</option>{equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>}
+                    {f.destino === "CISTERNA" && <select value={f.cisternaId} onChange={(e) => cambiar(f.n, "cisternaId", e.target.value)} className="input !py-0.5 text-xs"><option value="">Elegí…</option>{cisternas.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>}
+                    {f.destino === "OTRO" && <input value={f.texto} onChange={(e) => cambiar(f.n, "texto", e.target.value)} className="input !py-0.5 text-xs" />}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </form>
+      )}
+    </details>
+  );
+}

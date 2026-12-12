@@ -92,6 +92,7 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/flota", etiqueta: "Flota", permiso: ["unidades.ver", "camiones.ver", "acoplados.ver", "equipos.ver"] },
       { href: "/flota/combustible", etiqueta: "Combustible", permiso: "combustible.ver" },
       { href: "/flota/acopios", etiqueta: "Acopio de combustible", permiso: "combustible.ver" },
+      { href: "/flota/canjes", etiqueta: "Canje de cereal", permiso: "combustible.ver" },
       { href: "/flota/mantenimiento", etiqueta: "Mantenimiento", permiso: "mantenimiento.ver" },
       { href: "/flota/cubiertas", etiqueta: "Cubiertas", permiso: "cubiertas.ver" },
       { href: "/flota/vencimientos", etiqueta: "Vencimientos", permiso: "documentacion.ver" },

@@ -213,6 +213,7 @@ model Proveedor {
   ordenesCompra      OrdenCompra[]
   comprobantes       ComprobanteProveedor[]
   pagos              Pago[]
+  canjesCereal       CanjeCereal[]
 
   @@map("proveedores")
 }
@@ -865,6 +866,7 @@ model Cultivo {
   siembras        Siembra[]
   reglasComision  ReglaComisionAgricola[]
   campanias       Campania[]
+  canjesCereal    CanjeCereal[]
 
   @@map("cultivos")
 }
@@ -2930,8 +2932,45 @@ model MovimientoAcopio {
   usuarioId          Int?              @map("usuario_id")
   creadoEn           DateTime          @default(now()) @map("creado_en")
 
+  /// FB-379: carga de combustible a cuenta del canje de cereal (factura del proveedor) y el recibo que la cubrió
+  porCanje      Boolean      @default(false) @map("por_canje")
+  canjeReciboId Int?         @map("canje_recibo_id")
+  canjeRecibo   CanjeCereal? @relation("ReciboCanje", fields: [canjeReciboId], references: [id])
+
   @@index([acopioId, fecha])
   @@map("movimientos_acopio")
+}
+
+/// FB-379: canje de cereal con un proveedor de combustible. CANJE: el cereal entregado (toneladas × precio = subtotal,
+/// + IVA 10,5 %, − comisión del corredor 1 % + IVA 21 %, − 10 % que se cobra al final) deja un crédito (monto = neto).
+/// Las cargas de combustible «a cuenta del canje» son facturas del proveedor; RECIBO: el proveedor aplica parte del crédito
+/// a esas facturas. COBRO_RETENCION: el 10 % que se cobra al final.
+model CanjeCereal {
+  id             Int       @id @default(autoincrement())
+  fecha          DateTime  @db.Date
+  tipo           String // CANJE | RECIBO | COBRO_RETENCION
+  proveedorId    Int       @map("proveedor_id")
+  proveedor      Proveedor @relation(fields: [proveedorId], references: [id])
+  cultivoId      Int?      @map("cultivo_id")
+  cultivo        Cultivo?  @relation(fields: [cultivoId], references: [id])
+  toneladas      Decimal?  @db.Decimal(14, 3)
+  precioTonelada Decimal?  @map("precio_tonelada") @db.Decimal(14, 2)
+  subtotal       Decimal?  @db.Decimal(16, 2)
+  iva            Decimal?  @db.Decimal(16, 2)
+  comision       Decimal?  @db.Decimal(16, 2)
+  comisionIva    Decimal?  @map("comision_iva") @db.Decimal(16, 2)
+  retencion      Decimal?  @db.Decimal(16, 2) // el 10 % que se cobra al final
+  monto          Decimal   @db.Decimal(16, 2) // CANJE: neto (crédito); RECIBO: lo aplicado; COBRO_RETENCION: lo cobrado
+  comprobante    String?
+  observaciones  String?
+  anulado        Boolean   @default(false)
+  usuarioId      Int?      @map("usuario_id")
+  creadoEn       DateTime  @default(now()) @map("creado_en")
+
+  cargas MovimientoAcopio[] @relation("ReciboCanje")
+
+  @@index([proveedorId, fecha])
+  @@map("canjes_cereal")
 }
 
 // ─────────────────────────── FB-350: Sueldos ───────────────────────────
