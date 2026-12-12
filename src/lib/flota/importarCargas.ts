@@ -48,6 +48,9 @@ export async function prepararImportacionCargas(acopioId: number, texto: string)
     prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false, tipo: "SALIDA" }, select: { comprobante: true, observaciones: true, fecha: true, litros: true } }),
   ]);
   const yaGastos = await prisma.gastoFlota.findMany({ where: { activo: true, numeroFactura: { startsWith: "R " } }, select: { numeroFactura: true, descripcion: true } });
+  // También las cargas de combustible ya cargadas a los camiones (desde Combustible), con la misma fecha y litros
+  const fechas = [...new Set(crudas.map((c) => c.fecha))].map((f) => new Date(`${f}T00:00:00Z`));
+  const cargasEq = await prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { in: fechas } }, select: { equipoId: true, fecha: true, litros: true } });
   const porPatente = new Map(equipos.flatMap((e) => [e.patente, e.interno].filter(Boolean).map((p) => [normPat(p!), e.id] as const)));
   // Último precio por producto, para los renglones «sin facturar»
   const ultimoPrecio = new Map<string, string>();
@@ -70,6 +73,7 @@ export async function prepararImportacionCargas(acopioId: number, texto: string)
     if (!esCombustible && !equipoId) aviso = "No es combustible y no tiene equipo: se saltea (o elegí el equipo)";
     const yaCargada = esCombustible
       ? ya.some((m) => m.comprobante === marca && (m.observaciones ?? "").includes(c.producto)) || ya.some((m) => !m.comprobante && m.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(m.litros.toString()).abs().eq(num(c.cantidad)))
+        || (!!equipoId && cargasEq.some((k) => k.equipoId === equipoId && k.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(k.litros.toString()).eq(num(c.cantidad))))
       : yaGastos.some((g) => g.numeroFactura === marca && g.descripcion.includes(c.producto));
     if (yaCargada) aviso = [aviso, "Parece ya cargada (mismo remito, o misma fecha y litros)"].filter(Boolean).join(" · ");
     return { n: i + 1, ...c, esCombustible, dominio: dom, destino: yaCargada ? "SALTEAR" : destino, equipoId: equipoId ? String(equipoId) : "", cisternaId, texto: c.obs, precioLitro: precio, aviso, yaCargada };

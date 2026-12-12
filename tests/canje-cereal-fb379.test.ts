@@ -65,6 +65,14 @@ describe("FB-379: canje de cereal", () => {
     const a = await crearAcopio({ nombre: "LEVEAL" }, u), c = await crearAcopio({ nombre: "CISTERNA LECAR", tipo: "CISTERNA" }, u);
     if (!a.ok || !c.ok) throw new Error("acopio");
     const prov = await prisma.proveedor.create({ data: { razonSocial: "Leveal FB379" } });
+    // Si esa carga ya está en el camión (cargada desde Combustible), se marca como ya cargada
+    const { crearCarga } = await import("@/lib/flota/combustible");
+    const k = await crearCarga({ fecha: "2026-11-18", equipoId: String(eq.id), litros: "300", precioLitro: "2400", tanqueLleno: false }, u);
+    if (!k.ok) throw new Error(JSON.stringify(k.errores));
+    const p0 = await prepararImportacionCargas(a.id, PDF);
+    if ("error" in p0) throw new Error(p0.error);
+    expect([p0.filas[0].yaCargada, p0.filas[0].destino]).toEqual([true, "SALTEAR"]);
+    await prisma.cargaCombustible.update({ where: { id: k.id }, data: { activo: false } });
     const p = await prepararImportacionCargas(a.id, PDF);
     if ("error" in p) throw new Error(p.error);
     expect(p.filas.map((x) => [x.destino, x.equipoId ? Number(x.equipoId) : null, x.cisternaId ? Number(x.cisternaId) : null, x.precioLitro])).toEqual([
@@ -79,7 +87,7 @@ describe("FB-379: canje de cereal", () => {
     expect(sal.map((m) => [Number(m.litros), Number(m.precioLitro), m.porCanje, m.proveedorId === prov.id, m.comprobante])).toEqual([
       [-300, 2404.6, true, true, "R 0065-00021576"], [-2500, 2404.6, true, true, "R 0065-00021616"], [-200, 2404.6, true, true, "R 0065-00021645"], [-60, 2404.6, true, true, "R 0065-00022176"],
     ]);
-    expect(Number((await prisma.cargaCombustible.findFirstOrThrow({ where: { equipoId: eq.id } })).precioLitro)).toBe(2404.6);
+    expect(Number((await prisma.cargaCombustible.findFirstOrThrow({ where: { equipoId: eq.id, activo: true } })).precioLitro)).toBe(2404.6);
     expect((await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } })).importe.toString()).toBe("45200");
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: c.id } })).litros)).toBe(2500);
     // Importar de nuevo: todo aparece como ya cargado
