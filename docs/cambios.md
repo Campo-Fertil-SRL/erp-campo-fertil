@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.83.8 — Carga masiva de combustible por fechas (2026-12-12)
+- **Filtrar por fecha al cargar el PDF de combustible** (FB-391): en la revisión hay **Desde / Hasta**: se muestran y se registran solo los renglones de esas fechas; al registrar, los de las otras fechas quedan en la lista para cargarlos después. Lo ya registrado se sigue pudiendo **Corregir** o **Anular** renglón por renglón en el acopio.
+
 ## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios»; sueldos sin centavos; resultado agrícola con lo aplicado a contratos (2026-12-12)
 - **Borrar cargas de combustible definitivamente** (FB-387): en el acopio y en Combustible, tildá las cargas y tocá **«Borrar definitivamente»** (solo administradores, pide confirmación). Los litros vuelven al tanque, y se borran la carga del camión, el movimiento y su par en la cisterna (quedan copiados en la Auditoría). No se borran las cubiertas por un recibo del canje. Sirve para volver a importar el PDF desde cero.
 - **Choferes en el archivo del banco** (FB-390): en la tabla del mes, cada chofer tiene un casillero **«al banco»** para decir cuánto se le carga en el archivo **Recibo** (vacío = el neto; 0 = no va).
