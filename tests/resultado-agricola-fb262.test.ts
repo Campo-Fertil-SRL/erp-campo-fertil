@@ -299,13 +299,14 @@ describe("FB-262: estado de resultados agrícola", () => {
     expect(await campaniaCerrada(CICLO)).toBe(true);
     expect((await cerrarCampania(CICLO, "", u)).ok).toBe(false);
     const k = await prisma.cierreAgricola.findUniqueOrThrow({ where: { ciclo: CICLO } });
-    expect((k.resumen as { resultado: string }).resultado).toBe("30000000");
+    // FB-385: el cierre toma el ingreso aplicado a contratos (acá no hay contratos: la cosecha a cotización no suma)
+    expect((k.resumen as { resultado: string }).resultado).toBe("0");
     // Una labor cargada tarde: el cierre no cambia, se ve como diferencia
     await labor(b, si, "700000");
-    const r = await cargarResultadoAgricola({ ciclos: [CICLO] });
+    const r = await cargarResultadoAgricola({ ciclos: [CICLO], ingreso: "contratos" });
     const { ajustesPosteriores } = await import("@/lib/agro/resultadoAgricola");
     const a = ajustesPosteriores(k.resumen as never, agrupar(r.filas, r.produccion, "empresa")[0]);
-    expect([s(a.resultadoAlCierre), s(a.resultadoActual), s(a.diferencia)]).toEqual(["30000000", "29300000", "-700000"]);
+    expect([s(a.resultadoAlCierre), s(a.resultadoActual), s(a.diferencia)]).toEqual(["0", "-700000", "-700000"]);
     expect(a.difs.map((x) => x.linea)).toEqual(["laborSiembra"]);
     expect((await reabrirCampania(CICLO, "", u)).ok).toBe(false);
     expect((await reabrirCampania(CICLO, "Faltaba una labor", u)).ok).toBe(true);
@@ -381,5 +382,21 @@ describe("FB-281: valorización parcial de la cosecha", () => {
     expect(k.precioDetalle).toMatch(/6,08 t sin precio/);
     const r = await cargarResultadoAgricola({ ciclos: [CICLO] });
     expect(r.produccion[0].partes.map((x) => [x.estado, s(x.tn)])).toEqual([["VENDIDO", "30"], ["SIN_PRECIO", "6.08"]]);
+  });
+});
+
+describe("FB-385: ingreso por granos solo con lo aplicado a contratos", () => {
+  it("con «contratos», lo que no está en un contrato no suma; con «producción», se valoriza a cotización", async () => {
+    const b = await base();
+    const { ls } = await campo("A", [100]);
+    const si = await sembrar(b, ls[0].id, b.soja.id, "100");
+    await cosechar(si.id, "2027-04-01", "100");
+    await valorizarCosechas();
+    const prod = await cargarResultadoAgricola({ ciclos: [CICLO] });
+    const cont = await cargarResultadoAgricola({ ciclos: [CICLO], ingreso: "contratos" });
+    const ing = (r: typeof prod) => r.filas.filter((f) => f.linea === "ingreso");
+    expect(s(ing(prod).reduce((a, f) => a.add(f.ars), new Decimal(0)))).toBe("30000000");
+    expect(ing(cont)).toEqual([]); // sin contratos no hay ingreso
+    expect(JSON.stringify(cont.avisos)).toMatch(/100 t sin aplicar a contratos/);
   });
 });

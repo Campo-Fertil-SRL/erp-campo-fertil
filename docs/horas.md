@@ -511,6 +511,12 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-11 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.83.5 (merge PR #103) |
 | 2026-12-11 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | | 2026-12-12 | — | — | 3 h 00 m | Interactivo | Desarrollo | 10 | v0.83.6: FB-379 canje de cereal (crédito, recibos, 10 %) y carga masiva de las cargas del PDF |
 | 2026-12-12 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.83.6 (merge PR #104) |
+| 2026-12-12 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-380/381/382 sueldo equivalente, neto a mano, sin sectores, archivo del Plus «Varios» |
+| 2026-12-12 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-383 sueldos sin centavos |
+| 2026-12-12 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-384/385 toneladas e ingreso con lo aplicado a contratos |
+| 2026-12-12 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-386 duplicados al importar el PDF de combustible |
+| 2026-12-12 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-387 borrar cargas definitivamente; FB-388 marcar todos los empleados |
+| 2026-12-12 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.83.7: FB-389 chofer por CUIL/DNI/nombre; FB-390 importe del chofer en el archivo del banco |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

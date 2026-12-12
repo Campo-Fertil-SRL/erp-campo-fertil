@@ -78,3 +78,38 @@ describe("FB-376/377: centro de costo y empleados que cobran solo el Plus (L2)",
     expect((await prisma.empleado.findUniqueOrThrow({ where: { id: e.id } })).centroCosto).toBeNull();
   });
 });
+
+describe("FB-380: sueldo equivalente al de otro empleado", () => {
+  it("toma el neto del otro (aunque su recibo se importe después), se cambia a mano, y por L2 va al Plus sin cargas", async () => {
+    const { cargarNetoLinea, costoLinea } = await import("@/lib/sueldos/sueldos");
+    await limpiar();
+    const u = await adminId();
+    const cf = (await prisma.razonSocial.upsert({ where: { nombre: "Campo Fértil SRL" }, update: { activo: true }, create: { nombre: "Campo Fértil SRL" } })).id;
+    const jn = (await prisma.razonSocial.upsert({ where: { nombre: "Neifer Jorge" }, update: { activo: true }, create: { nombre: "Neifer Jorge" } })).id;
+    const ref = await prisma.empleado.create({ data: { razonSocialId: cf, nombre: "PEREZ JUAN", cuil: A, area: "CAMPO", legajo: "1" } });
+    expect((await crearEmpleadoFijo({ razonSocialId: String(jn), nombre: "Equiv", cuil: F1, area: "CAMPO", sueldoFijo: "", cobraPlus: true, equivalenteAId: String(ref.id) }, u)).ok).toBe(true);
+    expect((await crearEmpleadoFijo({ razonSocialId: String(jn), nombre: "Equiv L2", cuil: F2, area: "CAMPO", sueldoFijo: "", cobraPlus: true, equivalenteAId: String(ref.id), soloPlus: true }, u)).ok).toBe(true);
+    // Primero se importa JN (el de referencia todavía no): neto 0
+    const imp = async (rs: number, sigla: string, filas: string[][]) => {
+      const pv = await prepararImportacionSueldos([ENC, ...filas], { archivo: `Resumen_${sigla}_11-2026.xlsx`, razonSocialId: rs });
+      const r = await confirmarImportacionSueldos({ razonSocialId: rs, periodo: "2026-11", archivo: pv.archivo, filas: pv.filas }, u);
+      if (!r.ok) throw new Error(r.error);
+      return r.periodoId;
+    };
+    const pjn = await imp(jn, "JN", [["9", "OTRO JN", "24-May-16", "20333333334", "ETA", "X", "500", "0", "-50", "450"]]);
+    let det = (await detallePeriodo(pjn))!;
+    const linea = (n: string) => det.filas.find((f) => f.l.empleado.nombre === n.toUpperCase())!.l;
+    expect([linea("Equiv").neto.toString(), linea("Equiv L2").neto.toString()]).toEqual(["0", "0"]);
+    // Se importa CF con el de referencia: los equivalentes toman 900
+    await imp(cf, "CF", [["1", "PEREZ JUAN", "24-May-16", A, "ETA", "X", "1000", "0", "-100", "900"]]);
+    det = (await detallePeriodo(pjn))!;
+    expect([linea("Equiv").neto.toString(), linea("Equiv L2").neto.toString(), linea("Equiv L2").plus.toString()]).toEqual(["900", "0", "900"]);
+    expect(costoLinea(linea("Equiv L2")).toString()).toBe("900"); // L2: sin cargas sociales
+    // A mano: queda fijo y no se pisa al reimportar
+    expect((await cargarNetoLinea(linea("Equiv").id, "1.234", u)).ok).toBe(true);
+    await imp(cf, "CF", [["1", "PEREZ JUAN", "24-May-16", A, "ETA", "X", "2000", "0", "-100", "1900"]]);
+    det = (await detallePeriodo(pjn))!;
+    expect([linea("Equiv").neto.toString(), linea("Equiv").netoManual, linea("Equiv L2").plus.toString()]).toEqual(["1234", true, "1900"]);
+    expect(await cargarNetoLinea(det.filas.find((f) => !f.l.sinRecibo)!.l.id, "1", u)).toMatchObject({ ok: false });
+  });
+});

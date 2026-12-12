@@ -15,6 +15,8 @@ export type Vista = keyof typeof VISTAS;
 export interface Consulta {
   vista: Vista; ciclos: string[]; todosCiclos: string[]; campoId: number | null; cultivo: string | null; loteId: number | null; siembraId: number | null;
   grupo: GrupoAgro | null; linea: LineaAgro | null; estadoCom: EstadoComercial | null; moneda: Moneda; rs: number | null;
+  /** FB-385: ingreso por granos: lo aplicado a contratos (por defecto) o toda la producción valorizada */
+  ingreso: "contratos" | "produccion";
 }
 type SP = Record<string, string | string[] | undefined>;
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -32,6 +34,7 @@ export async function leerConsulta(sp: SP, rs: number | null = null): Promise<Co
     campoId: id(sp.campo), cultivo: uno(sp.cultivo) || null, loteId: id(sp.lote), siembraId: id(sp.siembra),
     grupo: grupo && grupo in GRUPOS_AGRO ? grupo : null, linea: linea && LINEAS_AGRO.some(([k]) => k === linea) ? linea : null,
     estadoCom: estadoCom && estadoCom in ESTADOS_COMERCIALES ? estadoCom : null, moneda: uno(sp.moneda) === "USD" ? "USD" : "ARS", rs,
+    ingreso: uno(sp.ingreso) === "produccion" ? "produccion" : "contratos",
   };
 }
 
@@ -40,7 +43,7 @@ export function paramsConsulta(c: Consulta, cambios: Record<string, string | nul
   const p = new URLSearchParams();
   const base: Record<string, string | null> = {
     vista: c.vista, ciclo: c.ciclos.join(","), campo: c.campoId ? String(c.campoId) : null, cultivo: c.cultivo, lote: c.loteId ? String(c.loteId) : null, siembra: c.siembraId ? String(c.siembraId) : null,
-    grupo: c.grupo, linea: c.linea, estado: c.estadoCom, moneda: c.moneda, rs: c.rs ? String(c.rs) : null, ...cambios,
+    grupo: c.grupo, linea: c.linea, estado: c.estadoCom, moneda: c.moneda, rs: c.rs ? String(c.rs) : null, ingreso: c.ingreso === "produccion" ? "produccion" : null, ...cambios,
   };
   for (const [k, v] of Object.entries(base)) if (v) p.set(k, v);
   return p.toString();
@@ -50,7 +53,7 @@ const DIM: Partial<Record<Vista, Dimension>> = { consolidado: "empresa", campo: 
 
 /** Datos de la consulta: filas (imputadas a cultivo si hace falta), producción, grupos de la vista y opciones de filtro. */
 export async function datosConsulta(c: Consulta) {
-  const r = await cargarResultadoAgricola({ ciclos: c.ciclos, rs: c.rs });
+  const r = await cargarResultadoAgricola({ ciclos: c.ciclos, rs: c.rs, ingreso: c.ingreso });
   // Por cultivo / lote (o con esos filtros) lo del campo entero se reparte entre sus cultivos
   const porCultivo = ["cultivo", "lote", "comercializacion"].includes(c.vista) || !!c.cultivo || !!c.loteId || !!c.siembraId;
   const imputadas = porCultivo ? imputarACultivos(r.filas, r.produccion, r.tabla) : r.filas;

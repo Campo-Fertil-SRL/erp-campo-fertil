@@ -1,5 +1,22 @@
 # Registro de cambios
 
+## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios»; sueldos sin centavos; resultado agrícola con lo aplicado a contratos (2026-12-12)
+- **Borrar cargas de combustible definitivamente** (FB-387): en el acopio y en Combustible, tildá las cargas y tocá **«Borrar definitivamente»** (solo administradores, pide confirmación). Los litros vuelven al tanque, y se borran la carga del camión, el movimiento y su par en la cisterna (quedan copiados en la Auditoría). No se borran las cubiertas por un recibo del canje. Sirve para volver a importar el PDF desde cero.
+- **Choferes en el archivo del banco** (FB-390): en la tabla del mes, cada chofer tiene un casillero **«al banco»** para decir cuánto se le carga en el archivo **Recibo** (vacío = el neto; 0 = no va).
+- **Cargas sociales de los choferes** (FB-389): el chofer se busca por **CUIL, DNI o nombre** (antes solo por CUIL), y el aviso dice por qué no se cargó cada uno. Después de actualizar, tocá «Rehacer».
+- **Empleados: marcar todos** (FB-388): casilla en el encabezado de la lista para tildar a todos de una.
+- **Resultado agrícola: el ingreso por granos es lo aplicado a contratos** (FB-385): por defecto, cada cosecha suma solo las toneladas aplicadas a contratos × el precio del contrato; lo que no está en ningún contrato no suma (queda avisado). En los filtros, «Ingreso por granos» permite volver a ver **toda la producción** (lo no vendido a cotización). El cierre de campaña guarda el resultado con lo aplicado a contratos.
+- **Toneladas en el detalle del ingreso** (FB-384): la lista de «Ingreso por granos» tiene la columna **Toneladas** (las que suman al ingreso) con el total abajo.
+- **Carga masiva del PDF de combustible: más control de duplicados** (FB-386): además del mismo remito y de las salidas del acopio con la misma fecha y litros, ahora también marca como ya cargadas las que ya están en el camión (Combustible) con la misma fecha y litros.
+- **Tarjetas de arriba**: en **Ingresos**, las toneladas aplicadas a contratos; las **ha y las toneladas producidas** pasaron a la tarjeta de **Resultado por ha**, junto al rinde.
+- **Sueldos sin centavos** (FB-383): el Plus de cada mes, lo que hay que pagar a cada empleado y los importes de los archivos del banco (Recibo y Plus) se redondean a **pesos enteros** (50 centavos o más, para arriba). También los atajos de «% del saldo» al pagar y «% del neto» en los adelantos.
+- **Sueldo equivalente al de otro empleado** (FB-380): en «Cómo cobra» (ficha y alta de empleado sin recibo) hay una opción nueva, **«Equivalente al sueldo de otro empleado»**: se elige a quién y cada mes toma su **neto** (de cualquiera de las dos empresas; si su recibo se importa después, se actualiza solo). Con **«Se paga por L2»**, ese monto va al **Plus** (L2) en vez del neto: sale en el archivo del Plus y no lleva cargas sociales.
+- **Neto a mano**: en la tabla del mes, el neto de los que no tienen recibo (sueldo fijo o equivalente) se puede cambiar; queda «cargado a mano» y ya no se pisa al importar.
+- **Sin sectores** (FB-381): se sacó el «Sector»: el Plus se actualiza con el **convenio de la ficha** de cada empleado; al subir la planilla, el convenio se asigna según el **gremio** (la columna SECTOR se ignora). En la lista de Empleados se asigna el convenio a varios a la vez. Al actualizar, el que tomaba el convenio de su sector lo pasa a tener en su ficha (no cambia nada).
+- **Archivo del Plus para el banco con motivo «Varios»** (FB-382): el del recibo sigue como «Haberes».
+- Los que cobran por L2 (solo Plus) no suman cargas sociales al costo: su costo es lo que cobran.
+- Incluye una migración chica (dos columnas nuevas, y el paso del convenio del sector a la ficha; no borra nada): **hacer backup antes de actualizar** (la actualización del servidor lo hace sola).
+
 ## v0.83.6 — Canje de cereal por combustible; carga masiva de las cargas del proveedor (2026-12-12)
 - **Canje de cereal** (FB-379): nueva pantalla Flota → **Canje de cereal**. Cada **canje** (cereal entregado al proveedor de combustible) se carga con toneladas y precio por tonelada, y se calcula solo: **subtotal**, **+ IVA 10,5 %** (total con IVA), **− comisión del corredor 1 % + IVA 21 %**, **− 10 % del subtotal** (sin IVA, que se cobra al final) = **crédito del canje**.
 - **Cargas a cuenta del canje**: los ingresos y salidas del acopio pueden marcarse «A cuenta del canje de cereal» (con el proveedor); son las facturas / remitos del proveedor, con su precio.

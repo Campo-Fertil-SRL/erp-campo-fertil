@@ -37,7 +37,7 @@ describe("FB-361: Plus base y CBU masivos", () => {
     const imp = await confirmarImportacionSueldos({ razonSocialId: rs, periodo: "2026-10", archivo: pv.archivo, filas: pv.filas }, u);
     if (!imp.ok) throw new Error(imp.error);
     const det = (await detallePeriodo(imp.periodoId))!;
-    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["PEREZ JUAN", "105000", "100000"], ["GOMEZ ANA", "52500.53", "50000.5"]]);
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["PEREZ JUAN", "105000", "100000"], ["GOMEZ ANA", "52501", "50000.5"]]);
     // Cambiar la base de septiembre después recalcula octubre
     expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "200000"]], "2026-09", u)).toMatchObject({ ok: true, plus: 1, cbu: 0, recalculados: 1 });
     expect((await detallePeriodo(imp.periodoId))!.filas[0].l.plus.toString()).toBe("210000");
@@ -61,28 +61,26 @@ describe("FB-361: Plus base y CBU masivos", () => {
     expect(await prisma.empleado.count({ where: { OR: [{ cbu: { not: null } }, { plusBase: { not: null } }] } })).toBe(1);
   });
 
-  it("acepta la base de datos de sueldos: busca sin CUIL por nombre y asigna el sector (crea los que faltan)", async () => {
+  it("acepta la base de datos de sueldos: busca sin CUIL por nombre y asigna el convenio según el gremio (FB-381)", async () => {
     await prisma.empleado.update({ where: { razonSocialId_cuil: { razonSocialId: rs, cuil: B } }, data: { cuil: "27999999990" } });
     const enc = ["Empresa", "Legajo", "Nombre", "Fcha ing", "CUIL", "Gremio", "Categ", "CBU", "SECTOR", "PLUS SEPTIEMBRE DE 2026"];
     const r = await cargarPlusCbu([enc,
       ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "PEGR", CBU1, "CAMPO", 791247.91],
       ["CAMPO FERTIL", null, "GOMEZ ANA", "", null, "COM", null, CBU2, "ADM", 2216717.35],
-      ["CAMPO FERTIL", 9, "SOSA LUIS", "", Number(C), "TRA", "CHOFE", null, "REVISAR", "-"],
+      ["CAMPO FERTIL", 9, "SOSA LUIS", "", Number(C), "TRA", "CHOFE", null, "CHOFER", "-"],
     ], "2026-09", u);
     if (!r.ok) throw new Error(r.error);
-    expect([r.plus, r.cbu, r.sectores, r.convenios]).toEqual([2, 2, 2, 0]);
-    expect(r.omitidas).toEqual([expect.stringMatching(/Fila 4 \(SOSA LUIS\): el sector dice «REVISAR»/)]);
-    const emps = await prisma.empleado.findMany({ include: { sector: true }, orderBy: { nombre: "asc" } });
-    expect(emps.map((e) => [e.nombre, e.cbu, e.plusBase?.toString() ?? null, e.sector?.nombre ?? null, e.area])).toEqual([
-      ["GOMEZ ANA", CBU2, "2216717.35", "ADM", "ADMINISTRACION"], ["PEREZ JUAN", CBU1, "791247.91", "CAMPO", "CAMPO"], ["SOSA LUIS", null, null, null, "CAMPO"],
+    expect([r.plus, r.cbu, r.convenios, r.omitidas]).toEqual([2, 2, 2, []]);
+    const emps = await prisma.empleado.findMany({ include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
+    expect(emps.map((e) => [e.nombre, e.cbu, e.plusBase?.toString() ?? null, e.convenioPlus?.nombre ?? null])).toEqual([
+      ["GOMEZ ANA", CBU2, "2216717.35", "COM"], ["PEREZ JUAN", CBU1, "791247.91", "ETA"], ["SOSA LUIS", null, null, null],
     ]);
-    // Otra vez: no cambia nada ni duplica sectores
-    const r2 = await cargarPlusCbu([enc, ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "", CBU1, "Campo", 791247.91]], "2026-09", u);
-    expect(r2).toMatchObject({ ok: true, cbu: 0, sectores: 0 });
-    expect(await prisma.sectorSueldo.count()).toBe(2);
+    const r2 = await cargarPlusCbu([enc, ["CAMPO FERTIL", 1, "PEREZ JUAN", "", Number(A), "ETA", "", CBU1, "", 791247.91]], "2026-09", u);
+    expect(r2).toMatchObject({ ok: true, cbu: 0, convenios: 0 });
+    expect(await prisma.convenioPlus.count()).toBe(2);
   });
 
-  it("sin columna Sector (planilla vieja), el gremio sigue definiendo el convenio", async () => {
+  it("con la columna Gremio, el gremio define el convenio", async () => {
     const r = await cargarPlusCbu([["Empresa", "Nombre", "CUIL", "Gremio", "CBU"], ["CF", "PEREZ JUAN", A, "ETA", CBU1]], "2026-09", u);
     expect(r).toMatchObject({ ok: true, convenios: 1 });
   });

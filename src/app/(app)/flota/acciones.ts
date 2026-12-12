@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { obtenerUsuario, requerirPermiso, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { anularCarga, borrarCargasImportadas, crearCarga } from "@/lib/flota/combustible";
+import { borrarCargasDefinitivo } from "@/lib/flota/acopio";
 import { anularMantenimiento, crearMantenimiento } from "@/lib/flota/mantenimiento";
 import { altaCubiertas, cambiarEstadoCubierta, instalarCubierta, retirarCubierta } from "@/lib/flota/cubiertas";
 import { obtenerEntidad } from "@/lib/entidades/catalogo";
@@ -147,4 +148,14 @@ export async function borrarCargasImportadasAccion(f: FormData) {
   const r = await borrarCargasImportadas({ desde: fecha(t(f, "bdesde")), hasta: fecha(t(f, "bhasta")) }, esperadas, u.id);
   revalidatePath("/flota/combustible");
   return volver(r.ok ? `Se borraron ${r.borradas} cargas importadas. Ya podés volver a importarlas.` : `Error: ${r.error}`);
+}
+
+/** FB-387: borrar definitivamente cargas elegidas (solo administradores). Las del acopio devuelven los litros. */
+export async function borrarCargasElegidasAccion(ids: number[]) {
+  const u = await requerirPermiso("combustible.anular");
+  if (u.rolCodigo !== "ADMINISTRADOR") throw new Error("Solo un administrador puede borrar definitivamente");
+  const r = await borrarCargasDefinitivo(ids.filter((i) => Number.isInteger(i)), u.id);
+  revalidatePath("/flota/combustible");
+  revalidatePath("/flota/acopios", "layout");
+  return r;
 }

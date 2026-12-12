@@ -9,6 +9,8 @@ import { FormMovimientoAcopio } from "../FormAcopio";
 import { valoresDeMovimiento } from "@/lib/flota/acopio";
 import { BotonAnularMovAcopio } from "../BotonAnular";
 import { ImportarCargas } from "../ImportarCargas";
+import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
+import { borrarMovimientosAcopioAccion } from "../acciones";
 
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
@@ -52,6 +54,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     return m.destinoTexto || "Otro";
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
+  const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
   const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
@@ -77,12 +80,14 @@ export default async function Acopio({ params, searchParams }: { params: Promise
             {n > 0 && <Link href={sp.anulados ? `/flota/acopios/${a.id}` : `/flota/acopios/${a.id}?anulados=1`} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}
           </div>
         ); })()}
+        {puedeBorrar && visibles.length > 0 && <BorrarSeleccionados formId="borrar-movs" accion={borrarMovimientosAcopioAccion.bind(null, a.id)} que="movimientos (y las cargas que generaron)" />}
         {visibles.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
+            <thead><tr>{puedeBorrar && <th />}<th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
             <tbody>
               {visibles.map((m) => (
                 <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
+                  {puedeBorrar && <td>{!m.canjeReciboId && <input type="checkbox" name="sel" value={m.id} form="borrar-movs" aria-label="Elegir para borrar" />}</td>}
                   <td>{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>
                   <td>{destinoDe(m)}{m.cargaCombustibleId && <Link href="/flota/combustible" className="ml-1 text-xs text-marca-700 underline">(carga)</Link>}{m.gastoAgricolaId && <span className="ml-1 text-xs text-gray-500">(gasto del campo)</span>}</td>

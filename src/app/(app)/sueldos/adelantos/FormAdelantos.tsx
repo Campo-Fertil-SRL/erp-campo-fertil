@@ -38,7 +38,7 @@ export function FormAdelantos({ accion, empleados, cuentas, hoy }: { accion: (f:
           const p = num(pct);
           if (p <= 0) return setAvisoPct("Poné el %");
           const sin = visibles.filter((e) => !reciboDe(e)).map((e) => e.nombre);
-          setImp((prev) => ({ ...prev, ...Object.fromEntries(visibles.filter((e) => reciboDe(e)).map((e) => [e.id, String(Math.round(reciboDe(e)!.neto * p) / 100).replace(".", ",")])) }));
+          setImp((prev) => ({ ...prev, ...Object.fromEntries(visibles.filter((e) => reciboDe(e)).map((e) => [e.id, String(Math.round((reciboDe(e)!.neto * p) / 100))])) }));
           setAvisoPct(sin.length ? `Sin recibo importado (no se completaron): ${sin.join(", ")}` : "");
         }}>Aplicar %</button>
         <button type="button" className="btn-secundario" onClick={() => setImp((p) => ({ ...p, ...Object.fromEntries(visibles.map((e) => [e.id, ""])) }))}>Borrar importes</button>
