@@ -185,7 +185,7 @@ function VistaEstado({ c, d }: { c: Consulta; d: DatosConsulta }) {
 function Notas() {
   return (
     <div className="mb-6 space-y-1 text-xs text-gray-500">
-      <p><b>Ingreso por granos</b>: valor de la producción. Lo que está en contratos con precio fijado, a ese precio; lo a fijar o sin contrato, a la cotización del cereal del día de la cosecha; las cosechas con precio a mano, a ese precio.</p>
+      <p><b>Ingreso por granos</b> (FB-385): por defecto, solo las <b>toneladas aplicadas a contratos</b>, cada una al precio de su contrato; lo que no está aplicado a ningún contrato no suma (queda avisado). Con el filtro «Ingreso por granos → Toda la producción» se ve el valor de toda la cosecha (lo a fijar o sin contrato, a la cotización del cereal del día de la cosecha).</p>
       <p><b>Costos directos</b>: de cada cultivo y lote (insumos, labores, combustible, fletes de cosecha —camión propio a la tarifa del viaje—, servicios de planta y gastos que cobra el comprador). <b>Indirectos</b>: arrendamiento y gastos de la campaña (personal, luz, impuestos…), repartidos según el criterio de cada gasto.</p>
       <p>Por cultivo y por lote, lo que es del campo entero se reparte entre sus cultivos por ha sembradas (en Movimientos se ve el importe original y el reparto). Todo por fecha del movimiento (devengado): los pagos no cambian el resultado.</p>
     </div>
