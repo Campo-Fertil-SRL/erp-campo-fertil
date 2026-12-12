@@ -144,6 +144,8 @@ export interface ItemAgro extends Partial<Imputacion> {
   linea: LineaAgro; ars: Decimal; usd: Decimal | null; fecha: Date | null; detalle: string; href?: string;
   /** FB-262: si es una parte de un gasto repartido: el importe original y cómo se repartió */
   original?: Decimal; reparto?: string;
+  /** FB-384: toneladas (en el ingreso por granos) */
+  tn?: Decimal;
 }
 export interface LineaResultado { ars: Decimal; usd: Decimal | null; items: ItemAgro[] }
 export interface CosechaInfo { id: number; fecha: Date; tn: Decimal; ingreso: Decimal; precioTn: Decimal | null; origen: "CONTRATO" | "COTIZACION" | "MANUAL" | "SIN_PRECIO"; detalle: string | null; partes: ParteCosecha[]; cot: Decimal | null; cotFecha: Date | null }
@@ -173,7 +175,9 @@ export function totalesLineas(lineas: Record<LineaAgro, Importe>) {
 }
 
 /** Estado de resultados de cada campo con siembras en la campaña (ciclo), lo que quedó sin imputar y el total. */
-export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?: number | null } = {}) {
+export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?: number | null; ingreso?: "contratos" | "produccion" } = {}) {
+  // FB-385: «contratos» = el ingreso por granos es solo lo aplicado a contratos; «produccion» = toda la producción valorizada
+  const soloContratos = opciones.ingreso === "contratos";
   const rs = opciones.rs ?? null;
   const lim = limitesCiclo(ciclo);
   const [base, tabla, tarifas, gastosTodos, rss, asign] = await Promise.all([
@@ -364,9 +368,21 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
       const tag = tagDe(s.id);
       const href = `/siembras/${s.id}`;
       for (const k of infoDe.get(s.id)!.cosechas) {
+        // FB-385: el ingreso es el de las toneladas aplicadas a contratos (tn × precio del contrato); lo que no está en
+        // ningún contrato no suma (queda avisado). Las cosechas con precio cargado a mano siguen con su precio.
+        if (soloContratos && k.origen !== "MANUAL" && k.partes.length) {
+          const aplic = k.partes.filter((p) => p.contratoId !== null && p.precio !== null);
+          const ingresoC = aplic.reduce((a, p) => a.add(r2(p.tn.mul(p.precio!))), new Decimal(0));
+          const tnC = aplic.reduce((a, p) => a.add(p.tn), new Decimal(0));
+          const sinC = k.partes.filter((p) => p.contratoId === null).reduce((a, p) => a.add(p.tn), new Decimal(0));
+          const det = aplic.map((p) => `${fmtN(p.tn)} t contrato ${p.numero ?? ""} × $ ${fmtN(p.precio!)}`).join(" + ");
+          items.push(item("ingreso", ingresoC, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t cosechadas (${nombre})${det ? ` · aplicadas: ${det}` : " · sin aplicar a contratos"}${sinC.gt(0) ? ` · ${fmtN(sinC)} t sin contrato (no suman)` : ""}`, tabla, { href, ...tag, tn: tnC }));
+          if (sinC.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}): ${fmtN(sinC)} t sin aplicar a contratos (no suman al ingreso)`);
+          continue;
+        }
         const precio = k.precioTn ? ` × $ ${fmtN(k.precioTn)}` : "";
         const como = k.origen === "MANUAL" ? "precio cargado a mano" : k.origen === "SIN_PRECIO" ? (k.detalle ?? "sin precio") : (k.detalle ?? "");
-        items.push(item("ingreso", k.ingreso, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t${precio} (${nombre})${como ? ` · ${como}` : ""}`, tabla, { href, ...tag }));
+        items.push(item("ingreso", k.ingreso, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t${precio} (${nombre})${como ? ` · ${como}` : ""}`, tabla, { href, ...tag, tn: k.origen === "SIN_PRECIO" && soloContratos ? new Decimal(0) : k.tn }));
         if (k.origen !== "SIN_PRECIO" && /sin precio/.test(k.detalle ?? "")) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) valorizada en parte: ${k.detalle!.split(" · ").at(-1)}`); // FB-281
         if (k.origen === "SIN_PRECIO" && k.tn.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) sin valorizar: ${k.detalle ?? "falta el precio"}`);
       }

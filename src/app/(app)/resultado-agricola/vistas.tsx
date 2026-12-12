@@ -117,10 +117,13 @@ function FilasGrupo({ gr, lineas, cols, c, link, sub, celda }: { gr: GrupoAgro; 
 export function TablaMovimientos({ filas, m, max = 1500 }: { filas: Fila[]; m: Moneda; max?: number }) {
   if (!filas.length) return <p className="text-sm text-gray-500">No hay movimientos con estos filtros.</p>;
   const total = filas.reduce((a, f) => a.add(f.ars), new Decimal(0));
+  // FB-384: las toneladas, cuando hay ingresos por granos
+  const conTn = filas.some((f) => f.tn);
+  const totalTn = filas.reduce((a, f) => (f.tn ? a.add(f.tn) : a), new Decimal(0));
   return (
     <div className="tarjeta overflow-x-auto p-0">
       <table className="tabla text-sm">
-        <thead><tr><th>Fecha</th><th>Campaña</th><th>Campo</th><th>Lote · cultivo</th><th>Concepto</th><th>Detalle</th><th>Reparto</th><th className="text-right">Importe</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Campaña</th><th>Campo</th><th>Lote · cultivo</th><th>Concepto</th><th>Detalle</th><th>Reparto</th>{conTn && <th className="text-right">Toneladas</th>}<th className="text-right">Importe</th></tr></thead>
         <tbody>
           {filas.slice(0, max).map((f, i) => (
             <tr key={i}>
@@ -131,11 +134,12 @@ export function TablaMovimientos({ filas, m, max = 1500 }: { filas: Fila[]; m: M
               <td className="text-xs">{NOMBRE_LINEA[f.linea]}</td>
               <td>{f.href ? <Link className="text-marca-700 hover:underline" href={f.href}>{f.detalle}</Link> : f.detalle}</td>
               <td className="text-xs text-gray-600">{f.reparto ? <>{f.reparto}{f.original && <span className="block">Importe original: {enMonedaTxt(f.original.toString(), "ARS")}</span>}</> : "—"}</td>
+              {conTn && <td className="text-right tabular-nums whitespace-nowrap">{f.tn ? f.tn.toDecimalPlaces(2).toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 }) : ""}</td>}
               <td className={`text-right tabular-nums whitespace-nowrap ${f.grupo === "A" ? "text-marca-800" : ""}`}>{txt(f, m)}</td>
             </tr>
           ))}
         </tbody>
-        <tfoot><tr className="font-semibold"><td colSpan={7}>Total ({filas.length} movimiento{filas.length === 1 ? "" : "s"}{filas.length > max ? `, se muestran ${max}` : ""})</td><td className="text-right tabular-nums">{m === "ARS" ? enMonedaTxt(total.toDecimalPlaces(0).toString(), "ARS") : txt({ ars: total, usd: filas.some((f) => f.usd === null) ? null : filas.reduce((a, f) => a.add(f.usd!), new Decimal(0)) }, m)}</td></tr></tfoot>
+        <tfoot><tr className="font-semibold"><td colSpan={7}>Total ({filas.length} movimiento{filas.length === 1 ? "" : "s"}{filas.length > max ? `, se muestran ${max}` : ""})</td>{conTn && <td className="text-right tabular-nums whitespace-nowrap">{totalTn.toDecimalPlaces(2).toNumber().toLocaleString("es-AR", { maximumFractionDigits: 2 })} t</td>}<td className="text-right tabular-nums">{m === "ARS" ? enMonedaTxt(total.toDecimalPlaces(0).toString(), "ARS") : txt({ ars: total, usd: filas.some((f) => f.usd === null) ? null : filas.reduce((a, f) => a.add(f.usd!), new Decimal(0)) }, m)}</td></tr></tfoot>
       </table>
     </div>
   );

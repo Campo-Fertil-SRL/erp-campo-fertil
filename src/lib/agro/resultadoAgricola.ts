@@ -26,7 +26,7 @@ export const ESTADOS_COMERCIALES: Record<EstadoComercial, string> = {
 export interface ParteProduccion { estado: EstadoComercial; tn: Decimal; valor: Importe; precioTn: Decimal | null; origenPrecio: string; contrato: string | null; contratoId: number | null; cotizacion: Decimal | null }
 export interface Produccion { ciclo: string; siembra: SiembraInfo; tn: Decimal; valor: Importe; partes: ParteProduccion[] }
 
-export interface Filtros { ciclos: string[]; campoId?: number | null; cultivo?: string | null; loteId?: number | null; rs?: number | null; hoy?: Date }
+export interface Filtros { ciclos: string[]; campoId?: number | null; cultivo?: string | null; loteId?: number | null; rs?: number | null; hoy?: Date; ingreso?: "contratos" | "produccion" }
 
 const fmt = (x: Date) => x.toISOString().slice(0, 10).split("-").reverse().join("/");
 const fmtN = (v: Decimal, dec = 2) => v.toDecimalPlaces(dec).toNumber().toLocaleString("es-AR", { maximumFractionDigits: dec });
@@ -55,7 +55,7 @@ export function partesDeCosecha(k: SiembraInfo["cosechas"][number], tabla: Tabla
 export async function cargarResultadoAgricola(f: Filtros) {
   const tabla = await cargarTabla();
   const estados = [];
-  for (const c of f.ciclos) estados.push(await estadoAgricola(c, { rs: f.rs, hoy: f.hoy }));
+  for (const c of f.ciclos) estados.push(await estadoAgricola(c, { rs: f.rs, hoy: f.hoy, ingreso: f.ingreso }));
   const filas: Fila[] = [];
   const produccion: Produccion[] = [];
   const avisos: string[] = [];

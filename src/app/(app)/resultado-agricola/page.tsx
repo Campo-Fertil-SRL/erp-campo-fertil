@@ -94,6 +94,7 @@ function Filtros({ c, d, rss, rs }: { c: Consulta; d: DatosConsulta; rss: { id: 
       <label className="flex flex-col"><span className="text-xs text-gray-500">Campo</span><select name="campo" defaultValue={c.campoId ?? ""} className={sel}><option value="">Todos</option>{d.opciones.campos.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
       <label className="flex flex-col"><span className="text-xs text-gray-500">Cultivo</span><select name="cultivo" defaultValue={c.cultivo ?? ""} className={sel}><option value="">Todos</option>{d.opciones.cultivos.map((x) => <option key={x} value={x}>{x}</option>)}</select></label>
       <label className="flex flex-col"><span className="text-xs text-gray-500">Lote</span><select name="lote" defaultValue={c.loteId ?? ""} className={sel}><option value="">Todos</option>{d.opciones.lotes.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select></label>
+      <label className="flex flex-col"><span className="text-xs text-gray-500">Ingreso por granos</span><select name="ingreso" defaultValue={c.ingreso} className={sel}><option value="contratos">Solo lo aplicado a contratos</option><option value="produccion">Toda la producción (a cotización lo no vendido)</option></select></label>
       <label className="flex flex-col"><span className="text-xs text-gray-500">Tipo de gasto</span>
         <select name="linea" defaultValue={c.linea ?? (c.grupo ? `g:${c.grupo}` : "")} className={sel}>
           <option value="">Todos</option>
@@ -136,15 +137,17 @@ function empresaDelCiclo(d: DatosConsulta, ciclo: string): Grupo {
   return { lineas, resultado: { ars: res, usd: null } } as unknown as Grupo;
 }
 
-function Kpis({ g, c }: { g: Grupo; c: Consulta }) {
+function Kpis({ g, c, filas }: { g: Grupo; c: Consulta; filas: DatosConsulta["filas"] }) {
   const m = c.moneda, ind = indicadores(g, m);
+  // FB-385: en Ingresos, las toneladas que suman al ingreso (aplicadas a contratos, o toda la producción con esa opción)
+  const tnIngreso = sumaDec(filas.filter((f) => f.linea === "ingreso" && f.tn).map((f) => f.tn!));
   return (
     <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-      <Kpi titulo="A. Ingresos" valor={txt(g.ingresos, m)} detalle={`${num(g.ha.toString())} ha · ${num(g.tn.toDecimalPlaces(1).toString())} t`} />
+      <Kpi titulo="A. Ingresos" valor={txt(g.ingresos, m)} detalle={`${num(tnIngreso.toDecimalPlaces(1).toString())} t ${c.ingreso === "produccion" ? "valorizadas" : "aplicadas a contratos"}`} />
       <Kpi titulo="B. Costos directos" valor={txt(g.directos, m)} />
       <Kpi titulo="C. Costos indirectos" valor={txt(g.indirectos, m)} />
       <Kpi titulo="Resultado operativo" valor={<span className={neg(g.resultado, m)}>{txt(g.resultado, m)}</span>} detalle={ind.margen === null ? undefined : `Margen ${num(ind.margen.toDecimalPlaces(1).toString())} %`} />
-      <Kpi titulo="Resultado por ha" valor={<span className={neg(ind.resultadoHa, m)}>{dinero(ind.resultadoHa, m)}</span>} detalle={ind.rendimiento ? `Rinde ${num(ind.rendimiento.toDecimalPlaces(2).toString())} t/ha` : undefined} />
+      <Kpi titulo="Resultado por ha" valor={<span className={neg(ind.resultadoHa, m)}>{dinero(ind.resultadoHa, m)}</span>} detalle={`${num(g.ha.toString())} ha · ${num(g.tn.toDecimalPlaces(1).toString())} t producidas${ind.rendimiento ? ` · rinde ${num(ind.rendimiento.toDecimalPlaces(2).toString())} t/ha` : ""}`} />
     </div>
   );
 }
@@ -156,7 +159,7 @@ function VistaEstado({ c, d }: { c: Consulta; d: DatosConsulta }) {
   const gs = d.grupos.filter((g) => g.campoId !== null && g.nombre !== "Sin cultivo");
   return (
     <>
-      <Kpis g={e} c={c} />
+      <Kpis g={e} c={c} filas={d.filas} />
       <TablaEstado grupos={c.vista === "consolidado" ? d.gruposCultivo : d.grupos} total={e} c={c} dim={c.vista === "consolidado" ? "cultivo" : d.dim} />
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
         {c.vista === "consolidado" && <>
@@ -193,7 +196,7 @@ function VistaLotes({ c, d }: { c: Consulta; d: DatosConsulta }) {
   const m = c.moneda;
   return (
     <>
-      <Kpis g={d.empresa!} c={c} />
+      <Kpis g={d.empresa!} c={c} filas={d.filas} />
       <div className="tarjeta mb-5 overflow-x-auto p-0">
         <table className="tabla text-sm">
           <thead><tr><th>Campo · lote</th><th>Cultivo · campaña</th><th className="text-right">Ha</th><th className="text-right">Producción</th><th className="text-right">Rinde (t/ha)</th><th className="text-right">Ingresos</th><th className="text-right">Directos</th><th className="text-right">Indirectos</th><th className="text-right">Resultado</th><th className="text-right">Resultado/ha</th><th className="text-right">Costo/t</th></tr></thead>

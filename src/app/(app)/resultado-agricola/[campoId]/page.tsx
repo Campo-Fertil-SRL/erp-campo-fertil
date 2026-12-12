@@ -21,7 +21,7 @@ export default async function ResultadoCampo({ params, searchParams }: { params:
   const ciclo = sp.ciclo && /^\d{4}\/\d{4}$/.test(sp.ciclo) ? sp.ciclo : cicloActual();
   const moneda: Moneda = sp.moneda === "USD" ? "USD" : "ARS";
   const rs = sp.rs && /^\d+$/.test(sp.rs) ? Number(sp.rs) : null; // FB-179: el filtro de razón social del listado
-  const r = await estadoAgricola(ciclo, { rs });
+  const r = await estadoAgricola(ciclo, { rs, ingreso: "contratos" }); // FB-385
   const c = r.campos.find((x) => x.campoId === campoId);
   if (!c) notFound();
   const volver = `/resultado-agricola?${new URLSearchParams({ vista: "campo", ciclo, moneda })}`;

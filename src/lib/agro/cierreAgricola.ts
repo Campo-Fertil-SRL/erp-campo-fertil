@@ -12,7 +12,7 @@ export async function campaniaCerrada(ciclo: string) {
 export async function cerrarCampania(ciclo: string, observaciones: string, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!/^\d{4}\/\d{4}$/.test(ciclo)) return { ok: false, error: "Campaña inválida" };
   if (await campaniaCerrada(ciclo)) return { ok: false, error: `La campaña ${ciclo} ya está cerrada` };
-  const r = await cargarResultadoAgricola({ ciclos: [ciclo] });
+  const r = await cargarResultadoAgricola({ ciclos: [ciclo], ingreso: "contratos" }); // FB-385: como se ve por defecto
   const g = agrupar(r.filas, r.produccion, "empresa")[0];
   if (!g) return { ok: false, error: `La campaña ${ciclo} no tiene movimientos para cerrar` };
   const resumen = resumenCierre(g);
