@@ -9,6 +9,7 @@ import { pesos } from "@/lib/formato";
 import { PestanasSueldos } from "../Pestanas";
 import { asignarCentroAccion, asignarConvenioAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
 import { centrosCosto } from "@/lib/costos/centros";
+import { MarcarTodas } from "@/components/MarcarTodas";
 
 export const metadata = { title: "Empleados" };
 
@@ -90,7 +91,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
             </div>
           )}
           <table className="tabla text-sm">
-            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Convenio del Plus</th><th>Centro de costo</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
+            <thead><tr>{puede && <th><MarcarTodas name="emp" /></th>}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Convenio del Plus</th><th>Centro de costo</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
             <tbody>{emps.map((e) => (
               <tr key={e.id} className={e.activo ? "" : "text-gray-400"}>
                 {puede && <td><input type="checkbox" name="emp" value={e.id} aria-label={`Elegir a ${e.nombre}`} /></td>}

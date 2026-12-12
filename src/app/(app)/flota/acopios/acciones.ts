@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { confirmarImportacionCargas, prepararImportacionCargas, type FilaCarga } from "@/lib/flota/importarCargas";
-import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, borrarMovimientosAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -95,4 +95,15 @@ export async function confirmarCargasAccion(acopioId: number, _p: EstadoImportCa
   if (!r.ok) return { error: r.error, filas };
   revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/acopios"); revalidatePath("/flota/combustible"); revalidatePath("/flota/canjes");
   return { resultado: `Registradas ${r.hechas} cargas.${r.errores.length ? ` No se pudieron (${r.errores.length}): ${r.errores.join(" · ")}` : ""}` };
+}
+
+/** FB-387: borrar definitivamente movimientos elegidos (solo administradores). */
+export async function borrarMovimientosAcopioAccion(acopioId: number, ids: number[]) {
+  const u = await requerirPermiso("combustible.anular");
+  if (u.rolCodigo !== "ADMINISTRADOR") throw new Error("Solo un administrador puede borrar definitivamente");
+  const r = await borrarMovimientosAcopio(ids.filter((i) => Number.isInteger(i)), u.id);
+  revalidatePath(`/flota/acopios/${acopioId}`);
+  revalidatePath("/flota/acopios");
+  revalidatePath("/flota/combustible");
+  return r;
 }

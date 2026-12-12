@@ -8,7 +8,8 @@ import { numeroViaje } from "@/lib/viajes/calculos";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Encabezado, Insignia, Vacio } from "@/components/ui";
 import { FormCarga } from "../FormCarga";
-import { anularCargaAccion, borrarCargasImportadasAccion } from "../acciones";
+import { anularCargaAccion, borrarCargasElegidasAccion, borrarCargasImportadasAccion } from "../acciones";
+import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
 import { resumenCargasImportadas } from "@/lib/flota/combustible";
 import { TablaVistas } from "@/components/TablaVistas";
 import { vistasPantalla } from "@/lib/vistas";
@@ -134,6 +135,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
         <button className="btn-secundario">Filtrar</button>
         {(sp.equipo || sp.proveedor || sp.desde || sp.hasta) && <a className="btn-secundario" href={`/flota/combustible${sp.vista ? `?vista=${sp.vista}` : ""}`}>Quitar filtros</a>}
       </form>
+      {puedeAnular && u.rolCodigo === "ADMINISTRADOR" && cargas.length > 0 && <BorrarSeleccionados formId="borrar-cargas" accion={borrarCargasElegidasAccion} que="cargas (tildá las casillas de la derecha)" />}
       <TablaVistas
         datos={vistas}
         columnas={COLUMNAS}
@@ -150,7 +152,7 @@ export default async function Combustible({ searchParams }: { searchParams: Prom
             kmHoras: cel(c.odometro != null ? num(c.odometro) : c.horometro != null ? `${num(c.horometro)} h` : "—", c.odometro ?? c.horometro ?? null),
             lleno: cel(c.tanqueLleno ? "Sí" : "No"),
             imputado: cel(<span className="text-xs">{c.viaje ? <a className="text-marca-700 hover:underline" href={`/viajes/${c.viaje.id}`}>{numeroViaje(c.viaje.numero)}</a> : c.labor ? <a className="text-marca-700 hover:underline" href={`/labores/${c.labor.id}`}>{c.labor.tipoLabor.nombre}</a> : "Equipo"}</span>, c.viaje ? "viaje" : c.labor ? "labor" : "equipo"),
-            acciones: cel(puedeAnular ? <form action={anularCargaAccion.bind(null, c.id)} className="text-right"><button className="text-xs text-red-700 hover:underline">Anular</button></form> : "", null),
+            acciones: cel(puedeAnular ? <div className="flex items-center justify-end gap-2"><form action={anularCargaAccion.bind(null, c.id)}><button className="text-xs text-red-700 hover:underline">Anular</button></form>{u.rolCodigo === "ADMINISTRADOR" && <input type="checkbox" name="sel" value={c.id} form="borrar-cargas" aria-label="Elegir para borrar" />}</div> : "", null),
           },
         }))}
       />

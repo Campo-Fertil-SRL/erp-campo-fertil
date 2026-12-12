@@ -281,3 +281,58 @@ async function corregirIngreso(m: { id: number; acopioId: number; litros: { toSt
   } catch (e) { return { ok: false, error: (e as Error).message }; }
   return { ok: true };
 }
+
+/**
+ * FB-387: borrar DEFINITIVAMENTE movimientos del acopio (para volver a importar las cargas desde cero). Cada uno se
+ * anula primero (devuelve o saca los litros, como «Anular»), y después se borran el movimiento, su par en la cisterna
+ * y la carga del equipo que generó. Se procesan del más nuevo al más viejo (así un ingreso cuyos litros salieron en
+ * otra carga elegida se puede borrar). Los cubiertos por un recibo del canje no se borran. Todo queda en la auditoría.
+ */
+export async function borrarMovimientosAcopio(ids: number[], usuarioId: number): Promise<{ borrados: number; errores: string[] }> {
+  const movs = await prisma.movimientoAcopio.findMany({ where: { id: { in: ids } }, orderBy: [{ fecha: "desc" }, { id: "desc" }] });
+  const hechos = new Set<number>();
+  const errores: string[] = [];
+  let borrados = 0;
+  for (const m0 of movs) {
+    if (hechos.has(m0.id)) continue;
+    const m = await prisma.movimientoAcopio.findUnique({ where: { id: m0.id } });
+    if (!m) continue;
+    const etiqueta = `${m.fecha.toISOString().slice(0, 10)} · ${new Decimal(m.litros.toString()).abs().toString()} l`;
+    if (m.canjeReciboId) { errores.push(`${etiqueta}: está cubierto por un recibo del canje (anulá primero el recibo)`); continue; }
+    if (!m.anulado) {
+      const r = await anularMovimientoAcopio(m.id, usuarioId);
+      if (!r.ok) { errores.push(`${etiqueta}: ${r.error}`); continue; }
+    }
+    const par = m.vinculadoId ? await prisma.movimientoAcopio.findUnique({ where: { id: m.vinculadoId } }) : await prisma.movimientoAcopio.findFirst({ where: { vinculadoId: m.id } });
+    const grupo = [m, ...(par ? [par] : [])];
+    const cargaIds = grupo.map((x) => x.cargaCombustibleId).filter((x): x is number => x != null);
+    await prisma.$transaction(async (tx: Tx) => {
+      const cargas = cargaIds.length ? await tx.cargaCombustible.findMany({ where: { id: { in: cargaIds } } }) : [];
+      await tx.movimientoAcopio.updateMany({ where: { id: { in: grupo.map((x) => x.id) } }, data: { vinculadoId: null } });
+      await tx.movimientoAcopio.deleteMany({ where: { id: { in: grupo.map((x) => x.id) } } });
+      if (cargaIds.length) await tx.cargaCombustible.deleteMany({ where: { id: { in: cargaIds } } });
+      await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, antes: { motivo: "Borrado definitivo de movimientos del acopio", movimientos: grupo, cargas }, despues: null }, tx);
+    });
+    for (const x of grupo) hechos.add(x.id);
+    borrados++;
+  }
+  return { borrados, errores };
+}
+
+/**
+ * FB-387: borrar DEFINITIVAMENTE cargas de combustible elegidas en la pantalla Combustible. Si la carga salió de un
+ * acopio, se borra por el acopio (los litros vuelven al tanque); si no, se borra la carga sola.
+ */
+export async function borrarCargasDefinitivo(ids: number[], usuarioId: number): Promise<{ borrados: number; errores: string[] }> {
+  const movs = await prisma.movimientoAcopio.findMany({ where: { cargaCombustibleId: { in: ids } }, select: { id: true, cargaCombustibleId: true } });
+  const r = await borrarMovimientosAcopio(movs.map((m) => m.id), usuarioId);
+  const delAcopio = new Set(movs.map((m) => m.cargaCombustibleId!));
+  const sueltas = await prisma.cargaCombustible.findMany({ where: { id: { in: ids.filter((i) => !delAcopio.has(i)) } } });
+  if (sueltas.length) {
+    await prisma.$transaction(async (tx: Tx) => {
+      await tx.cargaCombustible.deleteMany({ where: { id: { in: sueltas.map((c) => c.id) } } });
+      await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "combustible", antes: { motivo: "Borrado definitivo de cargas", cantidad: sueltas.length, cargas: sueltas }, despues: null }, tx);
+    });
+  }
+  return { borrados: r.borrados + sueltas.length, errores: r.errores };
+}

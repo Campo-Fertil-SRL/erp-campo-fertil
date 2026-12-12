@@ -1,6 +1,8 @@
 # Registro de cambios
 
 ## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios»; sueldos sin centavos; resultado agrícola con lo aplicado a contratos (2026-12-12)
+- **Borrar cargas de combustible definitivamente** (FB-387): en el acopio y en Combustible, tildá las cargas y tocá **«Borrar definitivamente»** (solo administradores, pide confirmación). Los litros vuelven al tanque, y se borran la carga del camión, el movimiento y su par en la cisterna (quedan copiados en la Auditoría). No se borran las cubiertas por un recibo del canje. Sirve para volver a importar el PDF desde cero.
+- **Empleados: marcar todos** (FB-388): casilla en el encabezado de la lista para tildar a todos de una.
 - **Resultado agrícola: el ingreso por granos es lo aplicado a contratos** (FB-385): por defecto, cada cosecha suma solo las toneladas aplicadas a contratos × el precio del contrato; lo que no está en ningún contrato no suma (queda avisado). En los filtros, «Ingreso por granos» permite volver a ver **toda la producción** (lo no vendido a cotización). El cierre de campaña guarda el resultado con lo aplicado a contratos.
 - **Toneladas en el detalle del ingreso** (FB-384): la lista de «Ingreso por granos» tiene la columna **Toneladas** (las que suman al ingreso) con el total abajo.
 - **Carga masiva del PDF de combustible: más control de duplicados** (FB-386): además del mismo remito y de las salidas del acopio con la misma fecha y litros, ahora también marca como ya cargadas las que ya están en el camión (Combustible) con la misma fecha y litros.
