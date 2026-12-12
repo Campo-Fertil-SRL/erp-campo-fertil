@@ -371,13 +371,16 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
         // FB-385: el ingreso es el de las toneladas aplicadas a contratos (tn × precio del contrato); lo que no está en
         // ningún contrato no suma (queda avisado). Las cosechas con precio cargado a mano siguen con su precio.
         if (soloContratos && k.origen !== "MANUAL" && k.partes.length) {
-          const aplic = k.partes.filter((p) => p.contratoId !== null && p.precio !== null);
+          // FB-396: el ingreso son los kg APLICADOS de los egresos (los que figuran en el egreso) × el precio: el de la
+          // liquidación si el contrato está liquidado; si no, el de sus fijaciones o el promedio ponderado de los contratos
+          const aplic = k.partes.filter((p) => p.aplicado && p.precio !== null);
           const ingresoC = aplic.reduce((a, p) => a.add(r2(p.tn.mul(p.precio!))), new Decimal(0));
-          const tnC = aplic.reduce((a, p) => a.add(p.tn), new Decimal(0));
-          const sinC = k.partes.filter((p) => p.contratoId === null).reduce((a, p) => a.add(p.tn), new Decimal(0));
-          const det = aplic.map((p) => `${fmtN(p.tn)} t contrato ${p.numero ?? ""} × $ ${fmtN(p.precio!)}`).join(" + ");
-          items.push(item("ingreso", ingresoC, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t cosechadas (${nombre})${det ? ` · aplicadas: ${det}` : " · sin aplicar a contratos"}${sinC.gt(0) ? ` · ${fmtN(sinC)} t sin contrato (no suman)` : ""}`, tabla, { href, ...tag, tn: tnC }));
-          if (sinC.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}): ${fmtN(sinC)} t sin aplicar a contratos (no suman al ingreso)`);
+          const tnC = aplic.reduce((a, p) => a.add(p.tnAplicadas ?? p.tn), new Decimal(0));
+          const sinC = Decimal.max(0, k.tn.sub(aplic.reduce((a, p) => a.add(p.tn), new Decimal(0))));
+          const como = (o?: string) => (o === "LIQUIDACION" ? "liquidado" : o === "PONDERADO" ? "precio ponderado" : "precio del contrato");
+          const det = aplic.map((p) => { const ta = p.tnAplicadas ?? p.tn; return `${fmtN(ta)} t contrato ${p.numero ?? ""} × $ ${fmtN(ta.gt(0) ? p.tn.mul(p.precio!).div(ta) : p.precio!)} (${como(p.origen)})`; }).join(" + ");
+          items.push(item("ingreso", ingresoC, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t cosechadas (${nombre})${det ? ` · aplicadas: ${det}` : " · sin egresos aplicados a contratos"}${sinC.gt(0) ? ` · ${fmtN(sinC)} t sin aplicar (no suman)` : ""}`, tabla, { href, ...tag, tn: tnC }));
+          if (sinC.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}): ${fmtN(sinC)} t sin egresos aplicados a contratos (no suman al ingreso)`);
           continue;
         }
         const precio = k.precioTn ? ` × $ ${fmtN(k.precioTn)}` : "";

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { anularEgreso, datosViajePorCtg, guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
-import { revalorizarCosechas } from "@/lib/planta/contratos";
+import { desaplicarEgresos, revalorizarCosechas } from "@/lib/planta/contratos";
 
 export type EstadoEgreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
@@ -39,4 +39,13 @@ export async function anularEgresoAccion(id: number, f: FormData) {
 export async function buscarViajeCtgAccion(texto: string) {
   await requerirPermiso("planta.ver");
   return datosViajePorCtg(texto);
+}
+
+/** FB-395: desaplicar de sus contratos los egresos tildados. */
+export async function desaplicarEgresosAccion(ids: string[]) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await desaplicarEgresos(ids.map(Number).filter((n) => Number.isInteger(n) && n > 0), u.id);
+  await revalorizarCosechas();
+  revalidatePath("/planta/contratos"); revalidatePath("/planta/egresos");
+  return r.aplicaciones ? `Listo: se desaplicaron ${r.egresos} egresos (${r.aplicaciones} aplicaciones a contratos). Quedan pendientes de aplicar.` : "Los egresos tildados no estaban aplicados a ningún contrato.";
 }

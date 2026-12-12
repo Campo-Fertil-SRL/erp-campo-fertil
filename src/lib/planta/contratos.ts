@@ -323,6 +323,8 @@ export interface ParteCosecha {
    * FB-291: PONDERADO = entregado sin liquidar y sin precio (pendiente de aplicar, o aplicado a fijar): precio promedio
    * ponderado de los contratos del cereal. */
   origen?: "LIQUIDACION" | "ENTREGA" | "PONDERADO";
+  /** FB-396: parte que sale de egresos APLICADOS al contrato: sus t aplicadas (las del comprador; tn son las netas de planta). */
+  aplicado?: boolean; tnAplicadas?: Decimal;
 }
 export interface AsignacionCosecha { productoId: number | null; producto: string | null; cot: Decimal | null; cotFecha: Date | null; partes: ParteCosecha[] }
 
@@ -407,7 +409,7 @@ export async function asignacionCosechas() {
   ]);
   const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: [...asig.porEgreso.keys()] } }, select: { id: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true } });
   const factor = new Map(egs.map((e) => [e.id, tnEgreso(e).gt(0) ? new Decimal(e.kgNetos).div(1000).div(tnEgreso(e)) : new Decimal(1)]));
-  type Cola = { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" | "PONDERADO" }[];
+  type Cola = { tn: Decimal; precio: Decimal; origen: "LIQUIDACION" | "ENTREGA" | "PONDERADO"; r: Decimal }[];
   const colas = new Map<number, Cola>();
   for (const k of contratos) {
     const ls = liqs.filter((l) => l.contratoId === k.id);
@@ -419,14 +421,15 @@ export async function asignacionCosechas() {
     const aNetos = (tn: Decimal) => (aplicado.gt(0) ? tn.mul(netos).div(aplicado) : tn); // de t aplicadas a t netas de planta
     const porNeta = (precio: Decimal) => (aplicado.gt(0) && netos.gt(0) ? precio.mul(aplicado).div(netos) : precio); // precio por t neta
     const conPrecio = r ? Decimal.min(r.entregado, r.fijado) : new Decimal(0);
+    const ratio = aplicado.gt(0) && netos.gt(0) ? aplicado.div(netos) : new Decimal(1); // FB-396: t aplicadas por t neta
     const cola: Cola = [];
     // Precio por t liquidada (o entregada) aplicado a las t netas que salieron de la planta
-    if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: porNeta(liqArs.div(liqTn)), origen: "LIQUIDACION" });
-    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: porNeta(r.valorEntregadoArs.div(conPrecio)), origen: "ENTREGA" });
+    if (liqTn.gt(0)) cola.push({ tn: aNetos(Decimal.min(liqTn, aplicado.gt(0) ? aplicado : liqTn)), precio: porNeta(liqArs.div(liqTn)), origen: "LIQUIDACION", r: ratio });
+    if (r && conPrecio.gt(liqTn) && r.valorEntregadoArs.gt(0)) cola.push({ tn: aNetos(conPrecio.sub(liqTn)), precio: porNeta(r.valorEntregadoArs.div(conPrecio)), origen: "ENTREGA", r: ratio });
     // FB-291: lo aplicado que no está liquidado ni tiene precio en el contrato (a fijar): al promedio ponderado del cereal
     const sinPrecio = aplicado.sub(Decimal.max(liqTn, conPrecio));
     const pond = ponderado.get(k.productoId);
-    if (sinPrecio.gt(0) && pond) cola.push({ tn: aNetos(sinPrecio), precio: porNeta(pond), origen: "PONDERADO" });
+    if (sinPrecio.gt(0) && pond) cola.push({ tn: aNetos(sinPrecio), precio: porNeta(pond), origen: "PONDERADO", r: ratio });
     if (cola.length) colas.set(k.id, cola);
   }
   // FB-291: lo entregado pendiente de aplicar a un contrato (y sin liquidar), por cereal, en t netas de planta: va al
@@ -451,7 +454,7 @@ export async function asignacionCosechas() {
       let resto = p.tn;
       while (resto.gt(0) && cola.length) {
         const q = cola[0], t = Decimal.min(resto, q.tn);
-        nuevas.push({ ...p, tn: t, precio: q.precio, fijo: true, origen: q.origen });
+        nuevas.push({ ...p, tn: t, precio: q.precio, fijo: true, origen: q.origen, aplicado: true, tnAplicadas: t.mul(q.r) });
         q.tn = q.tn.sub(t); resto = resto.sub(t);
         if (q.tn.lte(0)) cola.shift();
       }
@@ -790,4 +793,12 @@ export async function resumenPorComprador(productoId?: number): Promise<FilaComp
   }
   for (const f of filas.values()) f.pendienteLiquidar = Decimal.max(f.entregado.sub(f.liquidado), 0);
   return [...filas.values()].sort((a, b) => a.cereal.localeCompare(b.cereal) || a.comprador.localeCompare(b.comprador));
+}
+
+/** FB-395: desaplicar de todos sus contratos varios egresos a la vez (cada uno queda pendiente de aplicar). */
+export async function desaplicarEgresos(egresoIds: number[], usuarioId: number) {
+  const aps = await prisma.aplicacionContrato.findMany({ where: { egresoId: { in: egresoIds } }, select: { egresoId: true, contratoId: true } });
+  const pares = [...new Map(aps.map((a) => [`${a.egresoId}-${a.contratoId}`, a])).values()];
+  for (const a of pares) await desaplicarEgreso(a.egresoId, a.contratoId, usuarioId);
+  return { egresos: new Set(pares.map((a) => a.egresoId)).size, aplicaciones: pares.length };
 }

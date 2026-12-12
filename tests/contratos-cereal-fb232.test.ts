@@ -308,6 +308,12 @@ describe("FB-289: egresos y liquidaciones independientes; los egresos se aplican
     expect(await desaplicarEgreso(e, a, actor)).toMatchObject({ ok: false });
     expect(await aplicarEgreso(e, b, actor)).toMatchObject({ ok: true }); // al B le quedaban 32 t: entran las 12
     expect(Object.fromEntries((await resumenContratos()).map((x) => [x.numero, t(x.entregado)]))).toEqual({ A: 0, B: 30 });
+    // FB-395: desaplicar varios egresos a la vez (de todos sus contratos)
+    const { desaplicarEgresos } = await import("@/lib/planta/contratos");
+    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 1, aplicaciones: 1 });
+    expect((await egresosPendientes()).map((x) => t(x.pendiente))).toEqual([30]);
+    expect(await desaplicarEgresos([e], actor)).toEqual({ egresos: 0, aplicaciones: 0 });
+    expect(await aplicarEgreso(e, b, actor)).toMatchObject({ ok: true });
     // Un egreso de un tercero no se aplica a contratos
     const e3 = await egreso("2026-10-03", "1000", { titularId: String(c.wag) });
     expect(await aplicarEgreso(e3, b, actor)).toMatchObject({ ok: false });

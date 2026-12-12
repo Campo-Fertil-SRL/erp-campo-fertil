@@ -9,6 +9,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { asignarEntregas } from "@/lib/planta/contratos";
 import { TablaVistas } from "@/components/TablaVistas";
+import { desaplicarEgresosAccion } from "./acciones";
 import { vistasPantalla } from "@/lib/vistas";
 import { cel, type ColumnaTV } from "@/lib/tabla";
 
@@ -87,6 +88,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
       <TablaVistas
         datos={vistas}
         tildar
+        accionesSel={tienePermiso(u, "planta.editar") ? [{ etiqueta: "Desaplicar contratos", confirmar: "¿Desaplicar de sus contratos los {n} egresos tildados? Quedan pendientes de aplicar (los contratos recuperan esas toneladas).", accion: desaplicarEgresosAccion }] : undefined}
         columnas={COLUMNAS}
         vacio={<div className="p-4"><Vacio>No hay egresos con esos filtros.</Vacio></div>}
         totales={validos.length ? {
