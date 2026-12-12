@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios» (2026-12-12)
+- **Sueldo equivalente al de otro empleado** (FB-380): en «Cómo cobra» (ficha y alta de empleado sin recibo) hay una opción nueva, **«Equivalente al sueldo de otro empleado»**: se elige a quién y cada mes toma su **neto** (de cualquiera de las dos empresas; si su recibo se importa después, se actualiza solo). Con **«Se paga por L2»**, ese monto va al **Plus** (L2) en vez del neto: sale en el archivo del Plus y no lleva cargas sociales.
+- **Neto a mano**: en la tabla del mes, el neto de los que no tienen recibo (sueldo fijo o equivalente) se puede cambiar; queda «cargado a mano» y ya no se pisa al importar.
+- **Sin sectores** (FB-381): se sacó el «Sector»: el Plus se actualiza con el **convenio de la ficha** de cada empleado; al subir la planilla, el convenio se asigna según el **gremio** (la columna SECTOR se ignora). En la lista de Empleados se asigna el convenio a varios a la vez. Al actualizar, el que tomaba el convenio de su sector lo pasa a tener en su ficha (no cambia nada).
+- **Archivo del Plus para el banco con motivo «Varios»** (FB-382): el del recibo sigue como «Haberes».
+- Los que cobran por L2 (solo Plus) no suman cargas sociales al costo: su costo es lo que cobran.
+- Incluye una migración chica (dos columnas nuevas, y el paso del convenio del sector a la ficha; no borra nada): **hacer backup antes de actualizar** (la actualización del servidor lo hace sola).
+
 ## v0.83.6 — Canje de cereal por combustible; carga masiva de las cargas del proveedor (2026-12-12)
 - **Canje de cereal** (FB-379): nueva pantalla Flota → **Canje de cereal**. Cada **canje** (cereal entregado al proveedor de combustible) se carga con toneladas y precio por tonelada, y se calcula solo: **subtotal**, **+ IVA 10,5 %** (total con IVA), **− comisión del corredor 1 % + IVA 21 %**, **− 10 % del subtotal** (sin IVA, que se cobra al final) = **crédito del canje**.
 - **Cargas a cuenta del canje**: los ingresos y salidas del acopio pueden marcarse «A cuenta del canje de cereal» (con el proveedor); son las facturas / remitos del proveedor, con su precio.

@@ -36,7 +36,7 @@ export function armarArchivoBanco(filas: Fila[], periodo: string, tipo: TipoArch
     if (imp.lte(0)) continue;
     if (!f.l.empleado.cbu) { sinCbu.push(f.l.empleado.nombre); continue; }
     total = total.add(imp);
-    renglones.push([f.l.empleado.cbu, montoCresium(imp), "Haberes", "", "", ref, `${f.l.empleado.legajo ? `Leg. ${f.l.empleado.legajo} · ` : ""}${f.l.empleado.nombre}`]);
+    renglones.push([f.l.empleado.cbu, montoCresium(imp), /* FB-382: el Plus (L2) va como «Varios» */ tipo === "plus" ? "Varios" : "Haberes", "", "", ref, `${f.l.empleado.legajo ? `Leg. ${f.l.empleado.legajo} · ` : ""}${f.l.empleado.nombre}`]);
   }
   return { renglones, sinCbu, total };
 }

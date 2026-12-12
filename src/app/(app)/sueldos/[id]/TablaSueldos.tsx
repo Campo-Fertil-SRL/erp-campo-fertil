@@ -2,13 +2,13 @@
 // FB-350: sueldos de un mes: elegir a quién se paga y cuánto (todo el saldo, un % o un importe), y cargar el Plus.
 import { useMemo, useState } from "react";
 
-export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; estado: string; soloBanco: boolean }
+export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; sinRecibo: boolean; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; estado: string; soloBanco: boolean }
 const n = (v: string) => Number(v) || 0;
 const $ = (v: number | string) => `$ ${n(String(v)).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
 const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"] };
 
-export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
+export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
   const pagables = useMemo(() => filas.filter((f) => !f.soloBanco && n(f.saldo) > 0), [filas]);
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [imp, setImp] = useState<Record<number, string>>({});
@@ -49,7 +49,9 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, puedePagar, 
                 {puedePagar && <td>{pg && <input type="checkbox" form="pago" name={`sel_${f.id}`} value="1" checked={!!sel[f.id]} onChange={(e) => { setSel({ ...sel, [f.id]: e.target.checked }); if (e.target.checked && !imp[f.id]) setImp({ ...imp, [f.id]: f.saldo.replace(".", ",") }); }} aria-label={`Pagar a ${f.nombre}`} />}</td>}
                 <td>{f.legajo}</td>
                 <td className="min-w-56">{f.nombre}<span className="block text-xs text-gray-500">{f.gremio} · {f.area}</span></td>
-                <td className="whitespace-nowrap text-right">{$(f.neto)}</td>
+                <td className="whitespace-nowrap text-right">{puedePlus && f.sinRecibo && neto[f.id] ? (
+                  <form action={neto[f.id]} className="flex items-center justify-end gap-1"><input name="neto" defaultValue={f.neto.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Neto de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar neto">✓</button></form>
+                ) : $(f.neto)}</td>
                 <td className="text-right">
                   {puedePlus && !f.soloBanco ? (
                     <form action={plus[f.id]} className="flex items-center justify-end gap-1"><input name="plus" defaultValue={f.plus.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar Plus">✓</button></form>

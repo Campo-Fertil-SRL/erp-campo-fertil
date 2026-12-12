@@ -7,7 +7,7 @@ import { formatearCuit } from "@/lib/validaciones";
 import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio, periodoAnterior, periodoValido } from "@/lib/sueldos/tipos";
 import { pesos } from "@/lib/formato";
 import { PestanasSueldos } from "../Pestanas";
-import { asignarCentroAccion, asignarSectorAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
+import { asignarCentroAccion, asignarConvenioAccion, cargarPlusCbuAccion, crearEmpleadoFijoAccion } from "../acciones";
 import { centrosCosto } from "@/lib/costos/centros";
 
 export const metadata = { title: "Empleados" };
@@ -20,12 +20,12 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
   const q = sp.q?.trim();
   const emps = await prisma.empleado.findMany({
     where: { ...(Number(sp.empresa) ? { razonSocialId: Number(sp.empresa) } : {}), ...(sp.inactivos ? {} : { activo: true }), ...(q ? { OR: [{ nombre: { contains: q, mode: "insensitive" } }, { cuil: { contains: q.replace(/\D/g, "") || q } }, { legajo: { contains: q } }] } : {}) },
-    include: { razonSocial: true, convenioPlus: true, sector: { include: { convenioPlus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }],
+    include: { razonSocial: true, convenioPlus: true }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }],
   });
   const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
   const centros = await centrosCosto(false);
+  const todos = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: { select: { nombre: true } } }, orderBy: { nombre: "asc" } });
   const nombreCentro = new Map(centros.map((c) => [c.valor, c.etiqueta]));
-  const sectores = await prisma.sectorSueldo.findMany({ where: { activo: true }, include: { convenioPlus: true }, orderBy: { nombre: "asc" } });
   const puede = tienePermiso(u, "sueldos.editar");
   // FB-361: por defecto, el mes anterior al primero importado (su Plus es la base del cálculo con el %)
   const primero = await prisma.periodoSueldo.findFirst({ orderBy: { periodo: "asc" }, select: { periodo: true } });
@@ -40,7 +40,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
       {puede && (
         <details className="tarjeta mb-4 p-3 text-sm" open={!!sp.mes}>
           <summary className="cursor-pointer font-medium">Cargar de forma masiva el Plus de un mes y los CBU</summary>
-          <p className="mt-2 text-gray-600">Bajá la planilla (trae a todos los empleados con lo que ya tienen cargado), completá las columnas <b>CBU</b> y <b>Plus</b> y subila. También sirve la base de datos de sueldos (Empresa, Legajo, Nombre, CUIL, Gremio, CBU, «Plus septiembre…»). Las celdas vacías o con «-» no cambian nada. Si trae la columna Gremio, a cada uno se le asigna el convenio del Plus de su gremio (los % se cargan en «Convenios del Plus»). El Plus de un mes que no se importó (por ejemplo septiembre) queda como base y desde el mes siguiente se calcula solo con el %. Lo que no se pueda cargar se saltea y se avisa la fila y el motivo.</p>
+          <p className="mt-2 text-gray-600">Bajá la planilla (trae a todos los empleados con lo que ya tienen cargado), completá las columnas <b>CBU</b> y <b>Plus</b> y subila. También sirve la base de datos de sueldos (Empresa, Legajo, Nombre, CUIL, Gremio, CBU, «Plus septiembre…»). Las celdas vacías o con «-» no cambian nada. Con la columna Gremio, a cada uno se le asigna el convenio del Plus de su gremio (los % se cargan en «Convenios del Plus»). El Plus de un mes que no se importó (por ejemplo septiembre) queda como base y desde el mes siguiente se calcula solo con el %. Lo que no se pueda cargar se saltea y se avisa la fila y el motivo.</p>
           <form action={cargarPlusCbuAccion} className="mt-2 flex flex-wrap items-end gap-2">
             <label className="block"><span className="etiqueta">Mes del Plus</span><input type="month" name="mes" defaultValue={mesPlus} required className="input" /></label>
             <button className="btn-secundario" formAction="/api/sueldos-plus-cbu" formMethod="get" formNoValidate>Bajar planilla de ese mes</button>
@@ -51,7 +51,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
       )}
       {puede && (
         <details className="tarjeta mb-4 p-3 text-sm">
-          <summary className="cursor-pointer font-medium">Nuevo empleado sin recibo (sueldo fijo o solo Plus / L2)</summary>
+          <summary className="cursor-pointer font-medium">Nuevo empleado sin recibo (sueldo fijo, solo Plus / L2 o equivalente a otro)</summary>
           <p className="mt-2 text-gray-600">Para los que cobran un monto fijo mensual que decide el directorio o la gerencia y no vienen en los recibos. Se agregan solos a cada mes que importes de su empresa. A uno que ya existe, el monto fijo se le carga en su ficha.</p>
           <form action={crearEmpleadoFijoAccion} className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block"><span className="etiqueta">Empresa</span><select name="razonSocialId" required className="input" defaultValue=""><option value="">Elegí…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
@@ -59,11 +59,11 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
             <label className="block"><span className="etiqueta">CUIL</span><input name="cuil" required inputMode="numeric" className="input" /></label>
             <label className="block"><span className="etiqueta">Legajo (opcional)</span><input name="legajo" className="input" /></label>
             <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" required className="input" defaultValue="ADMINISTRACION">{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label className="block"><span className="etiqueta">Cómo cobra</span><select name="modalidad" className="input" defaultValue="FIJO"><option value="FIJO">Sueldo fijo mensual</option><option value="SOLO_PLUS">Solo el Plus (L2)</option></select></label>
+            <label className="block"><span className="etiqueta">Cómo cobra</span><select name="modalidad" className="input" defaultValue="FIJO"><option value="FIJO">Sueldo fijo mensual</option><option value="SOLO_PLUS">Solo el Plus (L2)</option><option value="EQUIVALENTE">Equivalente al sueldo de otro</option></select></label>
+            <label className="block"><span className="etiqueta">Equivalente a (si es «equivalente»)</span><select name="equivalenteAId" className="input" defaultValue=""><option value="">—</option>{todos.map((o) => <option key={o.id} value={o.id}>{o.nombre} ({o.razonSocial.nombre})</option>)}</select><span className="mt-1 flex items-center gap-2 text-sm"><input type="checkbox" name="equivL2" value="1" /> Se paga por L2</span></label>
             <label className="block"><span className="etiqueta">Sueldo fijo mensual (si es sueldo fijo)</span><input name="sueldoFijo" inputMode="decimal" className="input" /></label>
             <label className="block"><span className="etiqueta">Centro de costo</span><select name="centroCosto" className="input" defaultValue=""><option value="">— Sin centro —</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
             <label className="block"><span className="etiqueta">CBU (opcional)</span><input name="cbu" inputMode="numeric" placeholder="22 dígitos" className="input" /></label>
-            <label className="block"><span className="etiqueta">Sector</span><select name="sectorId" className="input" defaultValue=""><option value="">— Sin sector —</option>{sectores.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="cobraPlus" value="1" /> Cobra el Plus del mes</label>
             <div className="flex items-end lg:col-start-4"><button className="btn-primario w-full">Crear</button></div>
           </form>
@@ -77,22 +77,20 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
         <button className="btn-secundario">Ver</button>
       </form>
       {!emps.length ? <Vacio>No hay empleados. Se cargan al importar el resumen del contador.</Vacio> : (
-        <form action={asignarSectorAccion} className="tarjeta overflow-x-auto">
+        <form action={asignarConvenioAccion} className="tarjeta overflow-x-auto">
           <input type="hidden" name="volver" value={volver} />
           {puede && (
             <div className="flex flex-wrap items-end gap-2 border-b border-gray-100 p-3 text-sm">
-              <span className="pb-2 text-gray-600">A los tildados, sector:</span>
-              <select name="sectorId" className="input max-w-xs" defaultValue=""><option value="">— Sin sector (no se actualiza) —</option>{sectores.map((c) => <option key={c.id} value={c.id}>{c.nombre}{c.convenioPlus ? ` (${c.convenioPlus.nombre})` : " (no se actualiza)"}</option>)}</select>
-              <label className="flex items-center gap-1 pb-2"><input type="checkbox" name="quitarPropio" value="1" defaultChecked /> quitar el convenio propio que tengan</label>
+              <span className="pb-2 text-gray-600">A los tildados, convenio del Plus:</span>
+              <select name="convenioPlusId" className="input max-w-xs" defaultValue=""><option value="">— Sin convenio —</option>{convenios.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
               <button className="btn-secundario">Asignar</button>
               <span className="pb-2 pl-3 text-gray-600">Centro de costo:</span>
               <select name="centroCosto" className="input max-w-xs" defaultValue=""><option value="">— Sin centro —</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select>
               <button className="btn-secundario" formAction={asignarCentroAccion}>Asignar centro</button>
-              {!sectores.length && <span className="pb-2 text-xs text-amber-700">Primero creá los sectores en «Convenios del Plus» (o subí la planilla con la columna Sector).</span>}
             </div>
           )}
           <table className="tabla text-sm">
-            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Sector · se actualiza con</th><th>Centro de costo</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
+            <thead><tr>{puede && <th />}<th>Empresa</th><th>Legajo</th><th>Nombre</th><th>CUIL</th><th>Ingreso</th><th>Gremio / cat.</th><th>Área</th><th>Convenio del Plus</th><th>Centro de costo</th><th>CBU</th><th className="text-right">Plus base</th><th /></tr></thead>
             <tbody>{emps.map((e) => (
               <tr key={e.id} className={e.activo ? "" : "text-gray-400"}>
                 {puede && <td><input type="checkbox" name="emp" value={e.id} aria-label={`Elegir a ${e.nombre}`} /></td>}
@@ -100,8 +98,8 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
                 <td><Link className="text-marca-700 hover:underline" href={`/sueldos/empleados/${e.id}`}>{e.nombre}</Link></td>
                 <td className="whitespace-nowrap">{formatearCuit(e.cuil)}</td><td className="whitespace-nowrap">{e.fechaIngreso ? fecha(e.fechaIngreso) : "—"}</td>
                 <td>{nombreGremio(e.gremio)}{e.categoria ? ` · ${e.categoria}` : ""}</td>
-                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.soloPlus ? <span className="block text-xs text-gray-500">Solo Plus (L2)</span> : e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
-                <td>{e.sector?.nombre ?? <span className="text-gray-400">Sin sector</span>}<span className="block text-xs text-gray-500">{e.esChofer || !e.cobraPlus ? "no cobra Plus" : e.convenioPlus ? `${e.convenioPlus.nombre} (propio)` : e.sector?.convenioPlus?.nombre ?? "no se actualiza"}</span></td>
+                <td>{e.esChofer ? <Insignia>Chofer · solo banco</Insignia> : AREAS_SUELDO[e.area] ?? e.area}{e.equivalenteAId ? <span className="block text-xs text-gray-500">Equivalente{e.soloPlus ? " por L2" : ""}</span> : e.soloPlus ? <span className="block text-xs text-gray-500">Solo Plus (L2)</span> : e.sueldoFijo && <span className="block text-xs text-gray-500">Fijo {pesos(e.sueldoFijo)}{e.cobraPlus ? "" : " · sin Plus"}</span>}</td>
+                <td>{e.esChofer || !e.cobraPlus ? <span className="text-gray-400">no cobra Plus</span> : e.convenioPlus?.nombre ?? <span className="text-amber-700">Sin convenio</span>}</td>
                 <td className="text-xs">{e.centroCosto ? nombreCentro.get(e.centroCosto) ?? e.centroCosto : "—"}</td>
                 <td className="text-xs">{e.cbu ?? "—"}</td>
                 <td className="whitespace-nowrap text-right text-xs">{e.plusBase !== null && e.plusBasePeriodo ? `${pesos(e.plusBase)} (${etiquetaPeriodo(e.plusBasePeriodo)})` : ""}</td>

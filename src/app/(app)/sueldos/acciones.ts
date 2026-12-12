@@ -9,7 +9,7 @@ import { cargarPlusCbu } from "@/lib/sueldos/plusCbu";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, asignarSector, cargarAjustePlus, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -113,7 +113,7 @@ export async function guardarPorcentajesAccion(f: FormData) {
 
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
   refrescar();
   ir(r.ok ? "/sueldos/empleados" : `/sueldos/empleados/${id}`, r, "Empleado guardado");
 }
@@ -161,13 +161,13 @@ export async function cargarPlusCbuAccion(f: FormData) {
   }
   const r = await cargarPlusCbu(matriz, mes, u.id);
   refrescar();
-  ir(volver, r, r.ok ? `Cargados: ${r.plus} Plus de ${etiquetaPeriodo(mes)}, ${r.cbu} CBU, ${r.sectores} sectores${r.convenios ? ` y ${r.convenios} convenios del Plus (según el gremio)` : ""}${r.recalculados ? ". Se recalculó el Plus del mes siguiente" : ""}.${r.omitidas.length ? ` Salteados (${r.omitidas.length}): ${r.omitidas.slice(0, 25).join(" · ")}${r.omitidas.length > 25 ? " · …" : ""}` : ""}` : "");
+  ir(volver, r, r.ok ? `Cargados: ${r.plus} Plus de ${etiquetaPeriodo(mes)}, ${r.cbu} CBU y ${r.convenios} convenios del Plus (según el gremio)${r.recalculados ? ". Se recalculó el Plus del mes siguiente" : ""}.${r.omitidas.length ? ` Salteados (${r.omitidas.length}): ${r.omitidas.slice(0, 25).join(" · ")}${r.omitidas.length > 25 ? " · …" : ""}` : ""}` : "");
 }
 
 /** FB-362: alta de un empleado sin recibo (sueldo fijo). */
 export async function crearEmpleadoFijoAccion(f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS", centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1"), equivalenteAId: g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "", centroCosto: g(f, "centroCosto") }, u.id);
   refrescar();
   ir("/sueldos/empleados", r, "Empleado con sueldo fijo creado. Se agrega solo a cada mes que importes de su empresa (en los ya importados: botón «Actualizar sueldos fijos» del mes).");
 }
@@ -204,4 +204,12 @@ export async function asignarCentroAccion(f: FormData) {
   const r = await asignarCentroCosto(ids, g(f, "centroCosto") || null, u.id);
   refrescar();
   ir(`/sueldos/empleados${g(f, "volver")}`, r, `Centro de costo asignado a ${ids.length} empleado(s)`);
+}
+
+/** FB-380: neto a mano de un empleado sin recibo (sueldo fijo o equivalente) en el mes */
+export async function cargarNetoAccion(lineaId: number, periodoId: number, f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const r = await cargarNetoLinea(lineaId, g(f, "neto"), u.id);
+  refrescar();
+  ir(`/sueldos/${periodoId}`, r, "Neto guardado");
 }

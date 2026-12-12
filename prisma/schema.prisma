@@ -3007,6 +3007,10 @@ model Empleado {
   /// FB-362: sueldo sin recibo: monto fijo mensual (lo decide el directorio / la gerencia); se agrega solo a cada mes importado
   sueldoFijo      Decimal?      @map("sueldo_fijo") @db.Decimal(14, 2)
   /// FB-377: cobra solo el Plus (L2): sin recibo ni sueldo fijo; se agrega solo a cada mes importado de su empresa
+  /// FB-380: cobra lo mismo que otro empleado (su neto de cada mes; se puede cambiar a mano en el mes)
+  equivalenteAId  Int?          @map("equivalente_a_id")
+  equivalenteA    Empleado?     @relation("SueldoEquivalente", fields: [equivalenteAId], references: [id])
+  equivalentes    Empleado[]    @relation("SueldoEquivalente")
   soloPlus        Boolean       @default(false) @map("solo_plus")
   cobraPlus       Boolean       @default(true) @map("cobra_plus")
   observaciones   String?
@@ -3106,6 +3110,7 @@ model SueldoEmpleado {
   /// FB-375: ajuste del Plus de ese mes (se suma al Plus; el mes siguiente parte de Plus + ajuste y vuelve a 0)
   ajustePlus     Decimal       @default(0) @map("ajuste_plus") @db.Decimal(14, 2)
   soloBanco      Boolean       @default(false) @map("solo_banco") // choferes: no se pagan ni suman costo acá
+  netoManual     Boolean       @default(false) @map("neto_manual") // FB-380: neto cargado a mano (sin recibo): no se pisa solo
   sinRecibo      Boolean       @default(false) @map("sin_recibo") // FB-362: sueldo fijo (no viene en los recibos)
   creadoEn       DateTime      @default(now()) @map("creado_en")
   actualizadoEn  DateTime      @updatedAt @map("actualizado_en")

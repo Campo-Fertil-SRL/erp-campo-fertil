@@ -9,7 +9,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { cuitValido, normalizarCuit, parsearNumero } from "../validaciones";
 import { areaPorGremio, esGremioChofer, gremioPorCategoria, periodoValido } from "./tipos";
-import { agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes } from "./sueldos";
+import { actualizarEquivalentes, agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes } from "./sueldos";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
 
@@ -291,6 +291,7 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
         await tx.gastoFlota.deleteMany({ where: { sueldoEmpleadoId: { in: quitar.map((l) => l.id) } } });
         await tx.sueldoEmpleado.deleteMany({ where: { id: { in: quitar.map((l) => l.id) } } });
       }
+      await actualizarEquivalentes(tx, x.periodo); // FB-380
       await calcularPlusLineas(tx, per.id, false);
       const avisosCargas = await generarCargasChoferes(tx, per.id);
       await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", registroId: per.id, despues: { empresa: rs.nombre, periodo: x.periodo, archivo: x.archivo, empleados: x.filas.length, nuevos, actualizados, quitados: quitar.map((l) => l.empleado.nombre), avisosCargas } }, tx);

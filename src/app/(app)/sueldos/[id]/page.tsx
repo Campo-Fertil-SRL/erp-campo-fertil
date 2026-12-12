@@ -9,7 +9,7 @@ import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { actualizarSueldosFijosAccion, anularPagoAccion, cargarAjustePlusAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
+import { actualizarSueldosFijosAccion, anularPagoAccion, cargarAjustePlusAccion, cargarNetoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
@@ -61,7 +61,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
               </a>
             ))}
           </div>
-          <p className="mt-1 text-xs text-gray-500">Recibo: el neto del recibo menos los adelantos del mes (incluye a los choferes). Plus: el Plus del mes. Se sube en Cresium como «pago en lotes».</p>
+          <p className="mt-1 text-xs text-gray-500">Recibo: el neto del recibo menos los adelantos del mes (incluye a los choferes), motivo «Haberes». Plus: el Plus del mes, motivo «Varios». Se sube en Cresium como «pago en lotes».</p>
           {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
         </div>
       )}
@@ -81,9 +81,10 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
         ajuste={Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}
+        neto={Object.fromEntries(filas.filter((f) => f.l.sinRecibo).map((f) => [f.l.id, cargarNetoAccion.bind(null, f.l.id, id)]))}
         filas={filas.map((f) => ({
-          id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: f.l.sinRecibo ? (f.l.empleado.soloPlus ? "Solo Plus (L2)" : "Sueldo fijo (sin recibo)") : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
-          neto: f.l.neto.toString(), plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
+          id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
+          neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
           plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %` : f.l.soloBanco ? "" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}

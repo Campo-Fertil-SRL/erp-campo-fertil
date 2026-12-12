@@ -32,7 +32,7 @@ describe("FB-359: archivos de Cresium", () => {
   });
   it("plus: el Plus del mes, sin choferes ni Plus en cero", () => {
     const r = armarArchivoBanco(filas, "2026-11", "plus");
-    expect(r.renglones.map((x) => [x[0], x[1]])).toEqual([["0".repeat(22), "105.000,00"], ["3".repeat(22), "20.000,00"]]);
+    expect(r.renglones.map((x) => [x[0], x[1], x[2]])).toEqual([["0".repeat(22), "105.000,00", "Varios"], ["3".repeat(22), "20.000,00", "Varios"]]);
     expect(r.sinCbu).toEqual(["Sin CBU"]);
   });
   it("el Excel tiene las columnas de la plantilla y el CBU como texto", async () => {
