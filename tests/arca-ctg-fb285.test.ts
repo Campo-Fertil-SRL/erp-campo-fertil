@@ -5,7 +5,7 @@ import path from "node:path";
 import { prisma } from "@/lib/db";
 import { limpiar } from "./helpers";
 import { archivos, cuitValido, estadoCertificado, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
-import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
+import { transporte, enviarSoapHttps, respuestaSoap, resumenRespuesta } from "@/lib/arca/soap";
 import { leerXml, texto } from "@/lib/arca/xml";
 import { traerCartaPorte } from "@/lib/arca/cartaPorte";
 import { obtenerTicket } from "@/lib/arca/wsaa";
@@ -127,6 +127,12 @@ describe("FB-285: conexión con ARCA para traer la carta de porte por CTG", () =
     expect(await traerCartaPorte("123", "egreso")).toMatchObject({ ok: false, error: expect.stringMatching(/completo/) });
     respuestaCpe = `<r><respuesta><errores><error><codigo>2005</codigo><descripcion>No existe la carta de porte o no tiene permisos</descripcion></error></errores></respuesta></r>`;
     expect(await traerCartaPorte("10100099999", "egreso")).toMatchObject({ ok: false, error: expect.stringMatching(/No existe.*2005/) });
+  });
+
+  it("FB-398: una respuesta que no es SOAP dice qué devolvió ARCA", () => {
+    expect(() => respuestaSoap("<html><head><title>Servicio no disponible</title></head><body><h1>Error 503</h1><p>Intente más tarde</p></body></html>")).toThrow(/respuesta inesperada: Servicio no disponible.*Error 503 Intente más tarde/);
+    expect(() => respuestaSoap("")).toThrow(/respuesta inesperada: \(vacía\)/);
+    expect(resumenRespuesta("x".repeat(500)).length).toBe(200);
   });
 
   it("no guarda el certificado ni la clave dentro del repositorio", () => {
