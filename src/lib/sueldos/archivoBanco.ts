@@ -21,8 +21,9 @@ type Fila = { l: Linea; adelantos: Decimal };
 
 /** Importe de cada empleado según el archivo: recibo = neto − adelantos (choferes incluidos); plus = Plus (sin choferes). */
 export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
-  if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0); // FB-375: con el ajuste
-  return Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos));
+  // FB-383: en pesos enteros (sin centavos)
+  if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0).toDecimalPlaces(0, Decimal.ROUND_HALF_UP); // FB-375: con el ajuste
+  return Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 }
 
 /** Renglones del archivo y los empleados que quedan afuera por no tener CBU en su ficha. */

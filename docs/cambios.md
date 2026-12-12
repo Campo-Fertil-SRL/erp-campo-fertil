@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios» (2026-12-12)
+## v0.83.7 — Sueldo equivalente a otro empleado; neto a mano; sin sectores; archivo del Plus como «Varios»; sueldos sin centavos (2026-12-12)
+- **Sueldos sin centavos** (FB-383): el Plus de cada mes, lo que hay que pagar a cada empleado y los importes de los archivos del banco (Recibo y Plus) se redondean a **pesos enteros** (50 centavos o más, para arriba). También los atajos de «% del saldo» al pagar y «% del neto» en los adelantos.
 - **Sueldo equivalente al de otro empleado** (FB-380): en «Cómo cobra» (ficha y alta de empleado sin recibo) hay una opción nueva, **«Equivalente al sueldo de otro empleado»**: se elige a quién y cada mes toma su **neto** (de cualquiera de las dos empresas; si su recibo se importa después, se actualiza solo). Con **«Se paga por L2»**, ese monto va al **Plus** (L2) en vez del neto: sale en el archivo del Plus y no lleva cargas sociales.
 - **Neto a mano**: en la tabla del mes, el neto de los que no tienen recibo (sueldo fijo o equivalente) se puede cambiar; queda «cargado a mano» y ya no se pisa al importar.
 - **Sin sectores** (FB-381): se sacó el «Sector»: el Plus se actualiza con el **convenio de la ficha** de cada empleado; al subir la planilla, el convenio se asigna según el **gremio** (la columna SECTOR se ignora). En la lista de Empleados se asigna el convenio a varios a la vez. Al actualizar, el que tomaba el convenio de su sector lo pasa a tener en su ficha (no cambia nada).

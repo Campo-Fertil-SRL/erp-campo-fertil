@@ -10,7 +10,8 @@ import { AREAS_SUELDO, etiquetaPeriodo, periodoAnterior, periodoValido } from ".
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** Plus del mes = Plus del mes anterior × (1 + % del convenio del mes), redondeado a centavos. */
-export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) => new Decimal(anterior).mul(new Decimal(1).add(new Decimal(porcentaje).div(100))).toDecimalPlaces(2);
+// FB-383: los sueldos van en pesos enteros (sin centavos)
+export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) => new Decimal(anterior).mul(new Decimal(1).add(new Decimal(porcentaje).div(100))).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 
 /**
  * Calcula el Plus de las líneas de un mes (las que no se cargaron a mano, o todas con `forzar`): toma el Plus del mismo
@@ -82,7 +83,7 @@ export async function detallePeriodo(periodoId: number) {
   const filas = per.lineas.map((l) => {
     const adelantos = adel.filter((a) => a.empleadoId === l.empleadoId).reduce((s, a) => s.add(d(a.importe)), new Decimal(0));
     const pagado = l.pagos.reduce((s, p) => s.add(d(p.importe)), new Decimal(0));
-    const aPagar = l.soloBanco ? new Decimal(0) : d(l.neto).add(plusTotal(l)).sub(adelantos);
+    const aPagar = l.soloBanco ? new Decimal(0) : d(l.neto).add(plusTotal(l)).sub(adelantos).toDecimalPlaces(0, Decimal.ROUND_HALF_UP); // FB-383: sin centavos
     const saldo = aPagar.sub(pagado);
     const estado = l.soloBanco ? "SOLO_BANCO" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
     return { l, adelantos, pagado, aPagar, saldo, estado };
@@ -132,7 +133,7 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       for (const i of items) {
         const l = lineas.find((x) => x.id === i.lineaId)!;
         if (l.soloBanco) throw new Error(`${l.empleado.nombre} es chofer: se paga con su liquidación`);
-        const saldo = d(l.neto).add(plusTotal(l)).sub(await adelantosLinea(tx, l.empleadoId, l.periodoSueldo.periodo)).sub(await pagadoLinea(tx, l.id));
+        const saldo = d(l.neto).add(plusTotal(l)).sub(await adelantosLinea(tx, l.empleadoId, l.periodoSueldo.periodo)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).sub(await pagadoLinea(tx, l.id));
         if (d(i.importe).gt(saldo)) throw new Error(`${l.empleado.nombre}: se paga $ ${d(i.importe).toFixed(2)} y falta pagar $ ${saldo.toFixed(2)}`);
       }
       const total = items.reduce((s, i) => s.add(d(i.importe)), new Decimal(0));
@@ -194,7 +195,7 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
         // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
         const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo } } });
         if (linea) {
-          const saldo = d(linea.neto).add(plusTotal(linea)).sub(await adelantosLinea(tx, emp.id, e.periodo)).sub(await pagadoLinea(tx, linea.id));
+          const saldo = d(linea.neto).add(plusTotal(linea)).sub(await adelantosLinea(tx, emp.id, e.periodo)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).sub(await pagadoLinea(tx, linea.id));
           if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar de ese mes ($ ${saldo.toFixed(2)})`);
         }
         const desc = `Adelanto de sueldo ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);

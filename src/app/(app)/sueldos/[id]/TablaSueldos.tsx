@@ -18,7 +18,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, puedeP
   const poner = (modo: "saldo" | "pct") => {
     const s: Record<number, boolean> = {}, i: Record<number, string> = {};
     const base = elegidos.length ? elegidos : pagables;
-    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" ? f.saldo.replace(".", ",") : String(Math.min(n(f.saldo), Math.round(n(f.saldo) * num(pct)) / 100).toFixed(2)).replace(".", ","); }
+    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" ? f.saldo.replace(".", ",") : String(Math.min(n(f.saldo), Math.round((n(f.saldo) * num(pct)) / 100))); }
     setSel(s); setImp({ ...imp, ...i });
   };
   return (
