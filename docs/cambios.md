@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.3 — Canje de cereal: totales de la cuenta (2026-12-13)
+- **Totales en la cuenta del canje** (FB-399): abajo de la tabla de cada proveedor, la suma de las toneladas entregadas, el subtotal, el IVA, la comisión + IVA, el 10 % y el importe neto (los canjes suman; recibos y cobros restan). Los anulados no cuentan.
+
 ## v0.84.2 — ARCA: dirección nueva de la carta de porte (2026-12-13)
 - **Consulta de CTG en ARCA** (FB-398): ARCA mudó el servicio de carta de porte a **cpea-ws.afip.gob.ar** (la dirección anterior daba «error HTTP 404»). Ya consulta en la dirección nueva. Si ARCA la vuelve a cambiar, se puede indicar con la variable opcional `ARCA_URL_WSCPE` sin esperar una versión.
 

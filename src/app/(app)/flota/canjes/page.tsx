@@ -114,6 +114,27 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                   <td>{!m.anulado && puedeAnular && <form action={anularCanjeAccion.bind(null, m.id, m.proveedorId)}><button className="text-xs text-red-700 underline">Anular</button></form>}</td>
                 </tr>
               ))}</tbody>
+              {/* FB-399: totales (sin los anulados) */}
+              {(() => {
+                const v = movs.filter((m) => !m.anulado), canjes = v.filter((m) => m.tipo === "CANJE");
+                const sum = (xs: typeof v, f: (m: (typeof v)[number]) => number) => xs.reduce((a, m) => a + f(m), 0);
+                const tns = sum(canjes, (m) => N(m.toneladas));
+                const neto = sum(v, (m) => (m.tipo === "CANJE" ? 1 : -1) * N(m.monto));
+                return (
+                  <tfoot className="border-t-2 border-gray-300 font-semibold">
+                    <tr>
+                      <td colSpan={2}>Total ({v.length})</td>
+                      <td className="text-xs">{tns ? `${num(tns)} t entregadas` : ""}</td>
+                      <td className="text-right">{pesos(sum(canjes, (m) => N(m.subtotal)))}</td>
+                      <td className="text-right">{pesos(sum(canjes, (m) => N(m.iva)))}</td>
+                      <td className="text-right">− {pesos(sum(canjes, (m) => N(m.comision) + N(m.comisionIva)))}</td>
+                      <td className="text-right">− {pesos(sum(canjes, (m) => N(m.retencion)))}</td>
+                      <td className="text-right">{neto < 0 ? "− " : "+ "}{pesos(Math.abs(neto))}</td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tfoot>
+                );
+              })()}
             </table>
           )}
           {s && <p className="mt-2 text-sm">Crédito disponible: <b>{pesos(s.disponible.toNumber())}</b> · Cargas sin recibo: <b>{pesos(s.sinRecibo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}
