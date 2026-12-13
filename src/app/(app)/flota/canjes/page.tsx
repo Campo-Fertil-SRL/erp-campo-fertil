@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
+import { CargasRecibo } from "./CargasRecibo";
 import { anularCanjeAccion, canjeAccion, cobroRetencionAccion, reciboAccion } from "./acciones";
 import { CalculoCanje } from "./CalculoCanje";
 
@@ -76,10 +77,8 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                 <label className="block"><span className="etiqueta">N° de recibo</span><input name="comprobante" className="input" /></label>
                 <label className="block"><span className="etiqueta">Monto aplicado</span><input name="monto" inputMode="decimal" className="input" placeholder="Vacío = suma de las cargas tildadas" /></label>
                 <div className="flex items-end"><button className="btn-primario w-full">Registrar recibo</button></div>
-                <div className="max-h-56 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
-                  {!sinRecibo.length ? <p className="text-gray-500">No hay cargas a cuenta del canje sin recibo.</p> : sinRecibo.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 py-0.5"><input type="checkbox" name="carga" value={c.id} /> {fecha(c.fecha)} · {c.comprobante ?? ""} · {num(Math.abs(N(c.litros)))} l · {pesos(Math.abs(N(c.importe)))} · {c.acopio.nombre}</label>
-                  ))}
+                <div className="max-h-96 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
+                  <CargasRecibo cargas={sinRecibo.map((c) => ({ id: c.id, fecha: fecha(c.fecha), remito: (c.comprobante ?? "").replace(/^R /, ""), factura: c.factura, litros: Math.abs(N(c.litros)), importe: Math.abs(N(c.importe)), acopio: c.acopio.nombre }))} />
                 </div>
               </form>
             )}

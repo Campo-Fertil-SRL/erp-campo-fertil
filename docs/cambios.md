@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.84.4 — Combustible: facturas, producto, remito y último precio (2026-12-13)
+- **Facturas del PDF** (FB-401): la columna «Fac. A N°» del resumen del proveedor tiene celdas combinadas; ahora cada número se asigna a todos los remitos de su grupo (antes solo a algunos). Cada carga guarda su **factura** y su **producto**; lo ya importado se completó con lo que había en las observaciones.
+- **Cargas a mano** (FB-402): al registrar una salida se elige **Gasoil común** o **Euro** y se propone el **último precio por litro** cargado de ese producto. También **Otro insumo** (urea, agua destilada…): cantidad y precio por unidad (se propone el último de ese insumo) y queda como gasto del equipo, sin mover litros.
+- **Remito y factura después** (FB-403/404): el remito y la factura se pueden dejar vacíos al cargar. En el acopio, el botón **«Sin factura (N)»** abre una ventana con las cargas sin factura: se completa el remito de las que no lo tienen, se tildan los remitos y se les asigna el N° de factura.
+- **Recibo del canje por factura**: las cargas sin recibo se ven agrupadas por factura; al tildar una factura se eligen todos sus remitos.
+- Al **corregir** una carga ya no se pierden el precio del remito, el remito, la factura ni la marca de canje.
+
 ## v0.84.3 — Canje de cereal: totales de la cuenta e ingresos estimados por canje (2026-12-13)
 - **Ingresos estimados del canje, uno por canje** (FB-400): al cargar el PDF «A cuenta del canje de cereal», cada canje del proveedor entra al acopio como un ingreso **«Canje N (estimado)»** con la **fecha del canje**, por los litros que compra su crédito al **precio del gasoil común** de los remitos (el más cercano a esa fecha; no el de los premium). Se agregan solo los canjes que todavía no tienen su ingreso. Si el acopio tiene el ingreso estimado de la forma anterior (uno solo), pide borrarlo y volver a importar.
 - **Totales en la cuenta del canje** (FB-399): abajo de la tabla de cada proveedor, la suma de las toneladas entregadas, el subtotal, el IVA, la comisión + IVA, el 10 % y el importe neto (los canjes suman; recibos y cobros restan). Los anulados no cuentan.

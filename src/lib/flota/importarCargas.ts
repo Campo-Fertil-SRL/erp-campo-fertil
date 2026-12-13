@@ -32,6 +32,61 @@ export function leerRenglonesCargas(texto: string) {
   return filas;
 }
 
+/**
+ * FB-401: en el PDF, la columna «Fac. A N°» tiene celdas combinadas: el número aparece una sola vez, centrado en el
+ * grupo de renglones que factura. Con la posición de cada texto en la página se reparte: cada número se queda con los
+ * renglones (siguiendo desde el último asignado) cuyo centro coincide con el del número. Devuelve, en orden, el remito
+ * de cada renglón y su factura.
+ */
+export type ItemPdf = { s: string; x: number; y: number };
+export type FacturaPorPosicion = { remito: string; factura: string | null };
+export function facturasPorPosicion(paginas: ItemPdf[][]): FacturaPorPosicion[] {
+  const res: FacturaPorPosicion[] = [];
+  let colX: number | null = null; // la columna «Fac. A N°» (el título está solo en la primera página)
+  for (const items of paginas) {
+    const cab0 = items.find((i) => /^fac/i.test(i.s.trim()));
+    if (cab0) colX = cab0.x;
+    const cab = colX === null ? null : { x: colX };
+    const fechas = items.filter((i) => /^\d{2}\/\d{2}\/\d{4}$/.test(i.s.trim())).sort((a, b) => b.y - a.y);
+    const filas = fechas.map((d) => {
+      const enLinea = items.filter((i) => Math.abs(i.y - d.y) < 2).sort((a, b) => a.x - b.x);
+      const remito = enLinea.map((i) => i.s).join(" ").match(/\d{4}-\d{8}/)?.[0] ?? "";
+      const sinFacturar = /sin facturar/i.test(enLinea.map((i) => i.s).join(" "));
+      return { y: d.y, remito, sinFacturar, factura: null as string | null };
+    });
+    const nums = cab ? items.filter((i) => /^\d{2}-\d{4}$/.test(i.s.trim()) && Math.abs(i.x - cab.x) < 40).sort((a, b) => b.y - a.y) : [];
+    const alto = filas.length > 1 ? (filas[0].y - filas[filas.length - 1].y) / (filas.length - 1) : 12;
+    let ini = 0;
+    for (const n of nums) {
+      while (ini < filas.length && filas[ini].sinFacturar) ini++;
+      if (ini >= filas.length) break;
+      // El último renglón del grupo: el que deja el centro del grupo más cerca del número
+      let fin = ini, mejor = Infinity;
+      for (let k = ini; k < filas.length && !filas[k].sinFacturar; k++) {
+        const dif = Math.abs((filas[ini].y + filas[k].y) / 2 - n.y);
+        if (dif < mejor) { mejor = dif; fin = k; }
+        if ((filas[ini].y + filas[k].y) / 2 < n.y - alto) break;
+      }
+      if (mejor > alto) continue; // no cae en un grupo: se ignora
+      for (let k = ini; k <= fin; k++) filas[k].factura = n.s.trim();
+      ini = fin + 1;
+    }
+    res.push(...filas.map((f) => ({ remito: f.remito, factura: f.factura })));
+  }
+  return res;
+}
+/** Completa la factura de cada renglón leído del texto con la de su posición (el n-ésimo con el mismo remito). */
+export function completarFacturas<T extends { remito: string; factura: string }>(filas: T[], facturas?: FacturaPorPosicion[]): T[] {
+  if (!facturas?.length) return filas;
+  const usados = new Map<string, number>();
+  return filas.map((f) => {
+    const n = usados.get(f.remito) ?? 0;
+    usados.set(f.remito, n + 1);
+    const x = facturas.filter((p) => p.remito === f.remito)[n];
+    return f.factura || !x?.factura ? f : { ...f, factura: x.factura };
+  });
+}
+
 /** Dominio escrito en la observación (AA 123 BC o ABC 123, con o sin espacios / guiones). */
 export function dominioDe(obs: string): string | null {
   const t = ` ${obs.toUpperCase().replace(/[.,()]/g, " ")} `;
@@ -39,8 +94,8 @@ export function dominioDe(obs: string): string | null {
   return m ? m.slice(1).filter(Boolean).join("") : null;
 }
 
-export async function prepararImportacionCargas(acopioId: number, texto: string): Promise<{ filas: FilaCarga[] } | { error: string }> {
-  const crudas = leerRenglonesCargas(texto);
+export async function prepararImportacionCargas(acopioId: number, texto: string, facturas?: FacturaPorPosicion[]): Promise<{ filas: FilaCarga[] } | { error: string }> {
+  const crudas = completarFacturas(leerRenglonesCargas(texto), facturas);
   if (!crudas.length) return { error: "No se encontraron cargas en el archivo (¿es el resumen de cargas del proveedor?)" };
   const [equipos, acopios, ya] = await Promise.all([
     prisma.equipo.findMany({ where: { activo: true }, select: { id: true, patente: true, interno: true } }),
@@ -132,7 +187,7 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
       hechas++;
       continue;
     }
-    const r = await salidaAcopio(acopioId, { fecha: f.fecha, litros: f.cantidad, destino: f.destino, equipoId: f.equipoId, cisternaId: f.cisternaId, destinoTexto: f.destino === "OTRO" ? f.texto : undefined, precioLitro: f.precioLitro.replace(".", ","), proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", comprobante: marca, observaciones: `${f.producto}${f.factura ? ` · fac. ${f.factura}` : ""} · ${f.obs}`.slice(0, 300) }, usuarioId);
+    const r = await salidaAcopio(acopioId, { fecha: f.fecha, litros: f.cantidad, destino: f.destino, equipoId: f.equipoId, cisternaId: f.cisternaId, destinoTexto: f.destino === "OTRO" ? f.texto : undefined, precioLitro: f.precioLitro.replace(".", ","), proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", comprobante: marca, producto: f.producto, factura: f.factura || undefined, observaciones: `${f.producto} · ${f.obs}`.slice(0, 300) }, usuarioId);
     if (r.ok) hechas++; else errores.push(`Renglón ${f.n} (${f.fecha.split("-").reverse().join("/")} ${f.obs}): ${r.error}`);
   }
   return { ok: true as const, hechas, errores };

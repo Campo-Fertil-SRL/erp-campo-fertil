@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { asignarFactura, completarRemito, crearAcopio, ingresoAcopio, insumoAcopio, salidaAcopio, ultimosPreciosAcopio, ultimosPreciosInsumos } from "@/lib/flota/acopio";
+import { completarFacturas, facturasPorPosicion, type ItemPdf } from "@/lib/flota/importarCargas";
+import { adminId, limpiar } from "./helpers";
+
+describe("FB-401: facturas de las celdas combinadas del PDF", () => {
+  it("cada número se queda con el grupo de renglones centrado en él; en las páginas siguientes sigue la columna", () => {
+    const fila = (y: number, rem: string, extra: ItemPdf[] = []): ItemPdf[] => [{ s: "18/11/2026", x: 28, y }, { s: `R 0065-${rem}`, x: 70, y }, ...extra];
+    const p1: ItemPdf[] = [{ s: "Fac. A N°", x: 364, y: 745 },
+      ...fila(732, "00000001"), ...fila(720, "00000002"), ...fila(708, "00000003"), { s: "61-2862", x: 372, y: 720 }, // grupo de 3, centrado en el 2°
+      ...fila(696, "00000004", [{ s: "61-2863", x: 372, y: 696 }]), // una sola fila
+      ...fila(684, "00000005"), ...fila(672, "00000006"), { s: "61-2862", x: 372, y: 678 }, // grupo de 2: el número queda entre las dos
+      ...fila(660, "00000007", [{ s: "Sin Facturar", x: 300, y: 660 }])];
+    const p2: ItemPdf[] = [...fila(700, "00000008"), { s: "61-2900", x: 372, y: 700 }];
+    const r = facturasPorPosicion([p1, p2]);
+    expect(r.map((x) => [x.remito.slice(-1), x.factura])).toEqual([["1", "61-2862"], ["2", "61-2862"], ["3", "61-2862"], ["4", "61-2863"], ["5", "61-2862"], ["6", "61-2862"], ["7", null], ["8", "61-2900"]]);
+    // Se completa la del texto (el mismo remito dos veces: en orden)
+    const filas = completarFacturas([{ remito: "0065-00000001", factura: "" }, { remito: "0065-00000004", factura: "61-9999" }], r);
+    expect(filas.map((f) => f.factura)).toEqual(["61-2862", "61-9999"]);
+  });
+});
+
+describe("FB-402/403/404: producto, último precio, remito y factura de las cargas", () => {
+  let actor = 0;
+  beforeEach(async () => { await limpiar(); actor = await adminId(); });
+  it("carga con producto y precio; último precio por producto; remito después; factura a varias", async () => {
+    const r = await crearAcopio({ nombre: "LEVEAL" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000" }, actor);
+    const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    const eq = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "C1", patente: "AB123CD", estadoId: disp.id } });
+    expect(await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "100", destino: "EQUIPO", equipoId: String(eq.id), producto: "GAS OIL", precioLitro: "2404,6" }, actor)).toMatchObject({ ok: true });
+    expect(await salidaAcopio(r.id, { fecha: "2026-12-03", litros: "50", destino: "EQUIPO", equipoId: String(eq.id), producto: "EURO", precioLitro: "2712", comprobante: "0065-00022176" }, actor)).toMatchObject({ ok: true });
+    expect(await ultimosPreciosAcopio(r.id)).toEqual({ "GAS OIL": 2404.6, EURO: 2712 });
+    const [s1, s2] = await prisma.movimientoAcopio.findMany({ where: { tipo: "SALIDA" }, orderBy: { id: "asc" } });
+    expect([s1.producto, s1.comprobante, s2.comprobante, Number(s1.importe)]).toEqual(["GAS OIL", null, "R 0065-00022176", -240460]);
+    // El remito se completa después
+    expect(await completarRemito(s1.id, "0065-00022168", actor)).toMatchObject({ ok: true });
+    // La factura a las dos juntas
+    expect(await asignarFactura([s1.id, s2.id], " 61-2934 ", actor)).toEqual({ asignadas: 2, errores: [] });
+    const ms = await prisma.movimientoAcopio.findMany({ where: { tipo: "SALIDA" }, orderBy: { id: "asc" } });
+    expect(ms.map((m) => [m.comprobante, m.factura])).toEqual([["R 0065-00022168", "61-2934"], ["R 0065-00022176", "61-2934"]]);
+    // Otro insumo: gasto del equipo con su precio; el último queda para la próxima
+    expect(await insumoAcopio(r.id, { fecha: "2026-12-04", insumo: "urea opti-blue", cantidad: "2", precioUnitario: "45.200", equipoId: String(eq.id), comprobante: "0065-1" }, actor)).toEqual({ ok: true });
+    const g = await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } });
+    expect([g.descripcion, Number(g.importe), g.numeroFactura]).toEqual(["UREA OPTI-BLUE × 2", 90400, "R 0065-1"]);
+    expect(await ultimosPreciosInsumos()).toEqual({ "UREA OPTI-BLUE": 45200 });
+    expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: r.id } })).litros)).toBe(850); // el insumo no mueve litros
+  });
+});
