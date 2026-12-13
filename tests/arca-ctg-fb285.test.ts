@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/db";
 import { limpiar } from "./helpers";
-import { archivos, cuitValido, estadoCertificado, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
+import { URLS, archivos, cuitValido, estadoCertificado, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
 import { transporte, enviarSoapHttps, respuestaSoap, resumenRespuesta } from "@/lib/arca/soap";
 import { leerXml, texto } from "@/lib/arca/xml";
 import { traerCartaPorte } from "@/lib/arca/cartaPorte";
@@ -133,6 +133,8 @@ describe("FB-285: conexión con ARCA para traer la carta de porte por CTG", () =
     expect(() => respuestaSoap("<html><head><title>Servicio no disponible</title></head><body><h1>Error 503</h1><p>Intente más tarde</p></body></html>")).toThrow(/respuesta inesperada: Servicio no disponible.*Error 503 Intente más tarde/);
     expect(() => respuestaSoap("")).toThrow(/respuesta inesperada: \(vacía\)/);
     expect(resumenRespuesta("x".repeat(500)).length).toBe(200);
+    // La carta de porte está en cpea-ws (la dirección vieja de serviciosjava da 404)
+    expect([URLS.produccion.wscpe, URLS.homologacion.wscpe]).toEqual(["https://cpea-ws.afip.gob.ar/wscpe/services/soap", "https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap"]);
   });
 
   it("no guarda el certificado ni la clave dentro del repositorio", () => {

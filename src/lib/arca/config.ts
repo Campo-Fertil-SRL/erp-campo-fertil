@@ -7,10 +7,12 @@ import path from "node:path";
 
 export type Ambiente = "produccion" | "homologacion";
 export const ambienteArca = (): Ambiente => (process.env.ARCA_AMBIENTE === "homologacion" ? "homologacion" : "produccion");
+// FB-398: la carta de porte se mudó a cpea-ws (manual WSCPE 2026): la dirección vieja (serviciosjava) da 404. El
+// namespace de los mensajes sigue siendo el de serviciosjava. ARCA_URL_WSCPE permite cambiarla sin una versión nueva.
 export const URLS = {
-  produccion: { wsaa: "https://wsaa.afip.gov.ar/ws/services/LoginCms", wscpe: "https://serviciosjava.afip.gob.ar/wscpe/services/soap" },
-  homologacion: { wsaa: "https://wsaahomo.afip.gov.ar/ws/services/LoginCms", wscpe: "https://fwshomo.afip.gov.ar/wscpe/services/soap" },
-} as const;
+  produccion: { wsaa: "https://wsaa.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws.afip.gob.ar/wscpe/services/soap" },
+  homologacion: { wsaa: "https://wsaahomo.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap" },
+};
 
 export const soloDigitos = (cuit: string | null | undefined) => (cuit ?? "").replace(/\D/g, "");
 export function cuitValido(cuit: string) {
