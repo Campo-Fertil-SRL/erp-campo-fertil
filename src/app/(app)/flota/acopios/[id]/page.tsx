@@ -60,7 +60,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   // FB-402/404: últimos precios para la carga y las cargas que todavía no tienen factura
   const [precios, insumos, sinFactura, saldos] = await Promise.all([
     ultimosPreciosAcopio(a.id), ultimosPreciosInsumos(),
-    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: { in: ["SALIDA", "INSUMO"] }, anulado: false, factura: null }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: { in: ["SALIDA", "INSUMO"] }, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
     saldosPorFecha(a.id), // FB-408
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
@@ -89,7 +89,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
             <h2 className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
             <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={sinFactura.map((m) => {
               const e = eqSF.find((x) => x.id === m.equipoId);
-              return { id: m.id, fecha: fecha(m.fecha), remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
+              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
             })} />}
             {n > 0 && <Link href={sp.anulados ? `/flota/acopios/${a.id}` : `/flota/acopios/${a.id}?anulados=1`} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
           </div>

@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.8 — Acopio: quitar facturas y filtrar por fechas (2026-12-13)
+- **Ventana «Facturas»** (FB-410, antes «Sin factura»): se eligen las cargas **sin factura, con factura o todas**, con filtro **Desde / Hasta** y búsqueda (remito, dominio o N° de factura). Además de asignar, **«Quitar factura»** desafecta la factura de los remitos tildados (pide confirmación).
+
 ## v0.84.7 — Acopio: los insumos (urea, agua destilada) en los movimientos y en el canje (2026-12-13)
 - **Insumos del proveedor en la cuenta** (FB-409): la urea, el agua destilada y otros insumos que vienen en el PDF (o se cargan a mano con «Otro insumo») quedan como movimiento **«Insumo»** del acopio (no mueven litros) además del gasto del equipo. Llevan remito y factura, aparecen en «Sin factura» y, a cuenta del canje, **descuentan del crédito** y se pueden cubrir con un recibo. Anular o borrar el movimiento anula o borra el gasto del equipo. Al volver a importar el PDF, si el gasto ya estaba de una importación anterior se usa ese (no se duplica).
 
