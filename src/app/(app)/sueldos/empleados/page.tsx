@@ -14,13 +14,16 @@ import { MarcarTodas } from "@/components/MarcarTodas";
 export const metadata = { title: "Empleados" };
 
 /** FB-350: empleados de cada empresa (se crean al importar el resumen del contador). */
-export default async function Empleados({ searchParams }: { searchParams: Promise<{ empresa?: string; q?: string; inactivos?: string; mes?: string; ok?: string; error?: string }> }) {
+export default async function Empleados({ searchParams }: { searchParams: Promise<{ empresa?: string; q?: string; inactivos?: string; area?: string; centro?: string; mes?: string; ok?: string; error?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const sp = await searchParams;
   const empresas = await prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
   const q = sp.q?.trim();
+  // FB-417: filtros por área (o choferes) y por centro de costo («-» = sin centro)
+  const area = sp.area === "CHOFER" || (sp.area && sp.area in AREAS_SUELDO) ? sp.area : "";
+  const centro = sp.centro?.trim() ?? "";
   const emps = await prisma.empleado.findMany({
-    where: { ...(Number(sp.empresa) ? { razonSocialId: Number(sp.empresa) } : {}), ...(sp.inactivos ? {} : { activo: true }), ...(q ? { OR: [{ nombre: { contains: q, mode: "insensitive" } }, { cuil: { contains: q.replace(/\D/g, "") || q } }, { legajo: { contains: q } }] } : {}) },
+    where: { ...(area === "CHOFER" ? { esChofer: true } : area ? { area, esChofer: false } : {}), ...(centro === "-" ? { centroCosto: null } : centro ? { centroCosto: centro } : {}), ...(Number(sp.empresa) ? { razonSocialId: Number(sp.empresa) } : {}), ...(sp.inactivos ? {} : { activo: true }), ...(q ? { OR: [{ nombre: { contains: q, mode: "insensitive" } }, { cuil: { contains: q.replace(/\D/g, "") || q } }, { legajo: { contains: q } }] } : {}) },
     include: { razonSocial: true, convenioPlus: true }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }],
   });
   const convenios = await prisma.convenioPlus.findMany({ where: { activo: true }, orderBy: [{ orden: "asc" }, { nombre: "asc" }] });
@@ -31,7 +34,7 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
   // FB-361: por defecto, el mes anterior al primero importado (su Plus es la base del cálculo con el %)
   const primero = await prisma.periodoSueldo.findFirst({ orderBy: { periodo: "asc" }, select: { periodo: true } });
   const mesPlus = periodoValido(sp.mes) ? sp.mes : primero ? periodoAnterior(primero.periodo) : new Date().toISOString().slice(0, 7);
-  const volver = `?${new URLSearchParams(Object.entries({ empresa: sp.empresa ?? "", q: q ?? "", inactivos: sp.inactivos ?? "" }).filter(([, v]) => v)).toString()}`;
+  const volver = `?${new URLSearchParams(Object.entries({ empresa: sp.empresa ?? "", q: q ?? "", inactivos: sp.inactivos ?? "", area, centro }).filter(([, v]) => v)).toString()}`;
   return (
     <>
       <Encabezado titulo="Empleados" subtitulo="Se crean y actualizan al importar el resumen del contador. En la ficha se elige el área (para el costo), si es chofer y su banco / CBU" />
@@ -73,9 +76,12 @@ export default async function Empleados({ searchParams }: { searchParams: Promis
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <label className="block"><span className="etiqueta">Empresa</span><select name="empresa" defaultValue={sp.empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Buscar</span><input name="q" defaultValue={q ?? ""} placeholder="Nombre, CUIL o legajo" className="input" /></label>
+        <label className="block"><span className="etiqueta">Área</span><select name="area" defaultValue={area} className="input"><option value="">Todas</option>{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="CHOFER">Choferes</option></select></label>
+        <label className="block"><span className="etiqueta">Centro de costo</span><select name="centro" defaultValue={centro} className="input"><option value="">Todos</option><option value="-">— Sin centro —</option>{centros.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
         <label className="flex items-center gap-1 pb-2 text-sm"><input type="checkbox" name="inactivos" value="1" defaultChecked={!!sp.inactivos} /> Ver inactivos</label>
         <input type="hidden" name="mes" value={mesPlus} />
         <button className="btn-secundario">Ver</button>
+        {(area || centro) && <span className="pb-2 text-sm text-gray-600">{emps.length} empleado(s)</span>}
       </form>
       {!emps.length ? <Vacio>No hay empleados. Se cargan al importar el resumen del contador.</Vacio> : (
         <form action={asignarConvenioAccion} className="tarjeta overflow-x-auto">

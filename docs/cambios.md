@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.85.4 — Sueldos: filtros de área y centro de costo (2026-12-13)
+- **Empleados** (FB-417): junto a Empresa y Buscar, filtros **Área** (Campo, Planta / acopio, Transporte, Taller, Administración, Otro o Choferes) y **Centro de costo** (o «Sin centro»), con la cantidad de empleados que quedan. Al asignar convenio o centro a los tildados, el filtro se mantiene.
+
 ## v0.85.3 — Acopio: saldo en plata y más columnas (2026-12-13)
 - **Saldo en plata** (FB-416): el saldo del acopio se lleva en **pesos** (así el euro u otros productos no lo desvían). Arriba se ve **«Saldo $ … · equivale a … l de gasoil común»**, al precio de la última carga de gasoil común; en la tabla, la columna **«Saldo $»** por fecha.
 - **Columnas nuevas** en los movimientos: **Producto**, **N° remito**, **N° factura** y **Observaciones** (cada dato en su columna).
