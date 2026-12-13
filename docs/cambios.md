@@ -1,5 +1,18 @@
 # Registro de cambios
 
+## v0.84.9 — Canje: recibos por factura con monto; selección que se mantiene (2026-12-13)
+- **Recibo con monto por factura** (FB-412): al registrar un recibo del canje se ven las **facturas con saldo** (total, ya aplicado y lo que falta); se tilda cada factura y se pone **cuánto se le aplica** (se propone lo que falta). Una factura se puede pagar **en partes** en varios recibos; cuando se completa, sus remitos quedan cubiertos. En la cuenta del canje, cada recibo muestra a qué facturas y cuánto aplicó. Las cargas que todavía no tienen factura se pueden seguir tildando enteras.
+- **Ventana de facturas** (FB-411): lo tildado **se mantiene** al cambiar las fechas, la búsqueda o «Mostrar» (así se arma una factura con remitos de varias fechas); opción **«Solo las tildadas»** y aviso de cuántas quedan fuera del filtro.
+
+## v0.84.8 — Acopio: quitar facturas y filtrar por fechas (2026-12-13)
+- **Ventana «Facturas»** (FB-410, antes «Sin factura»): se eligen las cargas **sin factura, con factura o todas**, con filtro **Desde / Hasta** y búsqueda (remito, dominio o N° de factura). Además de asignar, **«Quitar factura»** desafecta la factura de los remitos tildados (pide confirmación).
+
+## v0.84.7 — Acopio: los insumos (urea, agua destilada) en los movimientos y en el canje (2026-12-13)
+- **Insumos del proveedor en la cuenta** (FB-409): la urea, el agua destilada y otros insumos que vienen en el PDF (o se cargan a mano con «Otro insumo») quedan como movimiento **«Insumo»** del acopio (no mueven litros) además del gasto del equipo. Llevan remito y factura, aparecen en «Sin factura» y, a cuenta del canje, **descuentan del crédito** y se pueden cubrir con un recibo. Anular o borrar el movimiento anula o borra el gasto del equipo. Al volver a importar el PDF, si el gasto ya estaba de una importación anterior se usa ese (no se duplica).
+
+## v0.84.6 — Acopio: saldo en orden de fecha (2026-12-13)
+- **Saldo de litros** (FB-408): la columna «Saldo l» de los movimientos del acopio se calcula en **orden de fecha** (sin los anulados). Antes mostraba el saldo del momento en que se cargó cada movimiento, y al importar el PDF (los canjes entran primero) no cerraba. Si en alguna fecha queda negativo (se cargó más de lo que había ingresado hasta ese día), se ve en rojo.
+
 ## v0.84.5 — Liquidación con kg por CTG y servicios por kg; egresos valorizados en Producción (2026-12-13)
 - **Todas las CTG al liquidar** (FB-405): además de las del comprador del contrato, se ven las que **no tienen comprador cargado**. Las CTG que estaban aplicadas a un contrato **sin liquidar** (de antes de la versión 0.84.0) también figuran como pendientes («Aplicada sin liquidar a …»): al liquidarlas, esa aplicación vieja se reemplaza.
 - **Kg de cada CTG**: columnas **Kg origen**, **Kg descarga** y **Kg aplicados**, y la suma de lo elegido.

@@ -49,7 +49,7 @@ export async function registrarCanje(x: { fecha?: string; proveedorId?: string; 
 }
 
 /** Recibo del proveedor: cubre cargas a cuenta del canje (facturas) y descuenta del crédito. Sin monto: la suma de las cargas. */
-export async function registrarReciboCanje(x: { fecha?: string; proveedorId?: string; monto?: string; cargaIds?: number[]; comprobante?: string; observaciones?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function registrarReciboCanje(x: { fecha?: string; proveedorId?: string; monto?: string; cargaIds?: number[]; facturas?: { factura: string; monto: string }[]; comprobante?: string; observaciones?: string }, usuarioId: number): Promise<R<{ id: number }>> {
   const fecha = fechaDe(x.fecha);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   const proveedorId = await proveedorValido(x.proveedorId);
@@ -61,13 +61,27 @@ export async function registrarReciboCanje(x: { fecha?: string; proveedorId?: st
     if (c.canjeReciboId) return { ok: false, error: "Hay cargas que ya tienen recibo" };
   }
   if (cargas.length !== ids.length) return { ok: false, error: "Hay cargas que no existen" };
-  const suma = cargas.reduce((t, c) => t.add(new Decimal(c.importe.toString()).abs()), new Decimal(0));
+  // FB-412: lo que aplica a cada factura (como mucho, lo que le falta pagar)
+  const pendientes = new Map((await facturasCanje(proveedorId)).map((f) => [f.factura, f]));
+  const facs: { factura: string; monto: Decimal; completa: boolean }[] = [];
+  for (const q of x.facturas ?? []) {
+    const f = pendientes.get(q.factura.trim().toUpperCase());
+    const m = num(q.monto);
+    if (!m || m.lte(0)) continue;
+    if (!f) return { ok: false, error: `La factura ${q.factura} no tiene saldo a pagar` };
+    if (m.decimalPlaces() > 2 || m.gt(f.saldo.add(0.01))) return { ok: false, error: `A la factura ${f.factura} le faltan ${f.saldo.toFixed(2)}: no se le puede aplicar ${m.toFixed(2)}` };
+    facs.push({ factura: f.factura, monto: m, completa: f.saldo.sub(m).lte(0.01) });
+  }
+  const suma = cargas.reduce((t, c) => t.add(new Decimal(c.importe.toString()).abs()), new Decimal(0)).add(facs.reduce((t, f) => t.add(f.monto), new Decimal(0)));
   const monto = x.monto?.trim() ? num(x.monto) : suma;
   if (!monto || monto.lte(0) || monto.decimalPlaces() > 2) return { ok: false, error: "Monto del recibo inválido (o elegí las cargas que cubre)" };
   const reg = await prisma.$transaction(async (tx) => {
     const reg = await tx.canjeCereal.create({ data: { fecha, tipo: "RECIBO", proveedorId, monto: monto.toString(), comprobante: x.comprobante?.trim().slice(0, 40) || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, usuarioId } });
     if (ids.length) await tx.movimientoAcopio.updateMany({ where: { id: { in: ids } }, data: { canjeReciboId: reg.id } });
-    await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `canje-${reg.id}`, despues: { ...reg, cargas: ids } }, tx);
+    if (facs.length) await tx.aplicacionReciboCanje.createMany({ data: facs.map((f) => ({ reciboId: reg.id, proveedorId, factura: f.factura, monto: f.monto.toString() })) });
+    // Una factura que queda pagada del todo: sus cargas quedan cubiertas por este recibo
+    for (const f of facs.filter((z) => z.completa)) await tx.movimientoAcopio.updateMany({ where: { proveedorId, porCanje: true, anulado: false, factura: f.factura, canjeReciboId: null }, data: { canjeReciboId: reg.id } });
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `canje-${reg.id}`, despues: { ...reg, cargas: ids, facturas: facs.map((f) => ({ factura: f.factura, monto: f.monto.toString() })) } }, tx);
     return reg;
   });
   return { ok: true, id: reg.id };
@@ -108,7 +122,7 @@ export async function anularMovimientoCanje(id: number, usuarioId: number): Prom
 export async function saldosCanje() {
   const [movs, cargas] = await Promise.all([
     prisma.canjeCereal.findMany({ where: { anulado: false }, include: { proveedor: { select: { razonSocial: true } }, cultivo: { select: { nombre: true } } } }),
-    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true } }),
+    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true } }),
   ]);
   const cero = () => new Decimal(0);
   type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal> };
@@ -129,6 +143,11 @@ export async function saldosCanje() {
       x.cargas = x.cargas.add(imp); x.litros = x.litros.add(new Decimal(c.litros.toString()).abs());
       if (!c.canjeReciboId) x.sinRecibo = x.sinRecibo.add(imp);
     }
+    // FB-412: lo pagado en parte de las facturas que todavía no se completaron ya no está «sin recibo»
+    const sinCubrir = await prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, canjeReciboId: null, factura: { not: null } }, select: { proveedorId: true, factura: true }, distinct: ["proveedorId", "factura"] });
+    const abiertas = new Set(sinCubrir.map((c) => `${c.proveedorId}|${c.factura}`));
+    for (const a of await prisma.aplicacionReciboCanje.findMany({ where: { recibo: { anulado: false } }, select: { proveedorId: true, factura: true, monto: true } }))
+      if (abiertas.has(`${a.proveedorId}|${a.factura}`)) { const x = por.get(a.proveedorId); if (x) x.sinRecibo = Decimal.max(0, x.sinRecibo.sub(a.monto.toString())); }
   }
   return [...por.values()].map((x) => ({ ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente: x.retencion.sub(x.cobrado) })).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
 }
@@ -137,4 +156,28 @@ export async function saldosCanje() {
 export async function creditoCanjeRestante(proveedorId: number) {
   const s = (await saldosCanje()).find((x) => x.proveedorId === proveedorId);
   return { proveedor: s?.proveedor ?? "", restante: s ? Decimal.max(0, s.disponible.sub(s.sinRecibo)) : new Decimal(0) };
+}
+
+/**
+ * FB-412: facturas del proveedor (cargas a cuenta del canje con N° de factura): total, lo aplicado en recibos (los montos
+ * por factura y, de los recibos anteriores que tildaban cargas, el importe de esas cargas) y el saldo que falta pagar.
+ */
+export async function facturasCanje(proveedorId: number) {
+  const [cargas, aps] = await Promise.all([
+    prisma.movimientoAcopio.findMany({ where: { proveedorId, porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, factura: { not: null } }, select: { factura: true, importe: true, litros: true, fecha: true, canjeReciboId: true } }),
+    prisma.aplicacionReciboCanje.findMany({ where: { proveedorId, recibo: { anulado: false } }, select: { factura: true, monto: true, reciboId: true } }),
+  ]);
+  const por = new Map<string, { factura: string; total: Decimal; aplicado: Decimal; litros: Decimal; cargas: number; desde: Date; hasta: Date }>();
+  for (const c of cargas) {
+    const f = c.factura!, imp = new Decimal(c.importe.toString()).abs();
+    const x = por.get(f) ?? { factura: f, total: new Decimal(0), aplicado: new Decimal(0), litros: new Decimal(0), cargas: 0, desde: c.fecha, hasta: c.fecha };
+    x.total = x.total.add(imp); x.litros = x.litros.add(new Decimal(c.litros.toString()).abs()); x.cargas++;
+    if (c.fecha < x.desde) x.desde = c.fecha;
+    if (c.fecha > x.hasta) x.hasta = c.fecha;
+    // Cubierta por un recibo que no aplicó montos a esta factura (recibos de antes, por cargas tildadas)
+    if (c.canjeReciboId && !aps.some((a) => a.reciboId === c.canjeReciboId && a.factura === f)) x.aplicado = x.aplicado.add(imp);
+    por.set(f, x);
+  }
+  for (const a of aps) { const x = por.get(a.factura); if (x) x.aplicado = x.aplicado.add(a.monto.toString()); }
+  return [...por.values()].map((x) => ({ ...x, saldo: Decimal.max(x.total.sub(x.aplicado), 0) })).sort((a, b) => a.desde.getTime() - b.desde.getTime() || a.factura.localeCompare(b.factura));
 }

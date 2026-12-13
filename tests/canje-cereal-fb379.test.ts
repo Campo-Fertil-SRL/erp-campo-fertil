@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { Decimal } from "decimal.js";
-import { anularMovimientoAcopio, crearAcopio, ingresoAcopio } from "@/lib/flota/acopio";
+import { anularMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 import { anularMovimientoCanje, calcularCanje, registrarCanje, registrarCobroRetencion, registrarReciboCanje, saldosCanje } from "@/lib/flota/canjes";
 import { confirmarImportacionCargas, dominioDe, leerRenglonesCargas, prepararImportacionCargas } from "@/lib/flota/importarCargas";
 import { adminId, limpiar } from "./helpers";
@@ -101,10 +101,44 @@ describe("FB-379: canje de cereal", () => {
     ]);
     expect(Number((await prisma.cargaCombustible.findFirstOrThrow({ where: { equipoId: eq.id, activo: true } })).precioLitro)).toBe(2404.6);
     expect((await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } })).importe.toString()).toBe("45200");
+    // FB-409: la urea también queda como movimiento del acopio (sin litros), a cuenta del canje, y descuenta del crédito
+    const ins = await prisma.movimientoAcopio.findFirstOrThrow({ where: { acopioId: a.id, tipo: "INSUMO" } });
+    expect([Number(ins.litros), Number(ins.importe), ins.porCanje, ins.producto, ins.comprobante, ins.gastoFlotaId !== null]).toEqual([0, -45200, true, "UREA OPTI-BLUE 32 X 20 LTS", "R 0065-00021718", true]);
+    const sc = (await saldosCanje()).find((x) => x.proveedorId === prov.id)!;
+    expect(sc.cargas.toNumber()).toBeCloseTo(3060 * 2404.6 + 45200, 2);
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: c.id } })).litros)).toBe(2500);
     // Importar de nuevo: todo aparece como ya cargado
     const p2 = await prepararImportacionCargas(a.id, PDF);
     if ("error" in p2) throw new Error(p2.error);
     expect(p2.filas.every((x) => x.yaCargada && x.destino === "SALTEAR")).toBe(true);
+  });
+});
+
+describe("FB-412: el recibo aplica un monto a cada factura (pagos en partes)", () => {
+  it("parcial, después el resto: la factura queda pagada y sus cargas cubiertas", async () => {
+    await limpiar();
+    const u = await adminId();
+    const { facturasCanje } = await import("@/lib/flota/canjes");
+    const prov = await prisma.proveedor.create({ data: { razonSocial: "Leveal 412" } });
+    const a = await crearAcopio({ nombre: "LEVEAL 412" }, u);
+    if (!a.ok) throw new Error(a.error);
+    await ingresoAcopio(a.id, { fecha: "2026-11-01", litros: "1000", precioLitro: "1000" }, u);
+    for (const l of ["100", "200"]) expect(await salidaAcopio(a.id, { fecha: "2026-11-02", litros: l, destino: "OTRO", precioLitro: "1000", porCanje: "1", proveedorId: String(prov.id), factura: "61-1" }, u)).toMatchObject({ ok: true });
+    let f = await facturasCanje(prov.id);
+    expect(f.map((x) => [x.factura, x.total.toNumber(), x.saldo.toNumber(), x.cargas])).toEqual([["61-1", 300000, 300000, 2]]);
+    expect(await registrarReciboCanje({ fecha: "2026-11-10", proveedorId: String(prov.id), facturas: [{ factura: "61-1", monto: "400.000" }] }, u)).toMatchObject({ ok: false, error: /le faltan/ });
+    expect(await registrarReciboCanje({ fecha: "2026-11-10", proveedorId: String(prov.id), facturas: [{ factura: "61-1", monto: "100.000" }] }, u)).toMatchObject({ ok: true });
+    f = await facturasCanje(prov.id);
+    expect([f[0].aplicado.toNumber(), f[0].saldo.toNumber()]).toEqual([100000, 200000]);
+    expect((await saldosCanje()).find((x) => x.proveedorId === prov.id)!.sinRecibo.toNumber()).toBe(200000);
+    expect(await prisma.movimientoAcopio.count({ where: { factura: "61-1", canjeReciboId: { not: null } } })).toBe(0);
+    const r2 = await registrarReciboCanje({ fecha: "2026-11-20", proveedorId: String(prov.id), facturas: [{ factura: "61-1", monto: "200000" }] }, u);
+    expect(r2).toMatchObject({ ok: true });
+    expect((await facturasCanje(prov.id))[0].saldo.toNumber()).toBe(0);
+    expect(await prisma.movimientoAcopio.count({ where: { factura: "61-1", canjeReciboId: { not: null } } })).toBe(2);
+    expect((await saldosCanje()).find((x) => x.proveedorId === prov.id)!.sinRecibo.toNumber()).toBe(0);
+    // Anular el segundo recibo: vuelve a faltar lo suyo
+    expect(await anularMovimientoCanje(r2.ok ? r2.id : 0, u)).toMatchObject({ ok: true });
+    expect((await facturasCanje(prov.id))[0].saldo.toNumber()).toBe(200000);
   });
 });

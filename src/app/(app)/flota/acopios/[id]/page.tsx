@@ -7,7 +7,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
-import { ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
+import { saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
 import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
@@ -16,7 +16,7 @@ import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
 import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion } from "../acciones";
 
 export const metadata = { title: "Acopio de combustible" };
-const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
+const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"], INSUMO: ["Insumo", "purple"] };
 
 export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
@@ -58,9 +58,10 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
   // FB-402/404: últimos precios para la carga y las cargas que todavía no tienen factura
-  const [precios, insumos, sinFactura] = await Promise.all([
+  const [precios, insumos, sinFactura, saldos] = await Promise.all([
     ultimosPreciosAcopio(a.id), ultimosPreciosInsumos(),
-    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: "SALIDA", anulado: false, factura: null }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: { in: ["SALIDA", "INSUMO"] }, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    saldosPorFecha(a.id), // FB-408
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
   const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
@@ -88,7 +89,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
             <h2 className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
             <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={sinFactura.map((m) => {
               const e = eqSF.find((x) => x.id === m.equipoId);
-              return { id: m.id, fecha: fecha(m.fecha), remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
+              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
             })} />}
             {n > 0 && <Link href={sp.anulados ? `/flota/acopios/${a.id}` : `/flota/acopios/${a.id}?anulados=1`} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
           </div>
@@ -104,10 +105,10 @@ export default async function Acopio({ params, searchParams }: { params: Promise
                   <td>{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>
                   <td>{destinoDe(m)}{m.cargaCombustibleId && <Link href="/flota/combustible" className="ml-1 text-xs text-marca-700 underline">(carga)</Link>}{m.gastoAgricolaId && <span className="ml-1 text-xs text-gray-500">(gasto del campo)</span>}</td>
-                  <td className="text-right">{num(m.litros.toString())}</td>
+                  <td className="text-right">{m.tipo === "INSUMO" ? <span className="text-xs text-gray-500">{m.observaciones?.split(" · ")[0].split(" × ")[1] ?? ""} u.</span> : num(m.litros.toString())}</td>
                   <td className="text-right">{pesos(m.precioLitro.toString())}</td>
                   <td className="text-right">{pesos(m.importe.toString())}</td>
-                  <td className="text-right">{num(m.saldoLitros.toString())}</td>
+                  <td className={`text-right ${saldos.get(m.id)?.lt(0) ? "text-red-700" : ""}`}>{saldos.has(m.id) ? num(saldos.get(m.id)!.toString()) : "—"}</td>
                   <td className="text-xs">{m.tipo !== "AJUSTE" ? [m.comprobante, m.tipo === "SALIDA" && m.comprobante ? m.observaciones : null].filter(Boolean).join(" · ") || m.observaciones || "" : ""}{m.factura && <span className="ml-1 whitespace-nowrap text-gray-600">Fac. {m.factura}</span>}{m.porCanje && <span className="ml-1"><Insignia color={m.canjeReciboId ? "green" : "amber"}>{m.canjeReciboId ? "Canje · con recibo" : "Canje"}</Insignia></span>}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
                   {(puedeAnular || puedeCorregir) && <td className="whitespace-nowrap">
                     {puedeCorregir && corregible(m) && <Link href={`/flota/acopios/${a.id}?corregir=${m.id}`} className="mr-3 text-xs text-marca-700 underline">Corregir</Link>}

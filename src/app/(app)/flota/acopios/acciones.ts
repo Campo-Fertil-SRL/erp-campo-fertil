@@ -122,7 +122,7 @@ export async function asignarFacturaAccion(acopioId: number, ids: number[], fact
   const u = await requerirPermiso("combustible.crear");
   const r = await asignarFactura(ids.filter((i) => Number.isInteger(i)), factura, u.id);
   revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/canjes");
-  return `Factura ${factura.trim().toUpperCase()} asignada a ${r.asignadas} carga(s).${r.errores.length ? ` No se pudo: ${r.errores.join(" · ")}` : ""}`;
+  return `${factura.trim() ? `Factura ${factura.trim().toUpperCase()} asignada a` : "Factura quitada de"} ${r.asignadas} carga(s).${r.errores.length ? ` No se pudo: ${r.errores.join(" · ")}` : ""}`;
 }
 
 /** FB-403: completar el remito de una carga. */

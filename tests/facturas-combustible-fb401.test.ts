@@ -42,11 +42,38 @@ describe("FB-402/403/404: producto, último precio, remito y factura de las carg
     expect(await asignarFactura([s1.id, s2.id], " 61-2934 ", actor)).toEqual({ asignadas: 2, errores: [] });
     const ms = await prisma.movimientoAcopio.findMany({ where: { tipo: "SALIDA" }, orderBy: { id: "asc" } });
     expect(ms.map((m) => [m.comprobante, m.factura])).toEqual([["R 0065-00022168", "61-2934"], ["R 0065-00022176", "61-2934"]]);
+    // FB-410: se puede quitar (desafectar) la factura
+    expect(await asignarFactura([s2.id], "", actor)).toEqual({ asignadas: 1, errores: [] });
+    expect((await prisma.movimientoAcopio.findUniqueOrThrow({ where: { id: s2.id } })).factura).toBeNull();
     // Otro insumo: gasto del equipo con su precio; el último queda para la próxima
     expect(await insumoAcopio(r.id, { fecha: "2026-12-04", insumo: "urea opti-blue", cantidad: "2", precioUnitario: "45.200", equipoId: String(eq.id), comprobante: "0065-1" }, actor)).toEqual({ ok: true });
     const g = await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } });
     expect([g.descripcion, Number(g.importe), g.numeroFactura]).toEqual(["UREA OPTI-BLUE × 2", 90400, "R 0065-1"]);
     expect(await ultimosPreciosInsumos()).toEqual({ "UREA OPTI-BLUE": 45200 });
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: r.id } })).litros)).toBe(850); // el insumo no mueve litros
+    // FB-409: queda como movimiento INSUMO ligado al gasto; anularlo anula el gasto
+    const ins = await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "INSUMO" } });
+    expect([ins.gastoFlotaId, Number(ins.importe), ins.comprobante]).toEqual([g.id, -90400, "R 0065-1"]);
+    const { anularMovimientoAcopio, borrarMovimientosAcopio } = await import("@/lib/flota/acopio");
+    expect(await anularMovimientoAcopio(ins.id, actor)).toMatchObject({ ok: true });
+    expect((await prisma.gastoFlota.findUniqueOrThrow({ where: { id: g.id } })).activo).toBe(false);
+    expect(await borrarMovimientosAcopio([ins.id], actor)).toEqual({ borrados: 1, errores: [] });
+    expect(await prisma.gastoFlota.count({ where: { id: g.id } })).toBe(0);
+  });
+});
+
+describe("FB-408: saldo por fecha", () => {
+  beforeEach(async () => { await limpiar(); });
+  it("sigue el orden de las fechas aunque los movimientos se hayan cargado en otro orden", async () => {
+    const actor = await adminId();
+    const { saldosPorFecha } = await import("@/lib/flota/acopio");
+    const r = await crearAcopio({ nombre: "T" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    await ingresoAcopio(r.id, { fecha: "2026-12-10", litros: "1000", precioLitro: "2000" }, actor); // se carga primero, con fecha posterior
+    await salidaAcopio(r.id, { fecha: "2026-12-01", litros: "300", destino: "OTRO" }, actor);
+    await salidaAcopio(r.id, { fecha: "2026-12-05", litros: "200", destino: "OTRO" }, actor);
+    const ms = await prisma.movimientoAcopio.findMany({ orderBy: { fecha: "asc" } });
+    const s = await saldosPorFecha(r.id);
+    expect(ms.map((m) => Number(s.get(m.id)))).toEqual([-300, -500, 500]);
   });
 });

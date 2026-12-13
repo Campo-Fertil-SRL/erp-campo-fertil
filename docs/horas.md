@@ -535,6 +535,10 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-13 | — | — | 2 h 10 m | Interactivo | Desarrollo | 10 | v0.84.4: FB-401..404 facturas del PDF, producto y último precio, remito y factura de las cargas |
 | 2026-12-13 | — | — | 1 h 40 m | Interactivo | Desarrollo | 10 | v0.84.5: FB-405/406/407 CTG y kg al liquidar, base de kg de los servicios, egresos valorizados en Producción |
 | 2026-12-13 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.84.5 (merge PR #110) |
+| 2026-12-13 | — | — | 0 h 20 m | Interactivo | Soporte | 10 | v0.84.6: FB-408 saldo del acopio en orden de fecha |
+| 2026-12-13 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.84.7: FB-409 insumos en los movimientos del acopio y en el canje |
+| 2026-12-13 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.84.8: FB-410 quitar facturas y filtrar por fechas |
+| 2026-12-13 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.84.9: FB-411 selección persistente; FB-412 recibo con monto por factura |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
