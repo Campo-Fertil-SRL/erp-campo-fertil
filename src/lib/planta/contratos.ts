@@ -585,16 +585,21 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   }
   let tnCtg = new Decimal(0);
   if (ctgs.length) {
-    const asig = await asignarEntregas(c.productoId);
+    // FB-405: lo pendiente de cada CTG es lo que todavía no está liquidado (lo aplicado sin liquidar se reemplaza)
+    const pend = new Map((await ctgPendientesLiquidar(c.productoId)).map((p) => [p.id, p]));
     const egs = await prisma.egresoPlanta.findMany({ where: { id: { in: ctgs.map((q) => q.egresoId) } }, select: { id: true, numero: true, productoId: true, anulado: true, titular: { select: { interno: true } } } });
     for (const q of ctgs) {
       const e = egs.find((z) => z.id === q.egresoId);
       if (!e || e.anulado || !e.titular.interno || e.productoId !== c.productoId) return { ok: false, error: "Una de las CTG elegidas no es un egreso propio de este cereal" };
-      const pend = sumaTn(asig.porEgreso.get(e.id) ?? [], (z) => z.contratoId === null);
-      if (q.tn.gt(pend.add(0.0005))) return { ok: false, error: `El egreso ${e.numero} tiene ${pend.toDecimalPlaces(3).toString()} t pendientes de liquidar` };
+      const p = pend.get(e.id)?.pendiente ?? new Decimal(0);
+      if (q.tn.gt(p.add(0.0005))) return { ok: false, error: `El egreso ${e.numero} tiene ${p.toDecimalPlaces(3).toString()} t pendientes de liquidar` };
       tnCtg = tnCtg.add(q.tn);
     }
-    const saldo = Decimal.max(efectivas(c).sub(sumaTn(asig.porContrato.get(c.id) ?? [], () => true)), 0);
+    // Lo que le queda al contrato: lo pactado menos lo liquidado y lo aplicado sin liquidar de otras CTG
+    const aps = await prisma.aplicacionContrato.findMany({ where: { contratoId: c.id }, select: { egresoId: true, toneladas: true, liquidacionId: true } });
+    const elegidos = new Set(ctgs.map((q) => q.egresoId));
+    const usado = aps.filter((a) => a.liquidacionId !== null || !elegidos.has(a.egresoId)).reduce((t, a) => t.add(d(a.toneladas)), new Decimal(0));
+    const saldo = Decimal.max(efectivas(c).sub(usado), 0);
     if (tnCtg.gt(saldo.add(0.0005))) return { ok: false, error: `Las CTG elegidas suman ${tnCtg.toString()} t y al contrato le quedan ${saldo.toDecimalPlaces(3).toString()} t: aplicá solo una parte de la última` };
     if (!(x.toneladas ?? "").trim()) x = { ...x, toneladas: tnCtg.toString().replace(".", ",") };
   }
@@ -629,6 +634,8 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
       include: { gastos: true },
     });
     // FB-397: las CTG elegidas quedan aplicadas a este contrato por esta liquidación
+    // FB-405: las aplicaciones viejas sin liquidar de esas CTG se reemplazan por esta liquidación
+    if (ctgs.length) await tx.aplicacionContrato.deleteMany({ where: { egresoId: { in: ctgs.map((q) => q.egresoId) }, liquidacionId: null } });
     if (ctgs.length) await tx.aplicacionContrato.createMany({ data: ctgs.map((q) => ({ egresoId: q.egresoId, contratoId, toneladas: q.tn.toString(), usuarioId, liquidacionId: l.id })) });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: contratoId, despues: { liquidacion: l, ctg: ctgs.map((q) => ({ egresoId: q.egresoId, toneladas: q.tn.toString() })) } }, tx);
   });
@@ -854,15 +861,72 @@ export async function desaplicarEgresos(egresoIds: number[], usuarioId: number) 
  * del contrato. Al liquidar se eligen y se aplican a ese contrato (una CTG puede quedar repartida en dos contratos).
  */
 export async function ctgPendientesLiquidar(productoId: number, compradorId?: number | null) {
-  const asig = await asignarEntregas(productoId);
-  const pend = [...asig.porEgreso.values()].flatMap((ps) => ps.filter((p) => p.contratoId === null && p.tn.gt(0)));
-  if (!pend.length) return [];
+  // FB-405: pendiente de liquidar = lo del egreso (aplicados → descargados → netos) menos lo ya LIQUIDADO. Lo aplicado a
+  // un contrato sin liquidación (antes de FB-397) también está pendiente: al liquidarlo, esa aplicación vieja se reemplaza.
   const egs = await prisma.egresoPlanta.findMany({
-    where: { id: { in: pend.map((p) => p.egresoId) } },
-    select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, destino: true, compradorId: true, comprador: { select: { razonSocial: true } }, kgNetos: true, kgDescargados: true, kgAplicados: true },
+    where: { anulado: false, productoId, titular: { interno: true } }, orderBy: [{ fecha: "asc" }, { numero: "asc" }],
+    select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, destino: true, compradorId: true, comprador: { select: { razonSocial: true } }, kgNetos: true, kgDescargados: true, kgAplicados: true,
+      aplicaciones: { select: { toneladas: true, liquidacionId: true, contrato: { select: { numero: true, anulado: true } } } } },
   });
-  return egs.map((e) => ({
-    id: e.id, numero: e.numero, fecha: e.fecha, ctg: e.ctg, cartaPorte: e.cartaPorte, destino: e.destino, comprador: e.comprador?.razonSocial ?? null,
-    mismoComprador: !!compradorId && e.compradorId === compradorId, tnEgreso: tnEgreso(e), pendiente: sumaTn(pend.filter((p) => p.egresoId === e.id), () => true),
-  })).sort((a, b) => Number(b.mismoComprador) - Number(a.mismoComprador) || a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
+  return egs.map((e) => {
+    const liquidado = e.aplicaciones.filter((a) => a.liquidacionId !== null && !a.contrato.anulado).reduce((t, a) => t.add(d(a.toneladas)), new Decimal(0));
+    return {
+      id: e.id, numero: e.numero, fecha: e.fecha, ctg: e.ctg, cartaPorte: e.cartaPorte, destino: e.destino, comprador: e.comprador?.razonSocial ?? null,
+      mismoComprador: !!compradorId && e.compradorId === compradorId, sinComprador: e.compradorId === null,
+      kgNetos: e.kgNetos, kgDescargados: e.kgDescargados, kgAplicados: e.kgAplicados, tnEgreso: tnEgreso(e),
+      pendiente: Decimal.max(tnEgreso(e).sub(liquidado), 0),
+      aplicadaSinLiquidar: e.aplicaciones.filter((a) => a.liquidacionId === null && !a.contrato.anulado).map((a) => a.contrato.numero),
+    };
+  }).filter((e) => e.pendiente.gt(0))
+    .sort((a, b) => Number(b.mismoComprador) - Number(a.mismoComprador) || Number(b.sinComprador) - Number(a.sinComprador) || a.fecha.getTime() - b.fecha.getTime() || a.numero - b.numero);
+}
+
+/** FB-407: precio promedio ponderado (en $ por t) de lo fijado en los contratos no anulados de cada cereal. */
+export async function ponderadoContratos(): Promise<Map<number, Decimal>> {
+  const [contratos, tabla] = await Promise.all([
+    prisma.contratoCereal.findMany({ where: { anulado: false }, include: { fijaciones: { orderBy: [{ fecha: "asc" }, { id: "asc" }] } } }),
+    cargarTabla(["DOLAR"]),
+  ]);
+  const acc = new Map<number, { tn: Decimal; ars: Decimal }>();
+  for (const k of contratos) {
+    let fijado = new Decimal(0);
+    for (const f of k.fijaciones) {
+      const dolar = tabla.al("DOLAR", f.fecha)?.valor ?? tabla.ultima("DOLAR")?.valor ?? null;
+      const ars = f.moneda === "ARS" ? d(f.precio) : dolar ? d(f.precio).mul(dolar) : null;
+      const tnF = Decimal.min(d(f.toneladas), Decimal.max(efectivas(k).sub(fijado), 0));
+      if (tnF.lte(0) || !ars) continue;
+      fijado = fijado.add(tnF);
+      const x = acc.get(k.productoId) ?? { tn: new Decimal(0), ars: new Decimal(0) };
+      acc.set(k.productoId, { tn: x.tn.add(tnF), ars: x.ars.add(tnF.mul(ars)) });
+    }
+  }
+  return new Map([...acc].filter(([, x]) => x.tn.gt(0)).map(([p, x]) => [p, x.ars.div(x.tn)]));
+}
+
+/**
+ * FB-407: egresos propios de esos cereales (desde una fecha por cereal) valorizados: lo liquidado, al precio de su
+ * liquidación; lo pendiente de liquidar, al promedio ponderado de los contratos del cereal. Toneladas: aplicados →
+ * descargados → netos.
+ */
+export async function egresosValorizados(desde: Map<number, Date>) {
+  if (!desde.size) return [];
+  const [pond, egs] = await Promise.all([
+    ponderadoContratos(),
+    prisma.egresoPlanta.findMany({
+      where: { anulado: false, titular: { interno: true }, OR: [...desde].map(([productoId, f]) => ({ productoId, fecha: { gte: f } })) },
+      orderBy: [{ fecha: "asc" }, { numero: "asc" }],
+      select: { id: true, numero: true, fecha: true, ctg: true, productoId: true, producto: { select: { nombre: true } }, comprador: { select: { razonSocial: true } }, kgNetos: true, kgDescargados: true, kgAplicados: true,
+        aplicaciones: { where: { liquidacionId: { not: null } }, select: { toneladas: true, contrato: { select: { id: true, numero: true } }, liquidacion: { select: { toneladas: true, importeBruto: true, anulada: true } } } } },
+    }),
+  ]);
+  return egs.map((e) => {
+    const tn = tnEgreso(e);
+    const liq = e.aplicaciones.filter((a) => a.liquidacion && !a.liquidacion.anulada && a.liquidacion.toneladas && d(a.liquidacion.toneladas).gt(0) && a.liquidacion.importeBruto);
+    const partes = liq.map((a) => ({ tn: d(a.toneladas), precio: d(a.liquidacion!.importeBruto).div(d(a.liquidacion!.toneladas)), origen: `Liquidado (contrato ${a.contrato.numero})`, contratoId: a.contrato.id as number | null }));
+    const resto = Decimal.max(tn.sub(partes.reduce((t, p) => t.add(p.tn), new Decimal(0))), 0);
+    const pp = pond.get(e.productoId) ?? null;
+    if (resto.gt(0)) partes.push({ tn: resto, precio: pp ?? new Decimal(0), origen: pp ? "Pendiente de liquidar: promedio ponderado de los contratos" : "Pendiente de liquidar: sin contratos con precio", contratoId: null });
+    const valor = partes.reduce((t, p) => t.add(p.tn.mul(p.precio)), new Decimal(0)).toDecimalPlaces(2);
+    return { id: e.id, numero: e.numero, fecha: e.fecha, ctg: e.ctg, cereal: e.producto.nombre, comprador: e.comprador?.razonSocial ?? null, kgNetos: e.kgNetos, kgDescargados: e.kgDescargados, kgAplicados: e.kgAplicados, tn, partes, valor, precioPromedio: tn.gt(0) ? valor.div(tn) : null, sinPrecio: resto.gt(0) && !pp };
+  });
 }

@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.84.5 — Liquidación con kg por CTG y servicios por kg; egresos valorizados en Producción (2026-12-13)
+- **Todas las CTG al liquidar** (FB-405): además de las del comprador del contrato, se ven las que **no tienen comprador cargado**. Las CTG que estaban aplicadas a un contrato **sin liquidar** (de antes de la versión 0.84.0) también figuran como pendientes («Aplicada sin liquidar a …»): al liquidarlas, esa aplicación vieja se reemplaza.
+- **Kg de cada CTG**: columnas **Kg origen**, **Kg descarga** y **Kg aplicados**, y la suma de lo elegido.
+- **Servicios por kg** (FB-406): en cada gasto de la liquidación se elige **sobre qué kg** se cobra (origen, descarga o aplicados de las CTG tildadas, o **kg a mano**) y la **tarifa por tonelada**: el importe se calcula solo (se puede cambiar) y el detalle queda armado.
+- **Producción: egresos valorizados** (FB-407): en el Estado de resultados agrícola → Producción, abajo, la lista de **egresos** de esos cereales (desde la primera cosecha) con sus kg, toneladas y valor: lo liquidado al precio de la liquidación y lo pendiente de liquidar al **promedio ponderado de los contratos**, con totales.
+
 ## v0.84.4 — Combustible: facturas, producto, remito y último precio (2026-12-13)
 - **Facturas del PDF** (FB-401): la columna «Fac. A N°» del resumen del proveedor tiene celdas combinadas; ahora cada número se asigna a todos los remitos de su grupo (antes solo a algunos). Cada carga guarda su **factura** y su **producto**; lo ya importado se completó con lo que había en las observaciones.
 - **Cargas a mano** (FB-402): al registrar una salida se elige **Gasoil común** o **Euro** y se propone el **último precio por litro** cargado de ese producto. También **Otro insumo** (urea, agua destilada…): cantidad y precio por unidad (se propone el último de ese insumo) y queda como gasto del equipo, sin mover litros.
