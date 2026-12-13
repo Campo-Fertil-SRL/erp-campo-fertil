@@ -7,7 +7,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
-import { saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
+import { saldoEnPesos, saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
 import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
@@ -72,10 +72,11 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
   // FB-402/404: últimos precios para la carga y las cargas que todavía no tienen factura
-  const [precios, insumos, sinFactura, saldos] = await Promise.all([
+  const [precios, insumos, sinFactura, saldos, saldo] = await Promise.all([
     ultimosPreciosAcopio(a.id), ultimosPreciosInsumos(),
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: { in: ["SALIDA", "INSUMO"] }, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
-    saldosPorFecha(a.id), // FB-408
+    saldosPorFecha(a.id, "importe"), // FB-408 / FB-416: el saldo en plata
+    saldoEnPesos(a.id),
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
   const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
@@ -89,13 +90,15 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, producto: { not: null } }, distinct: ["producto"], select: { producto: true }, orderBy: { producto: "asc" } }),
   ]);
   const qs = (extra: Record<string, string | undefined>) => { const q = new URLSearchParams(Object.entries({ desde: sp.desde, hasta: sp.hasta, tipo: sp.tipo, equipo: sp.equipo, producto: sp.producto, anulados: sp.anulados, ...extra }).filter(([, v]) => v) as [string, string][]).toString(); return `/flota/acopios/${a.id}${q ? `?${q}` : ""}`; };
+  // FB-416: las observaciones solas (producto, remito y factura van en sus columnas; en un insumo, sin «UREA × 2»)
+  const obsDe = (m: (typeof movs)[number]) => m.tipo === "AJUSTE" ? "" : m.tipo === "INSUMO" ? (m.observaciones ?? "").split(" · ").slice(1).join(" · ") : m.observaciones ?? "";
   const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
   const movCorr = sp.corregir ? movs.find((m) => m.id === Number(sp.corregir) && corregible(m)) : undefined;
   const datosCorr = movCorr ? await valoresDeMovimiento(movCorr.id) : null;
   const corrige = movCorr && datosCorr ? { id: movCorr.id, tipo: datosCorr.tipo, fecha: datosCorr.valores.fecha, valores: datosCorr.valores } : undefined;
   return (
     <>
-      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`${num(a.litros.toString())} l en ${a.tipo === "CISTERNA" ? "la cisterna" : "el acopio"} · costo promedio ${pesos(a.costoPromedio.toString())}/l${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
+      <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`Saldo ${pesos(saldo.pesos.toString())}${saldo.litrosGasoil && saldo.precioGasoil ? ` · equivale a ${num(saldo.litrosGasoil.toString())} l de gasoil común (a ${pesos(saldo.precioGasoil.toString())}/l)` : ""}${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
       {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
@@ -130,19 +133,22 @@ export default async function Acopio({ params, searchParams }: { params: Promise
         {puedeBorrar && visibles.length > 0 && <BorrarSeleccionados formId="borrar-movs" accion={borrarMovimientosAcopioAccion.bind(null, a.id)} que="movimientos (y las cargas que generaron)" />}
         {visibles.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla">
-            <thead><tr>{puedeBorrar && <th />}<th>Fecha</th><th>Tipo</th><th>Uso / detalle</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo l</th><th>Obs.</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
+            <thead><tr>{puedeBorrar && <th />}<th>Fecha</th><th>Tipo</th><th>Producto</th><th>Uso / detalle</th><th>N° remito</th><th>N° factura</th><th className="text-right">Litros</th><th className="text-right">$/l</th><th className="text-right">Importe</th><th className="text-right">Saldo $</th><th>Observaciones</th>{(puedeAnular || puedeCorregir) && <th></th>}</tr></thead>
             <tbody>
               {visibles.map((m) => (
                 <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
                   {puedeBorrar && <td>{!m.canjeReciboId && <input type="checkbox" name="sel" value={m.id} form="borrar-movs" aria-label="Elegir para borrar" />}</td>}
                   <td>{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>
+                  <td className="whitespace-nowrap text-xs">{m.producto ?? ""}</td>
                   <td>{destinoDe(m)}{m.cargaCombustibleId && <Link href="/flota/combustible" className="ml-1 text-xs text-marca-700 underline">(carga)</Link>}{m.gastoAgricolaId && <span className="ml-1 text-xs text-gray-500">(gasto del campo)</span>}</td>
+                  <td className="whitespace-nowrap text-xs">{m.vinculadoId ? "" : (m.comprobante ?? "").replace(/^R /, "")}</td>
+                  <td className="whitespace-nowrap text-xs">{m.factura ?? ""}</td>
                   <td className="text-right">{m.tipo === "INSUMO" ? <span className="text-xs text-gray-500">{m.observaciones?.split(" · ")[0].split(" × ")[1] ?? ""} u.</span> : num(m.litros.toString())}</td>
                   <td className="text-right">{pesos(m.precioLitro.toString())}</td>
                   <td className="text-right">{pesos(m.importe.toString())}</td>
-                  <td className={`text-right ${saldos.get(m.id)?.lt(0) ? "text-red-700" : ""}`}>{saldos.has(m.id) ? num(saldos.get(m.id)!.toString()) : "—"}</td>
-                  <td className="text-xs">{m.tipo !== "AJUSTE" ? [m.comprobante, m.tipo === "SALIDA" && m.comprobante ? m.observaciones : null].filter(Boolean).join(" · ") || m.observaciones || "" : ""}{m.factura && <span className="ml-1 whitespace-nowrap text-gray-600">Fac. {m.factura}</span>}{m.porCanje && <span className="ml-1"><Insignia color={m.canjeReciboId ? "green" : "amber"}>{m.canjeReciboId ? "Canje · con recibo" : "Canje"}</Insignia></span>}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
+                  <td className={`text-right ${saldos.get(m.id)?.lt(0) ? "text-red-700" : ""}`}>{saldos.has(m.id) ? pesos(saldos.get(m.id)!.toString()) : "—"}</td>
+                  <td className="text-xs">{obsDe(m)}{m.porCanje && <span className="ml-1"><Insignia color={m.canjeReciboId ? "green" : "amber"}>{m.canjeReciboId ? "Canje · con recibo" : "Canje"}</Insignia></span>}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
                   {(puedeAnular || puedeCorregir) && <td className="whitespace-nowrap">
                     {puedeCorregir && corregible(m) && <Link href={`/flota/acopios/${a.id}?corregir=${m.id}`} className="mr-3 text-xs text-marca-700 underline">Corregir</Link>}
                     {puedeAnular && !m.anulado && <BotonAnularMovAcopio id={m.id} />}

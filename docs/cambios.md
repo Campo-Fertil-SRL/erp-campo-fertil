@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.85.3 — Acopio: saldo en plata y más columnas (2026-12-13)
+- **Saldo en plata** (FB-416): el saldo del acopio se lleva en **pesos** (así el euro u otros productos no lo desvían). Arriba se ve **«Saldo $ … · equivale a … l de gasoil común»**, al precio de la última carga de gasoil común; en la tabla, la columna **«Saldo $»** por fecha.
+- **Columnas nuevas** en los movimientos: **Producto**, **N° remito**, **N° factura** y **Observaciones** (cada dato en su columna).
+
 ## v0.85.2 — Acopio: filtros en los movimientos (2026-12-13)
 - **Filtros en los movimientos del acopio** (FB-415): arriba de la tabla se filtra por **Desde / Hasta**, **Tipo** (ingresos, salidas, insumos…), **Equipo** y **Producto** (gasoil, euro, urea, agua destilada…), con los totales de lo filtrado y «Quitar filtros».
 - **Importar cargas**: los insumos (urea, agua destilada) cuyo dominio no está cargado se marcan en ámbar con el aviso «elegí el equipo».
