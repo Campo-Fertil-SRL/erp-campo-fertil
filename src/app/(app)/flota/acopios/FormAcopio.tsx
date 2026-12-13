@@ -95,8 +95,8 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             )}
             <label className="block"><span className="etiqueta">Remito (se puede completar después)</span><input name="comprobante" className="input" defaultValue={v.comprobante} placeholder="Ej. 0065-00022176" /></label>
             <label className="block"><span className="etiqueta">Factura (cuando llegue)</span><input name="factura" className="input" defaultValue={v.factura} placeholder="Ej. 61-2862" /></label>
-            {!otro && <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>}
-            <label className="block"><span className="etiqueta">Proveedor{canje && !otro ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
+            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
           </>
         )}
         {tipo === "INGRESO" && (
@@ -152,7 +152,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
           <label className="block sm:col-span-2"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" defaultValue={v.observaciones} /></label>
         </div>
       )}
-      {tipo === "SALIDA" && <p className="text-xs text-gray-500">{otro ? "El insumo queda como gasto del equipo (no mueve litros del acopio). " : "Sale al precio por litro indicado (se propone el último cargado de ese producto); si se deja vacío, "}Sale al costo promedio del acopio ({costo > 0 ? `$ ${costo.toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : "todavía sin costo"}). Si es un equipo queda como carga de combustible del equipo; si es una cisterna, entra a la cisterna (al mismo costo) y desde ahí se informa su uso.</p>}
+      {tipo === "SALIDA" && <p className="text-xs text-gray-500">{otro ? "El insumo queda en los movimientos del acopio (sin litros) y como gasto del equipo; a cuenta del canje, descuenta del crédito. " : "Sale al precio por litro indicado (se propone el último cargado de ese producto); si se deja vacío, "}Sale al costo promedio del acopio ({costo > 0 ? `$ ${costo.toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : "todavía sin costo"}). Si es un equipo queda como carga de combustible del equipo; si es una cisterna, entra a la cisterna (al mismo costo) y desde ahí se informa su uso.</p>}
       <div className="flex items-center gap-3">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : corrige ? "Guardar corrección" : "Registrar"}</button>
       </div>

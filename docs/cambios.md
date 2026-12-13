@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.7 — Acopio: los insumos (urea, agua destilada) en los movimientos y en el canje (2026-12-13)
+- **Insumos del proveedor en la cuenta** (FB-409): la urea, el agua destilada y otros insumos que vienen en el PDF (o se cargan a mano con «Otro insumo») quedan como movimiento **«Insumo»** del acopio (no mueven litros) además del gasto del equipo. Llevan remito y factura, aparecen en «Sin factura» y, a cuenta del canje, **descuentan del crédito** y se pueden cubrir con un recibo. Anular o borrar el movimiento anula o borra el gasto del equipo. Al volver a importar el PDF, si el gasto ya estaba de una importación anterior se usa ese (no se duplica).
+
 ## v0.84.6 — Acopio: saldo en orden de fecha (2026-12-13)
 - **Saldo de litros** (FB-408): la columna «Saldo l» de los movimientos del acopio se calcula en **orden de fecha** (sin los anulados). Antes mostraba el saldo del momento en que se cargó cada movimiento, y al importar el PDF (los canjes entran primero) no cerraba. Si en alguna fecha queda negativo (se cargó más de lo que había ingresado hasta ese día), se ve en rojo.
 

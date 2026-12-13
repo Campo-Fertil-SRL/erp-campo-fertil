@@ -2941,6 +2941,8 @@ model MovimientoAcopio {
   /// FB-401: producto del remito (GAS OIL, EURO…) y N° de factura del proveedor (se asigna después; los recibos van por factura)
   producto      String?
   factura       String?
+  /// FB-409: tipo INSUMO (urea, agua destilada…): no mueve litros; el gasto del equipo que generó
+  gastoFlotaId  Int?         @unique @map("gasto_flota_id")
   porCanje      Boolean      @default(false) @map("por_canje")
   canjeReciboId Int?         @map("canje_recibo_id")
   canjeRecibo   CanjeCereal? @relation("ReciboCanje", fields: [canjeReciboId], references: [id])

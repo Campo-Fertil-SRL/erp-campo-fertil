@@ -108,7 +108,7 @@ export async function anularMovimientoCanje(id: number, usuarioId: number): Prom
 export async function saldosCanje() {
   const [movs, cargas] = await Promise.all([
     prisma.canjeCereal.findMany({ where: { anulado: false }, include: { proveedor: { select: { razonSocial: true } }, cultivo: { select: { nombre: true } } } }),
-    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true } }),
+    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true } }),
   ]);
   const cero = () => new Decimal(0);
   type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal> };

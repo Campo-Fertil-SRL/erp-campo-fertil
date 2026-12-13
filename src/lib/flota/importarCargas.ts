@@ -5,7 +5,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
-import { ingresoAcopio, salidaAcopio } from "./acopio";
+import { ingresoAcopio, insumoAcopio, salidaAcopio } from "./acopio";
 
 export interface FilaCarga {
   n: number; fecha: string; remito: string; producto: string; cantidad: string; importe: string | null; factura: string; obs: string;
@@ -102,7 +102,8 @@ export async function prepararImportacionCargas(acopioId: number, texto: string,
     prisma.acopioCombustible.findMany({ where: { activo: true, tipo: "CISTERNA", id: { not: acopioId } }, select: { id: true, nombre: true } }),
     prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false, tipo: "SALIDA" }, select: { comprobante: true, observaciones: true, fecha: true, litros: true } }),
   ]);
-  const yaGastos = await prisma.gastoFlota.findMany({ where: { activo: true, numeroFactura: { startsWith: "R " } }, select: { numeroFactura: true, descripcion: true } });
+  // FB-409: los insumos ya cargados en este acopio (como movimiento INSUMO)
+  const yaInsumos = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false, tipo: "INSUMO" }, select: { comprobante: true, producto: true } });
   // También las cargas de combustible ya cargadas a los camiones (desde Combustible), con la misma fecha y litros
   const fechas = [...new Set(crudas.map((c) => c.fecha))].map((f) => new Date(`${f}T00:00:00Z`));
   const cargasEq = await prisma.cargaCombustible.findMany({ where: { activo: true, fecha: { in: fechas } }, select: { equipoId: true, fecha: true, litros: true } });
@@ -129,7 +130,7 @@ export async function prepararImportacionCargas(acopioId: number, texto: string,
     const yaCargada = esCombustible
       ? ya.some((m) => m.comprobante === marca && (m.observaciones ?? "").includes(c.producto)) || ya.some((m) => !m.comprobante && m.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(m.litros.toString()).abs().eq(num(c.cantidad)))
         || (!!equipoId && cargasEq.some((k) => k.equipoId === equipoId && k.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(k.litros.toString()).eq(num(c.cantidad))))
-      : yaGastos.some((g) => g.numeroFactura === marca && g.descripcion.includes(c.producto));
+      : yaInsumos.some((m) => m.comprobante === marca && (m.producto ?? "") === c.producto.trim().toUpperCase().slice(0, 80));
     if (yaCargada) aviso = [aviso, "Parece ya cargada (mismo remito, o misma fecha y litros)"].filter(Boolean).join(" · ");
     return { n: i + 1, ...c, esCombustible, dominio: dom, destino: yaCargada ? "SALTEAR" : destino, equipoId: equipoId ? String(equipoId) : "", cisternaId, texto: c.obs, precioLitro: precio, aviso, yaCargada };
   });
@@ -182,9 +183,13 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
     const marca = `R ${f.remito}`;
     if (f.destino === "GASTO") {
       if (!Number(f.equipoId) || !f.importe) { errores.push(`Renglón ${f.n}: falta el equipo o el importe`); continue; }
-      const g = await prisma.gastoFlota.create({ data: { fecha: new Date(`${f.fecha}T00:00:00Z`), equipoId: Number(f.equipoId), categoria: "OTRO", categoriaId: categoria?.id ?? null, descripcion: `${f.producto} × ${f.cantidad}`.slice(0, 300), numeroFactura: marca, proveedorId: Number(opc.proveedorId) || null, importe: num(f.importe).toString(), observaciones: f.obs.slice(0, 300) || null } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "flota", registroId: g.id, despues: { ...g, origen: "Importación de cargas" } });
-      hechas++;
+      // FB-409: el insumo queda como movimiento del acopio (y gasto del equipo); si ya había un gasto de una importación
+      // anterior para ese remito, se usa ese (no se duplica)
+      const ligados = new Set((await prisma.movimientoAcopio.findMany({ where: { gastoFlotaId: { not: null } }, select: { gastoFlotaId: true } })).map((m) => m.gastoFlotaId!));
+      const viejo = (await prisma.gastoFlota.findMany({ where: { activo: true, numeroFactura: marca, equipoId: Number(f.equipoId) }, select: { id: true, descripcion: true } })).find((g) => g.descripcion.includes(f.producto) && !ligados.has(g.id));
+      const precioU = num(f.importe).div(num(f.cantidad)).toDecimalPlaces(4);
+      const r = await insumoAcopio(acopioId, { fecha: f.fecha, insumo: f.producto, cantidad: f.cantidad, precioUnitario: precioU.toString().replace(".", ","), equipoId: f.equipoId, comprobante: f.remito, factura: f.factura || undefined, proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", observaciones: f.obs }, usuarioId, viejo?.id ?? null);
+      if (r.ok) hechas++; else errores.push(`Renglón ${f.n} (${f.fecha.split("-").reverse().join("/")} ${f.obs}): ${r.error}`);
       continue;
     }
     const r = await salidaAcopio(acopioId, { fecha: f.fecha, litros: f.cantidad, destino: f.destino, equipoId: f.equipoId, cisternaId: f.cisternaId, destinoTexto: f.destino === "OTRO" ? f.texto : undefined, precioLitro: f.precioLitro.replace(".", ","), proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", comprobante: marca, producto: f.producto, factura: f.factura || undefined, observaciones: `${f.producto} · ${f.obs}`.slice(0, 300) }, usuarioId);

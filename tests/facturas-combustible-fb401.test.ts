@@ -48,6 +48,14 @@ describe("FB-402/403/404: producto, último precio, remito y factura de las carg
     expect([g.descripcion, Number(g.importe), g.numeroFactura]).toEqual(["UREA OPTI-BLUE × 2", 90400, "R 0065-1"]);
     expect(await ultimosPreciosInsumos()).toEqual({ "UREA OPTI-BLUE": 45200 });
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: r.id } })).litros)).toBe(850); // el insumo no mueve litros
+    // FB-409: queda como movimiento INSUMO ligado al gasto; anularlo anula el gasto
+    const ins = await prisma.movimientoAcopio.findFirstOrThrow({ where: { tipo: "INSUMO" } });
+    expect([ins.gastoFlotaId, Number(ins.importe), ins.comprobante]).toEqual([g.id, -90400, "R 0065-1"]);
+    const { anularMovimientoAcopio, borrarMovimientosAcopio } = await import("@/lib/flota/acopio");
+    expect(await anularMovimientoAcopio(ins.id, actor)).toMatchObject({ ok: true });
+    expect((await prisma.gastoFlota.findUniqueOrThrow({ where: { id: g.id } })).activo).toBe(false);
+    expect(await borrarMovimientosAcopio([ins.id], actor)).toEqual({ borrados: 1, errores: [] });
+    expect(await prisma.gastoFlota.count({ where: { id: g.id } })).toBe(0);
   });
 });
 

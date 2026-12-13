@@ -101,6 +101,11 @@ describe("FB-379: canje de cereal", () => {
     ]);
     expect(Number((await prisma.cargaCombustible.findFirstOrThrow({ where: { equipoId: eq.id, activo: true } })).precioLitro)).toBe(2404.6);
     expect((await prisma.gastoFlota.findFirstOrThrow({ where: { equipoId: eq.id } })).importe.toString()).toBe("45200");
+    // FB-409: la urea también queda como movimiento del acopio (sin litros), a cuenta del canje, y descuenta del crédito
+    const ins = await prisma.movimientoAcopio.findFirstOrThrow({ where: { acopioId: a.id, tipo: "INSUMO" } });
+    expect([Number(ins.litros), Number(ins.importe), ins.porCanje, ins.producto, ins.comprobante, ins.gastoFlotaId !== null]).toEqual([0, -45200, true, "UREA OPTI-BLUE 32 X 20 LTS", "R 0065-00021718", true]);
+    const sc = (await saldosCanje()).find((x) => x.proveedorId === prov.id)!;
+    expect(sc.cargas.toNumber()).toBeCloseTo(3060 * 2404.6 + 45200, 2);
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: c.id } })).litros)).toBe(2500);
     // Importar de nuevo: todo aparece como ya cargado
     const p2 = await prepararImportacionCargas(a.id, PDF);

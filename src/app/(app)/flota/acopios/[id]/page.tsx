@@ -16,7 +16,7 @@ import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
 import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion } from "../acciones";
 
 export const metadata = { title: "Acopio de combustible" };
-const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"] };
+const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"], INSUMO: ["Insumo", "purple"] };
 
 export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
@@ -60,7 +60,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   // FB-402/404: últimos precios para la carga y las cargas que todavía no tienen factura
   const [precios, insumos, sinFactura, saldos] = await Promise.all([
     ultimosPreciosAcopio(a.id), ultimosPreciosInsumos(),
-    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: "SALIDA", anulado: false, factura: null }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: { in: ["SALIDA", "INSUMO"] }, anulado: false, factura: null }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
     saldosPorFecha(a.id), // FB-408
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
@@ -105,7 +105,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
                   <td>{fecha(m.fecha)}</td>
                   <td><Insignia color={TIPOS[m.tipo]?.[1]}>{TIPOS[m.tipo]?.[0] ?? m.tipo}</Insignia></td>
                   <td>{destinoDe(m)}{m.cargaCombustibleId && <Link href="/flota/combustible" className="ml-1 text-xs text-marca-700 underline">(carga)</Link>}{m.gastoAgricolaId && <span className="ml-1 text-xs text-gray-500">(gasto del campo)</span>}</td>
-                  <td className="text-right">{num(m.litros.toString())}</td>
+                  <td className="text-right">{m.tipo === "INSUMO" ? <span className="text-xs text-gray-500">{m.observaciones?.split(" · ")[0].split(" × ")[1] ?? ""} u.</span> : num(m.litros.toString())}</td>
                   <td className="text-right">{pesos(m.precioLitro.toString())}</td>
                   <td className="text-right">{pesos(m.importe.toString())}</td>
                   <td className={`text-right ${saldos.get(m.id)?.lt(0) ? "text-red-700" : ""}`}>{saldos.has(m.id) ? num(saldos.get(m.id)!.toString()) : "—"}</td>

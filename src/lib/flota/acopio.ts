@@ -186,6 +186,10 @@ export async function anularMovimientoAcopio(movId: number, usuarioId: number): 
     });
   } catch (e) { return { ok: false, error: (e as Error).message }; }
   if (m.cargaCombustibleId) await anularCarga(m.cargaCombustibleId, usuarioId);
+  if (m.gastoFlotaId) { // FB-409: el gasto del equipo del insumo
+    await prisma.gastoFlota.update({ where: { id: m.gastoFlotaId }, data: { activo: false } });
+    await auditar({ usuarioId, operacion: "ANULAR", modulo: "flota", registroId: m.gastoFlotaId, antes: { activo: true }, despues: { activo: false } });
+  }
   if (m.gastoAgricolaId) await anularGastoAgricola(m.gastoAgricolaId, usuarioId);
   return { ok: true, acopioId: m.acopioId };
 }
@@ -316,6 +320,8 @@ export async function borrarMovimientosAcopio(ids: number[], usuarioId: number):
       await tx.movimientoAcopio.updateMany({ where: { id: { in: grupo.map((x) => x.id) } }, data: { vinculadoId: null } });
       await tx.movimientoAcopio.deleteMany({ where: { id: { in: grupo.map((x) => x.id) } } });
       if (cargaIds.length) await tx.cargaCombustible.deleteMany({ where: { id: { in: cargaIds } } });
+      const gastoIds = grupo.map((x) => x.gastoFlotaId).filter((x): x is number => x != null); // FB-409
+      if (gastoIds.length) await tx.gastoFlota.deleteMany({ where: { id: { in: gastoIds } } });
       await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, antes: { motivo: "Borrado definitivo de movimientos del acopio", movimientos: grupo, cargas }, despues: null }, tx);
     });
     for (const x of grupo) hechos.add(x.id);
@@ -373,7 +379,7 @@ export async function ultimosPreciosInsumos() {
 }
 
 /** FB-402: otro insumo pedido al proveedor (urea, agua destilada…): queda como gasto del equipo (no mueve litros). */
-export async function insumoAcopio(acopioId: number, x: { fecha?: string; insumo?: string; cantidad?: string; precioUnitario?: string; equipoId?: string; comprobante?: string; factura?: string; proveedorId?: string; observaciones?: string }, usuarioId: number): Promise<R> {
+export async function insumoAcopio(acopioId: number, x: { fecha?: string; insumo?: string; cantidad?: string; precioUnitario?: string; equipoId?: string; comprobante?: string; factura?: string; proveedorId?: string; porCanje?: string; observaciones?: string }, usuarioId: number, reusarGastoId?: number | null): Promise<R> {
   const fecha = fechaDe(x.fecha), cant = num(x.cantidad), precio = num(x.precioUnitario), equipoId = id(x.equipoId);
   const insumo = (x.insumo ?? "").trim().toUpperCase().slice(0, 80);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
@@ -381,16 +387,30 @@ export async function insumoAcopio(acopioId: number, x: { fecha?: string; insumo
   if (!cant || cant.lte(0)) return { ok: false, error: "Cantidad inválida" };
   if (!precio || precio.lte(0)) return { ok: false, error: "Precio por unidad inválido" };
   if (!equipoId) return { ok: false, error: "Elegí el equipo" };
+  const porCanje = x.porCanje === "1" || x.porCanje === "true";
+  if (porCanje && !id(x.proveedorId)) return { ok: false, error: "Elegí el proveedor (el insumo va a cuenta de su canje)" };
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a) return { ok: false, error: "Acopio inexistente" };
   const categoria = await prisma.categoriaGastoFlota.findFirst({ where: { codigo: "OTRO" } });
-  const remito = x.comprobante?.trim().slice(0, 36);
-  const g = await prisma.gastoFlota.create({ data: {
-    fecha, equipoId, categoria: "OTRO", categoriaId: categoria?.id ?? null, descripcion: `${insumo} × ${cant.toString().replace(".", ",")}`.slice(0, 300),
-    numeroFactura: remito ? `R ${remito}` : null, proveedorId: id(x.proveedorId), importe: cant.mul(precio).toDecimalPlaces(2).toString(),
-    observaciones: [`Del acopio ${a.nombre}`, normFactura(x.factura) ? `fac. ${normFactura(x.factura)}` : "", x.observaciones?.trim() ?? ""].filter(Boolean).join(" · ").slice(0, 300),
-  } as never });
-  await auditar({ usuarioId, operacion: "CREAR", modulo: "flota", registroId: g.id, despues: { ...g, origen: "Insumo del acopio" } });
+  const remito = x.comprobante?.trim().replace(/^R /i, "").slice(0, 36);
+  const total = cant.mul(precio).toDecimalPlaces(2), desc = `${insumo} × ${cant.toString().replace(".", ",")}`.slice(0, 300);
+  await prisma.$transaction(async (tx) => {
+    // El gasto del equipo (o el que ya estaba cargado de antes para ese remito, FB-409)
+    const g = reusarGastoId ? await tx.gastoFlota.findUniqueOrThrow({ where: { id: reusarGastoId } }) : await tx.gastoFlota.create({ data: {
+      fecha, equipoId, categoria: "OTRO", categoriaId: categoria?.id ?? null, descripcion: desc,
+      numeroFactura: remito ? `R ${remito}` : null, proveedorId: id(x.proveedorId), importe: total.toString(),
+      observaciones: [`Del acopio ${a.nombre}`, x.observaciones?.trim() ?? ""].filter(Boolean).join(" · ").slice(0, 300),
+    } as never });
+    // FB-409: también como movimiento del acopio (sin litros): se ve en la cuenta, lleva remito y factura y, a cuenta
+    // del canje, descuenta del crédito
+    const ac = await tx.acopioCombustible.findUniqueOrThrow({ where: { id: acopioId } });
+    const m = await tx.movimientoAcopio.create({ data: {
+      acopioId, fecha, tipo: "INSUMO", litros: "0", precioLitro: precio.toString(), importe: total.neg().toString(), saldoLitros: ac.litros, destino: "EQUIPO", equipoId,
+      producto: insumo, comprobante: remito ? `R ${remito}` : null, factura: normFactura(x.factura), porCanje, proveedorId: id(x.proveedorId), gastoFlotaId: g.id,
+      observaciones: [desc, x.observaciones?.trim() ?? ""].filter(Boolean).join(" · ").slice(0, 300), usuarioId,
+    } });
+    await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-mov-${m.id}`, despues: { ...m, gasto: reusarGastoId ? "existente" : g } }, tx);
+  });
   return { ok: true };
 }
 
