@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.85.1 — Canje: el recibo en una ventana grande (2026-12-13)
+- **Recibo del proveedor en ventana emergente** (FB-414): en Canje de cereal queda el botón **«Cargar recibo»** (con cuántas facturas tienen saldo y cuánto falta pagar); el formulario se abre en una ventana que ocupa casi toda la pantalla, con la lista de facturas más alta y la letra más grande. Se cierra con la ×, tocando afuera o con Esc.
+
 ## v0.85.0 — Planta: importar ingresos y egresos desde la planilla (2026-12-13)
 - **Importar planilla** (FB-413, en Ingresos y en Egresos de planta): se sube la planilla de Excel (una hoja por cereal, con las mismas columnas que las pantallas; las hojas de posición, campos, logística, etc. se ignoran) y antes de guardar se revisa:
   - **Lo que hay que reconocer, una sola vez por nombre**: cada productor / titular (se propone el cliente; si no está, se elige o se crea), la **operación** de los productores que no son Campo Fértil (acopio, compra o canje), el **campo → lote** de lo propio (para registrar la cosecha), los **silos** y los **compradores**; en egresos, **de qué silo sale** cada cereal (la planilla no lo dice).
