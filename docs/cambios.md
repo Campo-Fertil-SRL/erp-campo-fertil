@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.85.2 — Acopio: filtros en los movimientos (2026-12-13)
+- **Filtros en los movimientos del acopio** (FB-415): arriba de la tabla se filtra por **Desde / Hasta**, **Tipo** (ingresos, salidas, insumos…), **Equipo** y **Producto** (gasoil, euro, urea, agua destilada…), con los totales de lo filtrado y «Quitar filtros».
+- **Importar cargas**: los insumos (urea, agua destilada) cuyo dominio no está cargado se marcan en ámbar con el aviso «elegí el equipo».
+
 ## v0.85.1 — Canje: el recibo en una ventana grande (2026-12-13)
 - **Recibo del proveedor en ventana emergente** (FB-414): en Canje de cereal queda el botón **«Cargar recibo»** (con cuántas facturas tienen saldo y cuánto falta pagar); el formulario se abre en una ventana que ocupa casi toda la pantalla, con la lista de facturas más alta y la letra más grande. Se cierra con la ×, tocando afuera o con Esc.
 

@@ -117,7 +117,7 @@ export async function prepararImportacionCargas(acopioId: number, texto: string,
     const precio = c.importe ? num(c.importe).div(num(c.cantidad)).toDecimalPlaces(4).toString() : ultimoPrecio.get(c.producto.toUpperCase()) ?? "";
     const marca = `R ${c.remito}`;
     let destino: FilaCarga["destino"] = "OTRO", cisternaId = "", aviso = "";
-    if (!esCombustible) destino = equipoId ? "GASTO" : "SALTEAR";
+    if (!esCombustible) destino = "GASTO"; // FB-415: sin equipo reconocido no se saltea: hay que elegirlo
     else if (equipoId) destino = "EQUIPO";
     else if (/cist|sist|tanq|tamb|bid/i.test(c.obs)) {
       const txt = sinDobles(c.obs);
@@ -126,7 +126,7 @@ export async function prepararImportacionCargas(acopioId: number, texto: string,
     }
     if (!c.importe) aviso = "Sin facturar: precio del último remito de ese producto";
     if (esCombustible && dom && !equipoId) aviso = [aviso, `El dominio ${dom} no está cargado`].filter(Boolean).join(" · ");
-    if (!esCombustible && !equipoId) aviso = "No es combustible y no tiene equipo: se saltea (o elegí el equipo)";
+    if (!esCombustible && !equipoId) aviso = [aviso, `Insumo sin equipo reconocido${dom ? ` (el dominio ${dom} no está cargado)` : ""}: elegí el equipo`].filter(Boolean).join(" · ");
     const yaCargada = esCombustible
       ? ya.some((m) => m.comprobante === marca && (m.observaciones ?? "").includes(c.producto)) || ya.some((m) => !m.comprobante && m.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(m.litros.toString()).abs().eq(num(c.cantidad)))
         || (!!equipoId && cargasEq.some((k) => k.equipoId === equipoId && k.fecha.toISOString().slice(0, 10) === c.fecha && new Decimal(k.litros.toString()).eq(num(c.cantidad))))
@@ -182,7 +182,7 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   for (const f of elegidas) {
     const marca = `R ${f.remito}`;
     if (f.destino === "GASTO") {
-      if (!Number(f.equipoId) || !f.importe) { errores.push(`Renglón ${f.n}: falta el equipo o el importe`); continue; }
+      if (!Number(f.equipoId) || !f.importe) { errores.push(`Renglón ${f.n} (${f.fecha.split("-").reverse().join("/")} ${f.producto}): ${!Number(f.equipoId) ? "elegí el equipo" : "falta el importe"}`); continue; }
       // FB-409: el insumo queda como movimiento del acopio (y gasto del equipo); si ya había un gasto de una importación
       // anterior para ese remito, se usa ese (no se duplica)
       const ligados = new Set((await prisma.movimientoAcopio.findMany({ where: { gastoFlotaId: { not: null } }, select: { gastoFlotaId: true } })).map((m) => m.gastoFlotaId!));

@@ -18,14 +18,28 @@ import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAcc
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"], INSUMO: ["Insumo", "purple"] };
 
-export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string }> }) {
+type Filtros = { desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string };
+const fechaOk = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : undefined);
+const hayFiltro = (f: Filtros) => !!(f.desde || f.hasta || f.tipo || f.equipo || f.producto);
+function filtroMovs(f: Filtros) {
+  const desde = fechaOk(f.desde), hasta = fechaOk(f.hasta);
+  return {
+    ...(desde || hasta ? { fecha: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}),
+    ...(f.tipo && ["INGRESO", "SALIDA", "INSUMO", "AJUSTE"].includes(f.tipo) ? { tipo: f.tipo } : {}),
+    ...(f.equipo && /^\d+$/.test(f.equipo) ? { equipoId: Number(f.equipo) } : {}),
+    ...(f.producto ? { producto: f.producto } : {}),
+  };
+}
+
+export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string; desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const { id } = await params;
   const sp = await searchParams;
   const a = /^\d+$/.test(id) ? await prisma.acopioCombustible.findUnique({ where: { id: Number(id) } }) : null;
   if (!a) notFound();
   const [movs, op, campos, acopios] = await Promise.all([
-    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
+    // FB-415: filtros por fechas, tipo, equipo y producto
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, ...filtroMovs(sp) }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: hayFiltro(sp) ? 2000 : 300 }),
     opcionesCarga(),
     prisma.campo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, activo: true } }),
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
@@ -68,6 +82,13 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
   const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
+  // Opciones de los filtros: los equipos y productos que tienen movimientos en este acopio
+  const [eqFiltro, prodFiltro] = await Promise.all([
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, equipoId: { not: null } }, distinct: ["equipoId"], select: { equipoId: true } })
+      .then((x) => prisma.equipo.findMany({ where: { id: { in: x.map((m) => m.equipoId!) } }, select: { id: true, interno: true, patente: true }, orderBy: { interno: "asc" } })),
+    prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, producto: { not: null } }, distinct: ["producto"], select: { producto: true }, orderBy: { producto: "asc" } }),
+  ]);
+  const qs = (extra: Record<string, string | undefined>) => { const q = new URLSearchParams(Object.entries({ desde: sp.desde, hasta: sp.hasta, tipo: sp.tipo, equipo: sp.equipo, producto: sp.producto, anulados: sp.anulados, ...extra }).filter(([, v]) => v) as [string, string][]).toString(); return `/flota/acopios/${a.id}${q ? `?${q}` : ""}`; };
   const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
   const movCorr = sp.corregir ? movs.find((m) => m.id === Number(sp.corregir) && corregible(m)) : undefined;
   const datosCorr = movCorr ? await valoresDeMovimiento(movCorr.id) : null;
@@ -91,9 +112,21 @@ export default async function Acopio({ params, searchParams }: { params: Promise
               const e = eqSF.find((x) => x.id === m.equipoId);
               return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
             })} />}
-            {n > 0 && <Link href={sp.anulados ? `/flota/acopios/${a.id}` : `/flota/acopios/${a.id}?anulados=1`} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
+            {n > 0 && <Link href={qs({ anulados: sp.anulados ? undefined : "1" })} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
           </div>
         ); })()}
+        {/* FB-415: filtros */}
+        <form className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+          {sp.anulados && <input type="hidden" name="anulados" value="1" />}
+          <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde} className="input w-auto" /></label>
+          <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
+          <label className="block"><span className="etiqueta">Tipo</span><select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto"><option value="">Todos</option><option value="INGRESO">Ingresos</option><option value="SALIDA">Salidas (cargas)</option><option value="INSUMO">Insumos (urea, agua…)</option><option value="AJUSTE">Ajustes</option></select></label>
+          <label className="block"><span className="etiqueta">Equipo</span><select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos</option>{eqFiltro.map((e) => <option key={e.id} value={e.id}>{e.patente ? `${e.interno} · ${e.patente}` : e.interno}</option>)}</select></label>
+          <label className="block"><span className="etiqueta">Producto</span><select name="producto" defaultValue={sp.producto ?? ""} className="input w-auto"><option value="">Todos</option>{prodFiltro.map((x) => <option key={x.producto} value={x.producto!}>{x.producto}</option>)}</select></label>
+          <button className="btn-secundario">Filtrar</button>
+          {hayFiltro(sp) && <Link href={sp.anulados ? `/flota/acopios/${a.id}?anulados=1` : `/flota/acopios/${a.id}`} className="pb-2 text-xs text-gray-500 underline">Quitar filtros</Link>}
+          {hayFiltro(sp) && <span className="pb-2 text-gray-600">{visibles.length} movimiento(s) · {num(String(visibles.reduce((t, m) => t + Math.abs(Number(m.litros)), 0)))} l · {pesos(visibles.reduce((t, m) => t + Math.abs(Number(m.importe)), 0))}</span>}
+        </form>
         {puedeBorrar && visibles.length > 0 && <BorrarSeleccionados formId="borrar-movs" accion={borrarMovimientosAcopioAccion.bind(null, a.id)} que="movimientos (y las cargas que generaron)" />}
         {visibles.length === 0 ? <Vacio>Sin movimientos.</Vacio> : (
           <table className="tabla">

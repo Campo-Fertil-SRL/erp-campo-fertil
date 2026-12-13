@@ -69,11 +69,11 @@ export function ImportarCargas({ acopioId, proveedores, equipos, cisternas, litr
                   <td className="text-right"><input value={f.precioLitro} onChange={(e) => cambiar(f.n, "precioLitro", e.target.value)} className="input w-24 !py-0.5 text-right text-xs" aria-label="Precio" disabled={!f.esCombustible} /></td>
                   <td className="min-w-48">{f.obs}{f.aviso && <span className="block text-amber-700">{f.aviso}</span>}</td>
                   <td><select value={f.destino} onChange={(e) => cambiar(f.n, "destino", e.target.value)} className="input !py-0.5 text-xs">
-                    {f.esCombustible ? <><option value="EQUIPO">Equipo</option><option value="CISTERNA">Cisterna</option><option value="OTRO">Otro</option></> : <option value="GASTO">Gasto del equipo</option>}
+                    {f.esCombustible ? <><option value="EQUIPO">Equipo</option><option value="CISTERNA">Cisterna</option><option value="OTRO">Otro</option></> : <option value="GASTO">Insumo (gasto del equipo)</option>}
                     <option value="SALTEAR">No cargar</option>
                   </select></td>
                   <td>
-                    {(f.destino === "EQUIPO" || f.destino === "GASTO") && <select value={f.equipoId} onChange={(e) => cambiar(f.n, "equipoId", e.target.value)} className="input !py-0.5 text-xs"><option value="">Elegí…</option>{equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>}
+                    {(f.destino === "EQUIPO" || f.destino === "GASTO") && <select value={f.equipoId} onChange={(e) => cambiar(f.n, "equipoId", e.target.value)} className={`input !py-0.5 text-xs ${f.equipoId ? "" : "border-amber-400"}`}><option value="">Elegí…</option>{equipos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>}
                     {f.destino === "CISTERNA" && <select value={f.cisternaId} onChange={(e) => cambiar(f.n, "cisternaId", e.target.value)} className="input !py-0.5 text-xs"><option value="">Elegí…</option>{cisternas.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select>}
                     {f.destino === "OTRO" && <input value={f.texto} onChange={(e) => cambiar(f.n, "texto", e.target.value)} className="input !py-0.5 text-xs" />}
                   </td>
