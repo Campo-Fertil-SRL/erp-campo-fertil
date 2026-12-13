@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.2 — ARCA: dirección nueva de la carta de porte (2026-12-13)
+- **Consulta de CTG en ARCA** (FB-398): ARCA mudó el servicio de carta de porte a **cpea-ws.afip.gob.ar** (la dirección anterior daba «error HTTP 404»). Ya consulta en la dirección nueva. Si ARCA la vuelve a cambiar, se puede indicar con la variable opcional `ARCA_URL_WSCPE` sin esperar una versión.
+
 ## v0.84.1 — ARCA: el error dice qué respondió (2026-12-12)
 - **Errores de ARCA más claros** (FB-398): en vez de «ARCA devolvió una respuesta inesperada» a secas, se muestra lo que devolvió ARCA (por ejemplo, «Servicio no disponible») y, si fue un error HTTP, el número y el servidor (login o carta de porte). La respuesta completa queda en el registro del servidor.
 
