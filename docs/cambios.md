@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.1 — ARCA: el error dice qué respondió (2026-12-12)
+- **Errores de ARCA más claros** (FB-398): en vez de «ARCA devolvió una respuesta inesperada» a secas, se muestra lo que devolvió ARCA (por ejemplo, «Servicio no disponible») y, si fue un error HTTP, el número y el servidor (login o carta de porte). La respuesta completa queda en el registro del servidor.
+
 ## v0.84.0 — Contratos: los egresos se aplican al liquidar, eligiendo las CTG (2026-12-12)
 - **Nueva forma de aplicar los egresos** (FB-397): un egreso ya **no se aplica solo** a un contrato (el N° de contrato que se carga en el egreso queda como referencia). Queda **pendiente de liquidar** hasta que se carga la liquidación del comprador.
 - **Al liquidar un contrato** aparecen las **CTG pendientes de liquidar** (primero las entregadas a ese comprador; con una casilla, también las de otros). Se tildan las que liquida: al tildar, se completa hasta lo que le queda al contrato; si una CTG no entra entera, el resto queda pendiente para otro contrato (una CTG puede quedar en dos contratos). Las toneladas liquidadas se completan con la suma (se pueden cambiar).

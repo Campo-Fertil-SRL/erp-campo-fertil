@@ -13,7 +13,15 @@ export const enviarSoapHttps: EnviarSoap = (url, accion, cuerpo) => new Promise(
   }, (res) => {
     const partes: Buffer[] = [];
     res.on("data", (d: Buffer) => partes.push(d));
-    res.on("end", () => ok(Buffer.concat(partes).toString("utf8")));
+    res.on("end", () => {
+      const cuerpoR = Buffer.concat(partes).toString("utf8");
+      // FB-398: si ARCA responde con un error HTTP que no es SOAP (página de error, servicio caído), se dice cuál
+      if ((res.statusCode ?? 200) >= 400 && !/Envelope/i.test(cuerpoR)) {
+        console.error(`[arca] ${u.hostname} HTTP ${res.statusCode}: ${cuerpoR.slice(0, 2000)}`);
+        return mal(new Error(`ARCA (${u.hostname}) respondió con error HTTP ${res.statusCode}${resumenRespuesta(cuerpoR) ? `: ${resumenRespuesta(cuerpoR)}` : ""}`));
+      }
+      ok(cuerpoR);
+    });
   });
   req.on("timeout", () => req.destroy(new Error("ARCA no respondió (tiempo agotado)")));
   req.on("error", (e) => mal(new Error(`No se pudo conectar con ARCA: ${e.message}`)));
@@ -31,6 +39,16 @@ export function respuestaSoap(xml: string): NodoXml {
   const r = leerXml(xml);
   const falla = buscar(r, "Fault");
   if (falla) throw new Error(texto(falla, "faultstring") ?? "ARCA devolvió un error");
-  if (!buscar(r, "Body")) throw new Error("ARCA devolvió una respuesta inesperada");
+  if (!buscar(r, "Body")) {
+    console.error(`[arca] respuesta inesperada: ${xml.slice(0, 2000)}`);
+    throw new Error(`ARCA devolvió una respuesta inesperada: ${resumenRespuesta(xml) || "(vacía)"}`); // FB-398: con lo que dijo
+  }
   return r;
+}
+
+/** FB-398: texto corto de una respuesta (sin etiquetas) para mostrar en el error. */
+export function resumenRespuesta(t: string) {
+  const titulo = t.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim();
+  const plano = t.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return (titulo && !plano.startsWith(titulo) ? `${titulo} · ${plano}` : plano).slice(0, 200);
 }
