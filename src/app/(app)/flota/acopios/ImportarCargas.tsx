@@ -49,11 +49,13 @@ export function ImportarCargas({ acopioId, proveedores, equipos, cisternas, litr
             <label className="block"><span className="etiqueta">Hasta</span><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="input w-auto" /></label>
             {(desde || hasta) && <button type="button" className="pb-2 text-xs text-gray-500 underline" onClick={() => { setDesde(""); setHasta(""); }}>Todas las fechas</button>}
             <span className="pb-2">{activas.length} de {filas.length} renglones · {litros.toLocaleString("es-AR")} l de combustible</span>
-            {/* FB-393: a cuenta del canje, los litros que faltan en el acopio se estiman con el crédito del proveedor */}
+            {/* FB-393/400: a cuenta del canje, cada canje entra como ingreso estimado (en su fecha) al precio del gasoil común */}
             {canje && prov && (() => {
-              const cred = creditos[prov] ?? 0, imp = activas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t + numAR(f.cantidad) * precioNum(f.precioLitro), 0), prom = litros ? imp / litros : 0;
-              const ok = imp <= cred + 0.005;
-              return <span className={`pb-2 text-xs ${ok ? "text-gray-600" : "text-red-700"}`}>Crédito del canje: {pesos(cred)}{prom ? ` ≈ ${Math.floor(cred / prom).toLocaleString("es-AR")} l` : ""} · estas cargas: {pesos(imp)}{litros > litrosAcopio ? ` · entran ${Math.round(litros - litrosAcopio).toLocaleString("es-AR")} l estimados del canje` : ""}{ok ? "" : " · no alcanza"}</span>;
+              const cred = creditos[prov] ?? 0, comb = activas.filter((f) => f.destino !== "GASTO" && precioNum(f.precioLitro) > 0);
+              const comun = comb.find((f) => /gas ?oil|diesel/i.test(f.producto) && !/euro|infinia|premium|ultra|power|grado ?3|g3/i.test(f.producto)) ?? comb[0];
+              const precio = comun ? precioNum(comun.precioLitro) : 0, lCred = precio ? cred / precio : 0;
+              const ok = litros <= litrosAcopio + lCred + 0.5;
+              return <span className={`pb-2 text-xs ${ok ? "text-gray-600" : "text-red-700"}`}>Crédito del canje: {pesos(cred)}{precio ? ` ≈ ${Math.floor(lCred).toLocaleString("es-AR")} l a ${pesos(precio)}/l (gasoil común)` : ""} · en el acopio: {Math.round(litrosAcopio).toLocaleString("es-AR")} l{ok ? " · los canjes entran como ingresos estimados en la fecha de cada canje" : " · no alcanza"}</span>;
             })()}
             <button className="btn-primario" disabled={confirmando || !activas.length}>{confirmando ? "Registrando…" : "Registrar"}</button>
           </div>

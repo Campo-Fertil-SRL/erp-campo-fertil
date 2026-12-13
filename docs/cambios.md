@@ -1,6 +1,7 @@
 # Registro de cambios
 
-## v0.84.3 — Canje de cereal: totales de la cuenta (2026-12-13)
+## v0.84.3 — Canje de cereal: totales de la cuenta e ingresos estimados por canje (2026-12-13)
+- **Ingresos estimados del canje, uno por canje** (FB-400): al cargar el PDF «A cuenta del canje de cereal», cada canje del proveedor entra al acopio como un ingreso **«Canje N (estimado)»** con la **fecha del canje**, por los litros que compra su crédito al **precio del gasoil común** de los remitos (el más cercano a esa fecha; no el de los premium). Se agregan solo los canjes que todavía no tienen su ingreso. Si el acopio tiene el ingreso estimado de la forma anterior (uno solo), pide borrarlo y volver a importar.
 - **Totales en la cuenta del canje** (FB-399): abajo de la tabla de cada proveedor, la suma de las toneladas entregadas, el subtotal, el IVA, la comisión + IVA, el 10 % y el importe neto (los canjes suman; recibos y cobros restan). Los anulados no cuentan.
 
 ## v0.84.2 — ARCA: dirección nueva de la carta de porte (2026-12-13)

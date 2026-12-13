@@ -6,7 +6,6 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { ingresoAcopio, salidaAcopio } from "./acopio";
-import { creditoCanjeRestante } from "./canjes";
 
 export interface FilaCarga {
   n: number; fecha: string; remito: string; producto: string; cantidad: string; importe: string | null; factura: string; obs: string;
@@ -90,20 +89,35 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   const litros = elegidas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t.add(num(f.cantidad)), new Decimal(0));
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a) return { ok: false as const, error: "Acopio inexistente" };
-  if (litros.gt(a.litros.toString())) {
+  // FB-400: a cuenta del canje, cada canje del proveedor entra al acopio como un ingreso estimado, en la FECHA del canje,
+  // por los litros que compra su crédito al precio del GASOIL COMÚN de los remitos (el más cercano a esa fecha). Se agregan
+  // los canjes que todavía no tienen su ingreso en este acopio. Lo que descuenta del crédito siguen siendo las cargas.
+  const nuevos: { fecha: string; litros: Decimal; precio: Decimal; canjeId: number }[] = [];
+  if (opc.porCanje) {
+    if (await prisma.movimientoAcopio.findFirst({ where: { acopioId, anulado: false, tipo: "INGRESO", comprobante: "Canje (estimado)" } }))
+      return { ok: false as const, error: "Este acopio tiene un ingreso «Canje (estimado)» de la forma anterior: borrá primero las cargas importadas y ese ingreso (tildalos y «Borrar definitivamente») y volvé a importar" };
+    const comb = elegidas.filter((f) => f.destino !== "GASTO" && precioDe(f.precioLitro).gt(0));
+    const comunes = comb.filter((f) => esGasoilComun(f.producto)).sort((x, y) => x.fecha.localeCompare(y.fecha));
+    const base = comunes.length ? comunes : comb;
+    if (!base.length) return { ok: false as const, error: "Falta el precio del gasoil en los remitos" };
+    const precioAl = (fecha: string) => precioDe((base.find((f) => f.fecha >= fecha) ?? base[base.length - 1]).precioLitro);
+    const ya = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false, tipo: "INGRESO", comprobante: { startsWith: "Canje " } }, select: { comprobante: true } });
+    const conIngreso = new Set(ya.map((m) => Number(m.comprobante!.match(/^Canje (\d+) /)?.[1])).filter(Boolean));
+    const canjes = await prisma.canjeCereal.findMany({ where: { proveedorId: Number(opc.proveedorId), tipo: "CANJE", anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }] });
+    for (const c of canjes) {
+      if (conIngreso.has(c.id)) continue;
+      const fecha = c.fecha.toISOString().slice(0, 10), precio = precioAl(fecha);
+      const l = new Decimal(c.monto.toString()).div(precio).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+      if (l.gt(0)) nuevos.push({ fecha, litros: l, precio, canjeId: c.id });
+    }
+  }
+  const disponibles = nuevos.reduce((t, x) => t.add(x.litros), new Decimal(a.litros.toString()));
+  if (litros.gt(disponibles)) {
     if (!opc.porCanje) return { ok: false as const, error: `No alcanza: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} l. Cargá primero el ingreso (lo que compraron al proveedor) o marcá «A cuenta del canje de cereal».` };
-    // FB-393: a cuenta del canje, los litros que faltan se estiman con el crédito del canje del proveedor: entra un
-    // ingreso por los litros que faltan al precio promedio de los remitos (no se cuenta dos veces en el canje: lo que
-    // descuenta del crédito son las cargas).
-    const comb = elegidas.filter((f) => f.destino !== "GASTO");
-    const importe = comb.reduce((t, f) => t.add(num(f.cantidad).mul(precioDe(f.precioLitro))), new Decimal(0));
-    const prom = litros.gt(0) ? importe.div(litros) : new Decimal(0);
-    if (prom.lte(0)) return { ok: false as const, error: "Falta el precio de los remitos" };
-    const credito = await creditoCanjeRestante(Number(opc.proveedorId));
-    if (importe.gt(credito.restante)) return { ok: false as const, error: `No alcanza el crédito del canje con ${credito.proveedor || "ese proveedor"}: queda ${pesosTxt(credito.restante)} (≈ ${credito.restante.div(prom).toDecimalPlaces(0).toNumber().toLocaleString("es-AR")} l a ${pesosTxt(prom)}/l) y las cargas suman ${pesosTxt(importe)} (${litros.toNumber().toLocaleString("es-AR")} l). Cargá el canje o elegí menos fechas.` };
-    const faltan = litros.sub(a.litros.toString());
-    const primera = comb.map((f) => f.fecha).sort()[0];
-    const ing = await ingresoAcopio(acopioId, { fecha: primera, litros: faltan.toFixed(2).replace(".", ","), precioLitro: prom.toFixed(4).replace(".", ","), proveedorId: opc.proveedorId, comprobante: "Canje (estimado)", observaciones: "Litros estimados con el crédito del canje para la carga masiva del PDF" }, usuarioId);
+    return { ok: false as const, error: `No alcanza el canje: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y con los canjes del proveedor (al precio del gasoil común) hay ${disponibles.toDecimalPlaces(0).toNumber().toLocaleString("es-AR")} l. Cargá el canje o elegí menos fechas.` };
+  }
+  for (const x of nuevos) {
+    const ing = await ingresoAcopio(acopioId, { fecha: x.fecha, litros: x.litros.toFixed(2).replace(".", ","), precioLitro: x.precio.toFixed(4).replace(".", ","), proveedorId: opc.proveedorId, comprobante: `Canje ${x.canjeId} (estimado)`, observaciones: "Litros estimados con el crédito del canje, al precio del gasoil común" }, usuarioId);
     if (!ing.ok) return { ok: false as const, error: ing.error };
   }
   const categoria = await prisma.categoriaGastoFlota.findFirst({ where: { codigo: "OTRO" } });
@@ -124,5 +138,7 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   return { ok: true as const, hechas, errores };
 }
 
+/** FB-400: gasoil común (no el premium: Euro, Infinia, Ultra, V-Power, grado 3). */
+const esGasoilComun = (p: string) => /gas ?oil|diesel/i.test(p) && !/euro|infinia|premium|ultra|power|grado ?3|g3/i.test(p);
 const precioDe = (t: string) => { const x = t.trim(); try { return x.includes(",") ? num(x) : new Decimal(x || 0); } catch { return new Decimal(0); } };
 const pesosTxt = (v: Decimal) => `$ ${v.toDecimalPlaces(2).toNumber().toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
