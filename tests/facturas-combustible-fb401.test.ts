@@ -50,3 +50,19 @@ describe("FB-402/403/404: producto, último precio, remito y factura de las carg
     expect(Number((await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: r.id } })).litros)).toBe(850); // el insumo no mueve litros
   });
 });
+
+describe("FB-408: saldo por fecha", () => {
+  beforeEach(async () => { await limpiar(); });
+  it("sigue el orden de las fechas aunque los movimientos se hayan cargado en otro orden", async () => {
+    const actor = await adminId();
+    const { saldosPorFecha } = await import("@/lib/flota/acopio");
+    const r = await crearAcopio({ nombre: "T" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    await ingresoAcopio(r.id, { fecha: "2026-12-10", litros: "1000", precioLitro: "2000" }, actor); // se carga primero, con fecha posterior
+    await salidaAcopio(r.id, { fecha: "2026-12-01", litros: "300", destino: "OTRO" }, actor);
+    await salidaAcopio(r.id, { fecha: "2026-12-05", litros: "200", destino: "OTRO" }, actor);
+    const ms = await prisma.movimientoAcopio.findMany({ orderBy: { fecha: "asc" } });
+    const s = await saldosPorFecha(r.id);
+    expect(ms.map((m) => Number(s.get(m.id)))).toEqual([-300, -500, 500]);
+  });
+});

@@ -7,7 +7,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
-import { ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
+import { saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
 import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
@@ -58,9 +58,10 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   };
   const puedeAnular = tienePermiso(u, "combustible.anular");
   // FB-402/404: últimos precios para la carga y las cargas que todavía no tienen factura
-  const [precios, insumos, sinFactura] = await Promise.all([
+  const [precios, insumos, sinFactura, saldos] = await Promise.all([
     ultimosPreciosAcopio(a.id), ultimosPreciosInsumos(),
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, tipo: "SALIDA", anulado: false, factura: null }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    saldosPorFecha(a.id), // FB-408
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
   const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
@@ -107,7 +108,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
                   <td className="text-right">{num(m.litros.toString())}</td>
                   <td className="text-right">{pesos(m.precioLitro.toString())}</td>
                   <td className="text-right">{pesos(m.importe.toString())}</td>
-                  <td className="text-right">{num(m.saldoLitros.toString())}</td>
+                  <td className={`text-right ${saldos.get(m.id)?.lt(0) ? "text-red-700" : ""}`}>{saldos.has(m.id) ? num(saldos.get(m.id)!.toString()) : "—"}</td>
                   <td className="text-xs">{m.tipo !== "AJUSTE" ? [m.comprobante, m.tipo === "SALIDA" && m.comprobante ? m.observaciones : null].filter(Boolean).join(" · ") || m.observaciones || "" : ""}{m.factura && <span className="ml-1 whitespace-nowrap text-gray-600">Fac. {m.factura}</span>}{m.porCanje && <span className="ml-1"><Insignia color={m.canjeReciboId ? "green" : "amber"}>{m.canjeReciboId ? "Canje · con recibo" : "Canje"}</Insignia></span>}{m.anulado && <Insignia color="red">Anulado</Insignia>}</td>
                   {(puedeAnular || puedeCorregir) && <td className="whitespace-nowrap">
                     {puedeCorregir && corregible(m) && <Link href={`/flota/acopios/${a.id}?corregir=${m.id}`} className="mr-3 text-xs text-marca-700 underline">Corregir</Link>}

@@ -420,3 +420,14 @@ export async function asignarFactura(ids: number[], factura: string, usuarioId: 
   });
   return { asignadas: ok.length, errores };
 }
+
+/**
+ * FB-408: saldo de litros después de cada movimiento, en orden de FECHA (y de carga dentro del mismo día), sin los
+ * anulados. El saldo guardado en cada movimiento es el del momento en que se cargó: al importar (los canjes primero) o al
+ * cargar con fecha anterior, no sigue el orden de las fechas.
+ */
+export async function saldosPorFecha(acopioId: number): Promise<Map<number, Decimal>> {
+  const ms = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, litros: true } });
+  let s = new Decimal(0);
+  return new Map(ms.map((m) => { s = s.add(m.litros.toString()); return [m.id, s]; }));
+}

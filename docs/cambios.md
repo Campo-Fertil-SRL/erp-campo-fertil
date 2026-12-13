@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.84.6 — Acopio: saldo en orden de fecha (2026-12-13)
+- **Saldo de litros** (FB-408): la columna «Saldo l» de los movimientos del acopio se calcula en **orden de fecha** (sin los anulados). Antes mostraba el saldo del momento en que se cargó cada movimiento, y al importar el PDF (los canjes entran primero) no cerraba. Si en alguna fecha queda negativo (se cargó más de lo que había ingresado hasta ese día), se ve en rojo.
+
 ## v0.84.5 — Liquidación con kg por CTG y servicios por kg; egresos valorizados en Producción (2026-12-13)
 - **Todas las CTG al liquidar** (FB-405): además de las del comprador del contrato, se ven las que **no tienen comprador cargado**. Las CTG que estaban aplicadas a un contrato **sin liquidar** (de antes de la versión 0.84.0) también figuran como pendientes («Aplicada sin liquidar a …»): al liquidarlas, esa aplicación vieja se reemplaza.
 - **Kg de cada CTG**: columnas **Kg origen**, **Kg descarga** y **Kg aplicados**, y la suma de lo elegido.
