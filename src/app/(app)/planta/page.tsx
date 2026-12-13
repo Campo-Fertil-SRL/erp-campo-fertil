@@ -91,7 +91,7 @@ export default async function IngresosPlanta({ searchParams }: { searchParams: P
         <Link href="/planta/egresos" className="btn-secundario">Egresos</Link>
         <Link href="/planta/stock" className="btn-secundario">Stock</Link>
         <Link href="/planta/servicios" className="btn-secundario">Servicios</Link>
-        {tienePermiso(u, "planta.crear") && <Link href="/planta/nuevo" className="btn-primario">+ Nuevo ingreso</Link>}
+        {tienePermiso(u, "planta.crear") && <><Link href="/planta/nuevo" className="btn-primario">+ Nuevo ingreso</Link><Link href="/planta/importar?tipo=ingreso" className="btn-secundario">Importar planilla</Link></>}
       </Encabezado>
       {sp.mermas && <div className="mb-3"><Aviso>Merma por humedad completada en {sp.mermas} ingreso(s).</Aviso></div>}
       {faltan.cantidad > 0 && (
