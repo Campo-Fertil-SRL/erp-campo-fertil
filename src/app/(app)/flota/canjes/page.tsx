@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
+import { CargasRecibo } from "./CargasRecibo";
 import { anularCanjeAccion, canjeAccion, cobroRetencionAccion, reciboAccion } from "./acciones";
 import { CalculoCanje } from "./CalculoCanje";
 
@@ -76,10 +77,8 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                 <label className="block"><span className="etiqueta">N° de recibo</span><input name="comprobante" className="input" /></label>
                 <label className="block"><span className="etiqueta">Monto aplicado</span><input name="monto" inputMode="decimal" className="input" placeholder="Vacío = suma de las cargas tildadas" /></label>
                 <div className="flex items-end"><button className="btn-primario w-full">Registrar recibo</button></div>
-                <div className="max-h-56 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
-                  {!sinRecibo.length ? <p className="text-gray-500">No hay cargas a cuenta del canje sin recibo.</p> : sinRecibo.map((c) => (
-                    <label key={c.id} className="flex items-center gap-2 py-0.5"><input type="checkbox" name="carga" value={c.id} /> {fecha(c.fecha)} · {c.comprobante ?? ""} · {num(Math.abs(N(c.litros)))} l · {pesos(Math.abs(N(c.importe)))} · {c.acopio.nombre}</label>
-                  ))}
+                <div className="max-h-96 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
+                  <CargasRecibo cargas={sinRecibo.map((c) => ({ id: c.id, fecha: fecha(c.fecha), remito: (c.comprobante ?? "").replace(/^R /, ""), factura: c.factura, litros: Math.abs(N(c.litros)), importe: Math.abs(N(c.importe)), acopio: c.acopio.nombre }))} />
                 </div>
               </form>
             )}
@@ -114,6 +113,27 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                   <td>{!m.anulado && puedeAnular && <form action={anularCanjeAccion.bind(null, m.id, m.proveedorId)}><button className="text-xs text-red-700 underline">Anular</button></form>}</td>
                 </tr>
               ))}</tbody>
+              {/* FB-399: totales (sin los anulados) */}
+              {(() => {
+                const v = movs.filter((m) => !m.anulado), canjes = v.filter((m) => m.tipo === "CANJE");
+                const sum = (xs: typeof v, f: (m: (typeof v)[number]) => number) => xs.reduce((a, m) => a + f(m), 0);
+                const tns = sum(canjes, (m) => N(m.toneladas));
+                const neto = sum(v, (m) => (m.tipo === "CANJE" ? 1 : -1) * N(m.monto));
+                return (
+                  <tfoot className="border-t-2 border-gray-300 font-semibold">
+                    <tr>
+                      <td colSpan={2}>Total ({v.length})</td>
+                      <td className="text-xs">{tns ? `${num(tns)} t entregadas` : ""}</td>
+                      <td className="text-right">{pesos(sum(canjes, (m) => N(m.subtotal)))}</td>
+                      <td className="text-right">{pesos(sum(canjes, (m) => N(m.iva)))}</td>
+                      <td className="text-right">− {pesos(sum(canjes, (m) => N(m.comision) + N(m.comisionIva)))}</td>
+                      <td className="text-right">− {pesos(sum(canjes, (m) => N(m.retencion)))}</td>
+                      <td className="text-right">{neto < 0 ? "− " : "+ "}{pesos(Math.abs(neto))}</td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tfoot>
+                );
+              })()}
             </table>
           )}
           {s && <p className="mt-2 text-sm">Crédito disponible: <b>{pesos(s.disponible.toNumber())}</b> · Cargas sin recibo: <b>{pesos(s.sinRecibo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}

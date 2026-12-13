@@ -14,6 +14,7 @@ import { leerFiltroRs, razonesSociales } from "@/lib/razonesSociales";
 import { cerrarCampaniaAccion, guardarTarifaAccion, reabrirCampaniaAccion } from "./acciones";
 import { dinero, ND, neg, TablaEstado, TablaMovimientos, tns, txt } from "./vistas";
 import { GastosCampania } from "./GastosCampania";
+import { egresosValorizados } from "@/lib/planta/contratos";
 
 export const metadata = { title: "Estado de resultados agrícola" };
 type SP = Record<string, string | string[] | undefined>;
@@ -75,7 +76,7 @@ export default async function ResultadoAgricola({ searchParams }: { searchParams
         : !d.empresa ? <Vacio>No hay movimientos ni producción con estos filtros.</Vacio>
         : c.vista === "movimientos" ? <Movimientos c={c} d={d} />
         : c.vista === "sinImputar" ? <SinImputar c={c} d={d} />
-        : c.vista === "produccion" ? <VistaProduccion c={c} d={d} />
+        : c.vista === "produccion" ? <VistaProduccion c={c} d={d} egresos={await egresosDeProduccion(d)} />
         : c.vista === "comercializacion" ? <VistaComercializacion c={c} d={d} />
         : c.vista === "lote" ? <VistaLotes c={c} d={d} />
         : <VistaEstado c={c} d={d} />}
@@ -226,7 +227,28 @@ function VistaLotes({ c, d }: { c: Consulta; d: DatosConsulta }) {
   );
 }
 
-function VistaProduccion({ c, d }: { c: Consulta; d: DatosConsulta }) {
+/** FB-407: los egresos (lo que salió de la planta) de los cereales de la producción, desde la primera cosecha de cada uno. */
+async function egresosDeProduccion(d: DatosConsulta) {
+  const primera = new Map<string, Date>();
+  for (const p of d.produccion) for (const k of p.siembra.cosechas) {
+    const n = p.siembra.cultivo ?? "";
+    if (!primera.has(n) || k.fecha < primera.get(n)!) primera.set(n, k.fecha);
+  }
+  if (!primera.size) return [];
+  const [cultivos, productos] = await Promise.all([
+    prisma.cultivo.findMany({ where: { nombre: { in: [...primera.keys()] } }, select: { nombre: true, productoCargaId: true } }),
+    prisma.productoCarga.findMany({ where: { esCereal: true }, select: { id: true, nombre: true } }),
+  ]);
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+  const desde = new Map<number, Date>();
+  for (const [n, f] of primera) {
+    const pid = cultivos.find((x) => x.nombre === n)?.productoCargaId ?? productos.find((x) => norm(n).startsWith(norm(x.nombre)))?.id;
+    if (pid && (!desde.has(pid) || f < desde.get(pid)!)) desde.set(pid, f);
+  }
+  return egresosValorizados(desde);
+}
+
+function VistaProduccion({ c, d, egresos }: { c: Consulta; d: DatosConsulta; egresos: Awaited<ReturnType<typeof egresosValorizados>> }) {
   const m = c.moneda, e = d.empresa!;
   const ind = indicadores(e, m);
   const lista = partesDe(d.produccion, c.estadoCom);
@@ -261,6 +283,30 @@ function VistaProduccion({ c, d }: { c: Consulta; d: DatosConsulta }) {
         </table>
       </div>
       {!lista.length && <p className="mt-2 text-sm text-gray-500">Sin cosechas con estos filtros.</p>}
+      {/* FB-407: los egresos de esos cereales, valorizados (liquidado a su precio; pendiente, al promedio de los contratos) */}
+      <h2 className="mb-2 mt-6 font-semibold">Egresos (lo que salió de la planta) <span className="text-sm font-normal text-gray-500">— lo liquidado, al precio de la liquidación; lo pendiente de liquidar, al promedio ponderado de los contratos</span></h2>
+      <div className="tarjeta overflow-x-auto p-0">
+        {!egresos.length ? <div className="p-4"><Vacio>No hay egresos de estos cereales desde la cosecha.</Vacio></div> : (
+          <table className="tabla text-sm">
+            <thead><tr><th>Egreso</th><th>Fecha</th><th>Cereal</th><th>CTG</th><th>Se entregó a</th><th className="text-right">Kg origen</th><th className="text-right">Kg descarga</th><th className="text-right">Kg aplicados</th><th className="text-right">Toneladas</th><th className="text-right">Precio $/t</th><th>De dónde sale el precio</th><th className="text-right">Valor</th></tr></thead>
+            <tbody>{egresos.map((e) => (
+              <tr key={e.id}>
+                <td><Link className="text-marca-700 hover:underline" href={`/planta/egresos/${e.id}`}>E-{String(e.numero).padStart(5, "0")}</Link></td>
+                <td className="whitespace-nowrap">{fecha(e.fecha)}</td><td>{e.cereal}</td><td className="text-xs">{e.ctg ?? "—"}</td><td className="text-xs">{e.comprador ?? "—"}</td>
+                <td className="text-right tabular-nums">{num(String(e.kgNetos))}</td><td className="text-right tabular-nums">{e.kgDescargados === null ? ND : num(String(e.kgDescargados))}</td><td className="text-right tabular-nums">{e.kgAplicados === null ? ND : num(String(e.kgAplicados))}</td>
+                <td className="text-right tabular-nums">{num(e.tn.toDecimalPlaces(2).toString())}</td>
+                <td className="text-right tabular-nums">{e.precioPromedio && !e.sinPrecio ? enMonedaTxt(e.precioPromedio.toDecimalPlaces(0).toString(), "ARS") : ND}</td>
+                <td className="text-xs text-gray-600">{e.partes.map((p, i) => <div key={i}>{e.partes.length > 1 ? `${num(p.tn.toDecimalPlaces(2).toString())} t · ` : ""}{p.contratoId ? <Link className="hover:underline" href={`/planta/contratos/${p.contratoId}`}>{p.origen}</Link> : p.origen}{p.precio.gt(0) ? ` ($ ${num(p.precio.toDecimalPlaces(2).toString())}/t)` : ""}</div>)}</td>
+                <td className="text-right tabular-nums">{enMonedaTxt(e.valor.toDecimalPlaces(0).toString(), "ARS")}</td>
+              </tr>
+            ))}</tbody>
+            <tfoot><tr className="font-semibold"><td colSpan={5}>Total ({egresos.length})</td>
+              <td className="text-right">{num(String(egresos.reduce((a, e) => a + e.kgNetos, 0)))}</td><td className="text-right">{num(String(egresos.reduce((a, e) => a + (e.kgDescargados ?? 0), 0)))}</td><td className="text-right">{num(String(egresos.reduce((a, e) => a + (e.kgAplicados ?? 0), 0)))}</td>
+              <td className="text-right">{num(sumaDec(egresos.map((e) => e.tn)).toDecimalPlaces(2).toString())}</td><td colSpan={2} />
+              <td className="text-right">{enMonedaTxt(sumaDec(egresos.map((e) => e.valor)).toDecimalPlaces(0).toString(), "ARS")}</td></tr></tfoot>
+          </table>
+        )}
+      </div>
       {sinCosecha.length > 0 && <p className="mt-3 text-xs text-gray-500">Sin cosecha cargada: {sinCosecha.map((p) => `${p.siembra.campo} · ${p.siembra.lote} (${p.siembra.cultivo} ${p.ciclo})`).join(" · ")}.</p>}
     </>
   );

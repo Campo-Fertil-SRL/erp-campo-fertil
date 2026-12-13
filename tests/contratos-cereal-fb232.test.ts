@@ -415,3 +415,36 @@ describe("FB-291: lo entregado sin liquidar y sin precio se valoriza al promedio
     ]);
   });
 });
+
+describe("FB-405: lo aplicado sin liquidar (antes de FB-397) también está pendiente de liquidar", () => {
+  it("aparece con los kg y, al liquidarla, la aplicación vieja se reemplaza", async () => {
+    const { ctgPendientesLiquidar } = await import("@/lib/planta/contratos");
+    const a = await contrato("A", "2026-05-01", "50");
+    const b = await contrato("B", "2026-05-02", "50");
+    const e1 = await egreso("2026-10-01", "20000"); // sin comprador
+    await aplicarEgreso(e1, b, actor); // aplicación vieja, sin liquidación
+    const p = await ctgPendientesLiquidar(c.soja, c.cargill);
+    expect(p.map((x) => [x.id, t(x.pendiente), x.sinComprador, x.kgNetos, x.aplicadaSinLiquidar])).toEqual([[e1, 20, true, 20000, ["B"]]]);
+    expect(await guardarLiquidacion(a, { fecha: "2026-11-01", precioTn: "300", monedaPrecio: "ARS", [`ctg__${e1}`]: "20" }, actor)).toEqual({ ok: true });
+    expect((await asignarEntregas()).porEgreso.get(e1)!.map((x) => [x.contratoId, t(x.tn)])).toEqual([[a, 20]]);
+    expect(await ctgPendientesLiquidar(c.soja)).toEqual([]);
+  });
+});
+
+describe("FB-407: egresos valorizados (liquidado a su precio; pendiente al promedio de los contratos)", () => {
+  it("promedio ponderado de lo fijado y cada egreso con su precio", async () => {
+    const { egresosValorizados } = await import("@/lib/planta/contratos");
+    const a = await contrato("A", "2026-05-01", "20");
+    const b = await contrato("B", "2026-05-02", "40");
+    await agregarFijacion(a, { fecha: "2026-06-01", toneladas: "20", precio: "300000", moneda: "ARS" }, actor);
+    await agregarFijacion(b, { fecha: "2026-06-01", toneladas: "40", precio: "330000", moneda: "ARS" }, actor); // ponderado: 320.000
+    const e1 = await egreso("2026-10-01", "20000", { kgAplicados: "20000" } as never);
+    const e2 = await egreso("2026-10-02", "10500", { kgAplicados: "10000" } as never);
+    expect(await guardarLiquidacion(a, { fecha: "2026-11-01", precioTn: "310000", monedaPrecio: "ARS", [`ctg__${e1}`]: "20" }, actor)).toEqual({ ok: true });
+    const r = await egresosValorizados(new Map([[c.soja, new Date("2026-09-01T00:00:00Z")]]));
+    expect(r.map((e) => [e.id, t(e.tn), t(e.valor), e.partes.map((p) => p.origen.split(":")[0])])).toEqual([
+      [e1, 20, 6200000, ["Liquidado (contrato A)"]],
+      [e2, 10, 3200000, ["Pendiente de liquidar"]],
+    ]);
+  });
+});

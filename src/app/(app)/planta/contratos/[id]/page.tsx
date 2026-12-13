@@ -8,7 +8,7 @@ import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { CONCEPTOS_GASTO_COMPRADOR, ctgPendientesLiquidar, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
-import { ElegirCtg } from "./ElegirCtg";
+import { FormLiquidacion } from "./ElegirCtg";
 import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion, desaplicarEgresoAccion } from "../acciones";
 
 const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada.", desaplicado: "El egreso se quitó del contrato: quedó pendiente de aplicar." };
@@ -27,6 +27,12 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const eg = new Map(egresos.map((e) => [e.id, e]));
   // FB-397: CTG pendientes de liquidar (primero las de este comprador) y lo ya liquidado
   const pendientes = x ? await ctgPendientesLiquidar(x.productoId, x.compradorId) : [];
+  // FB-405: lo que le queda al contrato para liquidar: lo pactado menos lo liquidado y lo aplicado sin liquidar; si se
+  // elige una CTG aplicada sin liquidar a este contrato, esa parte se libera (la aplicación vieja se reemplaza)
+  const apsContrato = await prisma.aplicacionContrato.findMany({ where: { contratoId: id }, select: { egresoId: true, toneladas: true, liquidacionId: true } });
+  const saldoLiquidar = Math.max(0, Number(c.pactado) - apsContrato.reduce((a, q) => a + Number(q.toneladas), 0));
+  const legadoAqui = new Map<number, number>();
+  for (const q of apsContrato) if (q.liquidacionId === null) legadoAqui.set(q.egresoId, (legadoAqui.get(q.egresoId) ?? 0) + Number(q.toneladas));
   const delCliente = pendientes.filter((p) => p.mismoComprador).reduce((a, p) => a + Number(p.pendiente), 0);
   const liquidadas = (x?.liquidaciones ?? []).filter((l) => !l.anulada).reduce((a, l) => a + Number(l.toneladas ?? 0), 0);
   const egresosLiquidados = new Set((x?.liquidaciones ?? []).filter((l) => !l.anulada).flatMap((l) => l.aplicaciones.map((a) => a.egresoId)));
@@ -128,33 +134,11 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       {puede && (
         <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
           <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
-          <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3 space-y-3">
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
-              <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
-              <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
-            </div>
-            <ElegirCtg saldo={Number(c.saldo)} ctgs={pendientes.map((p) => ({ id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "—", destino: p.destino ?? "—", pendiente: Number(p.pendiente), mismoComprador: p.mismoComprador }))} />
-            {/* FB-280: lo que liquida por el cereal (es el ingreso de la cosecha en el estado de resultados) */}
-            <div className="flex flex-wrap items-end gap-2 rounded-md bg-gray-50 p-2">
-              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" inputMode="decimal" className="input w-36 text-right" placeholder="vacío = las CTG" /></label>
-              <label className="block"><span className="etiqueta">Precio por tonelada</span><input name="precioTn" inputMode="decimal" className="input w-36 text-right" /></label>
-              <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" className="input w-auto" defaultValue="USD"><option value="USD">US$</option><option value="ARS">$</option></select></label>
-              <label className="block"><span className="etiqueta">Cotización (dólar divisa venta)</span><input name="cotizacion" inputMode="decimal" className="input w-40 text-right" placeholder="vacío = la del día" /></label>
-              <p className="w-full text-xs text-gray-500">Es el ingreso de la cosecha en el estado de resultados. Sin cotización, se usa el dólar divisa venta del día de la liquidación (o el último anterior).</p>
-            </div>
-            <table className="tabla text-sm">
-              <thead><tr><th>Gasto</th><th className="text-right">Importe</th><th>Moneda</th><th>Detalle</th></tr></thead>
-              <tbody>{CONCEPTOS_GASTO_COMPRADOR.map(([k, t]) => (
-                <tr key={k}>
-                  <td>{t}</td>
-                  <td className="text-right"><input name={`gasto__${k}`} inputMode="decimal" className="input w-40 text-right" placeholder="0" /></td>
-                  <td><select name={`moneda__${k}`} className="input w-auto"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></td>
-                  <td><input name={`detalle__${k}`} className="input" /></td>
-                </tr>
-              ))}</tbody>
-            </table>
-            <button className="btn-primario">Guardar liquidación</button>
+          <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} ctgs={pendientes.map((p) => ({
+              id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
+              pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,
+            }))} />
           </form>
         </details>
       )}

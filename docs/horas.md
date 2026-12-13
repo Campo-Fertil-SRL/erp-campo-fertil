@@ -530,6 +530,10 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-13 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.84.1 (merge PR #108) |
 | 2026-12-13 | — | — | 0 h 20 m | Interactivo | Soporte | 10 | v0.84.2: FB-398 dirección nueva de la carta de porte de ARCA |
 | 2026-12-13 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.84.2 (merge PR #109) |
+| 2026-12-13 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | v0.84.3: FB-399 totales en la cuenta del canje |
+| 2026-12-13 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.84.3: FB-400 ingresos estimados por canje |
+| 2026-12-13 | — | — | 2 h 10 m | Interactivo | Desarrollo | 10 | v0.84.4: FB-401..404 facturas del PDF, producto y último precio, remito y factura de las cargas |
+| 2026-12-13 | — | — | 1 h 40 m | Interactivo | Desarrollo | 10 | v0.84.5: FB-405/406/407 CTG y kg al liquidar, base de kg de los servicios, egresos valorizados en Producción |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

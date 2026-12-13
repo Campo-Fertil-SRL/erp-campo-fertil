@@ -1,5 +1,22 @@
 # Registro de cambios
 
+## v0.84.5 — Liquidación con kg por CTG y servicios por kg; egresos valorizados en Producción (2026-12-13)
+- **Todas las CTG al liquidar** (FB-405): además de las del comprador del contrato, se ven las que **no tienen comprador cargado**. Las CTG que estaban aplicadas a un contrato **sin liquidar** (de antes de la versión 0.84.0) también figuran como pendientes («Aplicada sin liquidar a …»): al liquidarlas, esa aplicación vieja se reemplaza.
+- **Kg de cada CTG**: columnas **Kg origen**, **Kg descarga** y **Kg aplicados**, y la suma de lo elegido.
+- **Servicios por kg** (FB-406): en cada gasto de la liquidación se elige **sobre qué kg** se cobra (origen, descarga o aplicados de las CTG tildadas, o **kg a mano**) y la **tarifa por tonelada**: el importe se calcula solo (se puede cambiar) y el detalle queda armado.
+- **Producción: egresos valorizados** (FB-407): en el Estado de resultados agrícola → Producción, abajo, la lista de **egresos** de esos cereales (desde la primera cosecha) con sus kg, toneladas y valor: lo liquidado al precio de la liquidación y lo pendiente de liquidar al **promedio ponderado de los contratos**, con totales.
+
+## v0.84.4 — Combustible: facturas, producto, remito y último precio (2026-12-13)
+- **Facturas del PDF** (FB-401): la columna «Fac. A N°» del resumen del proveedor tiene celdas combinadas; ahora cada número se asigna a todos los remitos de su grupo (antes solo a algunos). Cada carga guarda su **factura** y su **producto**; lo ya importado se completó con lo que había en las observaciones.
+- **Cargas a mano** (FB-402): al registrar una salida se elige **Gasoil común** o **Euro** y se propone el **último precio por litro** cargado de ese producto. También **Otro insumo** (urea, agua destilada…): cantidad y precio por unidad (se propone el último de ese insumo) y queda como gasto del equipo, sin mover litros.
+- **Remito y factura después** (FB-403/404): el remito y la factura se pueden dejar vacíos al cargar. En el acopio, el botón **«Sin factura (N)»** abre una ventana con las cargas sin factura: se completa el remito de las que no lo tienen, se tildan los remitos y se les asigna el N° de factura.
+- **Recibo del canje por factura**: las cargas sin recibo se ven agrupadas por factura; al tildar una factura se eligen todos sus remitos.
+- Al **corregir** una carga ya no se pierden el precio del remito, el remito, la factura ni la marca de canje.
+
+## v0.84.3 — Canje de cereal: totales de la cuenta e ingresos estimados por canje (2026-12-13)
+- **Ingresos estimados del canje, uno por canje** (FB-400): al cargar el PDF «A cuenta del canje de cereal», cada canje del proveedor entra al acopio como un ingreso **«Canje N (estimado)»** con la **fecha del canje**, por los litros que compra su crédito al **precio del gasoil común** de los remitos (el más cercano a esa fecha; no el de los premium). Se agregan solo los canjes que todavía no tienen su ingreso. Si el acopio tiene el ingreso estimado de la forma anterior (uno solo), pide borrarlo y volver a importar.
+- **Totales en la cuenta del canje** (FB-399): abajo de la tabla de cada proveedor, la suma de las toneladas entregadas, el subtotal, el IVA, la comisión + IVA, el 10 % y el importe neto (los canjes suman; recibos y cobros restan). Los anulados no cuentan.
+
 ## v0.84.2 — ARCA: dirección nueva de la carta de porte (2026-12-13)
 - **Consulta de CTG en ARCA** (FB-398): ARCA mudó el servicio de carta de porte a **cpea-ws.afip.gob.ar** (la dirección anterior daba «error HTTP 404»). Ya consulta en la dirección nueva. Si ARCA la vuelve a cambiar, se puede indicar con la variable opcional `ARCA_URL_WSCPE` sin esperar una versión.
 

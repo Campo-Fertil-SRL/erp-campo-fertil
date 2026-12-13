@@ -6,7 +6,6 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { ingresoAcopio, salidaAcopio } from "./acopio";
-import { creditoCanjeRestante } from "./canjes";
 
 export interface FilaCarga {
   n: number; fecha: string; remito: string; producto: string; cantidad: string; importe: string | null; factura: string; obs: string;
@@ -33,6 +32,61 @@ export function leerRenglonesCargas(texto: string) {
   return filas;
 }
 
+/**
+ * FB-401: en el PDF, la columna «Fac. A N°» tiene celdas combinadas: el número aparece una sola vez, centrado en el
+ * grupo de renglones que factura. Con la posición de cada texto en la página se reparte: cada número se queda con los
+ * renglones (siguiendo desde el último asignado) cuyo centro coincide con el del número. Devuelve, en orden, el remito
+ * de cada renglón y su factura.
+ */
+export type ItemPdf = { s: string; x: number; y: number };
+export type FacturaPorPosicion = { remito: string; factura: string | null };
+export function facturasPorPosicion(paginas: ItemPdf[][]): FacturaPorPosicion[] {
+  const res: FacturaPorPosicion[] = [];
+  let colX: number | null = null; // la columna «Fac. A N°» (el título está solo en la primera página)
+  for (const items of paginas) {
+    const cab0 = items.find((i) => /^fac/i.test(i.s.trim()));
+    if (cab0) colX = cab0.x;
+    const cab = colX === null ? null : { x: colX };
+    const fechas = items.filter((i) => /^\d{2}\/\d{2}\/\d{4}$/.test(i.s.trim())).sort((a, b) => b.y - a.y);
+    const filas = fechas.map((d) => {
+      const enLinea = items.filter((i) => Math.abs(i.y - d.y) < 2).sort((a, b) => a.x - b.x);
+      const remito = enLinea.map((i) => i.s).join(" ").match(/\d{4}-\d{8}/)?.[0] ?? "";
+      const sinFacturar = /sin facturar/i.test(enLinea.map((i) => i.s).join(" "));
+      return { y: d.y, remito, sinFacturar, factura: null as string | null };
+    });
+    const nums = cab ? items.filter((i) => /^\d{2}-\d{4}$/.test(i.s.trim()) && Math.abs(i.x - cab.x) < 40).sort((a, b) => b.y - a.y) : [];
+    const alto = filas.length > 1 ? (filas[0].y - filas[filas.length - 1].y) / (filas.length - 1) : 12;
+    let ini = 0;
+    for (const n of nums) {
+      while (ini < filas.length && filas[ini].sinFacturar) ini++;
+      if (ini >= filas.length) break;
+      // El último renglón del grupo: el que deja el centro del grupo más cerca del número
+      let fin = ini, mejor = Infinity;
+      for (let k = ini; k < filas.length && !filas[k].sinFacturar; k++) {
+        const dif = Math.abs((filas[ini].y + filas[k].y) / 2 - n.y);
+        if (dif < mejor) { mejor = dif; fin = k; }
+        if ((filas[ini].y + filas[k].y) / 2 < n.y - alto) break;
+      }
+      if (mejor > alto) continue; // no cae en un grupo: se ignora
+      for (let k = ini; k <= fin; k++) filas[k].factura = n.s.trim();
+      ini = fin + 1;
+    }
+    res.push(...filas.map((f) => ({ remito: f.remito, factura: f.factura })));
+  }
+  return res;
+}
+/** Completa la factura de cada renglón leído del texto con la de su posición (el n-ésimo con el mismo remito). */
+export function completarFacturas<T extends { remito: string; factura: string }>(filas: T[], facturas?: FacturaPorPosicion[]): T[] {
+  if (!facturas?.length) return filas;
+  const usados = new Map<string, number>();
+  return filas.map((f) => {
+    const n = usados.get(f.remito) ?? 0;
+    usados.set(f.remito, n + 1);
+    const x = facturas.filter((p) => p.remito === f.remito)[n];
+    return f.factura || !x?.factura ? f : { ...f, factura: x.factura };
+  });
+}
+
 /** Dominio escrito en la observación (AA 123 BC o ABC 123, con o sin espacios / guiones). */
 export function dominioDe(obs: string): string | null {
   const t = ` ${obs.toUpperCase().replace(/[.,()]/g, " ")} `;
@@ -40,8 +94,8 @@ export function dominioDe(obs: string): string | null {
   return m ? m.slice(1).filter(Boolean).join("") : null;
 }
 
-export async function prepararImportacionCargas(acopioId: number, texto: string): Promise<{ filas: FilaCarga[] } | { error: string }> {
-  const crudas = leerRenglonesCargas(texto);
+export async function prepararImportacionCargas(acopioId: number, texto: string, facturas?: FacturaPorPosicion[]): Promise<{ filas: FilaCarga[] } | { error: string }> {
+  const crudas = completarFacturas(leerRenglonesCargas(texto), facturas);
   if (!crudas.length) return { error: "No se encontraron cargas en el archivo (¿es el resumen de cargas del proveedor?)" };
   const [equipos, acopios, ya] = await Promise.all([
     prisma.equipo.findMany({ where: { activo: true }, select: { id: true, patente: true, interno: true } }),
@@ -90,20 +144,35 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
   const litros = elegidas.filter((f) => f.destino !== "GASTO").reduce((t, f) => t.add(num(f.cantidad)), new Decimal(0));
   const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
   if (!a) return { ok: false as const, error: "Acopio inexistente" };
-  if (litros.gt(a.litros.toString())) {
+  // FB-400: a cuenta del canje, cada canje del proveedor entra al acopio como un ingreso estimado, en la FECHA del canje,
+  // por los litros que compra su crédito al precio del GASOIL COMÚN de los remitos (el más cercano a esa fecha). Se agregan
+  // los canjes que todavía no tienen su ingreso en este acopio. Lo que descuenta del crédito siguen siendo las cargas.
+  const nuevos: { fecha: string; litros: Decimal; precio: Decimal; canjeId: number }[] = [];
+  if (opc.porCanje) {
+    if (await prisma.movimientoAcopio.findFirst({ where: { acopioId, anulado: false, tipo: "INGRESO", comprobante: "Canje (estimado)" } }))
+      return { ok: false as const, error: "Este acopio tiene un ingreso «Canje (estimado)» de la forma anterior: borrá primero las cargas importadas y ese ingreso (tildalos y «Borrar definitivamente») y volvé a importar" };
+    const comb = elegidas.filter((f) => f.destino !== "GASTO" && precioDe(f.precioLitro).gt(0));
+    const comunes = comb.filter((f) => esGasoilComun(f.producto)).sort((x, y) => x.fecha.localeCompare(y.fecha));
+    const base = comunes.length ? comunes : comb;
+    if (!base.length) return { ok: false as const, error: "Falta el precio del gasoil en los remitos" };
+    const precioAl = (fecha: string) => precioDe((base.find((f) => f.fecha >= fecha) ?? base[base.length - 1]).precioLitro);
+    const ya = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false, tipo: "INGRESO", comprobante: { startsWith: "Canje " } }, select: { comprobante: true } });
+    const conIngreso = new Set(ya.map((m) => Number(m.comprobante!.match(/^Canje (\d+) /)?.[1])).filter(Boolean));
+    const canjes = await prisma.canjeCereal.findMany({ where: { proveedorId: Number(opc.proveedorId), tipo: "CANJE", anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }] });
+    for (const c of canjes) {
+      if (conIngreso.has(c.id)) continue;
+      const fecha = c.fecha.toISOString().slice(0, 10), precio = precioAl(fecha);
+      const l = new Decimal(c.monto.toString()).div(precio).toDecimalPlaces(2, Decimal.ROUND_DOWN);
+      if (l.gt(0)) nuevos.push({ fecha, litros: l, precio, canjeId: c.id });
+    }
+  }
+  const disponibles = nuevos.reduce((t, x) => t.add(x.litros), new Decimal(a.litros.toString()));
+  if (litros.gt(disponibles)) {
     if (!opc.porCanje) return { ok: false as const, error: `No alcanza: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y en el acopio hay ${Number(a.litros).toLocaleString("es-AR")} l. Cargá primero el ingreso (lo que compraron al proveedor) o marcá «A cuenta del canje de cereal».` };
-    // FB-393: a cuenta del canje, los litros que faltan se estiman con el crédito del canje del proveedor: entra un
-    // ingreso por los litros que faltan al precio promedio de los remitos (no se cuenta dos veces en el canje: lo que
-    // descuenta del crédito son las cargas).
-    const comb = elegidas.filter((f) => f.destino !== "GASTO");
-    const importe = comb.reduce((t, f) => t.add(num(f.cantidad).mul(precioDe(f.precioLitro))), new Decimal(0));
-    const prom = litros.gt(0) ? importe.div(litros) : new Decimal(0);
-    if (prom.lte(0)) return { ok: false as const, error: "Falta el precio de los remitos" };
-    const credito = await creditoCanjeRestante(Number(opc.proveedorId));
-    if (importe.gt(credito.restante)) return { ok: false as const, error: `No alcanza el crédito del canje con ${credito.proveedor || "ese proveedor"}: queda ${pesosTxt(credito.restante)} (≈ ${credito.restante.div(prom).toDecimalPlaces(0).toNumber().toLocaleString("es-AR")} l a ${pesosTxt(prom)}/l) y las cargas suman ${pesosTxt(importe)} (${litros.toNumber().toLocaleString("es-AR")} l). Cargá el canje o elegí menos fechas.` };
-    const faltan = litros.sub(a.litros.toString());
-    const primera = comb.map((f) => f.fecha).sort()[0];
-    const ing = await ingresoAcopio(acopioId, { fecha: primera, litros: faltan.toFixed(2).replace(".", ","), precioLitro: prom.toFixed(4).replace(".", ","), proveedorId: opc.proveedorId, comprobante: "Canje (estimado)", observaciones: "Litros estimados con el crédito del canje para la carga masiva del PDF" }, usuarioId);
+    return { ok: false as const, error: `No alcanza el canje: las cargas suman ${litros.toNumber().toLocaleString("es-AR")} l y con los canjes del proveedor (al precio del gasoil común) hay ${disponibles.toDecimalPlaces(0).toNumber().toLocaleString("es-AR")} l. Cargá el canje o elegí menos fechas.` };
+  }
+  for (const x of nuevos) {
+    const ing = await ingresoAcopio(acopioId, { fecha: x.fecha, litros: x.litros.toFixed(2).replace(".", ","), precioLitro: x.precio.toFixed(4).replace(".", ","), proveedorId: opc.proveedorId, comprobante: `Canje ${x.canjeId} (estimado)`, observaciones: "Litros estimados con el crédito del canje, al precio del gasoil común" }, usuarioId);
     if (!ing.ok) return { ok: false as const, error: ing.error };
   }
   const categoria = await prisma.categoriaGastoFlota.findFirst({ where: { codigo: "OTRO" } });
@@ -118,11 +187,13 @@ export async function confirmarImportacionCargas(acopioId: number, filas: FilaCa
       hechas++;
       continue;
     }
-    const r = await salidaAcopio(acopioId, { fecha: f.fecha, litros: f.cantidad, destino: f.destino, equipoId: f.equipoId, cisternaId: f.cisternaId, destinoTexto: f.destino === "OTRO" ? f.texto : undefined, precioLitro: f.precioLitro.replace(".", ","), proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", comprobante: marca, observaciones: `${f.producto}${f.factura ? ` · fac. ${f.factura}` : ""} · ${f.obs}`.slice(0, 300) }, usuarioId);
+    const r = await salidaAcopio(acopioId, { fecha: f.fecha, litros: f.cantidad, destino: f.destino, equipoId: f.equipoId, cisternaId: f.cisternaId, destinoTexto: f.destino === "OTRO" ? f.texto : undefined, precioLitro: f.precioLitro.replace(".", ","), proveedorId: opc.proveedorId, porCanje: opc.porCanje ? "1" : "", comprobante: marca, producto: f.producto, factura: f.factura || undefined, observaciones: `${f.producto} · ${f.obs}`.slice(0, 300) }, usuarioId);
     if (r.ok) hechas++; else errores.push(`Renglón ${f.n} (${f.fecha.split("-").reverse().join("/")} ${f.obs}): ${r.error}`);
   }
   return { ok: true as const, hechas, errores };
 }
 
+/** FB-400: gasoil común (no el premium: Euro, Infinia, Ultra, V-Power, grado 3). */
+const esGasoilComun = (p: string) => /gas ?oil|diesel/i.test(p) && !/euro|infinia|premium|ultra|power|grado ?3|g3/i.test(p);
 const precioDe = (t: string) => { const x = t.trim(); try { return x.includes(",") ? num(x) : new Decimal(x || 0); } catch { return new Decimal(0); } };
 const pesosTxt = (v: Decimal) => `$ ${v.toDecimalPlaces(2).toNumber().toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

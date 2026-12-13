@@ -2,8 +2,8 @@
 // FB-314: acciones del acopio de combustible.
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { confirmarImportacionCargas, prepararImportacionCargas, type FilaCarga } from "@/lib/flota/importarCargas";
-import { ajusteAcopio, anularMovimientoAcopio, borrarAcopio, borrarMovimientosAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { confirmarImportacionCargas, facturasPorPosicion, prepararImportacionCargas, type FilaCarga, type ItemPdf } from "@/lib/flota/importarCargas";
+import { ajusteAcopio, anularMovimientoAcopio, asignarFactura, borrarAcopio, borrarMovimientosAcopio, completarRemito, insumoAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -32,13 +32,14 @@ export async function movimientoAcopioAccion(_p: EstadoAcopio, f: FormData): Pro
     revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/acopios"); revalidatePath("/flota/combustible");
     return { ok: true, mensaje: `Movimiento corregido.${c.aviso ? ` ${c.aviso}` : ""}` };
   }
-  const r = v.tipo === "INGRESO" ? await ingresoAcopio(acopioId, v, u.id) : v.tipo === "SALIDA" ? await salidaAcopio(acopioId, v, u.id) : v.tipo === "AJUSTE" ? await ajusteAcopio(acopioId, v, u.id) : { ok: false as const, error: "Movimiento inválido" };
+  // FB-402: otro insumo (urea, agua destilada…): gasto del equipo
+  const r = v.tipo === "SALIDA" && v.producto === "OTRO" ? await insumoAcopio(acopioId, v, u.id) : v.tipo === "INGRESO" ? await ingresoAcopio(acopioId, v, u.id) : v.tipo === "SALIDA" ? await salidaAcopio(acopioId, v, u.id) : v.tipo === "AJUSTE" ? await ajusteAcopio(acopioId, v, u.id) : { ok: false as const, error: "Movimiento inválido" };
   if (!r.ok) return { error: r.error, valores: v };
   revalidatePath(`/flota/acopios/${acopioId}`);
   revalidatePath("/flota/acopios");
   revalidatePath("/flota/combustible");
   const aviso = "aviso" in r && r.aviso ? ` ${r.aviso}` : "";
-  return { ok: true, mensaje: (v.tipo === "INGRESO" ? "Ingreso registrado." : v.tipo === "SALIDA" ? "Salida registrada." : "Ajuste registrado.") + aviso };
+  return { ok: true, mensaje: (v.tipo === "SALIDA" && v.producto === "OTRO" ? "Insumo registrado como gasto del equipo." : v.tipo === "INGRESO" ? "Ingreso registrado." : v.tipo === "SALIDA" ? "Salida registrada." : "Ajuste registrado.") + aviso };
 }
 
 export async function anularMovimientoAcopioAccion(id: number) {
@@ -79,7 +80,13 @@ export async function revisarCargasAccion(acopioId: number, _p: EstadoImportCarg
     const { extractText, getDocumentProxy } = await import("unpdf");
     const pdf = await getDocumentProxy(new Uint8Array(await archivo.arrayBuffer()));
     const { text } = await extractText(pdf, { mergePages: true });
-    const r = await prepararImportacionCargas(acopioId, Array.isArray(text) ? text.join("\n") : text);
+    // FB-401: posición de cada texto, para repartir los números de factura de las celdas combinadas
+    const paginas: ItemPdf[][] = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const tc = await (await pdf.getPage(p)).getTextContent();
+      paginas.push(tc.items.flatMap((i) => ("str" in i && i.str.trim() ? [{ s: i.str, x: i.transform[4] as number, y: i.transform[5] as number }] : [])));
+    }
+    const r = await prepararImportacionCargas(acopioId, Array.isArray(text) ? text.join("\n") : text, facturasPorPosicion(paginas));
     return "error" in r ? { error: r.error } : { filas: r.filas };
   } catch (e) {
     return { error: `No se pudo leer el PDF: ${(e as Error).message}` };
@@ -108,4 +115,20 @@ export async function borrarMovimientosAcopioAccion(acopioId: number, ids: numbe
   revalidatePath("/flota/acopios");
   revalidatePath("/flota/combustible");
   return r;
+}
+
+/** FB-404: asignar el N° de factura a las cargas tildadas. */
+export async function asignarFacturaAccion(acopioId: number, ids: number[], factura: string) {
+  const u = await requerirPermiso("combustible.crear");
+  const r = await asignarFactura(ids.filter((i) => Number.isInteger(i)), factura, u.id);
+  revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/canjes");
+  return `Factura ${factura.trim().toUpperCase()} asignada a ${r.asignadas} carga(s).${r.errores.length ? ` No se pudo: ${r.errores.join(" · ")}` : ""}`;
+}
+
+/** FB-403: completar el remito de una carga. */
+export async function completarRemitoAccion(acopioId: number, id: number, remito: string) {
+  const u = await requerirPermiso("combustible.crear");
+  const r = await completarRemito(id, remito, u.id);
+  revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/canjes");
+  return r.ok ? "Remito guardado." : `Error: ${r.error}`;
 }

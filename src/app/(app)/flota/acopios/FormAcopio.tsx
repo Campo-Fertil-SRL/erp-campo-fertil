@@ -27,7 +27,7 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
 /** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[] }
+export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[]; precios?: Record<string, number>; insumos?: Record<string, number> }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
@@ -37,6 +37,10 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
   const cv = corrige?.valores ?? {};
   const [tipo, setTipo] = useState(corrige?.tipo ?? "SALIDA");
   const [destino, setDestino] = useState(cv.destino || "EQUIPO");
+  // FB-402: qué se cargó (gasoil común, Euro u otro insumo) y su último precio
+  const [producto, setProducto] = useState(cv.producto || "GAS OIL");
+  const [insumo, setInsumo] = useState("");
+  const otro = tipo === "SALIDA" && producto === "OTRO";
   // FB-379: carga a cuenta del canje de cereal
   const [canje, setCanje] = useState(cv.porCanje === "1");
   // FB-327: al elegir el chofer se propone su equipo / movilidad (se puede cambiar)
@@ -71,8 +75,29 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <label className="block"><span className="etiqueta">Litros medidos en el tanque *</span><input name="litrosMedidos" inputMode="decimal" className="input" defaultValue={v.litrosMedidos} /></label>
             <label className="block sm:col-span-2"><span className="etiqueta">Motivo *</span><input name="motivo" className="input" defaultValue={v.motivo} placeholder="Ej.: medición con varilla" /></label>
           </>
-        ) : (
+        ) : otro ? null : (
           <label className="block"><span className="etiqueta">Litros *</span><input name="litros" inputMode="decimal" className="input" defaultValue={v.litros} /></label>
+        )}
+        {tipo === "SALIDA" && (
+          <>
+            <label className="block"><span className="etiqueta">Producto *</span><select name="producto" className="input" value={producto} onChange={(e) => { setProducto(e.target.value); if (e.target.value === "OTRO") setDestino("EQUIPO"); }}>
+              <option value="GAS OIL">Gasoil común</option><option value="EURO">Euro</option>{!corrige && <option value="OTRO">Otro insumo (urea, agua destilada…)</option>}
+            </select></label>
+            {otro ? (
+              <>
+                <label className="block"><span className="etiqueta">Insumo *</span><input name="insumo" list="insumos-acopio" className="input" value={insumo} onChange={(e) => setInsumo(e.target.value)} placeholder="Ej. UREA" /></label>
+                <datalist id="insumos-acopio">{Object.keys(opciones.insumos ?? {}).map((k) => <option key={k} value={k} />)}</datalist>
+                <label className="block"><span className="etiqueta">Cantidad *</span><input name="cantidad" inputMode="decimal" className="input" defaultValue={v.cantidad} /></label>
+                <label className="block"><span className="etiqueta">Precio por unidad *</span><input key={`pi-${insumo.trim().toUpperCase()}`} name="precioUnitario" inputMode="decimal" className="input" defaultValue={v.precioUnitario ?? (opciones.insumos?.[insumo.trim().toUpperCase()] ? String(opciones.insumos[insumo.trim().toUpperCase()]).replace(".", ",") : "")} /></label>
+              </>
+            ) : (
+              <label className="block"><span className="etiqueta">Precio por litro (último cargado)</span><input key={`p-${producto}`} name="precioLitro" inputMode="decimal" className="input" defaultValue={v.precioLitro ?? (opciones.precios?.[producto] ? String(opciones.precios[producto]).replace(".", ",") : "")} placeholder="vacío = costo promedio" /></label>
+            )}
+            <label className="block"><span className="etiqueta">Remito (se puede completar después)</span><input name="comprobante" className="input" defaultValue={v.comprobante} placeholder="Ej. 0065-00022176" /></label>
+            <label className="block"><span className="etiqueta">Factura (cuando llegue)</span><input name="factura" className="input" defaultValue={v.factura} placeholder="Ej. 61-2862" /></label>
+            {!otro && <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>}
+            <label className="block"><span className="etiqueta">Proveedor{canje && !otro ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+          </>
         )}
         {tipo === "INGRESO" && (
           <>
@@ -87,7 +112,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <span className="etiqueta">¿Para qué se usó? *</span>
             <input type="hidden" name="destino" value={destino} />
             <div className="flex flex-wrap gap-3 pt-2 text-sm">
-              {[["EQUIPO", "Equipo / camioneta"], ...(opciones.esCisterna ? [["CAMPO", "Campo (gasto del campo)"]] : []), ["CISTERNA", "Cisterna"], ["OTRO", "Otro"]].map(([k, t]) => (
+              {(otro ? [["EQUIPO", "Equipo / camioneta"]] : [["EQUIPO", "Equipo / camioneta"], ...(opciones.esCisterna ? [["CAMPO", "Campo (gasto del campo)"]] : []), ["CISTERNA", "Cisterna"], ["OTRO", "Otro"]]).map(([k, t]) => (
                 <label key={k} className="flex items-center gap-1"><input type="radio" name="destinoOpcion" value={k} checked={destino === k} onChange={() => setDestino(k)} /> {t}</label>
               ))}
             </div>
@@ -127,7 +152,7 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
           <label className="block sm:col-span-2"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" defaultValue={v.observaciones} /></label>
         </div>
       )}
-      {tipo === "SALIDA" && <p className="text-xs text-gray-500">Sale al costo promedio del acopio ({costo > 0 ? `$ ${costo.toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : "todavía sin costo"}). Si es un equipo queda como carga de combustible del equipo; si es una cisterna, entra a la cisterna (al mismo costo) y desde ahí se informa su uso.</p>}
+      {tipo === "SALIDA" && <p className="text-xs text-gray-500">{otro ? "El insumo queda como gasto del equipo (no mueve litros del acopio). " : "Sale al precio por litro indicado (se propone el último cargado de ese producto); si se deja vacío, "}Sale al costo promedio del acopio ({costo > 0 ? `$ ${costo.toLocaleString("es-AR", { maximumFractionDigits: 2 })} por litro` : "todavía sin costo"}). Si es un equipo queda como carga de combustible del equipo; si es una cisterna, entra a la cisterna (al mismo costo) y desde ahí se informa su uso.</p>}
       <div className="flex items-center gap-3">
         <button className="btn-primario" disabled={pendiente}>{pendiente ? "Guardando…" : corrige ? "Guardar corrección" : "Registrar"}</button>
       </div>
