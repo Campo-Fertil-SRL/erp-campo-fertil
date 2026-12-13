@@ -13,16 +13,18 @@ export function CargasSinFactura({ cargas, asignar, remito }: { cargas: CargaSin
   const [filtro, setFiltro] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   // FB-410: también las que ya tienen factura (para quitarla o cambiarla), y filtro por fechas
-  const [modo, setModo] = useState<"sin" | "con" | "todas">("sin");
+  const [modo, setModo] = useState<"sin" | "con" | "todas" | "tildadas">("sin");
   const [desde, setDesde] = useState(""), [hasta, setHasta] = useState("");
   const sinFac = cargas.filter((c) => !c.factura).length;
   const [rtos, setRtos] = useState<Record<number, string>>({});
   const [pend, start] = useTransition();
   const visibles = useMemo(() => {
     const t = filtro.trim().toLowerCase();
+    // FB-411: lo tildado se mantiene al cambiar los filtros (se puede armar la factura con remitos de varias fechas)
+    if (modo === "tildadas") return cargas.filter((c) => sel.has(c.id));
     return cargas.filter((c) => (modo === "todas" || (modo === "sin" ? !c.factura : !!c.factura)) && (!desde || c.iso >= desde) && (!hasta || c.iso <= hasta)
       && (!t || `${c.fecha} ${c.remito} ${c.producto} ${c.detalle} ${c.factura ?? ""}`.toLowerCase().includes(t)));
-  }, [cargas, filtro, modo, desde, hasta]);
+  }, [cargas, filtro, modo, desde, hasta, sel]);
   const elegidas = cargas.filter((c) => sel.has(c.id));
   const tot = elegidas.reduce((a, c) => ({ l: a.l + c.litros, i: a.i + c.importe }), { l: 0, i: 0 });
   const correr = (f: () => Promise<string>) => start(async () => { try { setMsg(await f()); } catch (e) { setMsg((e as Error).message); } });
@@ -37,7 +39,7 @@ export function CargasSinFactura({ cargas, asignar, remito }: { cargas: CargaSin
               <button type="button" className="text-xl leading-none text-gray-500" aria-label="Cerrar" onClick={() => setAbierto(false)}>×</button>
             </div>
             <div className="mb-2 flex flex-wrap items-end gap-2 text-sm">
-              <label className="block"><span className="etiqueta">Mostrar</span><select value={modo} onChange={(e) => { setModo(e.target.value as typeof modo); setSel(new Set()); }} className="input w-auto"><option value="sin">Sin factura</option><option value="con">Con factura</option><option value="todas">Todas</option></select></label>
+              <label className="block"><span className="etiqueta">Mostrar</span><select value={modo} onChange={(e) => setModo(e.target.value as typeof modo)} className="input w-auto"><option value="sin">Sin factura</option><option value="con">Con factura</option><option value="todas">Todas</option><option value="tildadas">Solo las tildadas ({sel.size})</option></select></label>
               <label className="block"><span className="etiqueta">Desde</span><input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} className="input w-auto" /></label>
               <label className="block"><span className="etiqueta">Hasta</span><input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} className="input w-auto" /></label>
               <label className="block"><span className="etiqueta">Buscar</span><input value={filtro} onChange={(e) => setFiltro(e.target.value)} className="input w-56" placeholder="Remito, fecha, dominio…" /></label>
@@ -46,7 +48,9 @@ export function CargasSinFactura({ cargas, asignar, remito }: { cargas: CargaSin
                 {pend ? "Guardando…" : `Asignar factura${sel.size ? ` a ${sel.size}` : ""}`}
               </button>
               <button type="button" className="btn-secundario" disabled={pend || !elegidas.some((c) => c.factura)} onClick={() => { if (confirm(`¿Quitar la factura de ${elegidas.filter((c) => c.factura).length} remito(s)? Quedan sin factura.`)) correr(async () => { const r = await asignar(elegidas.filter((c) => c.factura).map((c) => c.id), ""); setSel(new Set()); return r; }); }}>Quitar factura</button>
-              {sel.size > 0 && <span className="pb-2 text-gray-600">{fmt(tot.l)} l · $ {fmt(tot.i, 2)}</span>}
+              {sel.size > 0 && (() => { const fuera = elegidas.filter((c) => !visibles.some((v) => v.id === c.id)).length; return (
+                <span className="pb-2 text-gray-600"><b>{sel.size} tildadas</b>{fuera ? ` (${fuera} fuera de este filtro)` : ""} · {fmt(tot.l)} l · $ {fmt(tot.i, 2)} <button type="button" className="ml-1 text-xs underline" onClick={() => setSel(new Set())}>destildar todas</button></span>
+              ); })()}
             </div>
             {msg && <p className={`mb-2 text-sm ${/^Error|No se/.test(msg) ? "text-red-700" : "text-green-700"}`}>{msg}</p>}
             <div className="overflow-auto">

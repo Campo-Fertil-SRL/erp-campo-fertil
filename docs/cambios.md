@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.84.9 — Canje: recibos por factura con monto; selección que se mantiene (2026-12-13)
+- **Recibo con monto por factura** (FB-412): al registrar un recibo del canje se ven las **facturas con saldo** (total, ya aplicado y lo que falta); se tilda cada factura y se pone **cuánto se le aplica** (se propone lo que falta). Una factura se puede pagar **en partes** en varios recibos; cuando se completa, sus remitos quedan cubiertos. En la cuenta del canje, cada recibo muestra a qué facturas y cuánto aplicó. Las cargas que todavía no tienen factura se pueden seguir tildando enteras.
+- **Ventana de facturas** (FB-411): lo tildado **se mantiene** al cambiar las fechas, la búsqueda o «Mostrar» (así se arma una factura con remitos de varias fechas); opción **«Solo las tildadas»** y aviso de cuántas quedan fuera del filtro.
+
 ## v0.84.8 — Acopio: quitar facturas y filtrar por fechas (2026-12-13)
 - **Ventana «Facturas»** (FB-410, antes «Sin factura»): se eligen las cargas **sin factura, con factura o todas**, con filtro **Desde / Hasta** y búsqueda (remito, dominio o N° de factura). Además de asignar, **«Quitar factura»** desafecta la factura de los remitos tildados (pide confirmación).
 

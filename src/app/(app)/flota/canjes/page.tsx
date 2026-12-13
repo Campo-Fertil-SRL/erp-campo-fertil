@@ -3,7 +3,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
-import { saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
+import { facturasCanje, saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
 import { CargasRecibo } from "./CargasRecibo";
 import { anularCanjeAccion, canjeAccion, cobroRetencionAccion, reciboAccion } from "./acciones";
 import { CalculoCanje } from "./CalculoCanje";
@@ -22,12 +22,13 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
     prisma.cultivo.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
   ]);
   const [movs, cargas] = provId ? await Promise.all([
-    prisma.canjeCereal.findMany({ where: { proveedorId: provId }, include: { cultivo: true, cargas: { select: { id: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
+    prisma.canjeCereal.findMany({ where: { proveedorId: provId }, include: { cultivo: true, cargas: { select: { id: true } }, aplicaciones: { select: { factura: true, monto: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
     prisma.movimientoAcopio.findMany({ where: { proveedorId: provId, porCanje: true, anulado: false }, include: { acopio: { select: { nombre: true } } }, orderBy: [{ fecha: "asc" }, { id: "asc" }] }),
   ]) : [[], []];
   const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const prov = provId ? proveedores.find((p) => p.id === provId) : null;
   const sinRecibo = cargas.filter((c) => !c.canjeReciboId);
+  const facturas = provId ? await facturasCanje(provId) : []; // FB-412
   const s = saldos.find((x) => x.proveedorId === provId);
   const puede = tienePermiso(u, "combustible.crear"), puedeAnular = tienePermiso(u, "combustible.anular");
   const selProv = <label className="block"><span className="etiqueta">Proveedor *</span><select name="proveedorId" required defaultValue={provId ?? ""} className="input"><option value="">Elegí…</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></label>;
@@ -78,7 +79,8 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                 <label className="block"><span className="etiqueta">Monto aplicado</span><input name="monto" inputMode="decimal" className="input" placeholder="Vacío = suma de las cargas tildadas" /></label>
                 <div className="flex items-end"><button className="btn-primario w-full">Registrar recibo</button></div>
                 <div className="max-h-96 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
-                  <CargasRecibo cargas={sinRecibo.map((c) => ({ id: c.id, fecha: fecha(c.fecha), remito: (c.comprobante ?? "").replace(/^R /, ""), factura: c.factura, litros: Math.abs(N(c.litros)), importe: Math.abs(N(c.importe)), acopio: c.acopio.nombre }))} />
+                  <CargasRecibo facturas={facturas.map((f) => ({ factura: f.factura, total: f.total.toNumber(), aplicado: f.aplicado.toNumber(), saldo: f.saldo.toNumber(), cargas: f.cargas, litros: f.litros.toNumber(), desde: fecha(f.desde), hasta: fecha(f.hasta) }))}
+                    sinFactura={sinRecibo.filter((c) => !c.factura).map((c) => ({ id: c.id, fecha: fecha(c.fecha), remito: (c.comprobante ?? "").replace(/^R /, ""), litros: Math.abs(N(c.litros)), importe: Math.abs(N(c.importe)), acopio: c.acopio.nombre }))} />
                 </div>
               </form>
             )}
@@ -105,7 +107,7 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                 <tr key={m.id} className={m.anulado ? "text-gray-400 line-through" : ""}>
                   <td className="whitespace-nowrap">{fecha(m.fecha)}</td>
                   <td>{TIPOS_CANJE[m.tipo] ?? m.tipo}</td>
-                  <td className="text-xs">{m.tipo === "CANJE" ? `${num(N(m.toneladas))} t ${m.cultivo?.nombre ?? ""} × ${pesos(N(m.precioTonelada))}` : m.tipo === "RECIBO" ? `${m.cargas.length} carga(s)` : ""}{m.observaciones ? ` · ${m.observaciones}` : ""}</td>
+                  <td className="text-xs">{m.tipo === "CANJE" ? `${num(N(m.toneladas))} t ${m.cultivo?.nombre ?? ""} × ${pesos(N(m.precioTonelada))}` : m.tipo === "RECIBO" ? [m.aplicaciones.length ? `Facturas: ${m.aplicaciones.map((a) => `${a.factura} ${pesos(N(a.monto))}`).join(" · ")}` : "", m.cargas.length ? `${m.cargas.length} carga(s) cubiertas` : ""].filter(Boolean).join(" · ") : ""}{m.observaciones ? ` · ${m.observaciones}` : ""}</td>
                   <td className="text-right">{m.subtotal ? pesos(N(m.subtotal)) : ""}</td><td className="text-right">{m.iva ? pesos(N(m.iva)) : ""}</td>
                   <td className="text-right">{m.comision ? `− ${pesos(N(m.comision) + N(m.comisionIva))}` : ""}</td><td className="text-right">{m.retencion ? `− ${pesos(N(m.retencion))}` : ""}</td>
                   <td className="text-right font-medium">{m.tipo === "CANJE" ? "+ " : "− "}{pesos(N(m.monto))}</td>

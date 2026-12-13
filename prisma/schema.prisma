@@ -2977,10 +2977,24 @@ model CanjeCereal {
   usuarioId      Int?      @map("usuario_id")
   creadoEn       DateTime  @default(now()) @map("creado_en")
 
-  cargas MovimientoAcopio[] @relation("ReciboCanje")
+  cargas       MovimientoAcopio[]      @relation("ReciboCanje")
+  aplicaciones AplicacionReciboCanje[] // FB-412: RECIBO: cuánto aplica a cada factura
 
   @@index([proveedorId, fecha])
   @@map("canjes_cereal")
+}
+
+/// FB-412: lo que un recibo del canje aplica a cada factura del proveedor (una factura se puede pagar en partes)
+model AplicacionReciboCanje {
+  id          Int         @id @default(autoincrement())
+  reciboId    Int         @map("recibo_id")
+  recibo      CanjeCereal @relation(fields: [reciboId], references: [id], onDelete: Cascade)
+  proveedorId Int         @map("proveedor_id")
+  factura     String
+  monto       Decimal     @db.Decimal(16, 2)
+
+  @@index([proveedorId, factura])
+  @@map("aplicaciones_recibo_canje")
 }
 
 // ─────────────────────────── FB-350: Sueldos ───────────────────────────

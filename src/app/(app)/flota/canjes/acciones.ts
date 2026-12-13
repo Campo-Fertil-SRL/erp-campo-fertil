@@ -20,7 +20,9 @@ export async function canjeAccion(f: FormData) {
 export async function reciboAccion(f: FormData) {
   const u = await requerirPermiso("combustible.crear");
   const cargaIds = f.getAll("carga").map((v) => Number(v)).filter((n) => Number.isInteger(n) && n > 0);
-  const r = await registrarReciboCanje({ fecha: g(f, "fecha"), proveedorId: g(f, "proveedorId"), monto: g(f, "monto"), cargaIds, comprobante: g(f, "comprobante"), observaciones: g(f, "observaciones") }, u.id);
+  // FB-412: lo que aplica a cada factura («fac__<N°>» = monto)
+  const facturas = [...f.entries()].filter(([k, v]) => k.startsWith("fac__") && String(v).trim()).map(([k, v]) => ({ factura: k.slice(5), monto: String(v) }));
+  const r = await registrarReciboCanje({ fecha: g(f, "fecha"), proveedorId: g(f, "proveedorId"), monto: g(f, "monto"), cargaIds, facturas, comprobante: g(f, "comprobante"), observaciones: g(f, "observaciones") }, u.id);
   refrescar();
   ir(volver(f), r, "Recibo registrado");
 }
