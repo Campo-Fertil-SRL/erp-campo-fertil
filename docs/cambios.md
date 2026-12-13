@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.85.0 — Planta: importar ingresos y egresos desde la planilla (2026-12-13)
+- **Importar planilla** (FB-413, en Ingresos y en Egresos de planta): se sube la planilla de Excel (una hoja por cereal, con las mismas columnas que las pantallas; las hojas de posición, campos, logística, etc. se ignoran) y antes de guardar se revisa:
+  - **Lo que hay que reconocer, una sola vez por nombre**: cada productor / titular (se propone el cliente; si no está, se elige o se crea), la **operación** de los productores que no son Campo Fértil (acopio, compra o canje), el **campo → lote** de lo propio (para registrar la cosecha), los **silos** y los **compradores**; en egresos, **de qué silo sale** cada cereal (la planilla no lo dice).
+  - **Cada renglón**: lo **ya cargado** (mismo CTG) se saltea; cada CTG se busca en **Transporte**: si está el viaje, el ingreso queda vinculado; si no, **«Falta el viaje»**. Se pueden destildar renglones.
+  - Se guarda con el mismo control que la carga a mano (humedad, PH, proteína y factor en %, servicios en U$D pasados a precio por tonelada).
+- **CTG sin viaje en Transporte**: en la misma pantalla, la lista de los ingresos y egresos cargados cuyo CTG no está en ningún viaje, para cargarlos.
+
 ## v0.84.9 — Canje: recibos por factura con monto; selección que se mantiene (2026-12-13)
 - **Recibo con monto por factura** (FB-412): al registrar un recibo del canje se ven las **facturas con saldo** (total, ya aplicado y lo que falta); se tilda cada factura y se pone **cuánto se le aplica** (se propone lo que falta). Una factura se puede pagar **en partes** en varios recibos; cuando se completa, sus remitos quedan cubiertos. En la cuenta del canje, cada recibo muestra a qué facturas y cuánto aplicó. Las cargas que todavía no tienen factura se pueden seguir tildando enteras.
 - **Ventana de facturas** (FB-411): lo tildado **se mantiene** al cambiar las fechas, la búsqueda o «Mostrar» (así se arma una factura con remitos de varias fechas); opción **«Solo las tildadas»** y aviso de cuántas quedan fuera del filtro.

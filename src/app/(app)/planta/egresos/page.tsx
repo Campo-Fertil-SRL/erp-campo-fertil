@@ -64,7 +64,7 @@ export default async function EgresosPlanta({ searchParams }: { searchParams: Pr
     <>
       <Encabezado titulo="Planta · Egresos" subtitulo="Cereal que sale de la planta: de quién es, de qué silo, lo descargado en destino y el flete">
         <Link href="/planta/stock" className="btn-secundario">Stock</Link>
-        {tienePermiso(u, "planta.crear") && <Link href="/planta/egresos/nuevo" className="btn-primario">+ Nuevo egreso</Link>}
+        {tienePermiso(u, "planta.crear") && <><Link href="/planta/egresos/nuevo" className="btn-primario">+ Nuevo egreso</Link><Link href="/planta/importar?tipo=egreso" className="btn-secundario">Importar planilla</Link></>}
       </Encabezado>
       <div className="tarjeta mb-4 p-3">
         <BarraFiltros pantalla="planta-egresos" elegidos={f.elegidos} porDefecto={f.porDefecto} className="" filtros={[
