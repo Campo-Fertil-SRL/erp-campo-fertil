@@ -541,6 +541,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-13 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.84.9: FB-411 selección persistente; FB-412 recibo con monto por factura |
 | 2026-12-13 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.84.9 (merge PR #111) |
 | 2026-12-13 | — | — | 3 h 00 m | Interactivo | Desarrollo | 10 | v0.85.0: FB-413 importación masiva de ingresos y egresos de planta con control de viajes |
+| 2026-12-13 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.85.0 (merge PR #112) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
