@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.85.5 — Sueldos: total general con los choferes (2026-12-14)
+- **Total general** (FB-418): al pie de los sueldos del mes, después del «Subtotal sin choferes» y del renglón de los choferes, una fila **«Total general (con los choferes)»** con el neto (y Plus, ajuste y adelantos) de todos, para controlar que dé igual al total de los recibos.
+
 ## v0.85.4 — Sueldos: filtros de área y centro de costo (2026-12-13)
 - **Empleados** (FB-417): junto a Empresa y Buscar, filtros **Área** (Campo, Planta / acopio, Transporte, Taller, Administración, Otro o Choferes) y **Centro de costo** (o «Sin centro»), con la cantidad de empleados que quedan. Al asignar convenio o centro a los tildados, el filtro se mantiene.
 

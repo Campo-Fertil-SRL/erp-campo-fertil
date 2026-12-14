@@ -84,7 +84,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
               const p = filas.filter((f) => !f.soloBanco), ch = filas.filter((f) => f.soloBanco);
               return (<>
                 <tr>
-                  {puedePagar && <td />}<td colSpan={2}>Total ({p.length} empleados)</td>
+                  {puedePagar && <td />}<td colSpan={2}>{ch.length > 0 ? "Subtotal sin choferes" : "Total"} ({p.length} empleados)</td>
                   <td className="whitespace-nowrap text-right">{$(sum(p, "neto"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "plus"))}</td><td className="whitespace-nowrap text-right">{sum(p, "ajustePlus") ? $(sum(p, "ajustePlus")) : "—"}</td>
                   <td className="whitespace-nowrap text-right">{sum(p, "adelantos") ? `− ${$(sum(p, "adelantos"))}` : "—"}</td>
                   <td className="whitespace-nowrap text-right">{$(sum(p, "aPagar"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "pagado"))}</td><td className="whitespace-nowrap text-right">{$(sum(p, "saldo"))}</td>
@@ -94,6 +94,15 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                   <tr className="font-normal text-gray-500">
                     {puedePagar && <td />}<td colSpan={2}>Choferes ({ch.length}, van por su liquidación)</td>
                     <td className="whitespace-nowrap text-right">{$(sum(ch, "neto"))}</td><td colSpan={puedePagar ? 8 : 7} />
+                  </tr>
+                )}
+                {/* FB-418: total general (resto de las áreas + choferes), para controlar contra el total de los recibos */}
+                {ch.length > 0 && (
+                  <tr className="border-t border-gray-300">
+                    {puedePagar && <td />}<td colSpan={2}>Total general ({filas.length} empleados, con los choferes)</td>
+                    <td className="whitespace-nowrap text-right">{$(sum(filas, "neto"))}</td><td className="whitespace-nowrap text-right">{$(sum(filas, "plus"))}</td><td className="whitespace-nowrap text-right">{sum(filas, "ajustePlus") ? $(sum(filas, "ajustePlus")) : "—"}</td>
+                    <td className="whitespace-nowrap text-right">{sum(filas, "adelantos") ? `− ${$(sum(filas, "adelantos"))}` : "—"}</td>
+                    <td colSpan={puedePagar ? 5 : 4} />
                   </tr>
                 )}
               </>);
