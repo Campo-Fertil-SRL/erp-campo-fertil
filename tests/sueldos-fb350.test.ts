@@ -56,7 +56,7 @@ describe("FB-350: sueldos", () => {
     // A pagar = neto + Plus − adelantos (el chofer no suma)
     const juan = lin("PEREZ JUAN");
     expect(await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "200000", cuentaId: String(caja) }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/supera/i) });
-    const ad = await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "5000", cuentaId: String(caja) }, u);
+    const ad = await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "5000", cuentaId: String(caja), sobre: "PLUS" }, u); // FB-419: el recibo es de 900, va sobre el Plus
     if (!ad.ok) throw new Error(ad.error);
     det = (await detallePeriodo(r2.periodoId))!;
     expect([lin("PEREZ JUAN").aPagar.toString(), det.totales.aPagar.toString()]).toEqual(["100900", "157500"]); // 900 + 105000 − 5000 ; + 1600 + 55000

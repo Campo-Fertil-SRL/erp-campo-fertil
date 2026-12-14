@@ -71,6 +71,47 @@ const adelantosLinea = async (db: Tx | typeof prisma, empleadoId: number, period
 /** FB-375: lo que se paga de Plus en el mes = Plus + ajuste del Plus. */
 export const plusTotal = (l: { plus: { toString(): string }; ajustePlus?: { toString(): string } | null }) => d(l.plus).add(d(l.ajustePlus ?? 0));
 
+/** FB-419: los adelantos y los pagos van sobre el RECIBO (el neto), sobre el PLUS o sobre los dos (AMBOS, el total del mes). */
+export type ConceptoSueldo = "RECIBO" | "PLUS";
+export const CONCEPTOS_SUELDO: Record<ConceptoSueldo, string> = { RECIBO: "Recibo", PLUS: "Plus" };
+type Parte = { aPagar: Decimal; adelantos: Decimal; pagado: Decimal; saldo: Decimal };
+
+/**
+ * FB-419: lo de un empleado en el mes separado en recibo y Plus: a pagar (menos los adelantos de cada uno), pagado y lo
+ * que falta. Un adelanto que supera su parte pasa a la otra. Los pagos anteriores (sin concepto) van primero al recibo
+ * y lo que sobra al Plus.
+ */
+export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
+  const r0 = (x: Decimal) => x.toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  const suma = <T extends { importe: { toString(): string } }>(xs: T[]) => xs.reduce((a, x) => a.add(d(x.importe)), new Decimal(0));
+  const baseR = d(l.neto), baseP = l.soloBanco ? new Decimal(0) : plusTotal(l);
+  let adR = suma(adelantos.filter((a) => a.sobre === "RECIBO")), adP = suma(adelantos.filter((a) => a.sobre === "PLUS"));
+  // Sobre el total del mes (recibo + Plus): se reparte en proporción a cada parte
+  const adT = suma(adelantos.filter((a) => a.sobre !== "RECIBO" && a.sobre !== "PLUS"));
+  if (adT.gt(0)) { const aR = baseR.add(baseP).gt(0) ? adT.mul(baseR).div(baseR.add(baseP)) : adT; adR = adR.add(aR); adP = adP.add(adT.sub(aR)); }
+  if (adR.gt(baseR)) { adP = adP.add(adR.sub(baseR)); adR = baseR; }
+  if (adP.gt(baseP)) { adR = adR.add(adP.sub(baseP)); adP = baseP; }
+  const netR = r0(baseR.sub(adR)), netP = r0(baseP.sub(adP));
+  let pagR = suma(pagos.filter((p) => p.concepto === "RECIBO")), pagP = suma(pagos.filter((p) => p.concepto === "PLUS"));
+  const viejos = suma(pagos.filter((p) => p.concepto !== "RECIBO" && p.concepto !== "PLUS"));
+  const alRecibo = Decimal.min(viejos, Decimal.max(0, netR.sub(pagR)));
+  pagR = pagR.add(alRecibo); pagP = pagP.add(viejos.sub(alRecibo));
+  let sR = netR.sub(pagR), sP = netP.sub(pagP);
+  if (sR.lt(0)) { sP = sP.add(sR); sR = new Decimal(0); }
+  if (sP.lt(0)) { sR = sR.add(sP); sP = new Decimal(0); }
+  const recibo: Parte = { aPagar: netR, adelantos: adR, pagado: pagR, saldo: sR }, plus: Parte = { aPagar: netP, adelantos: adP, pagado: pagP, saldo: sP };
+  return { recibo, plus, aPagar: netR.add(netP), adelantos: adR.add(adP), pagado: pagR.add(pagP), saldo: sR.add(sP) };
+}
+
+/** El desglose de una línea leyendo sus adelantos y pagos (dentro de la transacción que la va a usar). */
+async function desgloseDe(db: Tx | typeof prisma, l: { id: number; empleadoId: number; neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, periodo: string) {
+  const [adelantos, pagos] = await Promise.all([
+    db.adelantoSueldo.findMany({ where: { empleadoId: l.empleadoId, periodo, anulado: false }, select: { importe: true, sobre: true } }),
+    db.pagoSueldoItem.findMany({ where: { sueldoEmpleadoId: l.id, pago: { anulado: false } }, select: { importe: true, concepto: true } }),
+  ]);
+  return desgloseLinea(l, adelantos, pagos);
+}
+
 /** Costo de un empleado en el mes: costo total del empleador (de los recibos) o, si no está, remunerativo + no remunerativo; + Plus. */
 export const costoLinea = (l: { costoEmpleador: Decimal.Value | { toString(): string } | null; remunerativo: { toString(): string }; noRemunerativo: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null }) =>
   (l.costoEmpleador !== null ? d(l.costoEmpleador) : d(l.remunerativo).add(d(l.noRemunerativo))).add(plusTotal(l));
@@ -81,12 +122,16 @@ export async function detallePeriodo(periodoId: number) {
   if (!per) return null;
   const adel = await prisma.adelantoSueldo.findMany({ where: { periodo: per.periodo, anulado: false, empleado: { razonSocialId: per.razonSocialId } } });
   const filas = per.lineas.map((l) => {
-    const adelantos = adel.filter((a) => a.empleadoId === l.empleadoId).reduce((s, a) => s.add(d(a.importe)), new Decimal(0));
+    const adelantosEmp = adel.filter((a) => a.empleadoId === l.empleadoId);
+    const adelantos = adelantosEmp.reduce((s, a) => s.add(d(a.importe)), new Decimal(0));
     const pagado = l.pagos.reduce((s, p) => s.add(d(p.importe)), new Decimal(0));
-    const aPagar = l.soloBanco ? new Decimal(0) : d(l.neto).add(plusTotal(l)).sub(adelantos).toDecimalPlaces(0, Decimal.ROUND_HALF_UP); // FB-383: sin centavos
-    const saldo = aPagar.sub(pagado);
+    // FB-419: separado en recibo y Plus (FB-383: sin centavos)
+    const ds = desgloseLinea(l, adelantosEmp, l.pagos);
+    const aPagar = l.soloBanco ? new Decimal(0) : ds.aPagar;
+    const saldo = l.soloBanco ? new Decimal(0).sub(pagado) : ds.saldo;
     const estado = l.soloBanco ? "SOLO_BANCO" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
-    return { l, adelantos, pagado, aPagar, saldo, estado };
+    const pendiente = { recibo: l.soloBanco ? new Decimal(0) : ds.recibo.saldo, plus: l.soloBanco ? new Decimal(0) : ds.plus.saldo };
+    return { l, adelantos, pagado, aPagar, saldo, estado, pendiente };
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || Number(a.l.sinRecibo) - Number(b.l.sinRecibo) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));
   const pagables = filas.filter((f) => !f.l.soloBanco);
   const sum = (k: "adelantos" | "pagado" | "aPagar" | "saldo") => pagables.reduce((s, f) => s.add(f[k]), new Decimal(0));
@@ -119,7 +164,7 @@ export async function listadoPeriodos(razonSocialId?: number) {
  * Pago de sueldos (total o parcial; a uno o a varios empleados): un movimiento de caja por el total.
  * Nunca se paga más de lo que falta a cada uno (se revisa dentro de la transacción).
  */
-export async function pagarSueldos(e: { fecha: string; cuentaId: string; descripcion?: string; items: { lineaId: number; importe: string }[] }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function pagarSueldos(e: { fecha: string; cuentaId: string; descripcion?: string; sobre?: string; items: { lineaId: number; importe: string }[] }, usuarioId: number): Promise<R<{ id: number }>> {
   const fecha = fechaDe(e.fecha);
   if (!fecha) return { ok: false, error: "Fecha inválida" };
   const cuentaId = Number(e.cuentaId);
@@ -127,6 +172,9 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
   if (!items.length) return { ok: false, error: "Indicá cuánto se paga" };
   if (items.some((i) => d(i.importe).decimalPlaces() > 2)) return { ok: false, error: "Importe inválido" };
   if (new Set(items.map((i) => i.lineaId)).size !== items.length) return { ok: false, error: "Empleado repetido" };
+  // FB-419: sobre qué se paga: el recibo, el Plus o los dos (se reparte en proporción a lo que falta de cada uno)
+  const sobre = e.sobre === "RECIBO" || e.sobre === "PLUS" ? e.sobre : e.sobre === "AMBOS" || !e.sobre ? "AMBOS" : null;
+  if (!sobre) return { ok: false, error: "Elegí si se paga el recibo, el Plus o los dos" };
   try {
     const id = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_TESORERIA);
@@ -134,18 +182,26 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       if (!cuenta) throw new Error("Elegí la caja o banco");
       const lineas = await tx.sueldoEmpleado.findMany({ where: { id: { in: items.map((i) => i.lineaId) } }, include: { empleado: true, periodoSueldo: { include: { razonSocial: true } } } });
       if (lineas.length !== items.length) throw new Error("Empleado inválido");
+      const partes: { sueldoEmpleadoId: number; importe: string; concepto: ConceptoSueldo }[] = [];
       for (const i of items) {
         const l = lineas.find((x) => x.id === i.lineaId)!;
         if (l.soloBanco) throw new Error(`${l.empleado.nombre} es chofer: se paga con su liquidación`);
-        const saldo = d(l.neto).add(plusTotal(l)).sub(await adelantosLinea(tx, l.empleadoId, l.periodoSueldo.periodo)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).sub(await pagadoLinea(tx, l.id));
-        if (d(i.importe).gt(saldo)) throw new Error(`${l.empleado.nombre}: se paga $ ${d(i.importe).toFixed(2)} y falta pagar $ ${saldo.toFixed(2)}`);
+        const ds = await desgloseDe(tx, l, l.periodoSueldo.periodo);
+        const imp = d(i.importe);
+        const saldo = sobre === "RECIBO" ? ds.recibo.saldo : sobre === "PLUS" ? ds.plus.saldo : ds.saldo;
+        if (imp.gt(saldo)) throw new Error(`${l.empleado.nombre}: se paga $ ${imp.toFixed(2)} y falta pagar $ ${Decimal.max(0, saldo).toFixed(2)}${sobre === "RECIBO" ? " del recibo" : sobre === "PLUS" ? " del Plus" : ""}`);
+        let r = sobre === "RECIBO" ? imp : sobre === "PLUS" ? new Decimal(0) : imp.mul(ds.recibo.saldo).div(ds.saldo).toDecimalPlaces(imp.isInteger() ? 0 : 2, Decimal.ROUND_HALF_UP);
+        r = Decimal.min(r, Decimal.max(0, ds.recibo.saldo), imp);
+        if (imp.sub(r).gt(ds.plus.saldo)) r = imp.sub(ds.plus.saldo);
+        if (r.gt(0)) partes.push({ sueldoEmpleadoId: l.id, importe: r.toString(), concepto: "RECIBO" });
+        if (imp.sub(r).gt(0)) partes.push({ sueldoEmpleadoId: l.id, importe: imp.sub(r).toString(), concepto: "PLUS" });
       }
       const total = items.reduce((s, i) => s.add(d(i.importe)), new Decimal(0));
       const pers = [...new Set(lineas.map((l) => `${etiquetaPeriodo(l.periodoSueldo.periodo)} ${l.periodoSueldo.razonSocial.nombre}`))];
       const desc = e.descripcion?.trim() || `Sueldos ${pers.join(" / ")}: ${lineas.length === 1 ? lineas[0].empleado.nombre : `${lineas.length} empleados`}`;
-      const pago = await tx.pagoSueldo.create({ data: { fecha, cuentaId, total: total.toString(), descripcion: desc.slice(0, 300), usuarioId, items: { create: items.map((i) => ({ sueldoEmpleadoId: i.lineaId, importe: i.importe! })) } } });
+      const pago = await tx.pagoSueldo.create({ data: { fecha, cuentaId, total: total.toString(), descripcion: desc.slice(0, 300), usuarioId, items: { create: partes } } });
       await tx.movimientoTesoreria.create({ data: { fecha, cuentaId, tipo: "PAGO_SUELDO", importe: total.neg().toString(), descripcion: desc.slice(0, 300), categoria: "SUELDO", pagoSueldoId: pago.id, usuarioId } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: pago.id, despues: { pagoSueldo: pago, cuenta: cuenta.nombre, items: items.map((i) => ({ empleado: lineas.find((l) => l.id === i.lineaId)!.empleado.nombre, importe: i.importe })) } }, tx);
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: pago.id, despues: { pagoSueldo: pago, cuenta: cuenta.nombre, sobre, items: partes.map((i) => ({ empleado: lineas.find((l) => l.id === i.sueldoEmpleadoId)!.empleado.nombre, importe: i.importe, concepto: i.concepto })) } }, tx);
       return pago.id;
     });
     return { ok: true, id };
@@ -167,7 +223,7 @@ export async function anularPagoSueldo(id: number, motivo: string, usuarioId: nu
   return { ok: true };
 }
 
-type DatosAdelanto = { fecha: string; periodo: string; concepto?: string; cuentaId: string };
+type DatosAdelanto = { fecha: string; periodo: string; concepto?: string; cuentaId: string; sobre?: string };
 
 /** Adelanto / vale de sueldo: sale de una caja y se descuenta del sueldo del mes indicado. */
 export async function crearAdelantoSueldo(e: DatosAdelanto & { empleadoId: string; importe: string }, usuarioId: number): Promise<R<{ id: number }>> {
@@ -184,6 +240,9 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
   if (!items.length) return { ok: false, error: "Poné el importe de al menos un empleado" };
   const ids = items.map((i) => Number(i.empleadoId));
   if (new Set(ids).size !== ids.length) return { ok: false, error: "Hay un empleado repetido" };
+  // FB-419: se descuenta del recibo, del Plus o del total del mes (los dos, en proporción)
+  const sobre: ConceptoSueldo | "AMBOS" | null = !e.sobre || e.sobre === "RECIBO" ? "RECIBO" : e.sobre === "PLUS" ? "PLUS" : e.sobre === "AMBOS" ? "AMBOS" : null;
+  if (!sobre) return { ok: false, error: "Elegí si el adelanto va sobre el recibo o sobre el Plus" };
   try {
     const creados = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_TESORERIA);
@@ -197,13 +256,15 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
         if (!imp || d(imp).lte(0) || d(imp).decimalPlaces() > 2) throw new Error(`${emp.nombre}: importe inválido`);
         if (emp.esChofer) throw new Error(`${emp.nombre}: los adelantos de los choferes se cargan en su cuenta corriente`);
         // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
+        if (sobre === "PLUS" && !emp.cobraPlus) throw new Error(`${emp.nombre}: no cobra Plus`);
         const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo } } });
         if (linea) {
-          const saldo = d(linea.neto).add(plusTotal(linea)).sub(await adelantosLinea(tx, emp.id, e.periodo)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).sub(await pagadoLinea(tx, linea.id));
-          if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar de ese mes ($ ${saldo.toFixed(2)})`);
+          const ds = await desgloseDe(tx, linea, e.periodo);
+          const saldo = sobre === "PLUS" ? ds.plus.saldo : sobre === "AMBOS" ? ds.saldo : ds.recibo.saldo;
+          if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar ${sobre === "PLUS" ? "del Plus" : sobre === "AMBOS" ? "(recibo + Plus)" : "del recibo"} de ese mes ($ ${Decimal.max(0, saldo).toFixed(2)})`);
         }
-        const desc = `Adelanto de sueldo ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
-        const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta.id, usuarioId } });
+        const desc = `Adelanto ${sobre === "PLUS" ? "del Plus" : sobre === "AMBOS" ? "de sueldo y Plus" : "de sueldo"} ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
+        const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, sobre, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta.id, usuarioId } });
         await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "ADELANTO_SUELDO", importe: d(imp).neg().toString(), descripcion: desc, categoria: "SUELDO", adelantoSueldoId: a.id, usuarioId } });
         await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: a.id, despues: { adelantoSueldo: a, empleado: emp.nombre, cuenta: cuenta.nombre } }, tx);
         out.push(a.id);

@@ -38,6 +38,11 @@ describe("FB-379: canje de cereal", () => {
     if (!i1.ok || !i2.ok) throw new Error("ingreso");
     let [s] = await saldosCanje();
     expect([s.credito, s.cargas, s.sinRecibo, s.retencionPendiente, s.disponible].map((d) => d.toNumber())).toEqual([29787000, 3650000, 3650000, 3000000, 29787000]);
+    // FB-422: facturas, pendiente de facturar y saldo en pesos (crédito − lo cargado)
+    expect([s.facturado, s.sinFacturar, s.saldo].map((d) => d.toNumber())).toEqual([0, 3650000, 26137000]);
+    await prisma.movimientoAcopio.update({ where: { id: i1.id }, data: { factura: "61-1" } });
+    [s] = await saldosCanje();
+    expect([s.facturado, s.sinFacturar, s.saldo, s.litrosFacturados].map((d) => d.toNumber())).toEqual([2400000, 1250000, 26137000, 1000]);
     // El proveedor hace un recibo por la primera carga (2.400.000)
     const rc = await registrarReciboCanje({ fecha: "2026-11-10", proveedorId: String(prov.id), cargaIds: [i1.id] }, u);
     if (!rc.ok) throw new Error(rc.error);

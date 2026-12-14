@@ -80,9 +80,29 @@ export async function pagarAccion(periodoId: number, f: FormData) {
   const ec = await errorCuentasFormulario(u, f);
   if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
   const items = [...f.entries()].filter(([k]) => k.startsWith("pagar_")).map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId && i.importe && f.get(`sel_${i.lineaId}`) === "1");
-  const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), items }, u.id);
+  const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: g(f, "sobre"), items }, u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
+}
+
+/** FB-421: el archivo de lo que falta del recibo / del Plus: registra el pago de los elegidos y baja su archivo. */
+export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plus", f: FormData) {
+  const u = await requerirPermiso("sueldos.liquidar");
+  const ec = await errorCuentasFormulario(u, f);
+  if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
+  const elegidos = [...f.entries()].filter(([k, v]) => k.startsWith("pagar_") && String(v).trim() && f.get(`sel_${k.slice(6)}`) === "1").map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId);
+  const choferes = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) === "1");
+  const items = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) !== "1");
+  if (!elegidos.length) ir(`/sueldos/${periodoId}`, { ok: false, error: "Elegí al menos un empleado" }, "");
+  let url = `/api/sueldos-banco/${periodoId}?tipo=${tipo}`;
+  if (items.length) {
+    const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: tipo === "plus" ? "PLUS" : "RECIBO", items }, u.id);
+    if (!r.ok) ir(`/sueldos/${periodoId}`, r, "");
+    else url += `&pago=${r.id}`;
+  }
+  url += choferes.map((c) => `&${items.length ? "ch" : "l"}=${c.lineaId}`).join("");
+  refrescar();
+  redirect(`/sueldos/${periodoId}?ok=${encodeURIComponent(items.length ? `Pago ${tipo === "plus" ? "del Plus" : "del recibo"} registrado (${items.length} empleado${items.length === 1 ? "" : "s"}); se está bajando el archivo` : "Se está bajando el archivo")}&bajar=${encodeURIComponent(url)}`);
 }
 
 export async function anularPagoAccion(pagoId: number, volver: string, f: FormData) {
@@ -98,7 +118,7 @@ export async function crearAdelantoAccion(f: FormData) {
   if (ec) ir("/sueldos/adelantos", { ok: false, error: ec }, "");
   // FB-360: un importe por empleado (imp_<id>); los vacíos no se registran
   const items = [...f.entries()].filter(([k, v]) => k.startsWith("imp_") && String(v).trim()).map(([k, v]) => ({ empleadoId: k.slice(4), importe: String(v).trim() }));
-  const r = await crearAdelantosSueldo({ fecha: g(f, "fecha"), periodo: g(f, "periodo"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId") }, items, u.id);
+  const r = await crearAdelantosSueldo({ fecha: g(f, "fecha"), periodo: g(f, "periodo"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId"), sobre: g(f, "sobre") }, items, u.id);
   refrescar();
   ir("/sueldos/adelantos", r, r.ok && r.ids.length > 1 ? `${r.ids.length} adelantos registrados` : "Adelanto registrado");
 }

@@ -279,7 +279,7 @@ describe("FB-261: liquidaciones del comprador (gastos)", () => {
     let g = (await gastosComprador([id])).get(id)!;
     expect(t(g.ars)).toBe(242000.5); // 150.000,50 + 80.000 (con punto de miles) + 12 × 1000
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ include: { gastos: true } });
-    expect(l.gastos.map((x) => [x.concepto, t(x.importe), x.moneda])).toEqual([["SECADA", 150000.5, "ARS"], ["COMISION_PLANTA", 80000, "ARS"], ["LABORATORIO", 12, "USD"]]);
+    expect(l.gastos.map((x) => [x.concepto, t(x.importe), x.moneda])).toEqual([["COMISION_PLANTA", 80000, "ARS"], ["LABORATORIO", 12, "USD"], ["SECADA", 150000.5, "ARS"]]); // FB-424: en el orden del detalle del comprador
     expect(await anularLiquidacion(l.id, "duplicada", actor)).toMatchObject({ ok: true });
     g = (await gastosComprador([id])).get(id)!;
     expect(g).toBeUndefined();

@@ -12,6 +12,7 @@ import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
 import { sincronizarCosecha, sincronizarCosechaEgreso } from "./servicio";
+import { calcularServicios, guardarServiciosEgreso, leerServicios, preciosComprador, type ServicioEntrada } from "./serviciosComprador";
 
 export type Errores = Record<string, string>;
 export const numeroEgreso = (n: number) => `E-${String(n).padStart(5, "0")}`;
@@ -29,6 +30,8 @@ export interface EntradaEgreso {
   km?: string; tarifaFlete?: string; otrosFlete?: string; facturaFlete?: string; vtoFacturaFlete?: string;
   /** siloId → kg */
   silos?: Record<string, string>;
+  /** FB-424: servicios del comprador de esta CTG (del formulario); sin ellos, al crear se calculan con su lista de precios */
+  servicios?: ServicioEntrada[]; serviciosEnviados?: boolean;
 }
 
 const txt = (v: string | undefined, max = 120) => (v ?? "").trim().slice(0, max) || null;
@@ -87,6 +90,8 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     if (!silos.length) e.silos = "Indicá de qué silo sale (y cuántos kg)";
     else if (kgNetos !== null && suma !== kgNetos) e.silos = `Los kg de los silos suman ${suma.toLocaleString("es-AR")} y los netos son ${kgNetos.toLocaleString("es-AR")}`;
   }
+  const srv = x.serviciosEnviados ? leerServicios(x.servicios ?? []) : null;
+  if (srv && !srv.ok) e.servicios = srv.error;
   if (Object.keys(e).length) return { ok: false, errores: e };
   const alicuota = await parametroNumero("IVA_FLETES", 21);
   const flete = calcularFlete(tarifa, kgDescargados ?? kgNetos, alicuota);
@@ -130,6 +135,12 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     const g = actual ? await tx.egresoPlanta.update({ where: { id: actual.id }, data }) : await tx.egresoPlanta.create({ data });
     await tx.egresoPlantaSilo.deleteMany({ where: { egresoId: g.id } });
     if (silos.length) await tx.egresoPlantaSilo.createMany({ data: silos.map((s) => ({ egresoId: g.id, siloId: s.siloId, kg: s.kg })) });
+    // FB-424: servicios del comprador: los del formulario o, si no vinieron y la CTG no tiene, los de su lista de precios
+    if (srv?.ok) await guardarServiciosEgreso(tx, g.id, srv.servicios);
+    else if (compradorId && !(await tx.servicioEgreso.count({ where: { egresoId: g.id } }))) {
+      const cereal = await tx.productoCarga.findUnique({ where: { id: productoId! }, select: { humedadBase: true } });
+      await guardarServiciosEgreso(tx, g.id, calcularServicios(await preciosComprador(compradorId, tx), { productoId, kgNetos, kgDescargados, kgAplicados, humedadDescarga }, cereal?.humedadBase == null ? null : Number(cereal.humedadBase)));
+    }
     await auditar({ usuarioId, operacion: actual ? "EDITAR" : "CREAR", modulo: "planta", registroId: g.id, antes: actual ? { egreso: actual } : undefined, despues: { egreso: g, silos } }, tx);
     // FB-355: la cosecha del egreso directo (y la del ingreso directo con el mismo CTG, que toma el comprador)
     const aviso = await sincronizarCosechaEgreso(tx, g.id);
@@ -193,7 +204,7 @@ export async function stockConEgresos() {
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
   const [cereales, clientes, silos, stock, campos, lotes, campanias] = await Promise.all([
-    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),
@@ -210,6 +221,9 @@ export async function opcionesEgreso() {
     campos: campos.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
     lotes: lotes.map((l) => ({ valor: String(l.id), etiqueta: l.nombre, campoId: String(l.campoId) })),
     campanias: campanias.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
+    // FB-424: para calcular los servicios del comprador en el formulario
+    humedadBase: Object.fromEntries(cereales.map((c) => [String(c.id), c.humedadBase === null ? null : Number(c.humedadBase)])) as Record<string, number | null>,
+    preciosComprador: await preciosComprador(),
   };
 }
 export type OpcionesEgreso = Awaited<ReturnType<typeof opcionesEgreso>>;

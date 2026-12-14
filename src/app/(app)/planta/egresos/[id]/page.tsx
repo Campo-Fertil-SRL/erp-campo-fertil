@@ -17,7 +17,7 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
   const u = await requerirPermisoPagina("planta.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
-  const x = Number.isInteger(id) ? await prisma.egresoPlanta.findUnique({ where: { id }, include: { producto: true, titular: true, silos: true } }) : null;
+  const x = Number.isInteger(id) ? await prisma.egresoPlanta.findUnique({ where: { id }, include: { producto: true, titular: true, silos: true, servicios: { orderBy: { id: "asc" } } } }) : null;
   if (!x) notFound();
   const [o, iva, asig, pendientes] = await Promise.all([opcionesEgreso(), parametroNumero("IVA_FLETES", 21), asignarEntregas(x.productoId), contratosPendientes(x.id)]);
   // FB-232: contrato(s) de venta a los que se aplicó este egreso (solo los propios)
@@ -50,7 +50,8 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
       {partes.length > 0 && (
         <Aviso tipo="info">Contrato de venta: {partes.map((p, i) => <span key={i} className="mr-2">{p.contratoId ? <Link href={`/planta/contratos/${p.contratoId}`} className="font-medium underline">{nros.get(p.contratoId)}</Link> : <b>pendiente de aplicar</b>} ({p.tn.toFixed(3).replace(".", ",")} t)</span>)} — {x.contrato ? "va al contrato cargado en el egreso; lo que no entra queda pendiente de aplicar" : <>sin contrato: queda pendiente; se aplica desde <Link href="/planta/contratos#pendientes" className="underline">Contratos → Egresos pendientes de aplicar</Link></>}.</Aviso>
       )}
-      {puedeEditar ? <FormEgreso pendientes={pendientes} opciones={o} valores={valores} propios={propios} accion={guardarEgresoAccion.bind(null, x.id)} cancelar="/planta/egresos" iva={iva} /> : <Aviso tipo="info">{x.anulado ? "Un egreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {puedeEditar ? <FormEgreso pendientes={pendientes} opciones={o} valores={valores} propios={propios} accion={guardarEgresoAccion.bind(null, x.id)} cancelar="/planta/egresos" iva={iva}
+        servicios={x.servicios.map((q) => ({ concepto: q.concepto, calculo: q.calculo, precio: s(q.precio), moneda: q.moneda, cantidad: s(q.cantidad), puntos: s(q.puntos), factura: q.factura ?? "" }))} /> : <Aviso tipo="info">{x.anulado ? "Un egreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
       {!x.anulado && tienePermiso(u, "planta.anular") && (
         <form action={anularEgresoAccion.bind(null, x.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el egreso (deja de descontar stock)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>

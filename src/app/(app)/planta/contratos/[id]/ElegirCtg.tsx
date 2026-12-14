@@ -8,7 +8,11 @@ import { useState } from "react";
 export interface CtgPendiente {
   id: number; numero: string; fecha: string; ctg: string; comprador: string; destino: string; pendiente: number; tnEgreso: number;
   kgOrigen: number; kgDescarga: number | null; kgAplicados: number | null; mismoComprador: boolean; sinComprador: boolean; aplicadaA: string[]; legadoAqui: number;
+  /** FB-424: servicios que cobra el comprador por la CTG entera (se cargan en el egreso) */
+  servicios: { concepto: string; nombre: string; importe: number; moneda: string; detalle: string }[];
 }
+/** FB-425: precio fijado del contrato (promedio de las fijaciones) y dólar divisa (comprador / vendedor) por día */
+export type Dolar = { fecha: string; compra: number | null; venta: number | null };
 const fmt = (n: number, d = 3) => n.toLocaleString("es-AR", { maximumFractionDigits: d });
 const fmtKg = (n: number | null) => (n === null ? "—" : n.toLocaleString("es-AR", { maximumFractionDigits: 0 }));
 const num = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
@@ -16,8 +20,17 @@ type Base = "" | "ORIGEN" | "DESCARGA" | "APLICADOS" | "MANO";
 const BASES: [Base, string][] = [["", "Importe directo"], ["ORIGEN", "Kg de origen"], ["DESCARGA", "Kg de descarga"], ["APLICADOS", "Kg aplicados"], ["MANO", "Kg a mano"]];
 type Gasto = { base: Base; kg: string; tarifa: string; importe: string; detalle: string };
 
-export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[] }) {
+export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, dolares }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; dolares: Dolar[] }) {
   const [tns, setTns] = useState<Record<number, string>>({});
+  const [totalTn, setTotalTn] = useState("");
+  // FB-425: precio (de las fijaciones), dólar del día de la liquidación (comprador; si no hay, vendedor) y el cálculo del papel
+  const [fecha, setFecha] = useState(hoy);
+  const [precio, setPrecio] = useState(precioFijado ? String(precioFijado.precio).replace(".", ",") : "");
+  const [moneda, setMoneda] = useState(precioFijado?.moneda === "ARS" ? "ARS" : "USD");
+  const [cotEscrita, setCotEscrita] = useState("");
+  const [factor, setFactor] = useState(""), [flete, setFlete] = useState(""), [ivaPct, setIvaPct] = useState("10,5"), [deduc, setDeduc] = useState("");
+  const dolar = [...dolares].filter((d) => d.fecha <= fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).find((d) => d.compra ?? d.venta);
+  const cotDia = dolar ? (dolar.compra ?? dolar.venta)! : null;
   const [todas, setTodas] = useState(false);
   const [gastos, setGastos] = useState<Record<string, Gasto>>({});
   const total = Object.values(tns).reduce((a, t) => a + num(t), 0);
@@ -61,7 +74,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ct
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} className="input" required /></label>
+        <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} className="input" required /></label>
         <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
         <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
       </div>
@@ -74,7 +87,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ct
         {!visibles.length ? <p className="p-2 text-sm text-gray-500">No hay CTG pendientes de liquidar{todas ? "" : " de este comprador"}.</p> : (
           <div className="max-h-96 overflow-auto">
             <table className="tabla text-sm">
-              <thead><tr><th /><th>Egreso</th><th>Fecha</th><th>CTG</th><th>Se entregó a</th><th>Destino</th><th className="text-right">Kg origen</th><th className="text-right">Kg descarga</th><th className="text-right">Kg aplicados</th><th className="text-right">Pendiente (t)</th><th className="text-right">Aplicar (t)</th></tr></thead>
+              <thead><tr><th /><th>Egreso</th><th>Fecha</th><th>CTG</th><th>Se entregó a</th><th>Destino</th><th className="text-right">Kg origen</th><th className="text-right">Kg descarga</th><th className="text-right">Kg aplicados</th><th className="text-right">Pendiente (kg)</th><th className="text-right">Aplicar (kg)</th></tr></thead>
               <tbody>{visibles.map((c) => (
                 <tr key={c.id} className={tns[c.id] !== undefined ? "bg-marca-50" : ""}>
                   <td><input type="checkbox" checked={tns[c.id] !== undefined} onChange={(e) => tildar(c, e.target.checked)} aria-label={`Liquidar la CTG ${c.ctg}`} /></td>
@@ -82,8 +95,12 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ct
                   <td className="text-xs">{c.comprador}{c.aplicadaA.length > 0 && <span className="block text-amber-700">Aplicada sin liquidar a {c.aplicadaA.join(", ")}</span>}</td>
                   <td className="text-xs">{c.destino}</td>
                   <td className="text-right">{fmtKg(c.kgOrigen)}</td><td className="text-right">{fmtKg(c.kgDescarga)}</td><td className="text-right">{fmtKg(c.kgAplicados)}</td>
-                  <td className="text-right">{fmt(c.pendiente)}</td>
-                  <td className="text-right">{tns[c.id] !== undefined && <input name={`ctg__${c.id}`} value={tns[c.id]} onChange={(e) => elegir({ ...tns, [c.id]: e.target.value })} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" />}</td>
+                  <td className="text-right">{fmtKg(Math.round(c.pendiente * 1000))}</td>
+                  {/* FB-425: se carga en kg (como el detalle del comprador: «peso aplicado»); se guarda en t */}
+                  <td className="text-right">{tns[c.id] !== undefined && <>
+                    <input value={tns[c.id] === "" ? "" : fmtKg(Math.round(num(tns[c.id]) * 1000))} onChange={(e) => { const k = Number(e.target.value.replace(/\D/g, "")); elegir({ ...tns, [c.id]: e.target.value.trim() ? String(k / 1000).replace(".", ",") : "" }); }} className="input w-28 !py-1 text-right text-sm" inputMode="numeric" aria-label={`Kg a aplicar de la CTG ${c.ctg}`} />
+                    <input type="hidden" name={`ctg__${c.id}`} value={tns[c.id]} />
+                  </>}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -91,19 +108,54 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ct
         )}
         {total > 0 && (
           <p className={`mt-1 text-sm ${total > saldo + 0.0005 ? "text-red-700" : "text-gray-700"}`}>
-            Elegidas: <b>{fmt(total)} t</b> · kg origen {fmtKg(Math.round(kgDe("ORIGEN")))} · descarga {fmtKg(Math.round(kgDe("DESCARGA")))} · aplicados {fmtKg(Math.round(kgDe("APLICADOS")))}
+            Elegidas: <b>{fmtKg(Math.round(total * 1000))} kg ({fmt(total)} t)</b> · kg origen {fmtKg(Math.round(kgDe("ORIGEN")))} · descarga {fmtKg(Math.round(kgDe("DESCARGA")))} · aplicados {fmtKg(Math.round(kgDe("APLICADOS")))}
             {total > saldo + 0.0005 ? ` · pasan el saldo del contrato (${fmt(saldo)} t)` : ". Si dejás vacías las «Toneladas liquidadas», se usa la suma."}
           </p>
         )}
       </div>
-      {/* FB-280: lo que liquida por el cereal (es el ingreso de la cosecha en el estado de resultados) */}
-      <div className="flex flex-wrap items-end gap-2 rounded-md bg-gray-50 p-2">
-        <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" inputMode="decimal" className="input w-36 text-right" placeholder="vacío = las CTG" /></label>
-        <label className="block"><span className="etiqueta">Precio por tonelada</span><input name="precioTn" inputMode="decimal" className="input w-36 text-right" /></label>
-        <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" className="input w-auto" defaultValue="USD"><option value="USD">US$</option><option value="ARS">$</option></select></label>
-        <label className="block"><span className="etiqueta">Cotización (dólar divisa venta)</span><input name="cotizacion" inputMode="decimal" className="input w-40 text-right" placeholder="vacío = la del día" /></label>
-        <p className="w-full text-xs text-gray-500">Es el ingreso de la cosecha en el estado de resultados. Sin cotización, se usa el dólar divisa venta del día de la liquidación (o el último anterior).</p>
-      </div>
+      {/* FB-280 / FB-424: lo que liquida por el cereal, como el papel del comprador (es el ingreso de la cosecha) */}
+      {(() => {
+        const tn = num(totalTn) || total, p = num(precio), fa = num(factor), fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
+        const op = p - fa - fl, bruto = tn * op * (moneda === "USD" ? cot : 1), iva = (bruto * num(ivaPct)) / 100, neto = bruto + iva - num(deduc);
+        const $ = (x: number) => x.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const m = moneda === "USD" ? "US$" : "$";
+        return (
+          <div className="space-y-2 rounded-md bg-gray-50 p-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" value={totalTn} onChange={(e) => setTotalTn(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={total ? fmt(total) : "las CTG"} /></label>
+              <label className="block"><span className="etiqueta">Precio por t</span><input name="precioTn" value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" className="input w-32 text-right" /></label>
+              <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" value={moneda} onChange={(e) => setMoneda(e.target.value)} className="input w-auto"><option value="USD">US$</option><option value="ARS">$</option></select></label>
+              <label className="block"><span className="etiqueta">− Factor por t</span><input name="factorTn" value={factor} onChange={(e) => setFactor(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
+              <label className="block"><span className="etiqueta">− Flete por t</span><input name="fleteTn" value={flete} onChange={(e) => setFlete(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
+              <label className="block"><span className="etiqueta">Dólar (tasa de cambio)</span><input name="cotizacion" value={cotEscrita} onChange={(e) => setCotEscrita(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={cotDia ? String(cotDia).replace(".", ",") : "cargalo"} /></label>
+              <label className="block"><span className="etiqueta">IVA %</span><input name="ivaPct" value={ivaPct} onChange={(e) => setIvaPct(e.target.value)} inputMode="decimal" className="input w-20 text-right" /></label>
+              <label className="block"><span className="etiqueta">− Deducciones $</span><input name="deducciones" value={deduc} onChange={(e) => setDeduc(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder="0" /></label>
+              <label className="block"><span className="etiqueta">Detalle de las deducciones</span><input name="detalleDeducciones" className="input w-56" placeholder="Ej. sellado y derecho de registro" /></label>
+            </div>
+            <p className="text-xs text-gray-600">
+              {precioFijado ? <>Precio de las fijaciones del contrato: {precioFijado.detalle}. </> : "El contrato no tiene fijaciones: cargá el precio. "}
+              {dolar ? <>Dólar divisa {dolar.compra ? "comprador" : "vendedor"} del {dolar.fecha.split("-").reverse().join("/")}: {String(cotDia).replace(".", ",")} (si el papel dice otra tasa, escribila).</> : "No hay dólar divisa cargado a esa fecha: escribilo."}
+            </p>
+            {p > 0 && tn > 0 && (
+              <p className="text-sm">Precio de la operación <b>{m} {$(op)}</b> × {fmt(tn)} t = bruto <b>$ {$(bruto)}</b> + IVA $ {$(iva)} − deducciones $ {$(num(deduc))} = <b>neto a pagar $ {$(neto)}</b></p>
+            )}
+          </div>
+        );
+      })()}
+      {/* FB-424: servicios que el comprador cobra por las CTG elegidas (por la CTG entera; se cargan en cada egreso) */}
+      {ctgs.some((c) => tns[c.id] !== undefined) && (
+        <div className="rounded-md border border-gray-200 p-2 text-sm">
+          <p className="mb-1 font-semibold">Servicios del comprador de las CTG elegidas (por la CTG entera)</p>
+          {ctgs.filter((c) => tns[c.id] !== undefined).map((c) => (
+            <div key={c.id} className="mb-1"><span className="text-xs text-gray-600">CTG {c.ctg}:</span>{" "}
+              {c.servicios.length ? c.servicios.map((x) => `${x.nombre} ${x.moneda === "USD" ? "US$" : "$"} ${x.importe.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") : <span className="text-amber-700">sin servicios cargados (se cargan en el egreso)</span>}
+            </div>
+          ))}
+          {(() => { const t = (m: string) => ctgs.filter((c) => tns[c.id] !== undefined).flatMap((c) => c.servicios).filter((x) => x.moneda === m).reduce((a, x) => a + x.importe, 0); return <p className="mt-1 font-medium">Total: {[t("USD") ? `US$ ${t("USD").toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : null, t("ARS") ? `$ ${t("ARS").toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ") || "—"}</p>; })()}
+        </div>
+      )}
+      <details className="rounded-md border border-gray-200 p-2">
+      <summary className="cursor-pointer text-sm font-semibold">Otros gastos de la liquidación (que no son de una CTG)</summary>
       <table className="tabla text-sm">
         <thead><tr><th>Gasto</th><th>Sobre qué kg</th><th className="text-right">Kg</th><th className="text-right">Tarifa por t</th><th className="text-right">Importe</th><th>Moneda</th><th>Detalle</th></tr></thead>
         <tbody>{conceptos.map(([k, t]) => {
@@ -122,6 +174,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos }: { ct
         })}</tbody>
       </table>
       <p className="text-xs text-gray-500">En cada gasto podés elegir sobre qué kg se cobra (los de las CTG tildadas, o tipearlos con «Kg a mano») y la tarifa por tonelada: el importe se calcula solo (se puede cambiar).</p>
+      </details>
       <button className="btn-primario">Guardar liquidación</button>
     </div>
   );

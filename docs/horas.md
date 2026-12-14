@@ -547,6 +547,13 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-13 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.85.3: FB-416 columnas y saldo en plata en los movimientos del acopio |
 | 2026-12-13 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.85.4: FB-417 filtros de área y centro de costo en Empleados |
 | 2026-12-14 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.85.4 (merge PR #113) |
+| 2026-12-14 | — | — | 0 h 10 m | Interactivo | Desarrollo | 10 | v0.85.5: FB-418 total general con choferes en los sueldos del mes |
+| 2026-12-14 | — | — | 1 h 40 m | Interactivo | Desarrollo | 10 | v0.85.6: FB-419/420 adelantos y pagos sobre el recibo, el Plus o el total; archivo del banco por pago y eligiendo a quiénes |
+| 2026-12-14 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.85.7: FB-421 el archivo del banco registra el pago y recalcula lo que falta |
+| 2026-12-14 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.85.8: FB-422 canje: facturas, pendiente de facturar y saldo en pesos |
+| 2026-12-14 | — | — | 3 h 30 m | Interactivo | Desarrollo | 10 | v0.85.9: FB-423/424/425 servicios del comprador por CTG (lista por comprador, cálculo en el egreso), liquidación como el papel del comprador, kg por CTG, precio de las fijaciones y dólar comprador |
+| 2026-12-14 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.85.9: FB-426 estado de resultados: servicios del comprador y descuentos por factor |
+| 2026-12-14 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.86.0: FB-427 detalle de cada importe e indicador del estado de resultados en ventanas |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

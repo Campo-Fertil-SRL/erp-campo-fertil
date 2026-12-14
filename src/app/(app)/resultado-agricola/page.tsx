@@ -14,6 +14,7 @@ import { leerFiltroRs, razonesSociales } from "@/lib/razonesSociales";
 import { cerrarCampaniaAccion, guardarTarifaAccion, reabrirCampaniaAccion } from "./acciones";
 import { dinero, ND, neg, TablaEstado, TablaMovimientos, tns, txt } from "./vistas";
 import { GastosCampania } from "./GastosCampania";
+import { Celda, DetalleGrupo, DetalleIndicador, DetalleLinea, DetalleResultado } from "./Detalle";
 import { egresosValorizados } from "@/lib/planta/contratos";
 
 export const metadata = { title: "Estado de resultados agrícola" };
@@ -144,11 +145,12 @@ function Kpis({ g, c, filas }: { g: Grupo; c: Consulta; filas: DatosConsulta["fi
   const tnIngreso = sumaDec(filas.filter((f) => f.linea === "ingreso" && f.tn).map((f) => f.tn!));
   return (
     <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-      <Kpi titulo="A. Ingresos" valor={txt(g.ingresos, m)} detalle={`${num(tnIngreso.toDecimalPlaces(1).toString())} t ${c.ingreso === "produccion" ? "valorizadas" : "aplicadas a contratos"}`} />
-      <Kpi titulo="B. Costos directos" valor={txt(g.directos, m)} />
-      <Kpi titulo="C. Costos indirectos" valor={txt(g.indirectos, m)} />
-      <Kpi titulo="Resultado operativo" valor={<span className={neg(g.resultado, m)}>{txt(g.resultado, m)}</span>} detalle={ind.margen === null ? undefined : `Margen ${num(ind.margen.toDecimalPlaces(1).toString())} %`} />
-      <Kpi titulo="Resultado por ha" valor={<span className={neg(ind.resultadoHa, m)}>{dinero(ind.resultadoHa, m)}</span>} detalle={`${num(g.ha.toString())} ha · ${num(g.tn.toDecimalPlaces(1).toString())} t producidas${ind.rendimiento ? ` · rinde ${num(ind.rendimiento.toDecimalPlaces(2).toString())} t/ha` : ""}`} />
+      {/* FB-427: cada tarjeta abre su detalle */}
+      <Kpi titulo="A. Ingresos" valor={<Celda etiqueta={txt(g.ingresos, m)} titulo="Ingresos"><DetalleGrupo g={g} gr="A" m={m} /><p className="mt-3 mb-1 text-xs font-semibold uppercase text-gray-600">Movimientos</p><DetalleLinea filas={filas.filter((f) => f.grupo === "A")} m={m} verTodos={`/resultado-agricola?${paramsConsulta(c, { vista: "movimientos", grupo: "A", linea: null })}`} /></Celda>} detalle={`${num(tnIngreso.toDecimalPlaces(1).toString())} t ${c.ingreso === "produccion" ? "valorizadas" : "aplicadas a contratos"}`} />
+      <Kpi titulo="B. Costos directos" valor={<Celda etiqueta={txt(g.directos, m)} titulo="Costos directos"><DetalleGrupo g={g} gr="B" m={m} /></Celda>} />
+      <Kpi titulo="C. Costos indirectos" valor={<Celda etiqueta={txt(g.indirectos, m)} titulo="Costos indirectos"><DetalleGrupo g={g} gr="C" m={m} /></Celda>} />
+      <Kpi titulo="Resultado operativo" valor={<span className={neg(g.resultado, m)}><Celda etiqueta={txt(g.resultado, m)} titulo="Resultado operativo"><DetalleResultado g={g} m={m} /></Celda></span>} detalle={ind.margen === null ? undefined : `Margen ${num(ind.margen.toDecimalPlaces(1).toString())} %`} />
+      <Kpi titulo="Resultado por ha" valor={<span className={neg(ind.resultadoHa, m)}><Celda etiqueta={dinero(ind.resultadoHa, m)} titulo="Resultado por ha"><DetalleIndicador g={g} k="resultadoHa" ind={ind} m={m} /></Celda></span>} detalle={`${num(g.ha.toString())} ha · ${num(g.tn.toDecimalPlaces(1).toString())} t producidas${ind.rendimiento ? ` · rinde ${num(ind.rendimiento.toDecimalPlaces(2).toString())} t/ha` : ""}`} />
     </div>
   );
 }
@@ -161,7 +163,7 @@ function VistaEstado({ c, d }: { c: Consulta; d: DatosConsulta }) {
   return (
     <>
       <Kpis g={e} c={c} filas={d.filas} />
-      <TablaEstado grupos={c.vista === "consolidado" ? d.gruposCultivo : d.grupos} total={e} c={c} dim={c.vista === "consolidado" ? "cultivo" : d.dim} />
+      <TablaEstado grupos={c.vista === "consolidado" ? d.gruposCultivo : d.grupos} total={e} c={c} dim={c.vista === "consolidado" ? "cultivo" : d.dim} filas={c.vista === "consolidado" ? d.filasCultivo : d.filas} />
       <div className="mb-5 grid gap-4 lg:grid-cols-2">
         {c.vista === "consolidado" && <>
           <div className="tarjeta p-4"><GraficoBarras titulo="Composición de los costos" unidad={unidad} items={LINEAS_AGRO.filter(([, , g]) => g !== "A").map(([k, n]) => ({ nombre: n, valor: n0(val(e.lineas[k], m)) }))} /></div>
@@ -315,13 +317,13 @@ function VistaProduccion({ c, d, egresos }: { c: Consulta; d: DatosConsulta; egr
 function VistaComercializacion({ c, d }: { c: Consulta; d: DatosConsulta }) {
   const m = c.moneda;
   const ventas = partesDe(d.produccion, "VENDIDO");
-  const filas = d.grupos.filter((g) => g.tn.gt(0) || !g.lineas.comercializacion.ars.isZero());
+  const filas = d.grupos.filter((g) => g.tn.gt(0) || !g.lineas.comercializacion.ars.isZero() || !g.lineas.descuentoFactor.ars.isZero());
   return (
     <>
       <p className="mb-3 text-sm text-gray-600">Lo vendido es lo que quedó en contratos con precio fijado. El ingreso ya está en el estado de resultados (como valor de la producción): acá se ve aparte, sin sumarlo dos veces, cuánto se vendió, a qué precio y qué se fue en gastos.</p>
       <div className="tarjeta mb-5 overflow-x-auto p-0">
         <table className="tabla text-sm">
-          <thead><tr><th>Cultivo</th><th className="text-right">Producidas (t)</th><th className="text-right">Vendidas (t)</th><th className="text-right">Precio ponderado</th><th className="text-right">Ingresos por ventas</th><th className="text-right" title="Lo vendido contra lo que valía a la cotización del día de cada cosecha">Vs. cotización de cosecha</th><th className="text-right">Gastos del comprador</th><th className="text-right">Fletes</th><th className="text-right">Acondicionamiento</th><th className="text-right">Neto de comercialización</th><th className="text-right">A fijar (t)</th><th className="text-right">Sin vender (t)</th><th className="text-right">Pendiente (a cotización)</th></tr></thead>
+          <thead><tr><th>Cultivo</th><th className="text-right">Producidas (t)</th><th className="text-right">Vendidas (t)</th><th className="text-right">Precio ponderado</th><th className="text-right">Ingresos por ventas</th><th className="text-right" title="Lo vendido contra lo que valía a la cotización del día de cada cosecha">Vs. cotización de cosecha</th><th className="text-right">Servicios del comprador</th><th className="text-right">Descuentos por factor</th><th className="text-right">Fletes</th><th className="text-right">Acondicionamiento</th><th className="text-right">Neto de comercialización</th><th className="text-right">A fijar (t)</th><th className="text-right">Sin vender (t)</th><th className="text-right">Pendiente (a cotización)</th></tr></thead>
           <tbody>{filas.map((g) => {
             const x = comercializacion(g, d.produccion.filter((p) => (p.siembra.cultivo ?? "Sin cultivo") === g.clave), m);
             return (
@@ -333,6 +335,7 @@ function VistaComercializacion({ c, d }: { c: Consulta; d: DatosConsulta }) {
                 <td className="text-right tabular-nums">{txt(x.ingresosVenta, m)}</td>
                 <td className={`text-right tabular-nums ${neg(x.diferenciaCotizacion, m)}`}>{x.diferenciaCotizacion === null ? ND : enMonedaTxt(x.diferenciaCotizacion.toDecimalPlaces(0).toString(), "ARS")}</td>
                 <td className="text-right tabular-nums">{txt(x.gastosComprador, m)}</td>
+                <td className="text-right tabular-nums">{txt(x.descuentoFactor, m)}</td>
                 <td className="text-right tabular-nums">{txt(x.fletes, m)}</td>
                 <td className="text-right tabular-nums">{txt(x.acondicionamiento, m)}</td>
                 <td className={`text-right font-medium tabular-nums ${neg(x.neto, m)}`}>{txt(x.neto, m)}</td>

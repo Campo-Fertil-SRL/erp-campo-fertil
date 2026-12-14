@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Decimal } from "decimal.js";
 import { enMonedaTxt, fecha, num } from "@/lib/formato";
 import { GRUPOS_AGRO, LINEAS_AGRO, NOMBRE_LINEA, type GrupoAgro, type LineaAgro } from "@/lib/agro/estadoResultados";
-import { indicadores, NOMBRES_INDICADORES, val, type Fila, type Grupo, type Indicadores, type Moneda } from "@/lib/agro/resultadoAgricola";
+import { claveDe, indicadores, NOMBRES_INDICADORES, val, type Dimension, type Fila, type Grupo, type Indicadores, type Moneda } from "@/lib/agro/resultadoAgricola";
+import { Celda, DetalleGrupo, DetalleIndicador, DetalleLinea, DetalleResultado } from "./Detalle";
 import { paramsConsulta, type Consulta } from "@/lib/agro/resultadoAgricolaConsulta";
 import type { Importe } from "@/lib/agro/arrendamiento";
 
@@ -36,10 +37,13 @@ export function filtroColumna(g: Grupo, dim: string): Record<string, string | nu
  * directos, C. Costos indirectos y resultado operativo; abajo, en un cuadro aparte, los indicadores (FB-278). Cada
  * importe abre sus movimientos.
  */
-export function TablaEstado({ grupos, total, c, dim }: { grupos: Grupo[]; total: Grupo | null; c: Consulta; dim: string }) {
+export function TablaEstado({ grupos, total, c, dim, filas }: { grupos: Grupo[]; total: Grupo | null; c: Consulta; dim: string; filas: Fila[] }) {
   const m = c.moneda;
-  const cols: { g: Grupo; filtro: Record<string, string | null> }[] = grupos.map((g) => ({ g, filtro: filtroColumna(g, dim) }));
-  if (total && grupos.length !== 1) cols.push({ g: { ...total, nombre: "Total", clave: "__total" }, filtro: {} });
+  // FB-427: los movimientos de cada columna (para el detalle de cada importe)
+  const porClave = new Map<string, Fila[]>();
+  for (const f of filas) { const k = claveDe(dim as Dimension, f).clave; porClave.set(k, [...(porClave.get(k) ?? []), f]); }
+  const cols: { g: Grupo; filtro: Record<string, string | null>; filas: Fila[] }[] = grupos.map((g) => ({ g, filtro: filtroColumna(g, dim), filas: grupos.length === 1 ? filas : porClave.get(g.clave) ?? [] }));
+  if (total && grupos.length !== 1) cols.push({ g: { ...total, nombre: "Total", clave: "__total" }, filtro: {}, filas });
   const conDatos = (k: LineaAgro) => cols.some(({ g }) => !g.lineas[k].ars.isZero());
   const grupos3 = (Object.keys(GRUPOS_AGRO) as GrupoAgro[]).filter((x) => !c.grupo || x === c.grupo);
   const link = (filtro: Record<string, string | null>, linea: string | null, grupo: string | null) => `/resultado-agricola?${paramsConsulta(c, { vista: "movimientos", linea, grupo, ...filtro })}`;
@@ -61,7 +65,7 @@ export function TablaEstado({ grupos, total, c, dim }: { grupos: Grupo[]; total:
           ))}
           <tr className="border-t-2 border-marca-700 font-semibold">
             <td className="sticky left-0 z-10 bg-white">Resultado operativo (A − B − C)</td>
-            {cols.map(({ g }) => <td key={g.clave} className={`${celda} ${neg(g.resultado, m)}`}>{txt(g.resultado, m)}</td>)}
+            {cols.map(({ g }) => <td key={g.clave} className={`${celda} ${neg(g.resultado, m)}`}><Celda etiqueta={txt(g.resultado, m)} titulo={`Resultado operativo · ${g.nombre}`}><DetalleResultado g={g} m={m} /></Celda></td>)}
           </tr>
         </tbody>
       </table>
@@ -84,7 +88,10 @@ export function TablaIndicadores({ cols, m }: { cols: Grupo[]; m: Moneda }) {
           {NOMBRES_INDICADORES.map(([k, nombre, tipo]) => (
             <tr key={k}>
               <td className="sticky left-0 z-10 bg-white">{nombre}</td>
-              {inds.map((ind, i) => <td key={cols[i].clave} className={`${celda} ${k === "resultadoHa" || k === "margen" ? neg(ind[k], m) : ""}`}>{valorIndicador(ind, k, tipo, m)}</td>)}
+              {inds.map((ind, i) => <td key={cols[i].clave} className={`${celda} ${k === "resultadoHa" || k === "margen" ? neg(ind[k], m) : ""}`}>
+                {/* FB-427: cómo se calcula, con los números de la columna */}
+                <Celda etiqueta={valorIndicador(ind, k, tipo, m)} titulo={`${nombre} · ${cols[i].nombre}`}><DetalleIndicador g={cols[i]} k={k} ind={ind} m={m} /></Celda>
+              </td>)}
             </tr>
           ))}
         </tbody>
@@ -93,7 +100,7 @@ export function TablaIndicadores({ cols, m }: { cols: Grupo[]; m: Moneda }) {
   );
 }
 
-function FilasGrupo({ gr, lineas, cols, c, link, sub, celda }: { gr: GrupoAgro; lineas: LineaAgro[]; cols: { g: Grupo; filtro: Record<string, string | null> }[]; c: Consulta; link: (f: Record<string, string | null>, l: string | null, g: string | null) => string; sub: "ingresos" | "directos" | "indirectos"; celda: string }) {
+function FilasGrupo({ gr, lineas, cols, c, link, sub, celda }: { gr: GrupoAgro; lineas: LineaAgro[]; cols: { g: Grupo; filtro: Record<string, string | null>; filas: Fila[] }[]; c: Consulta; link: (f: Record<string, string | null>, l: string | null, g: string | null) => string; sub: "ingresos" | "directos" | "indirectos"; celda: string }) {
   const m = c.moneda;
   return (
     <>
@@ -101,13 +108,13 @@ function FilasGrupo({ gr, lineas, cols, c, link, sub, celda }: { gr: GrupoAgro; 
       {lineas.map((k) => (
         <tr key={k}>
           <td className="sticky left-0 z-10 whitespace-nowrap bg-white pl-5 text-gray-700">{NOMBRE_LINEA[k]}</td>
-          {cols.map(({ g, filtro }) => <td key={g.clave} className={celda}>{g.lineas[k].ars.isZero() ? "—" : <Link className="hover:text-marca-700 hover:underline" href={link(filtro, k, null)}>{txt(g.lineas[k], m)}</Link>}</td>)}
+          {cols.map(({ g, filtro, filas }) => <td key={g.clave} className={celda}>{g.lineas[k].ars.isZero() ? "—" : <Celda etiqueta={txt(g.lineas[k], m)} titulo={`${NOMBRE_LINEA[k]} · ${g.nombre}`}><DetalleLinea filas={filas.filter((f) => f.linea === k)} m={m} verTodos={link(filtro, k, null)} /></Celda>}</td>)}
         </tr>
       ))}
       {!lineas.length && <tr><td className="sticky left-0 bg-white pl-5 text-xs text-gray-500">Sin movimientos</td>{cols.map(({ g }) => <td key={g.clave} />)}</tr>}
       <tr className="font-medium">
         <td className="sticky left-0 z-10 bg-white">Total {GRUPOS_AGRO[gr].toLowerCase()}</td>
-        {cols.map(({ g, filtro }) => <td key={g.clave} className={celda}>{g[sub].ars.isZero() ? "—" : <Link className="hover:text-marca-700 hover:underline" href={link(filtro, null, gr)}>{txt(g[sub], m)}</Link>}</td>)}
+        {cols.map(({ g, filtro }) => <td key={g.clave} className={celda}>{g[sub].ars.isZero() ? "—" : <Celda etiqueta={txt(g[sub], m)} titulo={`Total ${GRUPOS_AGRO[gr].toLowerCase()} · ${g.nombre}`}><DetalleGrupo g={g} gr={gr} m={m} /><p className="mt-2 text-xs"><Link className="text-marca-700 underline" href={link(filtro, null, gr)}>Ver todos los movimientos en una lista</Link></p></Celda>}</td>)}
       </tr>
     </>
   );

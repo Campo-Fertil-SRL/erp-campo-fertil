@@ -173,7 +173,8 @@ model Cliente {
   contratosCereal  ContratoCereal[] // FB-232: comprador
   preciosPlanta    PrecioServicioPlanta[]
   ingresosFlota    IngresoFlota[] // FB-161
-  egresosComprados EgresoPlanta[]         @relation("EgresoComprador")
+  egresosComprados EgresoPlanta[]            @relation("EgresoComprador")
+  preciosComprador PrecioServicioComprador[] // FB-424: servicios que cobra como comprador (planta de destino)
 
   @@map("clientes")
 }
@@ -2579,6 +2580,7 @@ model EgresoPlanta {
   silos EgresoPlantaSilo[]
 
   aplicaciones AplicacionContrato[] // FB-289: a qué contratos se aplicó (y cuántas t)
+  servicios    ServicioEgreso[] // FB-424: servicios que cobra el comprador por esta CTG
 
   /// FB-355: egreso «directo» de cereal propio (del campo al cliente): de qué campo, lote y campaña sale; genera la cosecha
   campoId    Int?      @map("campo_id")
@@ -2722,28 +2724,78 @@ model MovimientoHacienda {
 /// FB-261: liquidación del comprador de un contrato de venta, con los gastos que cobra (secada, zarandeo, comisiones,
 /// laboratorio, flete…). No se borra: se anula.
 model LiquidacionContrato {
-  id              Int                  @id @default(autoincrement())
-  contratoId      Int                  @map("contrato_id")
-  contrato        ContratoCereal       @relation(fields: [contratoId], references: [id])
-  fecha           DateTime             @db.Date
-  numero          String?
-  observaciones   String?
+  id                 Int                  @id @default(autoincrement())
+  contratoId         Int                  @map("contrato_id")
+  contrato           ContratoCereal       @relation(fields: [contratoId], references: [id])
+  fecha              DateTime             @db.Date
+  numero             String?
+  observaciones      String?
   /// FB-280: lo que liquida el comprador por el cereal: toneladas, precio por tonelada (US$ o $) y la cotización usada
-  toneladas       Decimal?             @db.Decimal(12, 3)
-  precioTn        Decimal?             @map("precio_tn") @db.Decimal(14, 2)
-  monedaPrecio    String?              @map("moneda_precio") // ARS | USD
-  cotizacion      Decimal?             @db.Decimal(14, 4) // dólar divisa venta usado
-  importeBruto    Decimal?             @map("importe_bruto") @db.Decimal(16, 2) // en pesos
-  importeBrutoUsd Decimal?             @map("importe_bruto_usd") @db.Decimal(16, 2)
-  anulada         Boolean              @default(false)
-  motivoAnulacion String?              @map("motivo_anulacion")
-  usuarioId       Int?                 @map("usuario_id")
-  creadoEn        DateTime             @default(now()) @map("creado_en")
-  gastos          GastoLiquidacion[]
-  aplicaciones    AplicacionContrato[] // FB-397: las CTG que liquida
+  toneladas          Decimal?             @db.Decimal(12, 3)
+  precioTn           Decimal?             @map("precio_tn") @db.Decimal(14, 2)
+  monedaPrecio       String?              @map("moneda_precio") // ARS | USD
+  cotizacion         Decimal?             @db.Decimal(14, 4) // dólar divisa venta usado
+  importeBruto       Decimal?             @map("importe_bruto") @db.Decimal(16, 2) // en pesos
+  importeBrutoUsd    Decimal?             @map("importe_bruto_usd") @db.Decimal(16, 2)
+  /// FB-424: como el papel del comprador: precio − factor − flete por t = precio de la operación; × t = bruto; + IVA;
+  /// − deducciones (sellado, etc.) = neto a pagar (en pesos)
+  factorTn           Decimal?             @map("factor_tn") @db.Decimal(14, 2)
+  fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
+  ivaPct             Decimal?             @map("iva_pct") @db.Decimal(5, 2)
+  iva                Decimal?             @db.Decimal(16, 2)
+  deducciones        Decimal?             @db.Decimal(16, 2)
+  detalleDeducciones String?              @map("detalle_deducciones")
+  netoPagar          Decimal?             @map("neto_pagar") @db.Decimal(16, 2)
+  anulada            Boolean              @default(false)
+  motivoAnulacion    String?              @map("motivo_anulacion")
+  usuarioId          Int?                 @map("usuario_id")
+  creadoEn           DateTime             @default(now()) @map("creado_en")
+  gastos             GastoLiquidacion[]
+  aplicaciones       AplicacionContrato[] // FB-397: las CTG que liquida
 
   @@index([contratoId])
   @@map("liquidaciones_contrato")
+}
+
+/// FB-424: precios de los servicios que cobra un comprador (planta de destino) por cada CTG que descarga, con su forma
+/// de cálculo: por t de descarga, por t con merma, por CTG (unidad), secada (por t de descarga si la humedad pasa la
+/// base) o punto excedente (precio por punto × puntos sobre la base × t de descarga). Por cereal o para todos.
+model PrecioServicioComprador {
+  id            Int      @id @default(autoincrement())
+  compradorId   Int      @map("comprador_id")
+  comprador     Cliente  @relation(fields: [compradorId], references: [id])
+  productoId    Int?     @map("producto_id") // null: para todos los cereales
+  concepto      String // los de CONCEPTOS_GASTO_COMPRADOR
+  calculo       String // TN_DESCARGA | TN_MERMA | UNIDAD | SECADA | PUNTO_EXCEDENTE
+  precio        Decimal  @db.Decimal(14, 4)
+  moneda        String   @default("USD") // USD | ARS
+  humedadDesde  Decimal? @map("humedad_desde") @db.Decimal(5, 2) // secada / punto excedente: desde esta humedad (vacío: la base del cereal)
+  porFraccion   Boolean  @default(true) @map("por_fraccion") // punto excedente: la fracción de punto cuenta como punto entero
+  activo        Boolean  @default(true)
+  usuarioId     Int?     @map("usuario_id")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@index([compradorId])
+  @@map("precios_servicio_comprador")
+}
+
+/// FB-424: servicio que el comprador cobra por una CTG (egreso), por la CTG entera: precio × cantidad (× puntos).
+model ServicioEgreso {
+  id       Int          @id @default(autoincrement())
+  egresoId Int          @map("egreso_id")
+  egreso   EgresoPlanta @relation(fields: [egresoId], references: [id], onDelete: Cascade)
+  concepto String
+  calculo  String // como en PrecioServicioComprador
+  precio   Decimal      @db.Decimal(14, 4)
+  moneda   String       @default("USD")
+  cantidad Decimal      @db.Decimal(12, 3) // t (de descarga o con merma) o unidades
+  puntos   Decimal?     @db.Decimal(6, 2) // punto excedente
+  importe  Decimal      @db.Decimal(14, 2)
+  factura  String?
+  creadoEn DateTime     @default(now()) @map("creado_en")
+
+  @@index([egresoId])
+  @@map("servicios_egreso")
 }
 
 /// FB-261: cada gasto de una liquidación del comprador (importe en pesos o dólares).
@@ -3173,6 +3225,8 @@ model PagoSueldoItem {
   sueldoEmpleadoId Int            @map("sueldo_empleado_id")
   sueldoEmpleado   SueldoEmpleado @relation(fields: [sueldoEmpleadoId], references: [id])
   importe          Decimal        @db.Decimal(14, 2)
+  /// FB-419: a qué se aplica: RECIBO | PLUS (null: pagos anteriores, van primero al recibo y lo que sobra al Plus)
+  concepto         String?
 
   @@index([pagoId])
   @@index([sueldoEmpleadoId])
@@ -3188,6 +3242,8 @@ model AdelantoSueldo {
   periodo         String // AAAA-MM: mes del sueldo del que se descuenta
   importe         Decimal  @db.Decimal(14, 2)
   concepto        String?
+  /// FB-419: de qué se descuenta: RECIBO | PLUS
+  sobre           String   @default("RECIBO")
   cuentaId        Int      @map("cuenta_id")
   anulado         Boolean  @default(false)
   motivoAnulacion String?  @map("motivo_anulacion")

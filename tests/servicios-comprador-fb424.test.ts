@@ -1,0 +1,84 @@
+// FB-424/425: servicios que cobra el comprador por cada CTG (lista de precios por comprador, calculados en el egreso),
+// liquidación del comprador como su papel (factor, flete, IVA, deducciones, neto) y reparto de los servicios por contrato.
+import { beforeEach, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/db";
+import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
+import { agregarFijacion, gastosComprador, guardarContratoCereal, guardarLiquidacion, serviciosPorContrato } from "@/lib/planta/contratos";
+import { calcularServicios, type PrecioComprador } from "@/lib/planta/serviciosCalculo";
+import { completarServiciosComprador, guardarPrecioComprador } from "@/lib/planta/serviciosComprador";
+import { limpiar, adminId } from "./helpers";
+
+let actor = 0;
+const c = {} as Record<string, number>;
+const t = (v: { toString(): string }) => Number(v.toString());
+// Lista de Cargill del ejemplo (CTG 10135889855): comisión 10 US$/t, flete largo $ 42.000/t, laboratorio 25,88 US$ por
+// CTG, paritaria 4 US$/t (t con merma); punto excedente 4 US$ por punto desde 9,5 % y secada 4 US$/t (t de descarga)
+const LISTA: Omit<PrecioComprador, "compradorId">[] = [
+  { productoId: null, concepto: "COMISION_PLANTA", calculo: "TN_MERMA", precio: 10, moneda: "USD", humedadDesde: null, porFraccion: true },
+  { productoId: null, concepto: "FLETE", calculo: "TN_MERMA", precio: 42000, moneda: "ARS", humedadDesde: null, porFraccion: true },
+  { productoId: null, concepto: "LABORATORIO", calculo: "UNIDAD", precio: 25.88, moneda: "USD", humedadDesde: null, porFraccion: true },
+  { productoId: null, concepto: "PARITARIA", calculo: "TN_MERMA", precio: 4, moneda: "USD", humedadDesde: null, porFraccion: true },
+  { productoId: null, concepto: "HUMEDAD_EXCEDENTE", calculo: "PUNTO_EXCEDENTE", precio: 4, moneda: "USD", humedadDesde: 9.5, porFraccion: true },
+  { productoId: null, concepto: "SECADA", calculo: "SECADA", precio: 4, moneda: "USD", humedadDesde: null, porFraccion: true },
+];
+
+beforeEach(async () => {
+  await limpiar();
+  actor = await adminId();
+  c.colza = (await prisma.productoCarga.upsert({ where: { nombre: "Colza" }, update: { humedadBase: "8.5", esCereal: true }, create: { nombre: "Colza", humedadBase: "8.5", esCereal: true } })).id;
+  c.cf = (await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } })).id;
+  c.cargill = (await prisma.cliente.create({ data: { razonSocial: "Cargill" } })).id;
+});
+const egreso = async (o: Partial<EntradaEgreso>) => {
+  const r = await guardarEgreso({ fecha: "2026-10-31", productoId: String(c.colza), titularId: String(c.cf), kgNetos: "35700", directo: "1", silos: {}, compradorId: String(c.cargill), ...o }, null, actor);
+  if (!r.ok) throw new Error(JSON.stringify(r.errores));
+  return r.id;
+};
+
+describe("FB-424: servicios del comprador por CTG", () => {
+  it("calcula como el detalle de Cargill (CTG …7135: 35,70 t de descarga, 33,83 t con merma, humedad 12,3 %)", () => {
+    const s = calcularServicios(LISTA.map((p) => ({ ...p, compradorId: 1 })), { productoId: 1, kgNetos: 35700, kgDescargados: 35700, kgAplicados: 33827, humedadDescarga: 12.3 }, 8.5);
+    expect(s.map((x) => [x.concepto, x.cantidad, x.puntos, x.importe, x.moneda])).toEqual([
+      ["COMISION_PLANTA", 33.83, null, 338.3, "USD"], ["FLETE", 33.83, null, 1420860, "ARS"], ["LABORATORIO", 1, null, 25.88, "USD"],
+      ["PARITARIA", 33.83, null, 135.32, "USD"], ["HUMEDAD_EXCEDENTE", 35.7, 3, 428.4, "USD"], ["SECADA", 35.7, null, 142.8, "USD"],
+    ]);
+    // Seca (por debajo de la base): ni secada ni punto excedente
+    expect(calcularServicios(LISTA.map((p) => ({ ...p, compradorId: 1 })), { productoId: 1, kgNetos: 30000, kgDescargados: 30000, kgAplicados: 30000, humedadDescarga: 8 }, 8.5).map((x) => x.concepto)).toEqual(["COMISION_PLANTA", "FLETE", "LABORATORIO", "PARITARIA"]);
+  });
+
+  it("el egreso toma los servicios de la lista del comprador; los del formulario mandan; completar los que faltan", async () => {
+    for (const p of LISTA) expect(await guardarPrecioComprador({ compradorId: String(c.cargill), productoId: "", concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "", porFraccion: true }, actor)).toEqual({ ok: true });
+    expect(await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: "SECADA", calculo: "SECADA", precio: "5", moneda: "USD" }, actor)).toMatchObject({ ok: false });
+    const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
+    const sv = await prisma.servicioEgreso.findMany({ where: { egresoId: e1 }, orderBy: { id: "asc" } });
+    expect(sv.map((x) => [x.concepto, t(x.importe)])).toEqual([["COMISION_PLANTA", 338.3], ["FLETE", 1420860], ["LABORATORIO", 25.88], ["PARITARIA", 135.32], ["HUMEDAD_EXCEDENTE", 428.4], ["SECADA", 142.8]]);
+    // Desde el formulario: lo cargado (con N° de factura) reemplaza lo anterior
+    const r = await guardarEgreso({ fecha: "2026-10-31", productoId: String(c.colza), titularId: String(c.cf), kgNetos: "35700", directo: "1", silos: {}, compradorId: String(c.cargill), serviciosEnviados: true,
+      servicios: [{ concepto: "SECADA", calculo: "SECADA", precio: "4", moneda: "USD", cantidad: "35,7", factura: "555000022850" }, { concepto: "HUMEDAD_EXCEDENTE", calculo: "PUNTO_EXCEDENTE", precio: "4", moneda: "USD", cantidad: "35,7", puntos: "3" }] }, e1, actor);
+    expect(r.ok).toBe(true);
+    expect((await prisma.servicioEgreso.findMany({ where: { egresoId: e1 }, orderBy: { id: "asc" } })).map((x) => [x.concepto, t(x.importe), x.factura])).toEqual([["SECADA", 142.8, "555000022850"], ["HUMEDAD_EXCEDENTE", 428.4, null]]);
+    // Un egreso cargado antes de la lista (sin servicios) se completa
+    await prisma.servicioEgreso.deleteMany({ where: { egresoId: e1 } });
+    expect(await completarServiciosComprador(c.cargill, actor)).toEqual({ hechos: 1, revisados: 1 });
+  });
+
+  it("liquidación como el papel de Cargill; el precio del contrato y los servicios repartidos según lo aplicado", async () => {
+    for (const p of LISTA) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
+    const e1 = await egreso({ ctg: "10135871655", kgNetos: "31520", kgDescargados: "31520", kgAplicados: "29797", humedadDescarga: "12,5" });
+    const e2 = await egreso({ ctg: "10135889855", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
+    const rc = await guardarContratoCereal({ numero: "901521421AC", fecha: "2026-06-15", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "28,04", aFijar: "SI" }, null, actor);
+    if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
+    expect((await agregarFijacion(rc.id, { fecha: "2026-11-02", toneladas: "28,04", precio: "538", moneda: "USD" }, actor)).ok).toBe(true);
+    // 26.260 kg de la primera y 1.780 kg de la segunda; precio y deducciones del papel (en pesos)
+    const r = await guardarLiquidacion(rc.id, { fecha: "2026-11-04", numero: "8755613", [`ctg__${e1}`]: "26,26", [`ctg__${e2}`]: "1,78", precioTn: "810.984,06", monedaPrecio: "ARS", factorTn: "81.098,41", fleteTn: "42.000,04", ivaPct: "10,5", deducciones: "13.415,40", detalleDeducciones: "Sellado y derecho de registro" }, actor);
+    expect(r).toEqual({ ok: true });
+    const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
+    // FB-426: el ingreso de la cosecha es el precio lleno (28,04 × 810.984,06); el IVA y el neto, sobre el precio de la operación
+    expect([t(l.toneladas!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([28.04, 22739993.04, 2025272.81, 21300169.91]); // el papel: 21.300.169,88 (redondeos del precio)
+    // Servicios: los de la …7135 entran en la proporción aplicada (1,78 de 33,827 t)
+    const sp = await serviciosPorContrato([rc.id]);
+    const flete2 = sp.find((g) => g.egresoId === e2 && g.concepto === "FLETE")!;
+    expect(t(flete2.importe)).toBe(Math.round((1420860 * 1.78 / 33.827) * 100) / 100);
+    expect((await gastosComprador([rc.id])).get(rc.id)?.faltaDolar).toBe(true); // los de US$ necesitan el dólar del día
+  });
+});

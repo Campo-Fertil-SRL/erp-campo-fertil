@@ -35,21 +35,21 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
   const selProv = <label className="block"><span className="etiqueta">Proveedor *</span><select name="proveedorId" required defaultValue={provId ?? ""} className="input"><option value="">Elegí…</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.razonSocial}</option>)}</select></label>;
   return (
     <>
-      <Encabezado titulo="Canje de cereal" subtitulo="El cereal entregado deja un crédito (subtotal + IVA 10,5 % − comisión 1 % + IVA 21 % − 10 % que se cobra al final). Las cargas de combustible a cuenta del canje las cubre el proveedor con recibos, que descuentan del crédito" volver="/flota/acopios" />
+      <Encabezado titulo="Canje de cereal" subtitulo="El cereal entregado deja un crédito (subtotal + IVA 10,5 % − comisión 1 % + IVA 21 % − 10 % que se cobra al final). Las cargas de combustible a cuenta del canje (facturadas o pendientes de facturar) descuentan del crédito: el saldo en pesos es lo que queda" volver="/flota/acopios" />
       {sp.ok && <Aviso>{sp.ok}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <section className="tarjeta mb-5 overflow-x-auto p-4">
         <h2 className="mb-2 font-semibold">Por proveedor</h2>
         {!saldos.length ? <Vacio>Todavía no hay canjes ni cargas a cuenta del canje.</Vacio> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Proveedor</th><th className="text-right">Crédito de los canjes</th><th className="text-right">Aplicado (recibos)</th><th className="text-right">Crédito disponible</th><th className="text-right">Cargas a cuenta</th><th className="text-right">Cargas sin recibo</th><th className="text-right">10 % a cobrar</th><th>Cereal entregado</th></tr></thead>
+            <thead><tr><th>Proveedor</th><th className="text-right">Crédito de los canjes</th><th className="text-right">Facturas</th><th className="text-right">Pendiente de facturar</th><th className="text-right">Saldo $</th><th className="text-right">10 % a cobrar</th><th>Cereal entregado</th></tr></thead>
             <tbody>{saldos.map((x) => (
               <tr key={x.proveedorId} className={x.proveedorId === provId ? "bg-marca-50" : ""}>
                 <td><Link className="text-marca-700 hover:underline" href={`/flota/canjes?proveedor=${x.proveedorId}`}>{x.proveedor}</Link></td>
-                <td className="text-right">{pesos(x.credito.toNumber())}</td><td className="text-right">{pesos(x.aplicado.toNumber())}</td>
-                <td className="text-right font-medium">{pesos(x.disponible.toNumber())}</td>
-                <td className="text-right">{pesos(x.cargas.toNumber())}<span className="block text-xs text-gray-500">{num(x.litros.toNumber())} l</span></td>
-                <td className={`text-right ${x.sinRecibo.gt(0) ? "text-amber-800" : ""}`}>{pesos(x.sinRecibo.toNumber())}</td>
+                <td className="text-right">{pesos(x.credito.toNumber())}</td>
+                <td className="text-right">{pesos(x.facturado.toNumber())}<span className="block text-xs text-gray-500">{num(x.litrosFacturados.toNumber())} l</span></td>
+                <td className={`text-right ${x.sinFacturar.gt(0) ? "text-amber-800" : ""}`}>{pesos(x.sinFacturar.toNumber())}<span className="block text-xs text-gray-500">{num(x.litrosSinFacturar.toNumber())} l</span></td>
+                <td className={`text-right font-semibold ${x.saldo.lt(0) ? "text-red-700" : ""}`}>{pesos(x.saldo.toNumber())}</td>
                 <td className="text-right">{pesos(x.retencionPendiente.toNumber())}</td>
                 <td className="text-xs">{[...x.toneladas.entries()].map(([c, t]) => `${num(t.toNumber())} t ${c}`).join(" · ") || "—"}</td>
               </tr>
@@ -144,7 +144,7 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
               })()}
             </table>
           )}
-          {s && <p className="mt-2 text-sm">Crédito disponible: <b>{pesos(s.disponible.toNumber())}</b> · Cargas sin recibo: <b>{pesos(s.sinRecibo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}
+          {s && <p className="mt-2 text-sm">Crédito: <b>{pesos(s.credito.toNumber())}</b> · Facturas: <b>{pesos(s.facturado.toNumber())}</b> · Pendiente de facturar: <b>{pesos(s.sinFacturar.toNumber())}</b> · Saldo: <b>{pesos(s.saldo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}
         </section>
       )}
     </>

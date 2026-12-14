@@ -1,5 +1,36 @@
 # Registro de cambios
 
+## v0.86.0 — Estado de resultados: el detalle de cada importe en una ventana (2026-12-14)
+- **Hacé clic en cualquier importe** (FB-427) de la tabla o de las tarjetas de arriba y se abre una ventana, sin salir de la pantalla:
+  - en una **línea** (ingreso por granos, semilla, servicios del comprador…): los movimientos que la forman (entregas, liquidaciones, gastos), los más grandes primero, con un resumen por tipo y el total;
+  - en un **total** (ingresos, costos directos o indirectos): cuánto es cada tipo y su %;
+  - en el **resultado operativo**: A − B − C;
+  - en cada **indicador**: la fórmula con los números de esa columna (por ejemplo, costos ÷ hectáreas).
+- Desde la ventana sigue el enlace «Ver todos los movimientos en una lista».
+
+## v0.85.9 — Servicios del comprador por CTG y liquidación como el papel del comprador (2026-12-14)
+- **Lista de precios por comprador** (FB-424, en Planta → Precios de servicios): por comprador (y cereal, o todos) cada servicio con su precio, moneda y **cómo se calcula**: por t de descarga, por t con merma, por CTG, **secada** (si la humedad de descarga pasa la base del cereal) o **punto excedente** (precio por punto × puntos desde una humedad × t de descarga).
+- **Servicios en cada egreso**: «Servicios que cobra el comprador por esta CTG» se calcula solo con la lista, los kg de descarga / aplicados y la humedad de descarga; se puede cambiar, quitar o agregar, con el **N° de factura**. Se cobran **por la CTG entera**. Botón para calcularlos en los egresos ya cargados.
+- **Liquidación del comprador como su papel**: precio por t − **factor** − **flete** por t = precio de la operación; × t = bruto; + **IVA** (10,5 %); − **deducciones** (sellado, etc.) = **neto a pagar**. Muestra los servicios de las CTG elegidas. Los servicios van a los gastos del contrato y al estado de resultados en proporción a lo que cada CTG aplicó a cada contrato.
+- **Al liquidar** (FB-425): la cantidad de cada CTG se carga en **kg**; el precio se completa con el de las **fijaciones** del contrato y el dólar con el **divisa comprador** del Banco Nación del día de la liquidación (se guarda junto con el vendedor; si no está, se usa el vendedor). Todo se puede cambiar.
+- Conceptos nuevos: «Paritaria planta» y «Punto excedente de secada»; «Flete» pasa a «Flete largo».
+- **Estado de resultados** (FB-426): el ingreso de la cosecha es toneladas × precio lleno; rubro **«Servicios del comprador»** (todos los servicios de las CTG, el flete largo incluido) y rubro nuevo **«Descuentos por factor (calidad)»**. El flete por t de la liquidación se carga solo para llegar al neto del papel: no genera otro gasto. También en la vista de comercialización.
+
+## v0.85.8 — Canje de cereal: facturas, pendiente y saldo en pesos (2026-12-14)
+- **Por proveedor** (FB-422): **Crédito de los canjes**, **Facturas** (cargas con N° de factura), **Pendiente de facturar** (con los litros de cada uno) y **Saldo $** = crédito − facturas − pendiente. Siguen el 10 % a cobrar y el cereal entregado. Lo mismo en el resumen de la cuenta de cada proveedor.
+
+## v0.85.7 — Sueldos: el archivo del banco registra el pago (2026-12-14)
+- **Archivo de lo que falta = pago registrado** (FB-421): en «Lo que falta del recibo» / «del Plus» se elige la fecha, la caja o banco, a quiénes y cuánto (todo o un % de lo que falta). «**Registrar el pago y bajar el archivo**» deja el pago registrado sobre el recibo o el Plus (en «Pagos de este mes», se puede anular) y baja el archivo con esos montos; el próximo archivo sale con lo que sigue faltando. Los choferes van en el archivo del recibo pero no se registran (van por su liquidación).
+
+## v0.85.6 — Sueldos: recibo y Plus por separado; archivo del banco de cada pago (2026-12-14)
+- **Adelantos** (FB-419/420): se elige si se descuentan del **total del mes (recibo + Plus)**, solo del **recibo** o solo del **Plus** (los anteriores quedan sobre el recibo). El «%» y la columna de referencia usan esa base (antes el % era solo del neto del recibo).
+- **Pagos**: «Se paga: **Recibo + Plus**, **Solo el recibo** o **Solo el Plus**», con «Todo lo que falta» o un **%** de lo que falta de eso (ej. 50 % del recibo). En «Recibo + Plus» se reparte en proporción a lo que falta de cada uno. En la columna «Falta» se ve cuánto es del recibo y cuánto del Plus.
+- **Archivo del banco de cada pago**: en «Pagos de este mes», cada pago tiene «Archivo banco · Recibo» y/o «· Plus» con **exactamente lo que se pagó** a cada uno. Los botones de arriba pasan a ser **lo que falta** del recibo y del Plus (sirven para emitir el pendiente).
+- **Elegir a quiénes va el archivo** (FB-420): cada archivo del banco abre una ventana con los empleados y sus importes para **tildar a quiénes incluir** (por ejemplo, dejar afuera a gerencia algún mes).
+
+## v0.85.5 — Sueldos: total general con los choferes (2026-12-14)
+- **Total general** (FB-418): al pie de los sueldos del mes, después del «Subtotal sin choferes» y del renglón de los choferes, una fila **«Total general (con los choferes)»** con el neto (y Plus, ajuste y adelantos) de todos, para controlar que dé igual al total de los recibos.
+
 ## v0.85.4 — Sueldos: filtros de área y centro de costo (2026-12-13)
 - **Empleados** (FB-417): junto a Empresa y Buscar, filtros **Área** (Campo, Planta / acopio, Transporte, Taller, Administración, Otro o Choferes) y **Centro de costo** (o «Sin centro»), con la cantidad de empleados que quedan. Al asignar convenio o centro a los tildados, el filtro se mantiene.
 

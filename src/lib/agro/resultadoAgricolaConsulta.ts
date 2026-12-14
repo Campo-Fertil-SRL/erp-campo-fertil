@@ -65,14 +65,15 @@ export async function datosConsulta(c: Consulta) {
   const empresa = agrupar(filas, produccion, "empresa")[0] ?? null;
   // FB-277: el consolidado muestra una columna por cereal (lo del campo entero, repartido entre sus cultivos por ha)
   const fc = porCultivo ? { filas, produccion } : filtrar(imputarACultivos(r.filas, r.produccion, r.tabla), r.produccion, c);
-  const gruposCultivo = ordenar(agrupar(c.siembraId ? fc.filas.filter((x) => x.siembraId === c.siembraId) : fc.filas, produccion, "cultivo"), "cultivo");
+  const filasCultivo = c.siembraId ? fc.filas.filter((x) => x.siembraId === c.siembraId) : fc.filas; // FB-427: lo que forma cada columna del consolidado
+  const gruposCultivo = ordenar(agrupar(filasCultivo, produccion, "cultivo"), "cultivo");
   // Opciones de filtro (de todo lo cargado en las campañas elegidas)
   const opciones = {
     campos: uniq(r.filas.filter((x) => x.campoId).map((x) => [String(x.campoId), x.campo] as [string, string])),
     cultivos: [...new Set(r.produccion.map((p) => p.siembra.cultivo!).filter(Boolean))].sort(),
     lotes: uniq(r.produccion.filter((p) => !c.campoId || p.siembra.campoId === c.campoId).map((p) => [String(p.siembra.loteId), `${p.siembra.campo} · ${p.siembra.lote}`] as [string, string])),
   };
-  return { ...r, filas, produccion, grupos, gruposCultivo, empresa, dim, opciones, todasLasFilas: imputadas };
+  return { ...r, filas, filasCultivo, produccion, grupos, gruposCultivo, empresa, dim, opciones, todasLasFilas: imputadas };
 }
 export type DatosConsulta = Awaited<ReturnType<typeof datosConsulta>>;
 
