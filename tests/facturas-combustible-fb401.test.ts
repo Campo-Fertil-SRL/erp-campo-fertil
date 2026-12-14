@@ -76,4 +76,21 @@ describe("FB-408: saldo por fecha", () => {
     const s = await saldosPorFecha(r.id);
     expect(ms.map((m) => Number(s.get(m.id)))).toEqual([-300, -500, 500]);
   });
+
+  it("FB-416: el saldo en plata y su equivalente en litros de gasoil común (el euro no lo distorsiona)", async () => {
+    const actor = await adminId();
+    const { saldosPorFecha, saldoEnPesos } = await import("@/lib/flota/acopio");
+    const r = await crearAcopio({ nombre: "T" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000" }, actor);
+    await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "100", precioLitro: "2100", producto: "GAS OIL", destino: "OTRO" }, actor);
+    await salidaAcopio(r.id, { fecha: "2026-12-03", litros: "100", precioLitro: "2500", producto: "EURO", destino: "OTRO" }, actor);
+    const ms = await prisma.movimientoAcopio.findMany({ orderBy: { fecha: "asc" } });
+    const s = await saldosPorFecha(r.id, "importe");
+    expect(ms.map((m) => Number(s.get(m.id)))).toEqual([2000000, 1790000, 1540000]);
+    const t = await saldoEnPesos(r.id);
+    expect(Number(t.pesos)).toBe(1540000);
+    expect(Number(t.precioGasoil)).toBe(2100);
+    expect(Number(t.litrosGasoil)).toBe(733);
+  });
 });

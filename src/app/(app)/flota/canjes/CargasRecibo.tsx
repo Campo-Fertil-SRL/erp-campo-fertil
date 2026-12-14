@@ -22,7 +22,7 @@ export function CargasRecibo({ facturas, sinFactura }: { facturas: FacturaRecibo
       {abiertas.length > 0 && (
         <div>
           <div className="mb-1 flex items-center gap-2"><b>Facturas con saldo ({abiertas.length})</b><input value={filtro} onChange={(e) => setFiltro(e.target.value)} className="input w-40 !py-0.5 text-xs" placeholder="Buscar factura" /></div>
-          <table className="tabla text-xs">
+          <table className="tabla text-sm">
             <thead><tr><th /><th>Factura</th><th>Fechas</th><th className="text-right">Remitos</th><th className="text-right">Litros</th><th className="text-right">Total</th><th className="text-right">Ya aplicado</th><th className="text-right">Falta</th><th className="text-right">Aplicar $</th></tr></thead>
             <tbody>{visibles.map((f) => {
               const on = montos[f.factura] !== undefined;
@@ -34,7 +34,7 @@ export function CargasRecibo({ facturas, sinFactura }: { facturas: FacturaRecibo
                   <td className="text-right">{f.cargas}</td><td className="text-right">{fmt(f.litros)}</td>
                   <td className="text-right">$ {fmt(f.total, 2)}</td><td className="text-right">{f.aplicado > 0 ? `$ ${fmt(f.aplicado, 2)}` : "—"}</td>
                   <td className="text-right font-medium">$ {fmt(f.saldo, 2)}</td>
-                  <td className="text-right">{on && <input name={`fac__${f.factura}`} value={montos[f.factura]} onChange={(e) => setMontos({ ...montos, [f.factura]: e.target.value })} className={`input w-32 !py-0.5 text-right text-xs ${num(montos[f.factura]) > f.saldo + 0.01 ? "border-red-500" : ""}`} inputMode="decimal" aria-label={`Monto para la factura ${f.factura}`} />}</td>
+                  <td className="text-right">{on && <input name={`fac__${f.factura}`} value={montos[f.factura]} onChange={(e) => setMontos({ ...montos, [f.factura]: e.target.value })} className={`input w-36 !py-1 text-right text-sm ${num(montos[f.factura]) > f.saldo + 0.01 ? "border-red-500" : ""}`} inputMode="decimal" aria-label={`Monto para la factura ${f.factura}`} />}</td>
                 </tr>
               );
             })}</tbody>

@@ -446,8 +446,23 @@ export async function asignarFactura(ids: number[], factura: string, usuarioId: 
  * anulados. El saldo guardado en cada movimiento es el del momento en que se cargó: al importar (los canjes primero) o al
  * cargar con fecha anterior, no sigue el orden de las fechas.
  */
-export async function saldosPorFecha(acopioId: number): Promise<Map<number, Decimal>> {
-  const ms = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, litros: true } });
+export async function saldosPorFecha(acopioId: number, en: "litros" | "importe" = "litros"): Promise<Map<number, Decimal>> {
+  const ms = await prisma.movimientoAcopio.findMany({ where: { acopioId, anulado: false }, orderBy: [{ fecha: "asc" }, { id: "asc" }], select: { id: true, litros: true, importe: true } });
   let s = new Decimal(0);
-  return new Map(ms.map((m) => { s = s.add(m.litros.toString()); return [m.id, s]; }));
+  return new Map(ms.map((m) => { s = s.add(m[en].toString()); return [m.id, s]; }));
+}
+
+/** FB-416: el saldo del acopio en plata (así el euro u otros productos no lo distorsionan) y su equivalente en litros
+ * de gasoil común, al último precio del gasoil común (el de la última carga; si no hay, el del último ingreso). */
+export async function saldoEnPesos(acopioId: number) {
+  const [suma, gasoil, ingreso, a] = await Promise.all([
+    prisma.movimientoAcopio.aggregate({ where: { acopioId, anulado: false }, _sum: { importe: true } }),
+    prisma.movimientoAcopio.findFirst({ where: { acopioId, anulado: false, producto: "GAS OIL", precioLitro: { gt: 0 } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { precioLitro: true } }),
+    prisma.movimientoAcopio.findFirst({ where: { acopioId, anulado: false, tipo: "INGRESO", precioLitro: { gt: 0 } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { precioLitro: true } }),
+    prisma.acopioCombustible.findUnique({ where: { id: acopioId }, select: { costoPromedio: true } }),
+  ]);
+  const pesos = new Decimal(suma._sum.importe?.toString() ?? "0");
+  const p = gasoil?.precioLitro ?? ingreso?.precioLitro ?? a?.costoPromedio;
+  const precio = p && Number(p) > 0 ? new Decimal(p.toString()) : null;
+  return { pesos, precioGasoil: precio, litrosGasoil: precio ? pesos.div(precio).toDecimalPlaces(0) : null };
 }

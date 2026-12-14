@@ -1,5 +1,19 @@
 # Registro de cambios
 
+## v0.85.4 — Sueldos: filtros de área y centro de costo (2026-12-13)
+- **Empleados** (FB-417): junto a Empresa y Buscar, filtros **Área** (Campo, Planta / acopio, Transporte, Taller, Administración, Otro o Choferes) y **Centro de costo** (o «Sin centro»), con la cantidad de empleados que quedan. Al asignar convenio o centro a los tildados, el filtro se mantiene.
+
+## v0.85.3 — Acopio: saldo en plata y más columnas (2026-12-13)
+- **Saldo en plata** (FB-416): el saldo del acopio se lleva en **pesos** (así el euro u otros productos no lo desvían). Arriba se ve **«Saldo $ … · equivale a … l de gasoil común»**, al precio de la última carga de gasoil común; en la tabla, la columna **«Saldo $»** por fecha.
+- **Columnas nuevas** en los movimientos: **Producto**, **N° remito**, **N° factura** y **Observaciones** (cada dato en su columna).
+
+## v0.85.2 — Acopio: filtros en los movimientos (2026-12-13)
+- **Filtros en los movimientos del acopio** (FB-415): arriba de la tabla se filtra por **Desde / Hasta**, **Tipo** (ingresos, salidas, insumos…), **Equipo** y **Producto** (gasoil, euro, urea, agua destilada…), con los totales de lo filtrado y «Quitar filtros».
+- **Importar cargas**: los insumos (urea, agua destilada) cuyo dominio no está cargado se marcan en ámbar con el aviso «elegí el equipo».
+
+## v0.85.1 — Canje: el recibo en una ventana grande (2026-12-13)
+- **Recibo del proveedor en ventana emergente** (FB-414): en Canje de cereal queda el botón **«Cargar recibo»** (con cuántas facturas tienen saldo y cuánto falta pagar); el formulario se abre en una ventana que ocupa casi toda la pantalla, con la lista de facturas más alta y la letra más grande. Se cierra con la ×, tocando afuera o con Esc.
+
 ## v0.85.0 — Planta: importar ingresos y egresos desde la planilla (2026-12-13)
 - **Importar planilla** (FB-413, en Ingresos y en Egresos de planta): se sube la planilla de Excel (una hoja por cereal, con las mismas columnas que las pantallas; las hojas de posición, campos, logística, etc. se ignoran) y antes de guardar se revisa:
   - **Lo que hay que reconocer, una sola vez por nombre**: cada productor / titular (se propone el cliente; si no está, se elige o se crea), la **operación** de los productores que no son Campo Fértil (acopio, compra o canje), el **campo → lote** de lo propio (para registrar la cosecha), los **silos** y los **compradores**; en egresos, **de qué silo sale** cada cereal (la planilla no lo dice).

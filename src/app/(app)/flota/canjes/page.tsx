@@ -5,6 +5,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { facturasCanje, saldosCanje, TIPOS_CANJE } from "@/lib/flota/canjes";
 import { CargasRecibo } from "./CargasRecibo";
+import { VentanaEmergente } from "@/components/VentanaEmergente";
 import { anularCanjeAccion, canjeAccion, cobroRetencionAccion, reciboAccion } from "./acciones";
 import { CalculoCanje } from "./CalculoCanje";
 
@@ -70,19 +71,24 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
             <div className="flex items-end"><button className="btn-primario w-full">Registrar canje</button></div>
           </form>
           <div className="space-y-5">
+            {/* FB-414: el recibo se carga en una ventana emergente */}
             {prov && (
-              <form action={reciboAccion} className="tarjeta grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-                <p className="font-semibold sm:col-span-2 lg:col-span-4">Recibo del proveedor · {prov.razonSocial}</p>
+              <div className="tarjeta flex flex-wrap items-center justify-between gap-2 p-4">
+                <div><p className="font-semibold">Recibo del proveedor · {prov.razonSocial}</p><p className="text-sm text-gray-600">{facturas.filter((f) => f.saldo.gt(0.005)).length} facturas con saldo · falta pagar {pesos(facturas.reduce((a, f) => a + f.saldo.toNumber(), 0))}</p></div>
+                <VentanaEmergente etiqueta="Cargar recibo" titulo={`Recibo del proveedor · ${prov.razonSocial}`}>
+              <form action={reciboAccion} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <input type="hidden" name="proveedorId" value={prov.id} />
                 <label className="block"><span className="etiqueta">Fecha *</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
                 <label className="block"><span className="etiqueta">N° de recibo</span><input name="comprobante" className="input" /></label>
                 <label className="block"><span className="etiqueta">Monto aplicado</span><input name="monto" inputMode="decimal" className="input" placeholder="Vacío = suma de las cargas tildadas" /></label>
                 <div className="flex items-end"><button className="btn-primario w-full">Registrar recibo</button></div>
-                <div className="max-h-96 overflow-auto text-xs sm:col-span-2 lg:col-span-4">
+                <div className="max-h-[65vh] overflow-auto text-sm sm:col-span-2 lg:col-span-4">
                   <CargasRecibo facturas={facturas.map((f) => ({ factura: f.factura, total: f.total.toNumber(), aplicado: f.aplicado.toNumber(), saldo: f.saldo.toNumber(), cargas: f.cargas, litros: f.litros.toNumber(), desde: fecha(f.desde), hasta: fecha(f.hasta) }))}
                     sinFactura={sinRecibo.filter((c) => !c.factura).map((c) => ({ id: c.id, fecha: fecha(c.fecha), remito: (c.comprobante ?? "").replace(/^R /, ""), litros: Math.abs(N(c.litros)), importe: Math.abs(N(c.importe)), acopio: c.acopio.nombre }))} />
                 </div>
               </form>
+                </VentanaEmergente>
+              </div>
             )}
             {prov && (
               <form action={cobroRetencionAccion} className="tarjeta grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
