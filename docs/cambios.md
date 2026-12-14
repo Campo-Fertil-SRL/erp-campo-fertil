@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.85.7 — Sueldos: el archivo del banco registra el pago (2026-12-14)
+- **Archivo de lo que falta = pago registrado** (FB-421): en «Lo que falta del recibo» / «del Plus» se elige la fecha, la caja o banco, a quiénes y cuánto (todo o un % de lo que falta). «**Registrar el pago y bajar el archivo**» deja el pago registrado sobre el recibo o el Plus (en «Pagos de este mes», se puede anular) y baja el archivo con esos montos; el próximo archivo sale con lo que sigue faltando. Los choferes van en el archivo del recibo pero no se registran (van por su liquidación).
+
 ## v0.85.6 — Sueldos: recibo y Plus por separado; archivo del banco de cada pago (2026-12-14)
 - **Adelantos** (FB-419/420): se elige si se descuentan del **total del mes (recibo + Plus)**, solo del **recibo** o solo del **Plus** (los anteriores quedan sobre el recibo). El «%» y la columna de referencia usan esa base (antes el % era solo del neto del recibo).
 - **Pagos**: «Se paga: **Recibo + Plus**, **Solo el recibo** o **Solo el Plus**», con «Todo lo que falta» o un **%** de lo que falta de eso (ej. 50 % del recibo). En «Recibo + Plus» se reparte en proporción a lo que falta de cada uno. En la columna «Falta» se ve cuánto es del recibo y cuánto del Plus.

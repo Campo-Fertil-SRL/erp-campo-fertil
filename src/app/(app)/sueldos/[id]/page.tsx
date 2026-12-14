@@ -6,15 +6,16 @@ import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
 import { ElegirArchivo } from "./ElegirArchivo";
+import { ArchivoYPago, BajarArchivo } from "./ArchivoYPago";
 import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { actualizarSueldosFijosAccion, anularPagoAccion, cargarAjustePlusAccion, cargarMontoBancoAccion, cargarNetoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
+import { actualizarSueldosFijosAccion, anularPagoAccion, pagoArchivoAccion, cargarAjustePlusAccion, cargarMontoBancoAccion, cargarNetoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
-export default async function SueldosMes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function SueldosMes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; bajar?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const id = Number((await params).id);
   const det = Number.isInteger(id) ? await detallePeriodo(id) : null;
@@ -35,7 +36,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     <>
       <Encabezado titulo={`Sueldos ${etiquetaPeriodo(per.periodo)} · ${per.razonSocial.nombre}`} subtitulo={`${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
       <PestanasSueldos activa="meses" />
-      {sp.ok && <Aviso>{sp.ok}</Aviso>}
+      {sp.ok && <Aviso>{sp.ok}{sp.bajar?.startsWith(`/api/sueldos-banco/${id}?`) && <span className="ml-2"><BajarArchivo url={sp.bajar} /></span>}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi titulo="Neto (contador)" valor={pesosEnteros(totales.neto)} />
@@ -57,12 +58,12 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Archivos para el banco (Cresium):</span>
             {banco.map((b) => (
-              <ElegirArchivo key={b.t} href={`/api/sueldos-banco/${id}?tipo=${b.t}`} titulo={`Archivo del banco: lo que falta ${b.t === "recibo" ? "del recibo" : "del Plus"} (elegí a quiénes incluir)`}
+              <ArchivoYPago key={b.t} tipo={b.t} cuentas={cuentas} hoy={new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)} accion={pagoArchivoAccion.bind(null, id, b.t)}
                 etiqueta={<>Lo que falta {b.t === "recibo" ? "del recibo" : "del Plus"} · {b.renglones.length} empleados · {pesos(b.total)}</>}
-                filas={filas.map((f) => ({ linea: f.l.id, nombre: f.l.empleado.nombre, legajo: f.l.empleado.legajo ?? "", importe: Number(importeArchivo(f, b.t)), cbu: !!f.l.empleado.cbu }))} />
+                filas={filas.map((f) => ({ linea: f.l.id, nombre: f.l.empleado.nombre, legajo: f.l.empleado.legajo ?? "", importe: Number(importeArchivo(f, b.t)), cbu: !!f.l.empleado.cbu, chofer: f.l.soloBanco }))} />
             ))}
           </div>
-          <p className="mt-1 text-xs text-gray-500">Lo que falta pagar de cada uno: del recibo (el neto menos los adelantos y pagos sobre el recibo; incluye a los choferes), motivo «Haberes»; del Plus, motivo «Varios». El archivo de un pago que registres (por ejemplo el 50 % del recibo) se baja desde «Pagos de este mes». Antes de bajar un archivo se elige a quiénes incluir. Se sube en Cresium como «pago en lotes».</p>
+          <p className="mt-1 text-xs text-gray-500">Lo que falta pagar de cada uno: del recibo (el neto menos los adelantos y pagos sobre el recibo; incluye a los choferes), motivo «Haberes»; del Plus, motivo «Varios». En la ventana se elige a quiénes y cuánto (todo o un %): al bajar el archivo queda registrado como pago y lo que falta se recalcula para el próximo. El archivo de cada pago se puede volver a bajar desde «Pagos de este mes». Se sube en Cresium como «pago en lotes».</p>
           {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
         </div>
       )}

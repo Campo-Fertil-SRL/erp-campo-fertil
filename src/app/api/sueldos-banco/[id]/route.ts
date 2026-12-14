@@ -4,7 +4,7 @@ import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
 import { prisma } from "@/lib/db";
-import { armarArchivoBanco, armarArchivoPago, xlsxCresium, type TipoArchivoBanco } from "@/lib/sueldos/archivoBanco";
+import { armarArchivoBanco, armarArchivoPago, importeArchivo, xlsxCresium, type TipoArchivoBanco } from "@/lib/sueldos/archivoBanco";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,8 +23,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // FB-420: ?l=…: solo los empleados (líneas del mes) elegidos para el archivo
   const elegidas = new Set(new URL(req.url).searchParams.getAll("l").map(Number).filter(Boolean));
   const va = (lineaId: number) => !elegidas.size || elegidas.has(lineaId);
+  // FB-421: ?ch=…: choferes que van en el archivo del recibo junto con el pago (no se registran: van por su liquidación)
+  const choferes = new Set(new URL(req.url).searchParams.getAll("ch").map(Number).filter(Boolean));
+  const deChoferes = tipo === "recibo" ? det.filas.filter((f) => f.l.soloBanco && choferes.has(f.l.id)).map((f) => ({ importe: importeArchivo(f, "recibo"), concepto: "RECIBO", empleado: f.l.empleado })) : [];
   const { renglones, sinCbu, total } = pago
-    ? armarArchivoPago(pago.items.filter((i) => va(i.sueldoEmpleadoId)).map((i) => ({ importe: i.importe, concepto: i.concepto, empleado: i.sueldoEmpleado.empleado })), det.per.periodo, tipo)
+    ? armarArchivoPago([...pago.items.filter((i) => va(i.sueldoEmpleadoId)).map((i) => ({ importe: i.importe, concepto: i.concepto, empleado: i.sueldoEmpleado.empleado })), ...deChoferes], det.per.periodo, tipo)
     : armarArchivoBanco(det.filas.filter((f) => va(f.l.id)), det.per.periodo, tipo);
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "sueldos", registroId: id, despues: { archivo: `cresium-${tipo}`, pago: pagoId, elegidos: elegidas.size || "todos", renglones: renglones.length, total: total.toString(), sinCbu } });
   const sigla = det.per.razonSocial.nombre.split(/\s+/).map((p) => p[0]).join("").toUpperCase().replace(/[^A-Z]/g, "");

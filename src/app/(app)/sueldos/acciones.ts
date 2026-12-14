@@ -85,6 +85,26 @@ export async function pagarAccion(periodoId: number, f: FormData) {
   ir(`/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
 }
 
+/** FB-421: el archivo de lo que falta del recibo / del Plus: registra el pago de los elegidos y baja su archivo. */
+export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plus", f: FormData) {
+  const u = await requerirPermiso("sueldos.liquidar");
+  const ec = await errorCuentasFormulario(u, f);
+  if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
+  const elegidos = [...f.entries()].filter(([k, v]) => k.startsWith("pagar_") && String(v).trim() && f.get(`sel_${k.slice(6)}`) === "1").map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId);
+  const choferes = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) === "1");
+  const items = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) !== "1");
+  if (!elegidos.length) ir(`/sueldos/${periodoId}`, { ok: false, error: "Elegí al menos un empleado" }, "");
+  let url = `/api/sueldos-banco/${periodoId}?tipo=${tipo}`;
+  if (items.length) {
+    const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: tipo === "plus" ? "PLUS" : "RECIBO", items }, u.id);
+    if (!r.ok) ir(`/sueldos/${periodoId}`, r, "");
+    else url += `&pago=${r.id}`;
+  }
+  url += choferes.map((c) => `&${items.length ? "ch" : "l"}=${c.lineaId}`).join("");
+  refrescar();
+  redirect(`/sueldos/${periodoId}?ok=${encodeURIComponent(items.length ? `Pago ${tipo === "plus" ? "del Plus" : "del recibo"} registrado (${items.length} empleado${items.length === 1 ? "" : "s"}); se está bajando el archivo` : "Se está bajando el archivo")}&bajar=${encodeURIComponent(url)}`);
+}
+
 export async function anularPagoAccion(pagoId: number, volver: string, f: FormData) {
   const u = await requerirPermiso("sueldos.anular");
   const r = await anularPagoSueldo(pagoId, g(f, "motivo"), u.id);
