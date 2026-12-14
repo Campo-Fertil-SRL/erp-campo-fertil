@@ -6,6 +6,7 @@
 - **Liquidación del comprador como su papel**: precio por t − **factor** − **flete** por t = precio de la operación; × t = bruto; + **IVA** (10,5 %); − **deducciones** (sellado, etc.) = **neto a pagar**. Muestra los servicios de las CTG elegidas. Los servicios van a los gastos del contrato y al estado de resultados en proporción a lo que cada CTG aplicó a cada contrato.
 - **Al liquidar** (FB-425): la cantidad de cada CTG se carga en **kg**; el precio se completa con el de las **fijaciones** del contrato y el dólar con el **divisa comprador** del Banco Nación del día de la liquidación (se guarda junto con el vendedor; si no está, se usa el vendedor). Todo se puede cambiar.
 - Conceptos nuevos: «Paritaria planta» y «Punto excedente de secada»; «Flete» pasa a «Flete largo».
+- **Estado de resultados** (FB-426): el ingreso de la cosecha es toneladas × precio lleno; rubro **«Servicios del comprador»** (todos los servicios de las CTG, el flete largo incluido) y rubro nuevo **«Descuentos por factor (calidad)»**. El flete por t de la liquidación se carga solo para llegar al neto del papel: no genera otro gasto. También en la vista de comercialización.
 
 ## v0.85.8 — Canje de cereal: facturas, pendiente y saldo en pesos (2026-12-14)
 - **Por proveedor** (FB-422): **Crédito de los canjes**, **Facturas** (cargas con N° de factura), **Pendiente de facturar** (con los litros de cada uno) y **Saldo $** = crédito − facturas − pendiente. Siguen el 10 % a cobrar y el cereal entregado. Lo mismo en el resumen de la cuenta de cada proveedor.

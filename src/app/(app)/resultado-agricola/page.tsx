@@ -315,13 +315,13 @@ function VistaProduccion({ c, d, egresos }: { c: Consulta; d: DatosConsulta; egr
 function VistaComercializacion({ c, d }: { c: Consulta; d: DatosConsulta }) {
   const m = c.moneda;
   const ventas = partesDe(d.produccion, "VENDIDO");
-  const filas = d.grupos.filter((g) => g.tn.gt(0) || !g.lineas.comercializacion.ars.isZero());
+  const filas = d.grupos.filter((g) => g.tn.gt(0) || !g.lineas.comercializacion.ars.isZero() || !g.lineas.descuentoFactor.ars.isZero());
   return (
     <>
       <p className="mb-3 text-sm text-gray-600">Lo vendido es lo que quedó en contratos con precio fijado. El ingreso ya está en el estado de resultados (como valor de la producción): acá se ve aparte, sin sumarlo dos veces, cuánto se vendió, a qué precio y qué se fue en gastos.</p>
       <div className="tarjeta mb-5 overflow-x-auto p-0">
         <table className="tabla text-sm">
-          <thead><tr><th>Cultivo</th><th className="text-right">Producidas (t)</th><th className="text-right">Vendidas (t)</th><th className="text-right">Precio ponderado</th><th className="text-right">Ingresos por ventas</th><th className="text-right" title="Lo vendido contra lo que valía a la cotización del día de cada cosecha">Vs. cotización de cosecha</th><th className="text-right">Gastos del comprador</th><th className="text-right">Fletes</th><th className="text-right">Acondicionamiento</th><th className="text-right">Neto de comercialización</th><th className="text-right">A fijar (t)</th><th className="text-right">Sin vender (t)</th><th className="text-right">Pendiente (a cotización)</th></tr></thead>
+          <thead><tr><th>Cultivo</th><th className="text-right">Producidas (t)</th><th className="text-right">Vendidas (t)</th><th className="text-right">Precio ponderado</th><th className="text-right">Ingresos por ventas</th><th className="text-right" title="Lo vendido contra lo que valía a la cotización del día de cada cosecha">Vs. cotización de cosecha</th><th className="text-right">Servicios del comprador</th><th className="text-right">Descuentos por factor</th><th className="text-right">Fletes</th><th className="text-right">Acondicionamiento</th><th className="text-right">Neto de comercialización</th><th className="text-right">A fijar (t)</th><th className="text-right">Sin vender (t)</th><th className="text-right">Pendiente (a cotización)</th></tr></thead>
           <tbody>{filas.map((g) => {
             const x = comercializacion(g, d.produccion.filter((p) => (p.siembra.cultivo ?? "Sin cultivo") === g.clave), m);
             return (
@@ -333,6 +333,7 @@ function VistaComercializacion({ c, d }: { c: Consulta; d: DatosConsulta }) {
                 <td className="text-right tabular-nums">{txt(x.ingresosVenta, m)}</td>
                 <td className={`text-right tabular-nums ${neg(x.diferenciaCotizacion, m)}`}>{x.diferenciaCotizacion === null ? ND : enMonedaTxt(x.diferenciaCotizacion.toDecimalPlaces(0).toString(), "ARS")}</td>
                 <td className="text-right tabular-nums">{txt(x.gastosComprador, m)}</td>
+                <td className="text-right tabular-nums">{txt(x.descuentoFactor, m)}</td>
                 <td className="text-right tabular-nums">{txt(x.fletes, m)}</td>
                 <td className="text-right tabular-nums">{txt(x.acondicionamiento, m)}</td>
                 <td className={`text-right font-medium tabular-nums ${neg(x.neto, m)}`}>{txt(x.neto, m)}</td>

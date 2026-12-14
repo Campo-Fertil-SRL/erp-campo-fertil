@@ -630,13 +630,17 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     if (moneda === "USD" && !cot) return { ok: false, error: "No hay dólar divisa cargado a la fecha de la liquidación: cargá la cotización" };
     const precioOp = precio.sub(factorTn ?? 0).sub(fleteTn ?? 0);
     if (precioOp.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
-    const bruto = tn.mul(precioOp), brutoArs = r2(moneda === "USD" ? bruto.mul(cot!) : bruto);
-    const iva = ivaPct ? r2(brutoArs.mul(ivaPct).div(100)) : null;
+    // FB-426: el ingreso de la cosecha es el precio lleno (t × precio); el factor va como «Descuentos por factor» y el flete
+    // ya está en los servicios de las CTG (Flete largo): se carga solo para llegar al neto, sin otro gasto. El IVA y el
+    // neto a pagar salen, como en el papel, del precio de la operación (precio − factor − flete).
+    const aArs = (v: Decimal) => (moneda === "USD" ? v.mul(cot!) : v);
+    const bruto = tn.mul(precio), brutoArs = r2(aArs(bruto)), baseArs = r2(aArs(tn.mul(precioOp)));
+    const iva = ivaPct ? r2(baseArs.mul(ivaPct).div(100)) : null;
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
-      netoPagar: r2(brutoArs.add(iva ?? 0).sub(deducciones ?? 0)).toString(),
+      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0)).toString(),
     };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };

@@ -119,7 +119,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
       <div className="tarjeta mb-4 overflow-x-auto p-0">
         {!x?.liquidaciones.length ? <div className="p-4"><Vacio>Todavía no hay liquidaciones del comprador.</Vacio></div> : (
           <table className="tabla text-sm">
-            <thead><tr><th>Fecha</th><th>N°</th><th>Liquidado (t × precio)</th><th className="text-right">Bruto ($)</th><th>Gastos</th><th className="text-right">Total gastos</th><th>Observaciones</th>{puede && <th />}</tr></thead>
+            <thead><tr><th>Fecha</th><th>N°</th><th>Liquidado (t × precio)</th><th className="text-right" title="Toneladas × precio por t (el ingreso de la cosecha); abajo, como el papel del comprador">Liquidado ($)</th><th>Gastos</th><th className="text-right">Total gastos</th><th>Observaciones</th>{puede && <th />}</tr></thead>
             <tbody>{x.liquidaciones.map((l) => {
               const tot = (m: string) => l.gastos.filter((g) => g.moneda === m).reduce((a, g) => a + Number(g.importe), 0);
               return (

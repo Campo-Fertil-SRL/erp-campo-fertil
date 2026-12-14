@@ -43,7 +43,8 @@ export const LINEAS_AGRO = [
   ["combustible", "Combustible", "B"],
   ["flete", "Fletes (cosecha e ingreso / egreso de planta)", "B"],
   ["planta", "Servicios de planta (secado, paritaria…)", "B"],
-  ["comercializacion", "Gastos del comprador (secada, zarandeo, comisiones…)", "B"],
+  ["comercializacion", "Servicios del comprador (comisión, flete largo, laboratorio, paritaria, secada…)", "B"],
+  ["descuentoFactor", "Descuentos por factor (calidad)", "B"], // FB-426
   ["seguros", "Seguros del cultivo", "B"],
   ["comIngenieros", "Comisión ingenieros", "B"],
   ["otros", "Otros costos directos", "B"],
@@ -268,24 +269,26 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   const comercializacion = new Map<number, ItemAgro[]>(); // siembraId → items
   // Cada gasto del comprador (de una liquidación o, FB-424, servicio de una CTG en la parte aplicada al contrato)
   const gastosComp = [
-    ...liquidaciones.flatMap((l) => l.gastos.map((g) => ({ contratoId: l.contratoId, fecha: l.fecha, moneda: g.moneda, importe: d(g.importe), nombre: `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` }))),
-    ...serviciosCtg.map((g) => ({ contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
+    ...liquidaciones.flatMap((l) => l.gastos.map((g) => ({ linea: "comercializacion" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: g.moneda, importe: d(g.importe), cotizacion: null as Decimal | null, nombre: `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` }))),
+    // FB-426: el factor de la liquidación (t × factor por t, en la moneda del precio)
+    ...liquidaciones.filter((l) => l.factorTn && l.toneladas && d(l.factorTn).gt(0)).map((l) => ({ linea: "descuentoFactor" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: l.monedaPrecio === "USD" ? "USD" : "ARS", importe: r2(d(l.toneladas).mul(d(l.factorTn))), cotizacion: l.monedaPrecio === "USD" && l.cotizacion ? d(l.cotizacion) : null, nombre: `Factor ${fmtN(d(l.factorTn))} por t × ${fmtN(d(l.toneladas))} t · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` })),
+    ...serviciosCtg.map((g) => ({ linea: "comercializacion" as const, contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, cotizacion: null, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
   ];
   for (const l of gastosComp) {
-    const dol = tabla.al("DOLAR", l.fecha)?.valor ?? null;
+    const dol = l.cotizacion ?? tabla.al("DOLAR", l.fecha)?.valor ?? null; // el factor en US$, con el dólar de su liquidación
     const partes = tnPorContrato.get(l.contratoId) ?? [];
     {
       const g = l;
       const ars = g.moneda === "ARS" ? d(g.importe) : dol ? d(g.importe).mul(dol) : null;
       const nombre = l.nombre;
       const href = `/planta/contratos/${l.contratoId}`;
-      if (ars === null) { if (!partes.length ? lim && l.fecha >= lim.ini && l.fecha < lim.fin : partes.some((p) => siembraDeCosecha.has(p.cosechaId))) sinImputar.push({ ...item("comercializacion", new Decimal(0), l.fecha, `${nombre}: falta el dólar del ${fmt(l.fecha)} para pasarlo a pesos`, tabla, { href }) }); continue; }
-      if (!partes.length) { if (lim && l.fecha >= lim.ini && l.fecha < lim.fin) sinImputar.push(item("comercializacion", ars, l.fecha, `${nombre}: el contrato todavía no tiene cosechas asignadas`, tabla, { href })); continue; }
+      if (ars === null) { if (!partes.length ? lim && l.fecha >= lim.ini && l.fecha < lim.fin : partes.some((p) => siembraDeCosecha.has(p.cosechaId))) sinImputar.push({ ...item(l.linea, new Decimal(0), l.fecha, `${nombre}: falta el dólar del ${fmt(l.fecha)} para pasarlo a pesos`, tabla, { href }) }); continue; }
+      if (!partes.length) { if (lim && l.fecha >= lim.ini && l.fecha < lim.fin) sinImputar.push(item(l.linea, ars, l.fecha, `${nombre}: el contrato todavía no tiene cosechas asignadas`, tabla, { href })); continue; }
       for (const x of repartir(ars, partes.map((p) => ({ clave: p.cosechaId, peso: p.tn })))) {
         const sid = siembraDeCosecha.get(x.clave);
         if (!sid) continue; // cosecha de otra campaña: va en esa
         const tn = partes.filter((p) => p.cosechaId === x.clave).reduce((a, p) => a.add(p.tn), new Decimal(0));
-        const its = comercializacion.get(sid) ?? []; its.push(item("comercializacion", x.importe, l.fecha, nombre, tabla, { href, original: r2(ars), reparto: `${fmtN(tn)} t de esta cosecha (${fmtN(x.pct, 1)} % de lo entregado al contrato)` }));
+        const its = comercializacion.get(sid) ?? []; its.push(item(l.linea, x.importe, l.fecha, nombre, tabla, { href, original: r2(ars), reparto: `${fmtN(tn)} t de esta cosecha (${fmtN(x.pct, 1)} % de lo entregado al contrato)` }));
         comercializacion.set(sid, its);
       }
     }

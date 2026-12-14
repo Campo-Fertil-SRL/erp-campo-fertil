@@ -176,13 +176,13 @@ export function comercializacion(g: Grupo, produccion: Produccion[], m: Moneda) 
   // Lo que valían esas toneladas a la cotización del día de su cosecha (para ver cuánto sumó vender a ese precio)
   const aCotizacion = vendidas.reduce((a, x) => (a === null || x.cotizacion === null ? null : a.add(x.tn.mul(x.cotizacion))), new Decimal(0) as Decimal | null);
   const ingresosVenta = g.partes.VENDIDO.valor;
-  const gastosComprador = g.lineas.comercializacion, fletes = g.lineas.flete, acondicionamiento = g.lineas.planta;
-  const neto = { ars: r2(ingresosVenta.ars.sub(gastosComprador.ars).sub(fletes.ars).sub(acondicionamiento.ars)), usd: [ingresosVenta, gastosComprador, fletes, acondicionamiento].some((x) => x.usd === null) ? null : r2(ingresosVenta.usd!.sub(gastosComprador.usd!).sub(fletes.usd!).sub(acondicionamiento.usd!)) };
+  const gastosComprador = g.lineas.comercializacion, descuentoFactor = g.lineas.descuentoFactor, fletes = g.lineas.flete, acondicionamiento = g.lineas.planta; // FB-426: y el factor
+  const neto = { ars: r2(ingresosVenta.ars.sub(gastosComprador.ars).sub(descuentoFactor.ars).sub(fletes.ars).sub(acondicionamiento.ars)), usd: [ingresosVenta, gastosComprador, descuentoFactor, fletes, acondicionamiento].some((x) => x.usd === null) ? null : r2(ingresosVenta.usd!.sub(gastosComprador.usd!).sub(descuentoFactor.usd!).sub(fletes.usd!).sub(acondicionamiento.usd!)) };
   return {
     tnProducidas: g.tn, tnVendidas: g.partes.VENDIDO.tn, tnAFijar: g.partes.A_FIJAR.tn, tnSinContrato: g.partes.SIN_CONTRATO.tn, tnManual: g.partes.MANUAL.tn, tnSinPrecio: g.partes.SIN_PRECIO.tn,
     ingresosVenta, precioPonderado: g.partes.VENDIDO.tn.gt(0) && val(ingresosVenta, m) !== null ? val(ingresosVenta, m)!.div(g.partes.VENDIDO.tn) : null,
     diferenciaCotizacion: m === "ARS" && aCotizacion !== null && vendidas.length ? r2(ingresosVenta.ars.sub(aCotizacion)) : null,
-    gastosComprador, fletes, acondicionamiento, neto,
+    gastosComprador, descuentoFactor, fletes, acondicionamiento, neto,
     pendienteValor: sumaImportes([g.partes.A_FIJAR.valor, g.partes.SIN_CONTRATO.valor]),
   };
 }

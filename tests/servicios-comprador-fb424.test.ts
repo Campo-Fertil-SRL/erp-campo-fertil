@@ -73,7 +73,8 @@ describe("FB-424: servicios del comprador por CTG", () => {
     const r = await guardarLiquidacion(rc.id, { fecha: "2026-11-04", numero: "8755613", [`ctg__${e1}`]: "26,26", [`ctg__${e2}`]: "1,78", precioTn: "810.984,06", monedaPrecio: "ARS", factorTn: "81.098,41", fleteTn: "42.000,04", ivaPct: "10,5", deducciones: "13.415,40", detalleDeducciones: "Sellado y derecho de registro" }, actor);
     expect(r).toEqual({ ok: true });
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
-    expect([t(l.toneladas!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([28.04, 19288312.5, 2025272.81, 21300169.91]); // el papel: 21.300.169,88 (redondeos del precio)
+    // FB-426: el ingreso de la cosecha es el precio lleno (28,04 × 810.984,06); el IVA y el neto, sobre el precio de la operación
+    expect([t(l.toneladas!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([28.04, 22739993.04, 2025272.81, 21300169.91]); // el papel: 21.300.169,88 (redondeos del precio)
     // Servicios: los de la …7135 entran en la proporción aplicada (1,78 de 33,827 t)
     const sp = await serviciosPorContrato([rc.id]);
     const flete2 = sp.find((g) => g.egresoId === e2 && g.concepto === "FLETE")!;
