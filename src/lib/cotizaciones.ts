@@ -8,6 +8,7 @@ import { prisma } from "./db";
 export const TIPOS_COTIZACION = {
   DOLAR: { etiqueta: "Dólar venta (Banco Nación)", unidad: "$ por USD" },
   DOLAR_DIVISA: { etiqueta: "Dólar divisa venta (Banco Nación)", unidad: "$ por USD" }, // FB-173/177: servicios de planta
+  DOLAR_DIVISA_COMPRA: { etiqueta: "Dólar divisa compra (Banco Nación)", unidad: "$ por USD" }, // FB-425: liquidaciones de los compradores
   SOJA: { etiqueta: "Soja (pizarra Rosario)", unidad: "$ por tonelada" },
   MAIZ: { etiqueta: "Maíz (pizarra Rosario)", unidad: "$ por tonelada" },
   TRIGO: { etiqueta: "Trigo (pizarra Rosario)", unidad: "$ por tonelada" },
@@ -224,14 +225,14 @@ export function interpretarDivisaBna(html: string): { fecha: Date; valor: Decima
 const AJAX = { "X-Requested-With": "XMLHttpRequest" };
 // FB-199: la página del Banco Nación cambió: la moneda va en «idMoneda» (Dólar U.S.A = 55), como lo pide su buscador
 export const fuenteDivisaHistorica = (f: Date) => `https://www.bna.com.ar/Cotizador/HistoricoPrincipales?id=divisas&fecha=${String(f.getUTCDate()).padStart(2, "0")}%2F${String(f.getUTCMonth() + 1).padStart(2, "0")}%2F${f.getUTCFullYear()}&idMoneda=55`;
-export function interpretarHistoricoBna(html: string, pedida: Date): { fecha: Date; valor: Decimal }[] {
+export function interpretarHistoricoBna(html: string, pedida: Date, cual: "venta" | "compra" = "venta"): { fecha: Date; valor: Decimal }[] {
   const texto = html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
   const num = (t: string) => new Decimal(t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t);
   const re = /D[oó]lar\s+U\.?\s*S\.?\s*A\.?\s+([\d.]+,\d+|\d+(?:\.\d+)?)\s+([\d.]+,\d+|\d+(?:\.\d+)?)(?:\s+(\d{1,2})\/(\d{1,2})\/(\d{4}))?/gi;
   const filas = new Map<number, { fecha: Date; valor: Decimal }>();
   for (const m of texto.matchAll(re)) {
     const fecha = m[5] ? new Date(Date.UTC(+m[5], +m[4] - 1, +m[3])) : pedida;
-    const valor = num(m[2]);
+    const valor = num(cual === "compra" ? m[1] : m[2]);
     if (valor.gt(0) && valor.lte(100000) && fecha.getTime() <= pedida.getTime()) filas.set(fecha.getTime(), { fecha, valor });
   }
   if (!filas.size) throw new Error("no se encontró el dólar en el histórico del Banco Nación");
@@ -366,12 +367,25 @@ export async function traerNovilloRango(desde: Date, hasta: Date, hoy = new Date
   return { meses: meses.length, nuevos, textos, errores };
 }
 
+/** FB-425: el histórico del Banco Nación trae compra y venta de la divisa: se guardan las dos. */
+async function guardarDivisaHistorica(html: string, f: Date) {
+  const n = await guardar("DOLAR_DIVISA", interpretarHistoricoBna(html, f), "BNA");
+  await guardar("DOLAR_DIVISA_COMPRA", interpretarHistoricoBna(html, f, "compra"), "BNA").catch(() => 0);
+  return n;
+}
+/** Días que ya tienen la divisa venta y compra (los demás se piden al histórico). */
+async function diasConDivisa(desde: Date, hasta: Date) {
+  const cs = await prisma.cotizacion.findMany({ where: { tipo: { in: ["DOLAR_DIVISA", "DOLAR_DIVISA_COMPRA"] }, fecha: { gte: desde, lte: hasta } }, select: { fecha: true, tipo: true } });
+  const venta = new Set(cs.filter((c) => c.tipo === "DOLAR_DIVISA").map((c) => c.fecha.getTime()));
+  return new Set(cs.filter((c) => c.tipo === "DOLAR_DIVISA_COMPRA" && venta.has(c.fecha.getTime())).map((c) => c.fecha.getTime()));
+}
+
 /**
  * FB-198: dólar divisa de un rango de fechas (días hábiles; los que ya están no se vuelven a pedir), de a 6 consultas
  * a la vez. Hasta 120 días.
  */
 export async function traerDivisaRango(desde: Date, hasta: Date): Promise<{ dias: number; nuevos: number; errores: string[] }> {
-  const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: desde, lte: hasta } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+  const tiene = await diasConDivisa(desde, hasta);
   const dias: Date[] = [];
   for (let t = desde.getTime(); t <= hasta.getTime() && dias.length < 120; t += 86400000) {
     const f = new Date(t);
@@ -380,7 +394,7 @@ export async function traerDivisaRango(desde: Date, hasta: Date): Promise<{ dias
   let nuevos = 0;
   const errores: string[] = [];
   for (let i = 0; i < dias.length; i += 6) {
-    const r = await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f), "BNA")));
+    const r = await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardarDivisaHistorica(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f)));
     r.forEach((x, k) => { if (x.status === "fulfilled") nuevos += x.value; else errores.push(`${fmt(dias[i + k])}: ${(x.reason as Error)?.message ?? x.reason}`); });
   }
   return { dias: dias.length, nuevos, errores };
@@ -424,10 +438,10 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
     try {
       const hoy = dia(new Date());
       // FB-197: los días hábiles de las últimas 6 semanas que falten, de a 6 consultas a la vez
-      const tiene = new Set((await prisma.cotizacion.findMany({ where: { tipo: "DOLAR_DIVISA", fecha: { gte: new Date(hoy.getTime() - 43 * 86400000) } }, select: { fecha: true } })).map((c) => c.fecha.getTime()));
+      const tiene = await diasConDivisa(new Date(hoy.getTime() - 43 * 86400000), hoy);
       const dias = Array.from({ length: 42 }, (_, i) => new Date(hoy.getTime() - (i + 1) * 86400000)).filter((f) => ![0, 6].includes(f.getUTCDay()) && !tiene.has(f.getTime()));
       const r: PromiseSettledResult<number>[] = [];
-      for (let i = 0; i < dias.length; i += 6) r.push(...(await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardar("DOLAR_DIVISA", interpretarHistoricoBna(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f), "BNA")))));
+      for (let i = 0; i < dias.length; i += 6) r.push(...(await Promise.allSettled(dias.slice(i, i + 6).map(async (f) => guardarDivisaHistorica(String(await bajar(fuenteDivisaHistorica(f), "texto", AJAX)), f)))));
       const completados = r.reduce((a, x) => a + (x.status === "fulfilled" ? x.value : 0), 0);
       const fallas = r.filter((x): x is PromiseRejectedResult => x.status === "rejected");
       if (completados) res.divisa = `${res.divisa} · ${completados} día(s) anteriores completados`;

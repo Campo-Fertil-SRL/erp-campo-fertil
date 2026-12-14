@@ -564,11 +564,8 @@ export async function reabrirSaldo(id: number, usuarioId: number) {
 }
 
 // ───────── FB-261: liquidaciones del comprador (gastos que cobra) ─────────
-export const CONCEPTOS_GASTO_COMPRADOR = [
-  ["SECADA", "Secada / humedad"], ["ZARANDEO", "Zarandeo / merma"], ["COMISION", "Comisión y paritaria"],
-  ["COMISION_PLANTA", "Comisión de planta"], ["LABORATORIO", "Honorarios de laboratorio"], ["FLETE", "Flete"], ["OTROS", "Otros"],
-] as const;
-export const nombreConceptoGasto = (k: string) => CONCEPTOS_GASTO_COMPRADOR.find(([c]) => c === k)?.[1] ?? k;
+export { CONCEPTOS_GASTO_COMPRADOR, nombreConceptoGasto } from "./serviciosCalculo";
+import { CONCEPTOS_GASTO_COMPRADOR, nombreConceptoGasto } from "./serviciosCalculo";
 
 /** Alta de una liquidación del comprador: fecha, N° y los gastos («gasto__SECADA», «moneda__SECADA», «detalle__SECADA»). */
 export async function guardarLiquidacion(contratoId: number, x: Record<string, string | undefined>, usuarioId: number): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -615,17 +612,32 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   // divisa venta del día de la liquidación, o el último anterior)
   const nro = (k: string) => { const t = (x[k] ?? "").trim().replace(/\s/g, ""); if (!t) return null; const v = Number(parsearNumero(t) ?? "NaN"); return Number.isFinite(v) && v >= 0 ? new Decimal(v) : undefined; };
   const tn = nro("toneladas"), precio = nro("precioTn"), cotCargada = nro("cotizacion");
+  // FB-424: como el papel del comprador: factor y flete por t (se restan al precio), IVA y deducciones (sellado, etc.)
+  const factorTn = nro("factorTn"), fleteTn = nro("fleteTn"), ivaPct = nro("ivaPct"), deducciones = nro("deducciones");
+  if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
+  if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
+  if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
   if (tn === undefined) return { ok: false, error: "Revisá las toneladas liquidadas" };
   if (precio === undefined) return { ok: false, error: "Revisá el precio por tonelada" };
   if (cotCargada === undefined) return { ok: false, error: "Revisá la cotización" };
   if ((tn && !precio) || (!tn && precio)) return { ok: false, error: "Cargá las toneladas liquidadas y el precio por tonelada" };
-  let venta: { toneladas: string; precioTn: string; monedaPrecio: string; cotizacion: string | null; importeBruto: string; importeBrutoUsd: string | null } | null = null;
+  let venta: Record<string, string | null> | null = null;
   if (tn && precio && tn.gt(0)) {
     const moneda = x.monedaPrecio === "ARS" ? "ARS" : "USD";
-    const cot = cotCargada && cotCargada.gt(0) ? cotCargada : (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", new Date(`${x.fecha}T00:00:00Z`))?.valor ?? null;
+    // FB-425: sin cotización cargada, el dólar divisa comprador del día de la liquidación (o el último anterior; si no hay, el vendedor)
+    const fl = new Date(`${x.fecha}T00:00:00Z`), tabla = await cargarTabla(["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"]);
+    const cot = cotCargada && cotCargada.gt(0) ? cotCargada : (tabla.al("DOLAR_DIVISA_COMPRA", fl) ?? tabla.al("DOLAR_DIVISA", fl))?.valor ?? null;
     if (moneda === "USD" && !cot) return { ok: false, error: "No hay dólar divisa cargado a la fecha de la liquidación: cargá la cotización" };
-    const bruto = tn.mul(precio);
-    venta = { toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: r2(moneda === "USD" ? bruto.mul(cot!) : bruto).toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null };
+    const precioOp = precio.sub(factorTn ?? 0).sub(fleteTn ?? 0);
+    if (precioOp.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
+    const bruto = tn.mul(precioOp), brutoArs = r2(moneda === "USD" ? bruto.mul(cot!) : bruto);
+    const iva = ivaPct ? r2(brutoArs.mul(ivaPct).div(100)) : null;
+    venta = {
+      toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
+      factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
+      deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
+      netoPagar: r2(brutoArs.add(iva ?? 0).sub(deducciones ?? 0)).toString(),
+    };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
   await prisma.$transaction(async (tx) => {
@@ -671,7 +683,29 @@ export async function gastosComprador(contratoIds?: number[]) {
     }
     m.set(l.contratoId, x);
   }
+  // FB-424: los servicios que el comprador cobra por cada CTG, en proporción a las t que la CTG aplicó a cada contrato
+  for (const g of await serviciosPorContrato(contratoIds)) {
+    const x = m.get(g.contratoId) ?? { ars: new Decimal(0), faltaDolar: false };
+    if (g.moneda === "ARS") x.ars = x.ars.add(g.importe);
+    else { const dol = tabla.al("DOLAR", g.fecha)?.valor; if (dol) x.ars = x.ars.add(g.importe.mul(dol)); else x.faltaDolar = true; }
+    m.set(g.contratoId, x);
+  }
   return m;
+}
+
+/**
+ * FB-424: servicios del comprador de las CTG aplicadas a contratos, repartidos según las t que cada CTG aplicó a cada
+ * contrato (sobre las t de la CTG). Lo de una CTG que todavía no se aplicó a ningún contrato no va.
+ */
+export async function serviciosPorContrato(contratoIds?: number[]) {
+  const aps = await prisma.aplicacionContrato.findMany({
+    where: { ...(contratoIds ? { contratoId: { in: contratoIds } } : {}), egreso: { anulado: false, servicios: { some: {} } } },
+    select: { contratoId: true, toneladas: true, contrato: { select: { numero: true } }, egreso: { select: { id: true, numero: true, fecha: true, ctg: true, kgNetos: true, kgDescargados: true, kgAplicados: true, servicios: true } } },
+  });
+  return aps.flatMap((a) => {
+    const t = tnEgreso(a.egreso), parte = t.gt(0) ? Decimal.min(1, d(a.toneladas).div(t)) : new Decimal(0);
+    return a.egreso.servicios.map((sv) => ({ contratoId: a.contratoId, contrato: a.contrato.numero, egresoId: a.egreso.id, ctg: a.egreso.ctg, fecha: a.egreso.fecha, concepto: sv.concepto, moneda: sv.moneda, importe: r2(d(sv.importe).mul(parte)), parte, toneladas: d(a.toneladas) }));
+  }).filter((g) => g.importe.gt(0));
 }
 
 // ───────── FB-289: aplicación manual de los egresos a los contratos ─────────

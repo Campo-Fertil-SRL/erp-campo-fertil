@@ -9,6 +9,26 @@ import { auditar } from "@/lib/auditoria";
 import { parsearNumero } from "@/lib/validaciones";
 import { ESTADOS_SERVICIO, SERVICIOS } from "@/lib/planta/calculos";
 
+import { completarServiciosComprador, guardarPrecioComprador } from "@/lib/planta/serviciosComprador";
+
+/** FB-424: alta / cambio / baja de un precio de la lista de servicios de un comprador. */
+export async function guardarPrecioCompradorAccion(f: FormData) {
+  const u = await requerirPermiso("planta.configurar");
+  const g = (k: string) => String(f.get(k) ?? "").trim();
+  const id = Number(g("id")) || undefined;
+  const r = await guardarPrecioComprador({ id, compradorId: g("compradorId"), productoId: g("productoId"), concepto: g("concepto"), calculo: g("calculo"), precio: g("precio"), moneda: g("moneda"), humedadDesde: g("humedadDesde"), porFraccion: f.get("porFraccion") === "1", activo: g("quitar") !== "1" }, u.id);
+  revalidatePath("/planta/precios");
+  redirect(`/planta/precios?comprador=${g("compradorId")}&${r.ok ? `ok=${encodeURIComponent(g("quitar") === "1" ? "Precio quitado" : "Precio guardado")}` : `error=${encodeURIComponent(r.error)}`}#comprador`);
+}
+
+/** FB-424: calcula los servicios de los egresos de un comprador que no tienen ninguno cargado. */
+export async function completarServiciosCompradorAccion(compradorId: number) {
+  const u = await requerirPermiso("planta.editar");
+  const r = await completarServiciosComprador(compradorId, u.id);
+  revalidatePath("/planta/egresos");
+  redirect(`/planta/precios?comprador=${compradorId}&ok=${encodeURIComponent(`Servicios calculados en ${r.hechos} egreso(s) de ${r.revisados} sin servicios`)}#comprador`);
+}
+
 export type EstadoIngreso = { errores?: Record<string, string>; mensaje?: string; valores?: Record<string, string> } | undefined;
 
 export async function guardarIngresoAccion(id: number | null, _p: EstadoIngreso, f: FormData): Promise<EstadoIngreso> {

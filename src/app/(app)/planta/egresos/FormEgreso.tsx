@@ -5,6 +5,7 @@ import { Combo } from "@/components/Combo";
 import type { OpcionesEgreso } from "@/lib/planta/egresos";
 import { buscarViajeCtgAccion, type EstadoEgreso } from "./acciones";
 import { TraerArca } from "@/components/planta/TraerArca";
+import { ServiciosComprador } from "./ServiciosComprador";
 
 const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
 const kg = (x: number) => x.toLocaleString("es-AR");
@@ -16,7 +17,8 @@ const $ = (x: number) => x.toLocaleString("es-AR", { style: "currency", currency
  */
 export interface ContratoPendiente { numero: string; productoId: string; compradorId: string; comprador: string; saldo: number }
 
-export function FormEgreso({ opciones: o, valores: inicial, propios, accion, cancelar, iva, pendientes = [] }: {
+export function FormEgreso({ opciones: o, valores: inicial, propios, accion, cancelar, iva, pendientes = [], servicios = null }: {
+  /** FB-424: servicios del comprador ya guardados (al editar) */ servicios?: { concepto: string; calculo: string; precio: string; moneda: string; cantidad: string; puntos: string; factura: string }[] | null;
   /** FB-256: contratos con saldo (lo que les falta entregar) */ pendientes?: ContratoPendiente[];
   opciones: OpcionesEgreso; valores: Record<string, string>; propios: Record<string, number>; accion: (p: EstadoEgreso, f: FormData) => Promise<EstadoEgreso>; cancelar: string; iva: number;
 }) {
@@ -187,6 +189,11 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
         {Campo({ k: "factor", label: "Factor % (según el análisis del camión)", modo: "decimal" })}
         <div className="sm:col-span-2 lg:col-span-4">{Campo({ k: "obsDescarga", label: "Observaciones del análisis" })}</div>
       </fieldset>
+
+      <ServiciosComprador key={v.compradorId ?? ""} comprador={o.titulares.find((t) => t.valor === v.compradorId)?.etiqueta ?? ""} error={err.servicios}
+        precios={o.preciosComprador.filter((p) => String(p.compradorId) === v.compradorId)} humedadBase={v.productoId ? o.humedadBase[v.productoId] ?? null : null}
+        inicial={v.compradorId && v.compradorId === inicial.compradorId ? servicios : null}
+        datos={{ productoId: v.productoId ? Number(v.productoId) : null, kgNetos: n(v.kgNetos), kgDescargados: n(v.kgDescargados), kgAplicados: n(v.kgAplicados), humedadDescarga: n(v.humedadDescarga) }} />
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Flete (si lo paga Campo Fértil)</legend>

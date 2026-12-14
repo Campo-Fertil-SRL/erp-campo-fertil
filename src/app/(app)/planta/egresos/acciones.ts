@@ -14,7 +14,10 @@ export async function guardarEgresoAccion(id: number | null, _p: EstadoEgreso, f
   let nuevoId: number, aviso: string | null | undefined;
   try {
     const u = await requerirPermiso(id ? "planta.editar" : "planta.crear");
-    const r = await guardarEgreso({ ...(valores as unknown as EntradaEgreso), silos }, id, u.id);
+    // FB-424: servicios del comprador (srv_<i>_<campo>)
+    const idx = [...new Set(Object.keys(valores).filter((k) => /^srv_\d+_concepto$/.test(k)).map((k) => k.split("_")[1]))];
+    const servicios = idx.map((i) => ({ concepto: valores[`srv_${i}_concepto`], calculo: valores[`srv_${i}_calculo`], precio: valores[`srv_${i}_precio`], moneda: valores[`srv_${i}_moneda`], cantidad: valores[`srv_${i}_cantidad`], puntos: valores[`srv_${i}_puntos`], factura: valores[`srv_${i}_factura`] }));
+    const r = await guardarEgreso({ ...(valores as unknown as EntradaEgreso), silos, servicios, serviciosEnviados: valores.serviciosEnviados === "1" }, id, u.id);
     if (!r.ok) return { errores: r.errores, mensaje: r.errores._ ?? "Revisá los campos marcados", valores };
     nuevoId = r.id; aviso = r.aviso;
   } catch (e) { return { mensaje: (e as Error).message, valores }; }

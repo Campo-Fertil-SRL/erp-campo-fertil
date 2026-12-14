@@ -37,6 +37,16 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const liquidadas = (x?.liquidaciones ?? []).filter((l) => !l.anulada).reduce((a, l) => a + Number(l.toneladas ?? 0), 0);
   const egresosLiquidados = new Set((x?.liquidaciones ?? []).filter((l) => !l.anulada).flatMap((l) => l.aplicaciones.map((a) => a.egresoId)));
   const gastos = (await gastosComprador([id])).get(id);
+  // FB-424: servicios del comprador de cada CTG pendiente (se cargan en el egreso)
+  const srvs = await prisma.servicioEgreso.findMany({ where: { egresoId: { in: pendientes.map((p) => p.id) } }, orderBy: { id: "asc" } });
+  // FB-425: precio de las fijaciones (promedio ponderado, si son de una sola moneda) y dólar divisa de los últimos meses
+  const fijs = x?.fijaciones ?? [];
+  const monedasFij = [...new Set(fijs.map((f) => f.moneda))];
+  const tnFij = fijs.reduce((a, f) => a + Number(f.toneladas), 0);
+  const precioFijado = fijs.length && monedasFij.length === 1 && tnFij > 0 ? { precio: Math.round((fijs.reduce((a, f) => a + Number(f.precio) * Number(f.toneladas), 0) / tnFij) * 100) / 100, moneda: monedasFij[0], detalle: fijs.map((f) => `${(Number(f.toneladas)).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t a ${f.moneda === "USD" ? "US$" : "$"} ${Number(f.precio).toLocaleString("es-AR")}`).join(" · ") } : null;
+  const cotsDolar = await prisma.cotizacion.findMany({ where: { tipo: { in: ["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"] }, fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, select: { tipo: true, fecha: true, valor: true } });
+  const porDia = new Map<string, { fecha: string; compra: number | null; venta: number | null }>();
+  for (const q of cotsDolar) { const k = q.fecha.toISOString().slice(0, 10), d0 = porDia.get(k) ?? { fecha: k, compra: null, venta: null }; if (q.tipo === "DOLAR_DIVISA_COMPRA") d0.compra = Number(q.valor); else d0.venta = Number(q.valor); porDia.set(k, d0); }
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
@@ -116,7 +126,11 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                 <tr key={l.id} className={l.anulada ? "opacity-50 line-through" : ""}>
                   <td className="whitespace-nowrap">{fecha(l.fecha)}</td><td>{l.numero ?? "—"}{l.aplicaciones.length > 0 && <span className="block text-xs text-gray-500">{l.aplicaciones.length} CTG · {tn(l.aplicaciones.reduce((a, q) => a + Number(q.toneladas), 0))} t</span>}</td>
                   <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
-                  <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}</td>
+                  <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}
+                    {/* FB-424: como el papel del comprador */}
+                    {(l.factorTn || l.fleteTn) && <span className="block text-xs text-gray-500">precio − {[l.factorTn ? `factor ${Number(l.factorTn).toLocaleString("es-AR")}` : null, l.fleteTn ? `flete ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
+                    {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
+                  </td>
                   <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
                   <td className="whitespace-nowrap text-right font-medium">{[tot("ARS") ? pesos(tot("ARS")) : null, tot("USD") ? `US$ ${tot("USD").toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ")}</td>
                   <td className="text-xs">{l.anulada ? `Anulada: ${l.motivoAnulacion ?? ""}` : l.observaciones ?? ""}</td>
@@ -135,7 +149,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
           <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
           <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
-            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} ctgs={pendientes.map((p) => ({
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} dolares={[...porDia.values()]} ctgs={pendientes.map((p) => ({
+              servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: q.factura ?? "" })),
               id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
               pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,
             }))} />

@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.85.9 — Servicios del comprador por CTG y liquidación como el papel del comprador (2026-12-14)
+- **Lista de precios por comprador** (FB-424, en Planta → Precios de servicios): por comprador (y cereal, o todos) cada servicio con su precio, moneda y **cómo se calcula**: por t de descarga, por t con merma, por CTG, **secada** (si la humedad de descarga pasa la base del cereal) o **punto excedente** (precio por punto × puntos desde una humedad × t de descarga).
+- **Servicios en cada egreso**: «Servicios que cobra el comprador por esta CTG» se calcula solo con la lista, los kg de descarga / aplicados y la humedad de descarga; se puede cambiar, quitar o agregar, con el **N° de factura**. Se cobran **por la CTG entera**. Botón para calcularlos en los egresos ya cargados.
+- **Liquidación del comprador como su papel**: precio por t − **factor** − **flete** por t = precio de la operación; × t = bruto; + **IVA** (10,5 %); − **deducciones** (sellado, etc.) = **neto a pagar**. Muestra los servicios de las CTG elegidas. Los servicios van a los gastos del contrato y al estado de resultados en proporción a lo que cada CTG aplicó a cada contrato.
+- **Al liquidar** (FB-425): la cantidad de cada CTG se carga en **kg**; el precio se completa con el de las **fijaciones** del contrato y el dólar con el **divisa comprador** del Banco Nación del día de la liquidación (se guarda junto con el vendedor; si no está, se usa el vendedor). Todo se puede cambiar.
+- Conceptos nuevos: «Paritaria planta» y «Punto excedente de secada»; «Flete» pasa a «Flete largo».
+
 ## v0.85.8 — Canje de cereal: facturas, pendiente y saldo en pesos (2026-12-14)
 - **Por proveedor** (FB-422): **Crédito de los canjes**, **Facturas** (cargas con N° de factura), **Pendiente de facturar** (con los litros de cada uno) y **Saldo $** = crédito − facturas − pendiente. Siguen el 10 % a cobrar y el cereal entregado. Lo mismo en el resumen de la cuenta de cada proveedor.
 

@@ -16,7 +16,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { razonesSociales, rsEfectiva } from "../razonesSociales";
 import { cargarTabla, enMoneda, type TablaCotizaciones } from "../cotizaciones";
-import { asignacionCosechas, nombreConceptoGasto, type ParteCosecha } from "../planta/contratos";
+import { asignacionCosechas, nombreConceptoGasto, serviciosPorContrato, type ParteCosecha } from "../planta/contratos";
 import { costosCampania, separarGanaderia, type Importe } from "./arrendamiento";
 import { limitesCiclo } from "./ocupacion";
 
@@ -209,7 +209,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   });
   const campoIds = base.campos.map((c) => c.campoId);
   const cosechaIds = siembras.flatMap((s) => s.cosechas.map((c) => c.id));
-  const [viajes, liquidaciones, camposDatos, gastosAgro, egresosPlanta, laboresSinSiembra] = await Promise.all([
+  const [viajes, liquidaciones, camposDatos, gastosAgro, egresosPlanta, laboresSinSiembra, serviciosCtg] = await Promise.all([
     // FB-262: fletes de la cosecha (de una cosecha de estas siembras, o grano propio que sale de estos campos en la campaña)
     prisma.viaje.findMany({
       where: { estado: { not: "CANCELADO" }, OR: [
@@ -230,6 +230,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     lim ? prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, fecha: { gte: lim.ini, lt: lim.fin }, OR: [{ netoFlete: { gt: 0 } }, { otrosFlete: { gt: 0 } }] }, include: { producto: { select: { nombre: true } } }, orderBy: { fecha: "asc" } }) : Promise.resolve([]),
     // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
     prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } }),
+    serviciosPorContrato(), // FB-424
   ]);
 
   const infoDe = new Map<number, SiembraInfo>();
@@ -265,12 +266,18 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   for (const [cid, a] of asign.porCosecha) for (const p of a.partes) if (p.contratoId) { const l = tnPorContrato.get(p.contratoId) ?? []; l.push({ cosechaId: cid, tn: p.tn }); tnPorContrato.set(p.contratoId, l); }
   const siembraDeCosecha = new Map(siembras.flatMap((s) => s.cosechas.map((k) => [k.id, s.id] as const)));
   const comercializacion = new Map<number, ItemAgro[]>(); // siembraId → items
-  for (const l of liquidaciones) {
+  // Cada gasto del comprador (de una liquidación o, FB-424, servicio de una CTG en la parte aplicada al contrato)
+  const gastosComp = [
+    ...liquidaciones.flatMap((l) => l.gastos.map((g) => ({ contratoId: l.contratoId, fecha: l.fecha, moneda: g.moneda, importe: d(g.importe), nombre: `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` }))),
+    ...serviciosCtg.map((g) => ({ contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
+  ];
+  for (const l of gastosComp) {
     const dol = tabla.al("DOLAR", l.fecha)?.valor ?? null;
     const partes = tnPorContrato.get(l.contratoId) ?? [];
-    for (const g of l.gastos) {
+    {
+      const g = l;
       const ars = g.moneda === "ARS" ? d(g.importe) : dol ? d(g.importe).mul(dol) : null;
-      const nombre = `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}`;
+      const nombre = l.nombre;
       const href = `/planta/contratos/${l.contratoId}`;
       if (ars === null) { if (!partes.length ? lim && l.fecha >= lim.ini && l.fecha < lim.fin : partes.some((p) => siembraDeCosecha.has(p.cosechaId))) sinImputar.push({ ...item("comercializacion", new Decimal(0), l.fecha, `${nombre}: falta el dólar del ${fmt(l.fecha)} para pasarlo a pesos`, tabla, { href }) }); continue; }
       if (!partes.length) { if (lim && l.fecha >= lim.ini && l.fecha < lim.fin) sinImputar.push(item("comercializacion", ars, l.fecha, `${nombre}: el contrato todavía no tiene cosechas asignadas`, tabla, { href })); continue; }
