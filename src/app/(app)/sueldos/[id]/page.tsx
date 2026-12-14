@@ -4,7 +4,8 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos, pesosEnteros } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
-import { armarArchivoBanco } from "@/lib/sueldos/archivoBanco";
+import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
+import { ElegirArchivo } from "./ElegirArchivo";
 import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
@@ -56,12 +57,12 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Archivos para el banco (Cresium):</span>
             {banco.map((b) => (
-              <a key={b.t} href={`/api/sueldos-banco/${id}?tipo=${b.t}`} className="btn-secundario">
-                {b.t === "recibo" ? "Recibo" : "Plus"} · {b.renglones.length} empleados · {pesos(b.total)}
-              </a>
+              <ElegirArchivo key={b.t} href={`/api/sueldos-banco/${id}?tipo=${b.t}`} titulo={`Archivo del banco: lo que falta ${b.t === "recibo" ? "del recibo" : "del Plus"} (elegí a quiénes incluir)`}
+                etiqueta={<>Lo que falta {b.t === "recibo" ? "del recibo" : "del Plus"} · {b.renglones.length} empleados · {pesos(b.total)}</>}
+                filas={filas.map((f) => ({ linea: f.l.id, nombre: f.l.empleado.nombre, legajo: f.l.empleado.legajo ?? "", importe: Number(importeArchivo(f, b.t)), cbu: !!f.l.empleado.cbu }))} />
             ))}
           </div>
-          <p className="mt-1 text-xs text-gray-500">Recibo: el neto del recibo menos los adelantos del mes (incluye a los choferes), motivo «Haberes». Plus: el Plus del mes, motivo «Varios». Se sube en Cresium como «pago en lotes».</p>
+          <p className="mt-1 text-xs text-gray-500">Lo que falta pagar de cada uno: del recibo (el neto menos los adelantos y pagos sobre el recibo; incluye a los choferes), motivo «Haberes»; del Plus, motivo «Varios». El archivo de un pago que registres (por ejemplo el 50 % del recibo) se baja desde «Pagos de este mes». Antes de bajar un archivo se elige a quiénes incluir. Se sube en Cresium como «pago en lotes».</p>
           {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
         </div>
       )}
@@ -87,7 +88,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
           plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %` : f.l.soloBanco ? "" : "sin mes anterior",
-          adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), estado: f.estado, soloBanco: f.l.soloBanco, montoBanco: f.l.montoBanco?.toString() ?? "",
+          adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco, montoBanco: f.l.montoBanco?.toString() ?? "",
         }))}
       />
       <section className="tarjeta mt-5 p-4">
@@ -98,7 +99,14 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
             <tbody>{pagos.map((p) => (
               <tr key={p.id} className={p.anulado ? "text-gray-400 line-through" : ""}>
                 <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{nombresCuenta[p.cuentaId] ?? "—"}</td><td>{p.descripcion}</td>
-                <td className="text-xs">{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}`).join(" · ")}</td>
+                <td className="text-xs">{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}${i.concepto ? ` (${i.concepto === "PLUS" ? "Plus" : "recibo"})` : ""}`).join(" · ")}
+                  {/* FB-419: el archivo del banco de este pago, con lo que se pagó */}
+                  {!p.anulado && tienePermiso(u, "sueldos.liquidar") && (["recibo", "plus"] as const).filter((t) => p.items.some((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO"))).map((t) => (
+                    <span key={t} className="mt-1 block"><ElegirArchivo href={`/api/sueldos-banco/${id}?tipo=${t}&pago=${p.id}`} clase="text-marca-700 underline" titulo={`Archivo del banco del pago del ${fecha(p.fecha)}: ${t === "plus" ? "Plus" : "recibo"} (elegí a quiénes incluir)`}
+                      etiqueta={<>Archivo banco · {t === "plus" ? "Plus" : "Recibo"} {pesos(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).reduce((a, i) => a + Number(i.importe), 0))}</>}
+                      filas={[...new Map(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).map((i) => [i.sueldoEmpleadoId, i])).values()].map((i) => ({ linea: i.sueldoEmpleadoId, nombre: i.sueldoEmpleado.empleado.nombre, legajo: i.sueldoEmpleado.empleado.legajo ?? "", cbu: !!i.sueldoEmpleado.empleado.cbu, importe: p.items.filter((x) => x.sueldoEmpleadoId === i.sueldoEmpleadoId && x.concepto === i.concepto).reduce((a, x) => a + Number(x.importe), 0) }))} /></span>
+                  ))}
+                </td>
                 <td className="text-right font-medium">{pesos(p.total)}</td>
                 <td className="no-underline">{p.anulado ? <Insignia color="red">Anulado</Insignia> : tienePermiso(u, "sueldos.anular") && (
                   <form action={anularPagoAccion.bind(null, p.id, volver)} className="flex gap-1"><input name="motivo" required placeholder="Motivo" className="input w-32 !py-1 text-xs" /><button className="text-xs text-red-700 hover:underline">Anular</button></form>

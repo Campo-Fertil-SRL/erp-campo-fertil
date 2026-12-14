@@ -80,7 +80,7 @@ export async function pagarAccion(periodoId: number, f: FormData) {
   const ec = await errorCuentasFormulario(u, f);
   if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
   const items = [...f.entries()].filter(([k]) => k.startsWith("pagar_")).map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId && i.importe && f.get(`sel_${i.lineaId}`) === "1");
-  const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), items }, u.id);
+  const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: g(f, "sobre"), items }, u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
 }
@@ -98,7 +98,7 @@ export async function crearAdelantoAccion(f: FormData) {
   if (ec) ir("/sueldos/adelantos", { ok: false, error: ec }, "");
   // FB-360: un importe por empleado (imp_<id>); los vacíos no se registran
   const items = [...f.entries()].filter(([k, v]) => k.startsWith("imp_") && String(v).trim()).map(([k, v]) => ({ empleadoId: k.slice(4), importe: String(v).trim() }));
-  const r = await crearAdelantosSueldo({ fecha: g(f, "fecha"), periodo: g(f, "periodo"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId") }, items, u.id);
+  const r = await crearAdelantosSueldo({ fecha: g(f, "fecha"), periodo: g(f, "periodo"), concepto: g(f, "concepto"), cuentaId: g(f, "cuentaId"), sobre: g(f, "sobre") }, items, u.id);
   refrescar();
   ir("/sueldos/adelantos", r, r.ok && r.ids.length > 1 ? `${r.ids.length} adelantos registrados` : "Adelanto registrado");
 }

@@ -3173,6 +3173,8 @@ model PagoSueldoItem {
   sueldoEmpleadoId Int            @map("sueldo_empleado_id")
   sueldoEmpleado   SueldoEmpleado @relation(fields: [sueldoEmpleadoId], references: [id])
   importe          Decimal        @db.Decimal(14, 2)
+  /// FB-419: a qué se aplica: RECIBO | PLUS (null: pagos anteriores, van primero al recibo y lo que sobra al Plus)
+  concepto         String?
 
   @@index([pagoId])
   @@index([sueldoEmpleadoId])
@@ -3188,6 +3190,8 @@ model AdelantoSueldo {
   periodo         String // AAAA-MM: mes del sueldo del que se descuenta
   importe         Decimal  @db.Decimal(14, 2)
   concepto        String?
+  /// FB-419: de qué se descuenta: RECIBO | PLUS
+  sobre           String   @default("RECIBO")
   cuentaId        Int      @map("cuenta_id")
   anulado         Boolean  @default(false)
   motivoAnulacion String?  @map("motivo_anulacion")

@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { auditar } from "@/lib/auditoria";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
-import { armarArchivoBanco, xlsxCresium, type TipoArchivoBanco } from "@/lib/sueldos/archivoBanco";
+import { prisma } from "@/lib/db";
+import { armarArchivoBanco, armarArchivoPago, xlsxCresium, type TipoArchivoBanco } from "@/lib/sueldos/archivoBanco";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,11 +16,20 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const id = Number((await params).id);
   const det = Number.isInteger(id) ? await detallePeriodo(id) : null;
   if (!det) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
-  const { renglones, sinCbu, total } = armarArchivoBanco(det.filas, det.per.periodo, tipo);
-  await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "sueldos", registroId: id, despues: { archivo: `cresium-${tipo}`, renglones: renglones.length, total: total.toString(), sinCbu } });
+  // FB-419: ?pago=N: el archivo de ese pago (lo que se pagó sobre el recibo o el Plus); si no, lo que falta del mes
+  const pagoId = Number(new URL(req.url).searchParams.get("pago")) || null;
+  const pago = pagoId ? await prisma.pagoSueldo.findFirst({ where: { id: pagoId, anulado: false }, include: { items: { where: { sueldoEmpleado: { periodoId: id } }, include: { sueldoEmpleado: { include: { empleado: true } } } } } }) : null;
+  if (pagoId && !pago) return NextResponse.json({ error: "Pago no encontrado o anulado" }, { status: 404 });
+  // FB-420: ?l=…: solo los empleados (líneas del mes) elegidos para el archivo
+  const elegidas = new Set(new URL(req.url).searchParams.getAll("l").map(Number).filter(Boolean));
+  const va = (lineaId: number) => !elegidas.size || elegidas.has(lineaId);
+  const { renglones, sinCbu, total } = pago
+    ? armarArchivoPago(pago.items.filter((i) => va(i.sueldoEmpleadoId)).map((i) => ({ importe: i.importe, concepto: i.concepto, empleado: i.sueldoEmpleado.empleado })), det.per.periodo, tipo)
+    : armarArchivoBanco(det.filas.filter((f) => va(f.l.id)), det.per.periodo, tipo);
+  await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "sueldos", registroId: id, despues: { archivo: `cresium-${tipo}`, pago: pagoId, elegidos: elegidas.size || "todos", renglones: renglones.length, total: total.toString(), sinCbu } });
   const sigla = det.per.razonSocial.nombre.split(/\s+/).map((p) => p[0]).join("").toUpperCase().replace(/[^A-Z]/g, "");
   return new NextResponse(new Uint8Array(xlsxCresium(renglones)), { headers: {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="cresium-${tipo}-${sigla}-${etiquetaPeriodo(det.per.periodo)}.xlsx"`,
+    "Content-Disposition": `attachment; filename="cresium-${tipo}-${sigla}-${etiquetaPeriodo(det.per.periodo)}${pagoId ? `-pago${pagoId}` : "-pendiente"}.xlsx"`,
   } });
 }
