@@ -109,7 +109,7 @@ export interface Grupo {
 }
 export type Dimension = "empresa" | "campo" | "ciclo" | "cultivo" | "lote";
 
-function claveDe(dim: Dimension, x: { ciclo: string; campoId: number | null; campo: string; cultivo?: string | null; siembraId?: number | null; lote?: string | null }): { clave: string; nombre: string; detalle?: string } {
+export function claveDe(dim: Dimension, x: { ciclo: string; campoId: number | null; campo: string; cultivo?: string | null; siembraId?: number | null; lote?: string | null }): { clave: string; nombre: string; detalle?: string } {
   switch (dim) {
     case "empresa": return { clave: "empresa", nombre: "Empresa" };
     case "ciclo": return { clave: x.ciclo, nombre: x.ciclo };

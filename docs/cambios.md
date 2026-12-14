@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.86.0 — Estado de resultados: el detalle de cada importe en una ventana (2026-12-14)
+- **Hacé clic en cualquier importe** (FB-427) de la tabla o de las tarjetas de arriba y se abre una ventana, sin salir de la pantalla:
+  - en una **línea** (ingreso por granos, semilla, servicios del comprador…): los movimientos que la forman (entregas, liquidaciones, gastos), los más grandes primero, con un resumen por tipo y el total;
+  - en un **total** (ingresos, costos directos o indirectos): cuánto es cada tipo y su %;
+  - en el **resultado operativo**: A − B − C;
+  - en cada **indicador**: la fórmula con los números de esa columna (por ejemplo, costos ÷ hectáreas).
+- Desde la ventana sigue el enlace «Ver todos los movimientos en una lista».
+
 ## v0.85.9 — Servicios del comprador por CTG y liquidación como el papel del comprador (2026-12-14)
 - **Lista de precios por comprador** (FB-424, en Planta → Precios de servicios): por comprador (y cereal, o todos) cada servicio con su precio, moneda y **cómo se calcula**: por t de descarga, por t con merma, por CTG, **secada** (si la humedad de descarga pasa la base del cereal) o **punto excedente** (precio por punto × puntos desde una humedad × t de descarga).
 - **Servicios en cada egreso**: «Servicios que cobra el comprador por esta CTG» se calcula solo con la lista, los kg de descarga / aplicados y la humedad de descarga; se puede cambiar, quitar o agregar, con el **N° de factura**. Se cobran **por la CTG entera**. Botón para calcularlos en los egresos ya cargados.
