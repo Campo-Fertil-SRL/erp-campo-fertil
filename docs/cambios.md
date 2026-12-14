@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.85.8 — Canje de cereal: facturas, pendiente y saldo en pesos (2026-12-14)
+- **Por proveedor** (FB-422): **Crédito de los canjes**, **Facturas** (cargas con N° de factura), **Pendiente de facturar** (con los litros de cada uno) y **Saldo $** = crédito − facturas − pendiente. Siguen el 10 % a cobrar y el cereal entregado. Lo mismo en el resumen de la cuenta de cada proveedor.
+
 ## v0.85.7 — Sueldos: el archivo del banco registra el pago (2026-12-14)
 - **Archivo de lo que falta = pago registrado** (FB-421): en «Lo que falta del recibo» / «del Plus» se elige la fecha, la caja o banco, a quiénes y cuánto (todo o un % de lo que falta). «**Registrar el pago y bajar el archivo**» deja el pago registrado sobre el recibo o el Plus (en «Pagos de este mes», se puede anular) y baja el archivo con esos montos; el próximo archivo sale con lo que sigue faltando. Los choferes van en el archivo del recibo pero no se registran (van por su liquidación).
 

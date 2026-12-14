@@ -122,12 +122,12 @@ export async function anularMovimientoCanje(id: number, usuarioId: number): Prom
 export async function saldosCanje() {
   const [movs, cargas] = await Promise.all([
     prisma.canjeCereal.findMany({ where: { anulado: false }, include: { proveedor: { select: { razonSocial: true } }, cultivo: { select: { nombre: true } } } }),
-    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true } }),
+    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true, factura: true } }),
   ]);
   const cero = () => new Decimal(0);
-  type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal> };
+  type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal>; facturado: Decimal; litrosFacturados: Decimal; sinFacturar: Decimal; litrosSinFacturar: Decimal };
   const por = new Map<number, S>();
-  const de = (id: number, nombre: string) => { let x = por.get(id); if (!x) { x = { proveedorId: id, proveedor: nombre, credito: cero(), aplicado: cero(), cargas: cero(), sinRecibo: cero(), litros: cero(), retencion: cero(), cobrado: cero(), toneladas: new Map() }; por.set(id, x); } return x; };
+  const de = (id: number, nombre: string) => { let x = por.get(id); if (!x) { x = { proveedorId: id, proveedor: nombre, credito: cero(), aplicado: cero(), cargas: cero(), sinRecibo: cero(), litros: cero(), retencion: cero(), cobrado: cero(), toneladas: new Map(), facturado: cero(), litrosFacturados: cero(), sinFacturar: cero(), litrosSinFacturar: cero() }; por.set(id, x); } return x; };
   for (const m of movs) {
     const x = de(m.proveedorId, m.proveedor.razonSocial), monto = new Decimal(m.monto.toString());
     if (m.tipo === "CANJE") {
@@ -140,7 +140,10 @@ export async function saldosCanje() {
     const nombres = new Map((await prisma.proveedor.findMany({ where: { id: { in: [...new Set(cargas.map((c) => c.proveedorId!))] } }, select: { id: true, razonSocial: true } })).map((p) => [p.id, p.razonSocial]));
     for (const c of cargas) {
       const x = de(c.proveedorId!, nombres.get(c.proveedorId!) ?? ""), imp = new Decimal(c.importe.toString()).abs();
-      x.cargas = x.cargas.add(imp); x.litros = x.litros.add(new Decimal(c.litros.toString()).abs());
+      const l = new Decimal(c.litros.toString()).abs();
+      x.cargas = x.cargas.add(imp); x.litros = x.litros.add(l);
+      // FB-422: facturado (cargas con N° de factura) y pendiente de facturar
+      if (c.factura) { x.facturado = x.facturado.add(imp); x.litrosFacturados = x.litrosFacturados.add(l); } else { x.sinFacturar = x.sinFacturar.add(imp); x.litrosSinFacturar = x.litrosSinFacturar.add(l); }
       if (!c.canjeReciboId) x.sinRecibo = x.sinRecibo.add(imp);
     }
     // FB-412: lo pagado en parte de las facturas que todavía no se completaron ya no está «sin recibo»
@@ -149,7 +152,8 @@ export async function saldosCanje() {
     for (const a of await prisma.aplicacionReciboCanje.findMany({ where: { recibo: { anulado: false } }, select: { proveedorId: true, factura: true, monto: true } }))
       if (abiertas.has(`${a.proveedorId}|${a.factura}`)) { const x = por.get(a.proveedorId); if (x) x.sinRecibo = Decimal.max(0, x.sinRecibo.sub(a.monto.toString())); }
   }
-  return [...por.values()].map((x) => ({ ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente: x.retencion.sub(x.cobrado) })).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
+  // FB-422: saldo en pesos = crédito de los canjes − lo cargado (facturado + pendiente de facturar)
+  return [...por.values()].map((x) => ({ ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente: x.retencion.sub(x.cobrado), saldo: x.credito.sub(x.cargas) })).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
 }
 
 /** FB-393: crédito del canje que le queda a un proveedor para cargas nuevas: lo acreditado − lo aplicado en recibos − las cargas todavía sin recibo. */
