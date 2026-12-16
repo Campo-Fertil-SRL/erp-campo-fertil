@@ -50,7 +50,7 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
                 <td className="text-right">{pesos(x.facturado.toNumber())}<span className="block text-xs text-gray-500">{num(x.litrosFacturados.toNumber())} l</span></td>
                 <td className={`text-right ${x.sinFacturar.gt(0) ? "text-amber-800" : ""}`}>{pesos(x.sinFacturar.toNumber())}<span className="block text-xs text-gray-500">{num(x.litrosSinFacturar.toNumber())} l</span></td>
                 <td className={`text-right font-semibold ${x.saldo.lt(0) ? "text-red-700" : ""}`}>{pesos(x.saldo.toNumber())}</td>
-                <td className="text-right">{pesos(x.retencionPendiente.toNumber())}</td>
+                <td className="text-right">{pesos(x.retencionPendiente.toNumber())}{x.litrosRetencion && <span className="block text-xs text-gray-500" title={`Al último precio cargado: ${pesos(x.precioLitroUltimo!.toNumber())} por litro`}>≈ {num(x.litrosRetencion.toNumber())} l</span>}</td>
                 <td className="text-xs">{[...x.toneladas.entries()].map(([c, t]) => `${num(t.toNumber())} t ${c}`).join(" · ") || "—"}</td>
               </tr>
             ))}</tbody>
@@ -144,7 +144,7 @@ export default async function Canjes({ searchParams }: { searchParams: Promise<{
               })()}
             </table>
           )}
-          {s && <p className="mt-2 text-sm">Crédito: <b>{pesos(s.credito.toNumber())}</b> · Facturas: <b>{pesos(s.facturado.toNumber())}</b> · Pendiente de facturar: <b>{pesos(s.sinFacturar.toNumber())}</b> · Saldo: <b>{pesos(s.saldo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b></p>}
+          {s && <p className="mt-2 text-sm">Crédito: <b>{pesos(s.credito.toNumber())}</b> · Facturas: <b>{pesos(s.facturado.toNumber())}</b> · Pendiente de facturar: <b>{pesos(s.sinFacturar.toNumber())}</b> · Saldo: <b>{pesos(s.saldo.toNumber())}</b> · 10 % a cobrar: <b>{pesos(s.retencionPendiente.toNumber())}</b>{s.litrosRetencion && <> (≈ {num(s.litrosRetencion.toNumber())} l al último precio)</>}</p>}
         </section>
       )}
     </>

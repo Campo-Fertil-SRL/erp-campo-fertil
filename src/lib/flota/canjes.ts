@@ -122,10 +122,10 @@ export async function anularMovimientoCanje(id: number, usuarioId: number): Prom
 export async function saldosCanje() {
   const [movs, cargas] = await Promise.all([
     prisma.canjeCereal.findMany({ where: { anulado: false }, include: { proveedor: { select: { razonSocial: true } }, cultivo: { select: { nombre: true } } } }),
-    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true, factura: true } }),
+    prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, tipo: { in: ["INGRESO", "SALIDA", "INSUMO"] }, proveedorId: { not: null } }, select: { proveedorId: true, importe: true, canjeReciboId: true, litros: true, factura: true, fecha: true, id: true, precioLitro: true, tipo: true } }),
   ]);
   const cero = () => new Decimal(0);
-  type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal>; facturado: Decimal; litrosFacturados: Decimal; sinFacturar: Decimal; litrosSinFacturar: Decimal };
+  type S = { proveedorId: number; proveedor: string; credito: Decimal; aplicado: Decimal; cargas: Decimal; sinRecibo: Decimal; litros: Decimal; retencion: Decimal; cobrado: Decimal; toneladas: Map<string, Decimal>; facturado: Decimal; litrosFacturados: Decimal; sinFacturar: Decimal; litrosSinFacturar: Decimal; ultimaCarga?: { fecha: Date; id: number; precio: Decimal } };
   const por = new Map<number, S>();
   const de = (id: number, nombre: string) => { let x = por.get(id); if (!x) { x = { proveedorId: id, proveedor: nombre, credito: cero(), aplicado: cero(), cargas: cero(), sinRecibo: cero(), litros: cero(), retencion: cero(), cobrado: cero(), toneladas: new Map(), facturado: cero(), litrosFacturados: cero(), sinFacturar: cero(), litrosSinFacturar: cero() }; por.set(id, x); } return x; };
   for (const m of movs) {
@@ -145,6 +145,9 @@ export async function saldosCanje() {
       // FB-422: facturado (cargas con N° de factura) y pendiente de facturar
       if (c.factura) { x.facturado = x.facturado.add(imp); x.litrosFacturados = x.litrosFacturados.add(l); } else { x.sinFacturar = x.sinFacturar.add(imp); x.litrosSinFacturar = x.litrosSinFacturar.add(l); }
       if (!c.canjeReciboId) x.sinRecibo = x.sinRecibo.add(imp);
+      // FB-436: el último precio por litro del combustible cargado (para pasar el 10 % a litros, aproximado)
+      const pl = new Decimal(c.precioLitro.toString());
+      if (c.tipo !== "INSUMO" && l.gt(0) && pl.gt(0) && (!x.ultimaCarga || c.fecha > x.ultimaCarga.fecha || (+c.fecha === +x.ultimaCarga.fecha && c.id > x.ultimaCarga.id))) x.ultimaCarga = { fecha: c.fecha, id: c.id, precio: pl };
     }
     // FB-412: lo pagado en parte de las facturas que todavía no se completaron ya no está «sin recibo»
     const sinCubrir = await prisma.movimientoAcopio.findMany({ where: { porCanje: true, anulado: false, canjeReciboId: null, factura: { not: null } }, select: { proveedorId: true, factura: true }, distinct: ["proveedorId", "factura"] });
@@ -153,7 +156,11 @@ export async function saldosCanje() {
       if (abiertas.has(`${a.proveedorId}|${a.factura}`)) { const x = por.get(a.proveedorId); if (x) x.sinRecibo = Decimal.max(0, x.sinRecibo.sub(a.monto.toString())); }
   }
   // FB-422: saldo en pesos = crédito de los canjes − lo cargado (facturado + pendiente de facturar)
-  return [...por.values()].map((x) => ({ ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente: x.retencion.sub(x.cobrado), saldo: x.credito.sub(x.cargas) })).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
+  // FB-436: el 10 % a cobrar en litros (aproximado, al último precio por litro cargado; null si no hay cargas con precio)
+  return [...por.values()].map((x) => {
+    const retencionPendiente = x.retencion.sub(x.cobrado);
+    return { ...x, disponible: x.credito.sub(x.aplicado), retencionPendiente, saldo: x.credito.sub(x.cargas), precioLitroUltimo: x.ultimaCarga?.precio ?? null, litrosRetencion: x.ultimaCarga ? retencionPendiente.div(x.ultimaCarga.precio).toDecimalPlaces(0) : null };
+  }).sort((a, b) => a.proveedor.localeCompare(b.proveedor));
 }
 
 /** FB-393: crédito del canje que le queda a un proveedor para cargas nuevas: lo acreditado − lo aplicado en recibos − las cargas todavía sin recibo. */

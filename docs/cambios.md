@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.87.1 — Canje: el 10 % en litros (2026-12-16)
+- **10 % a cobrar en litros** (FB-436, en Canje de cereal → Por proveedor): debajo del importe, cuántos litros son aproximadamente, al último precio por litro cargado de ese proveedor (pasando el mouse se ve ese precio). También en la cuenta del proveedor.
+
 ## v0.87.0 — Contratos de venta: importar la planilla de comercialización (2026-12-16)
 - **Importar planilla** (FB-435, en Planta → Contratos de venta): se sube la planilla de contratos (una hoja por cereal, con Nro. Negocio, Contrato Corr., Comprador, TT. Pact., TT. Fijadas, Precio, Moneda, Corredor…) y antes de guardar se revisa:
   - el **cereal de cada hoja** y cada **comprador** se eligen una sola vez (con sugerencia; «CARGIL» y «cargill» son el mismo), o se crea el cliente;

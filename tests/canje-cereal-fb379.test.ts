@@ -40,6 +40,8 @@ describe("FB-379: canje de cereal", () => {
     expect([s.credito, s.cargas, s.sinRecibo, s.retencionPendiente, s.disponible].map((d) => d.toNumber())).toEqual([29787000, 3650000, 3650000, 3000000, 29787000]);
     // FB-422: facturas, pendiente de facturar y saldo en pesos (crédito − lo cargado)
     expect([s.facturado, s.sinFacturar, s.saldo].map((d) => d.toNumber())).toEqual([0, 3650000, 26137000]);
+    // FB-436: el 10 % a cobrar en litros, al último precio cargado (2.500 $/l del 03/11): 3.000.000 / 2.500
+    expect([s.precioLitroUltimo?.toNumber(), s.litrosRetencion?.toNumber()]).toEqual([2500, 1200]);
     await prisma.movimientoAcopio.update({ where: { id: i1.id }, data: { factura: "61-1" } });
     [s] = await saldosCanje();
     expect([s.facturado, s.sinFacturar, s.saldo, s.litrosFacturados].map((d) => d.toNumber())).toEqual([2400000, 1250000, 26137000, 1000]);
