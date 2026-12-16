@@ -1,5 +1,13 @@
 # Registro de cambios
 
+## v0.87.4 — Liquidación del contrato como el papel del comprador (2026-12-16)
+- **Factor en %** y **flete en pesos por t** (FB-439): el factor se escribe como en el papel (90 = se paga el 90 % del precio) y el flete en $ por tonelada. Con precio en dólares ya no da negativo: (precio − factor) × dólar − flete.
+- **Toneladas liquidadas** (FB-440): se completan solas con lo que se aplica de las CTG tildadas (se pueden cambiar; «usar las CTG» vuelve a la suma).
+- **Precio de la fijación**: si el contrato tiene fijaciones, se elige cuál (o «Otro precio»).
+- **Dólar**: el divisa comprador del **día anterior** a la liquidación (si el papel dice otro, se escribe).
+- **El cálculo renglón por renglón**: t × precio × dólar, − factor, − flete, = neto gravado, + IVA, − servicios descontados, − deducciones = neto a pagar.
+- **Servicios que se descuentan en la liquidación**: en los servicios de cada CTG elegida se tildan los que el comprador descuenta ahí (por ejemplo la paritaria): se restan del neto (la parte de la CTG que va al contrato) y dejan de estar pendientes de facturar (quedan con «Liquidación N°…» como factura). Si se anula la liquidación, vuelven a pendientes.
+
 ## v0.87.3 — Estado de resultados: ventanas de detalle más chicas (2026-12-16)
 - **Ventanas de detalle** (FB-438): las que se abren al hacer clic en un importe ya no ocupan toda la pantalla: tienen un ancho máximo y quedan centradas, con toda la información a la vista.
 

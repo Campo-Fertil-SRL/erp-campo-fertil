@@ -2749,6 +2749,10 @@ model LiquidacionContrato {
   deducciones        Decimal?             @db.Decimal(16, 2)
   detalleDeducciones String?              @map("detalle_deducciones")
   netoPagar          Decimal?             @map("neto_pagar") @db.Decimal(16, 2)
+  /// FB-440: servicios de las CTG que el comprador descuenta en esta liquidación (no se facturan aparte): total en pesos
+  /// y el detalle [{ servicioId, concepto, ctg, importe, moneda, ars }]. Esos servicios quedan con «factura» = la liquidación.
+  serviciosDescontados Decimal?           @map("servicios_descontados") @db.Decimal(16, 2)
+  detalleServicios   Json?                @map("detalle_servicios")
   anulada            Boolean              @default(false)
   motivoAnulacion    String?              @map("motivo_anulacion")
   usuarioId          Int?                 @map("usuario_id")

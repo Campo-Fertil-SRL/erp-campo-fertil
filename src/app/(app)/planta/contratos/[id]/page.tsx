@@ -128,8 +128,10 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
                   <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}
                     {/* FB-424: como el papel del comprador */}
-                    {(l.factorTn || l.fleteTn) && <span className="block text-xs text-gray-500">precio − {[l.factorTn ? `factor ${Number(l.factorTn).toLocaleString("es-AR")}` : null, l.fleteTn ? `flete ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
-                    {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
+                    {(l.factorTn || l.fleteTn) && <span className="block text-xs text-gray-500">precio − {[l.factorTn ? `factor ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.factorTn).toLocaleString("es-AR")}` : null, l.fleteTn ? `flete $ ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
+                    {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
+                    {/* FB-440: servicios de las CTG descontados en la liquidación */}
+                    {Array.isArray(l.detalleServicios) && l.detalleServicios.length > 0 && <span className="block text-xs text-gray-500">Servicios descontados: {(l.detalleServicios as { concepto: string; ars: string }[]).map((z) => `${nombreConceptoGasto(z.concepto)} ${pesos(z.ars)}`).join(" · ")}</span>}
                   </td>
                   <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
                   <td className="whitespace-nowrap text-right font-medium">{[tot("ARS") ? pesos(tot("ARS")) : null, tot("USD") ? `US$ ${tot("USD").toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ")}</td>
@@ -149,8 +151,8 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
           <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
           <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
-            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} dolares={[...porDia.values()]} ctgs={pendientes.map((p) => ({
-              servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: q.factura ?? "" })),
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} ctgs={pendientes.map((p) => ({
+              servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ id: q.id, concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: q.factura ?? "" })),
               id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
               pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,
             }))} />

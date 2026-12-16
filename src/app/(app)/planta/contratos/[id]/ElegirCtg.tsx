@@ -1,6 +1,8 @@
 "use client";
 // FB-397: al liquidar, se eligen las CTG pendientes de liquidar que se aplican a este contrato (hasta completarlo; una CTG
 // puede quedar repartida entre dos contratos). Las toneladas liquidadas se completan con la suma (se pueden cambiar).
+// FB-439/440: factor en %, flete en $ por t, precio elegido entre las fijaciones, dólar del día anterior, el cálculo
+// renglón por renglón y los servicios de las CTG que el comprador descuenta en la liquidación.
 // FB-405: cada CTG muestra los kg de origen, de descarga y aplicados. FB-406: cada gasto (servicio) se puede calcular
 // sobre los kg de origen, de descarga o aplicados de las CTG elegidas (o kg tipeados) × la tarifa por tonelada.
 import { useState } from "react";
@@ -9,7 +11,7 @@ export interface CtgPendiente {
   id: number; numero: string; fecha: string; ctg: string; comprador: string; destino: string; pendiente: number; tnEgreso: number;
   kgOrigen: number; kgDescarga: number | null; kgAplicados: number | null; mismoComprador: boolean; sinComprador: boolean; aplicadaA: string[]; legadoAqui: number;
   /** FB-424: servicios que cobra el comprador por la CTG entera (se cargan en el egreso) */
-  servicios: { concepto: string; nombre: string; importe: number; moneda: string; detalle: string }[];
+  servicios: { id: number; concepto: string; nombre: string; importe: number; moneda: string; detalle: string }[];
 }
 /** FB-425: precio fijado del contrato (promedio de las fijaciones) y dólar divisa (comprador / vendedor) por día */
 export type Dolar = { fecha: string; compra: number | null; venta: number | null };
@@ -20,16 +22,25 @@ type Base = "" | "ORIGEN" | "DESCARGA" | "APLICADOS" | "MANO";
 const BASES: [Base, string][] = [["", "Importe directo"], ["ORIGEN", "Kg de origen"], ["DESCARGA", "Kg de descarga"], ["APLICADOS", "Kg aplicados"], ["MANO", "Kg a mano"]];
 type Gasto = { base: Base; kg: string; tarifa: string; importe: string; detalle: string };
 
-export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, dolares }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; dolares: Dolar[] }) {
+/** FB-440: fijaciones del contrato (para elegir el precio de la liquidación) */
+export type Fijacion = { id: number; fecha: string; toneladas: number; precio: number; moneda: string };
+
+export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, fijaciones = [], dolares }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; fijaciones?: Fijacion[]; dolares: Dolar[] }) {
   const [tns, setTns] = useState<Record<number, string>>({});
-  const [totalTn, setTotalTn] = useState("");
+  // FB-440: las toneladas liquidadas salen de lo aplicado de las CTG elegidas (se pueden cambiar a mano)
+  const [totalTn, setTotalTn] = useState<string | null>(null);
+  // FB-440: el precio se elige entre las fijaciones del contrato (o «otro precio»)
+  const [fij, setFij] = useState(fijaciones.length ? String(fijaciones[0].id) : "otro");
+  const [srvSel, setSrvSel] = useState<Set<number>>(new Set());
   // FB-425: precio (de las fijaciones), dólar del día de la liquidación (comprador; si no hay, vendedor) y el cálculo del papel
   const [fecha, setFecha] = useState(hoy);
-  const [precio, setPrecio] = useState(precioFijado ? String(precioFijado.precio).replace(".", ",") : "");
-  const [moneda, setMoneda] = useState(precioFijado?.moneda === "ARS" ? "ARS" : "USD");
+  const f0 = fijaciones[0];
+  const [precio, setPrecio] = useState(f0 ? String(f0.precio).replace(".", ",") : precioFijado ? String(precioFijado.precio).replace(".", ",") : "");
+  const [moneda, setMoneda] = useState((f0?.moneda ?? precioFijado?.moneda) === "ARS" ? "ARS" : "USD");
   const [cotEscrita, setCotEscrita] = useState("");
   const [factor, setFactor] = useState(""), [flete, setFlete] = useState(""), [ivaPct, setIvaPct] = useState("10,5"), [deduc, setDeduc] = useState("");
-  const dolar = [...dolares].filter((d) => d.fecha <= fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).find((d) => d.compra ?? d.venta);
+  // FB-440: el dólar del día anterior a la liquidación (o el último antes)
+  const dolar = [...dolares].filter((d) => d.fecha < fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).find((d) => d.compra ?? d.venta);
   const cotDia = dolar ? (dolar.compra ?? dolar.venta)! : null;
   const [todas, setTodas] = useState(false);
   const [gastos, setGastos] = useState<Record<string, Gasto>>({});
@@ -69,6 +80,14 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
     }
     elegir(n);
   };
+  // FB-440: servicios tildados para descontar en la liquidación: la parte de la CTG que va a este contrato
+  const serviciosElegidos = (cot: number) => ctgs.filter((c) => tns[c.id] !== undefined).flatMap((c) => {
+    const parte = c.tnEgreso > 0 ? Math.min(1, num(tns[c.id]) / c.tnEgreso) : 1;
+    return c.servicios.filter((x) => !x.detalle && srvSel.has(x.id)).map((x) => {
+      const importe = Math.round(x.importe * parte * 100) / 100;
+      return { id: x.id, nombre: x.nombre, ctg: c.ctg, moneda: x.moneda, importe, ars: x.moneda === "USD" ? Math.round(importe * cot * 100) / 100 : importe };
+    });
+  });
   const g = (k: string): Gasto => gastos[k] ?? { base: "", kg: "", tarifa: "", importe: "", detalle: "" };
   const cambiar = (k: string, cambio: Partial<Gasto>) => setGastos((x) => ({ ...x, [k]: "importe" in cambio || "detalle" in cambio ? { ...g(k), ...cambio } : calcular({ ...g(k), ...cambio }, tns) }));
   return (
@@ -109,35 +128,57 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
         {total > 0 && (
           <p className={`mt-1 text-sm ${total > saldo + 0.0005 ? "text-red-700" : "text-gray-700"}`}>
             Elegidas: <b>{fmtKg(Math.round(total * 1000))} kg ({fmt(total)} t)</b> · kg origen {fmtKg(Math.round(kgDe("ORIGEN")))} · descarga {fmtKg(Math.round(kgDe("DESCARGA")))} · aplicados {fmtKg(Math.round(kgDe("APLICADOS")))}
-            {total > saldo + 0.0005 ? ` · pasan el saldo del contrato (${fmt(saldo)} t)` : ". Si dejás vacías las «Toneladas liquidadas», se usa la suma."}
+            {total > saldo + 0.0005 ? ` · pasan el saldo del contrato (${fmt(saldo)} t)` : ". Las «Toneladas liquidadas» se completan con esta suma."}
           </p>
         )}
       </div>
       {/* FB-280 / FB-424: lo que liquida por el cereal, como el papel del comprador (es el ingreso de la cosecha) */}
       {(() => {
-        const tn = num(totalTn) || total, p = num(precio), fa = num(factor), fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
-        const op = p - fa - fl, bruto = tn * op * (moneda === "USD" ? cot : 1), iva = (bruto * num(ivaPct)) / 100, neto = bruto + iva - num(deduc);
+        // FB-439: factor en % del precio (90 = se paga el 90 %), flete en pesos por t
+        const tn = totalTn === null ? total : num(totalTn), p = num(precio), f = num(factor), fa = f > 0 ? Math.round(p * (100 - f)) / 100 : 0, fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
+        const k = moneda === "USD" ? cot : 1, op = (p - fa) * k - fl, bruto = Math.round(tn * op * 100) / 100, iva = Math.round(bruto * num(ivaPct)) / 100;
+        const srvs = serviciosElegidos(cot), srvArs = srvs.reduce((a, z) => a + z.ars, 0), neto = bruto + iva - num(deduc) - srvArs;
         const $ = (x: number) => x.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const m = moneda === "USD" ? "US$" : "$";
         return (
           <div className="space-y-2 rounded-md bg-gray-50 p-2">
             <div className="flex flex-wrap items-end gap-2">
-              <label className="block"><span className="etiqueta">Toneladas liquidadas</span><input name="toneladas" value={totalTn} onChange={(e) => setTotalTn(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={total ? fmt(total) : "las CTG"} /></label>
-              <label className="block"><span className="etiqueta">Precio por t</span><input name="precioTn" value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" className="input w-32 text-right" /></label>
-              <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" value={moneda} onChange={(e) => setMoneda(e.target.value)} className="input w-auto"><option value="USD">US$</option><option value="ARS">$</option></select></label>
-              <label className="block"><span className="etiqueta">− Factor por t</span><input name="factorTn" value={factor} onChange={(e) => setFactor(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
-              <label className="block"><span className="etiqueta">− Flete por t</span><input name="fleteTn" value={flete} onChange={(e) => setFlete(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
+              <label className="block"><span className="etiqueta">Toneladas liquidadas{totalTn !== null && total > 0 && <button type="button" className="ml-1 text-marca-700 underline" onClick={() => setTotalTn(null)}>usar las CTG</button>}</span><input name="toneladas" value={totalTn ?? (total ? fmt(total) : "")} onChange={(e) => setTotalTn(e.target.value)} inputMode="decimal" className={`input w-32 text-right ${totalTn === null ? "bg-gray-50" : ""}`} placeholder="tildá las CTG" /></label>
+              {fijaciones.length > 0 && (
+                <label className="block"><span className="etiqueta">Precio de la fijación</span>
+                  <select value={fij} onChange={(e) => { setFij(e.target.value); const f = fijaciones.find((z) => String(z.id) === e.target.value); if (f) { setPrecio(String(f.precio).replace(".", ",")); setMoneda(f.moneda === "ARS" ? "ARS" : "USD"); } }} className="input w-auto">
+                    {fijaciones.map((f) => <option key={f.id} value={f.id}>{f.moneda === "USD" ? "US$" : "$"} {f.precio.toLocaleString("es-AR")} · {fmt(f.toneladas)} t · {f.fecha}</option>)}
+                    <option value="otro">Otro precio</option>
+                  </select>
+                </label>
+              )}
+              <label className="block"><span className="etiqueta">Precio por t</span><input name="precioTn" value={precio} onChange={(e) => { setPrecio(e.target.value); setFij("otro"); }} inputMode="decimal" className="input w-32 text-right" /></label>
+              <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" value={moneda} onChange={(e) => { setMoneda(e.target.value); setFij("otro"); }} className="input w-auto"><option value="USD">US$</option><option value="ARS">$</option></select></label>
+              <label className="block"><span className="etiqueta">Factor %</span><input name="factorPct" value={factor} onChange={(e) => setFactor(e.target.value)} inputMode="decimal" className="input w-24 text-right" placeholder="100" title="90 = se paga el 90 % del precio (descuenta el 10 %)" /></label>
+              <label className="block"><span className="etiqueta">− Flete $ por t</span><input name="fleteTn" value={flete} onChange={(e) => setFlete(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
               <label className="block"><span className="etiqueta">Dólar (tasa de cambio)</span><input name="cotizacion" value={cotEscrita} onChange={(e) => setCotEscrita(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={cotDia ? String(cotDia).replace(".", ",") : "cargalo"} /></label>
               <label className="block"><span className="etiqueta">IVA %</span><input name="ivaPct" value={ivaPct} onChange={(e) => setIvaPct(e.target.value)} inputMode="decimal" className="input w-20 text-right" /></label>
               <label className="block"><span className="etiqueta">− Deducciones $</span><input name="deducciones" value={deduc} onChange={(e) => setDeduc(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder="0" /></label>
               <label className="block"><span className="etiqueta">Detalle de las deducciones</span><input name="detalleDeducciones" className="input w-56" placeholder="Ej. sellado y derecho de registro" /></label>
             </div>
             <p className="text-xs text-gray-600">
-              {precioFijado ? <>Precio de las fijaciones del contrato: {precioFijado.detalle}. </> : "El contrato no tiene fijaciones: cargá el precio. "}
+              {precioFijado ? <>Fijaciones del contrato: {precioFijado.detalle}. </> : fijaciones.length ? null : "El contrato no tiene fijaciones: cargá el precio. "}
               {dolar ? <>Dólar divisa {dolar.compra ? "comprador" : "vendedor"} del {dolar.fecha.split("-").reverse().join("/")}: {String(cotDia).replace(".", ",")} (si el papel dice otra tasa, escribila).</> : "No hay dólar divisa cargado a esa fecha: escribilo."}
             </p>
             {p > 0 && tn > 0 && (
-              <p className="text-sm">Precio de la operación <b>{m} {$(op)}</b> × {fmt(tn)} t = bruto <b>$ {$(bruto)}</b> + IVA $ {$(iva)} − deducciones $ {$(num(deduc))} = <b>neto a pagar $ {$(neto)}</b></p>
+              // FB-440: renglón por renglón, como el papel
+              <table className="w-auto text-sm">
+                <tbody>
+                  <tr><td className="pr-4">{fmt(tn)} t × {m} {$(p)}{moneda === "USD" && <> = US$ {$(tn * p)} × dólar {$(cot)}</>}</td><td className="text-right font-medium">$ {$(tn * p * k)}</td></tr>
+                  {fa > 0 && <tr><td className="pr-4">− Factor {$(f)} % (descuenta {$(100 - f)} %): {fmt(tn)} t × {m} {$(fa)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * fa * k)}</td></tr>}
+                  {fl > 0 && <tr><td className="pr-4">− Flete: {fmt(tn)} t × $ {$(fl)}</td><td className="text-right">− $ {$(tn * fl)}</td></tr>}
+                  <tr className="border-t"><td className="pr-4">= Neto gravado ($ {$(op)} por t)</td><td className="text-right font-medium">$ {$(bruto)}</td></tr>
+                  {iva !== 0 && <tr><td className="pr-4">+ IVA {ivaPct} %</td><td className="text-right">$ {$(iva)}</td></tr>}
+                  {srvs.map((z) => <tr key={z.id}><td className="pr-4">− {z.nombre} (CTG {z.ctg}){z.moneda === "USD" && <> US$ {$(z.importe)} × {$(cot)}</>}</td><td className="text-right">− $ {$(z.ars)}</td></tr>)}
+                  {num(deduc) > 0 && <tr><td className="pr-4">− Deducciones</td><td className="text-right">− $ {$(num(deduc))}</td></tr>}
+                  <tr className="border-t"><td className="pr-4 font-semibold">= Neto a pagar</td><td className={`text-right font-semibold ${neto < 0 ? "text-red-700" : ""}`}>$ {$(neto)}</td></tr>
+                </tbody>
+              </table>
             )}
           </div>
         );
@@ -146,9 +187,15 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
       {ctgs.some((c) => tns[c.id] !== undefined) && (
         <div className="rounded-md border border-gray-200 p-2 text-sm">
           <p className="mb-1 font-semibold">Servicios del comprador de las CTG elegidas (por la CTG entera)</p>
+          <p className="mb-1 text-xs text-gray-600">Tildá los que el comprador <b>descuenta en esta liquidación</b> (no se facturan aparte): se restan del neto, en la parte de la CTG que va a este contrato, y dejan de estar pendientes de facturar.</p>
           {ctgs.filter((c) => tns[c.id] !== undefined).map((c) => (
             <div key={c.id} className="mb-1"><span className="text-xs text-gray-600">CTG {c.ctg}:</span>{" "}
-              {c.servicios.length ? c.servicios.map((x) => `${x.nombre} ${x.moneda === "USD" ? "US$" : "$"} ${x.importe.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`).join(" · ") : <span className="text-amber-700">sin servicios cargados (se cargan en el egreso)</span>}
+              {c.servicios.length ? c.servicios.map((x) => (
+                <label key={x.id} className="mr-3 inline-flex items-center gap-1">
+                  {x.detalle ? <span className="text-xs text-gray-500">(factura {x.detalle})</span> : <input type="checkbox" name={`srvliq__${x.id}`} value="1" checked={srvSel.has(x.id)} onChange={(e) => { const n = new Set(srvSel); if (e.target.checked) n.add(x.id); else n.delete(x.id); setSrvSel(n); }} />}
+                  {x.nombre} {x.moneda === "USD" ? "US$" : "$"} {x.importe.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </label>
+              )) : <span className="text-amber-700">sin servicios cargados (se cargan en el egreso)</span>}
             </div>
           ))}
           {(() => { const t = (m: string) => ctgs.filter((c) => tns[c.id] !== undefined).flatMap((c) => c.servicios).filter((x) => x.moneda === m).reduce((a, x) => a + x.importe, 0); return <p className="mt-1 font-medium">Total: {[t("USD") ? `US$ ${t("USD").toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : null, t("ARS") ? `$ ${t("ARS").toLocaleString("es-AR", { minimumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ") || "—"}</p>; })()}
