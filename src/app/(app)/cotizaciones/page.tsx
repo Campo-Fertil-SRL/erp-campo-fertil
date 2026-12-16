@@ -12,20 +12,27 @@ export const metadata = { title: "Cotizaciones" };
 
 const FIJOS = (Object.keys(TIPOS_COTIZACION) as TipoCotizacion[]).map((t) => ({ tipo: t as string, etiqueta: TIPOS_COTIZACION[t].etiqueta, unidad: TIPOS_COTIZACION[t].unidad }));
 
-export default async function Cotizaciones({ searchParams }: { searchParams: Promise<{ traidas?: string }> }) {
+export default async function Cotizaciones({ searchParams }: { searchParams: Promise<{ traidas?: string; desde?: string; hasta?: string }> }) {
   const u = await requerirPermisoPagina("campos.ver");
   const sp = await searchParams;
   after(() => actualizarCotizaciones().catch(() => null));
   const puede = tienePermiso(u, "campos.editar");
   // FB-231: además de las fijas, el precio manual de cada cereal sin pizarra (colza, arroz…)
   const TIPOS = [...FIJOS, ...(await tiposPrecioManual())];
+  // FB-442: filtro por día (solo «Desde») o por rango (Desde y Hasta); sin filtro, los últimos 45 días con cotizaciones
+  const iso = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : "");
+  const desde = iso(sp.desde), hasta = iso(sp.hasta) || desde;
+  const [d1, d2] = desde && hasta < desde ? [hasta, desde] : [desde, hasta];
+  const filtro = d1 ? { fecha: { gte: new Date(`${d1}T00:00:00Z`), lte: new Date(`${d2}T00:00:00Z`) } } : {};
   const [ultima, filas] = await Promise.all([
     ultimaActualizacion(),
-    prisma.cotizacion.findMany({ orderBy: { fecha: "desc" }, take: 60 * TIPOS.length }),
+    prisma.cotizacion.findMany({ where: filtro, orderBy: { fecha: "desc" }, take: (d1 ? 400 : 60) * TIPOS.length }),
   ]);
   const porFecha = new Map<number, Map<string, (typeof filas)[number]>>();
   for (const f of filas) { const k = f.fecha.getTime(); if (!porFecha.has(k)) porFecha.set(k, new Map()); porFecha.get(k)!.set(f.tipo, f); }
-  const fechas = [...porFecha.keys()].sort((a, b) => b - a).slice(0, 45);
+  const fechas = [...porFecha.keys()].sort((a, b) => b - a).slice(0, d1 ? 400 : 45);
+  // Un día sin cotizaciones (fin de semana o feriado): el último día anterior que tiene, que es el que se usa
+  const anterior = d1 && !fechas.length ? await prisma.cotizacion.findFirst({ where: { fecha: { lt: new Date(`${d1}T00:00:00Z`) } }, orderBy: { fecha: "desc" }, select: { fecha: true } }) : null;
   const hoy = new Date().toISOString().slice(0, 10);
 
   return (
@@ -60,14 +67,23 @@ export default async function Cotizaciones({ searchParams }: { searchParams: Pro
           ]} />
         </div>
       )}
-      {!fechas.length ? <Vacio>Todavía no hay cotizaciones. {puede ? "Tocá «Traer de internet ahora» o cargalas a mano." : ""}</Vacio> : (
-        <div className="tarjeta overflow-x-auto p-0">
+      {/* FB-442: filtrar por día o por rango */}
+      <form className="tarjeta mb-3 flex flex-wrap items-end gap-2 p-3 text-sm">
+        <label className="block"><span className="etiqueta">Día / desde</span><input type="date" name="desde" defaultValue={d1} className="input w-44" /></label>
+        <label className="block"><span className="etiqueta">Hasta (opcional)</span><input type="date" name="hasta" defaultValue={d1 && d2 !== d1 ? d2 : ""} className="input w-44" /></label>
+        <button className="btn-secundario">Filtrar</button>
+        {d1 && <a href="/cotizaciones" className="text-marca-700 underline">Ver los últimos días</a>}
+        <span className="text-xs text-gray-500">Con solo el día, muestra ese día; con «Hasta», el rango.</span>
+      </form>
+      {!fechas.length ? <Vacio>{d1 ? <>No hay cotizaciones {d1 === d2 ? `el ${fecha(new Date(`${d1}T00:00:00Z`))} (fin de semana o feriado)` : "en ese rango"}.{anterior && <> Se usa la del último día anterior: <a className="text-marca-700 underline" href={`/cotizaciones?desde=${anterior.fecha.toISOString().slice(0, 10)}`}>{fecha(anterior.fecha)}</a>.</>}</> : <>Todavía no hay cotizaciones. {puede ? "Tocá «Traer de internet ahora» o cargalas a mano." : ""}</>}</Vacio> : (
+        // FB-442: el encabezado queda fijo al bajar (y la fecha, al correr a los costados)
+        <div className="tarjeta max-h-[75vh] overflow-auto p-0">
           <table className="tabla">
-            <thead><tr><th>Fecha</th>{TIPOS.map((t) => <th key={t.tipo} className="text-right">{t.etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-xs font-normal normal-case text-gray-500">{t.unidad}</span></th>)}</tr></thead>
+            <thead className="sticky top-0 z-10"><tr><th className="sticky left-0 z-20 !bg-marca-50">Fecha</th>{TIPOS.map((t) => <th key={t.tipo} className="!bg-marca-50 text-right">{t.etiqueta.replace(" (pizarra Rosario)", "").replace(" (Banco Nación)", "")}<span className="block text-xs font-normal normal-case text-gray-500">{t.unidad}</span></th>)}</tr></thead>
             <tbody>
               {fechas.map((k) => (
                 <tr key={k}>
-                  <td className="whitespace-nowrap">{fecha(new Date(k))}</td>
+                  <td className="sticky left-0 whitespace-nowrap bg-white">{fecha(new Date(k))}</td>
                   {TIPOS.map(({ tipo: t }) => { const c = porFecha.get(k)!.get(t); return <td key={t} className="text-right tabular-nums">{c ? <>{num(c.valor.toString())}{c.fuente === "MANUAL" && <span title="Cargada a mano" className="ml-1 text-xs text-acento-700">✎</span>}</> : <span className="text-gray-300">—</span>}</td>; })}
                 </tr>
               ))}

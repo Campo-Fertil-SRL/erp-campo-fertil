@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.87.6 — Cotizaciones: filtro por día y encabezado fijo (2026-12-16)
+- **Filtrar por día** (FB-442): «Día / desde» muestra solo ese día (con «Hasta», un rango). Si ese día no hay cotizaciones (fin de semana o feriado), avisa cuál es el último día anterior, que es el que se usa.
+- **Encabezado fijo**: al bajar por la tabla, los títulos de las columnas quedan arriba (y la fecha, al correr a los costados).
+
 ## v0.87.5 — Servicios de los compradores: agregar un servicio nuevo a los egresos (2026-12-16)
 - **¿Agregaste un servicio a la lista de precios?** (FB-441, en Planta → Servicios de los compradores): se elige el servicio (por ejemplo Paritaria) y «Agregarlo a los egresos» lo suma a cada egreso que no lo tiene, calculado con sus kg y humedad. Los demás servicios de cada egreso, y sus facturas, no se tocan. Con un comprador filtrado, solo a los egresos de ese comprador.
 
