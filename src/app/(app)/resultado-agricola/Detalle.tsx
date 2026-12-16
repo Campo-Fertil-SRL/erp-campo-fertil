@@ -15,7 +15,7 @@ const clase = "hover:text-marca-700 hover:underline";
 
 /** Un importe que abre su detalle. */
 export function Celda({ etiqueta, titulo, children }: { etiqueta: React.ReactNode; titulo: string; children: React.ReactNode }) {
-  return <VentanaEmergente etiqueta={etiqueta} titulo={titulo} clase={clase}><div className="max-w-5xl whitespace-normal text-left text-sm font-normal text-gray-900">{children}</div></VentanaEmergente>;
+  return <VentanaEmergente etiqueta={etiqueta} titulo={titulo} clase={clase} ancho="max-w-[min(95vw,64rem)]"><div className="whitespace-normal text-left text-sm font-normal text-gray-900">{children}</div></VentanaEmergente>;
 }
 
 /** Los movimientos de una línea (los más grandes primero) con su total, y el enlace a la lista completa. */
