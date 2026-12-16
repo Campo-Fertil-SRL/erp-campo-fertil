@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.86.1 — Egresos: merma en destino con la tabla del cereal (2026-12-16)
+- **Merma según la tabla** (FB-428): en «En destino» del egreso, con los kg descargados y la humedad de descarga se muestra la merma según la tabla de humedad del cereal (la misma de los ingresos: puntos por humedad, más volátil, manipuleo y zaranda) y los **kg aplicados se completan solos** si no se escriben (lo escrito manda; si es distinto, un botón para usar los de la tabla). Los servicios del comprador por t con merma usan esos kg.
+- **Todo lo que trae ARCA** (FB-429): al traer una CTG de ARCA, «Todo lo que trae ARCA de esta CTG» muestra cada dato que devuelve la consulta, campo por campo (cabecera, origen, carga con los pesos de origen y de descarga, destino, transporte, intervinientes…).
+
 ## v0.86.0 — Estado de resultados: el detalle de cada importe en una ventana (2026-12-14)
 - **Hacé clic en cualquier importe** (FB-427) de la tabla o de las tarjetas de arriba y se abre una ventana, sin salir de la pantalla:
   - en una **línea** (ingreso por granos, semilla, servicios del comprador…): los movimientos que la forman (entregas, liquidaciones, gastos), los más grandes primero, con un resumen por tipo y el total;

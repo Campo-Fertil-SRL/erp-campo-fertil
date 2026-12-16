@@ -103,6 +103,9 @@ describe("FB-285: conexión con ARCA para traer la carta de porte por CTG", () =
     expect(r.cpe.estadoNombre).toBe("Confirmada (descargada)");
     expect(r.avisos).toEqual([]);
     expect(r.resumen.find(([k]) => k === "Kg descargados en destino")?.[1]).toContain("29.780 kg");
+    // FB-429: todo lo que devolvió ARCA, campo por campo
+    expect(r.cpe.todo).toContainEqual(["Cabecera › CTG", "10100012345"]);
+    expect(r.cpe.todo.some(([k]) => k === "Carga › Peso bruto (descarga)")).toBe(true);
     void cf;
     // El pedido a ARCA lleva el CTG y el CUIT representado
     const p = pedidos.find((x) => x.accion.endsWith("consultarCPEAutomotor"))!;

@@ -12,6 +12,8 @@ import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { parametroNumero } from "../viajes/consultas";
 import { sincronizarCosecha, sincronizarCosechaEgreso } from "./servicio";
+import { mermaPropuesta } from "./calculos";
+import { reglasDe, reglasMermaCereal } from "./consultas";
 import { calcularServicios, guardarServiciosEgreso, leerServicios, preciosComprador, type ServicioEntrada } from "./serviciosComprador";
 
 export type Errores = Record<string, string>;
@@ -68,7 +70,7 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
   const humedad = numero(x.humedad, "humedad", e, { min: 0, max: 60 });
   const ph = numero(x.ph, "ph", e, { min: 0, max: 200 });
   const kgDescargados = numero(x.kgDescargados, "kgDescargados", e, { entero: true, min: 0, max: 100000 });
-  const kgAplicados = numero(x.kgAplicados, "kgAplicados", e, { entero: true, min: 0, max: 100000 });
+  let kgAplicados = numero(x.kgAplicados, "kgAplicados", e, { entero: true, min: 0, max: 100000 });
   const humedadDescarga = numero(x.humedadDescarga, "humedadDescarga", e, { min: 0, max: 60 });
   const phDescarga = numero(x.phDescarga, "phDescarga", e, { min: 0, max: 200 });
   const proteina = numero(x.proteina, "proteina", e, { min: 0, max: 100 });
@@ -89,6 +91,12 @@ export async function guardarEgreso(x: EntradaEgreso, egresoId: number | null, u
     const suma = silos.reduce((a, s) => a + s.kg, 0);
     if (!silos.length) e.silos = "Indicá de qué silo sale (y cuántos kg)";
     else if (kgNetos !== null && suma !== kgNetos) e.silos = `Los kg de los silos suman ${suma.toLocaleString("es-AR")} y los netos son ${kgNetos.toLocaleString("es-AR")}`;
+  }
+  // FB-428: sin kg aplicados escritos, con los descargados y la humedad de descarga se calculan con la tabla de merma del
+  // cereal (humedad → merma %, más volátil, manipuleo y zaranda), como en los ingresos
+  if (kgAplicados === null && kgDescargados !== null && humedadDescarga !== null && productoId && !e.kgAplicados) {
+    const r = await reglasMermaCereal(productoId);
+    if (r?.tabla.length) kgAplicados = kgDescargados - mermaPropuesta(kgDescargados, humedadDescarga, null, null, r).kg;
   }
   const srv = x.serviciosEnviados ? leerServicios(x.servicios ?? []) : null;
   if (srv && !srv.ok) e.servicios = srv.error;
@@ -204,7 +212,7 @@ export async function stockConEgresos() {
 /** Opciones del formulario de egreso: cereales, titulares, silos y el stock disponible (para orientar). */
 export async function opcionesEgreso() {
   const [cereales, clientes, silos, stock, campos, lotes, campanias] = await Promise.all([
-    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true } }),
+    prisma.productoCarga.findMany({ where: { activo: true, esCereal: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true, humedadBase: true, mermaVolatil: true, mermaManipuleo: true, mermaZaranda: true, tablaMermaHumedad: { select: { humedad: true, porcentaje: true } } } }),
     prisma.cliente.findMany({ where: { activo: true }, orderBy: [{ interno: "desc" }, { razonSocial: "asc" }], select: { id: true, razonSocial: true, interno: true } }),
     prisma.siloPlanta.findMany({ where: { activo: true }, orderBy: { nombre: "asc" }, select: { id: true, nombre: true } }),
     stockConEgresos(),
@@ -214,7 +222,7 @@ export async function opcionesEgreso() {
     prisma.campania.findMany({ where: { activo: true }, orderBy: { nombre: "desc" }, select: { id: true, nombre: true } }),
   ]);
   return {
-    cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre })),
+    cereales: cereales.map((c) => ({ valor: String(c.id), etiqueta: c.nombre, reglas: reglasDe(c) })), // FB-428: tabla de merma
     titulares: clientes.map((c) => ({ valor: String(c.id), etiqueta: c.razonSocial, interno: c.interno })),
     silos: silos.map((s) => ({ valor: String(s.id), etiqueta: s.nombre })),
     stock: stock.map((s) => ({ productoId: String(s.productoId), siloId: s.siloId ? String(s.siloId) : "", acopioDe: s.acopioDe ? String(s.acopioDe) : "", kg: s.kg })),

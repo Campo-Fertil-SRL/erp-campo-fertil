@@ -81,4 +81,14 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect(t(flete2.importe)).toBe(Math.round((1420860 * 1.78 / 33.827) * 100) / 100);
     expect((await gastosComprador([rc.id])).get(rc.id)?.faltaDolar).toBe(true); // los de US$ necesitan el dólar del día
   });
+
+  it("FB-428: sin kg aplicados, se calculan con la tabla de merma del cereal (como en el ingreso)", async () => {
+    await prisma.productoCarga.update({ where: { id: c.colza }, data: { mermaVolatil: "0.476", tablaMermaHumedad: { create: [{ humedad: "12.3", porcentaje: "4.77" }, { humedad: "12.4", porcentaje: "4.88" }, { humedad: "12.5", porcentaje: "4.99" }] } } });
+    const e = await egreso({ kgNetos: "31500", kgDescargados: "31440", humedadDescarga: "12,4" });
+    // 4,88 % (tabla) + 0,476 % (volátil) = 5,356 % de 31.440 kg = 1.684 kg → 29.756 kg aplicados
+    expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e } })).kgAplicados).toBe(29756);
+    // Si se escriben, mandan
+    const e2 = await egreso({ kgNetos: "31500", kgDescargados: "31440", kgAplicados: "29000", humedadDescarga: "12,4" });
+    expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e2 } })).kgAplicados).toBe(29000);
+  });
 });

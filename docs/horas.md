@@ -555,6 +555,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-14 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.85.9: FB-426 estado de resultados: servicios del comprador y descuentos por factor |
 | 2026-12-14 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.86.0: FB-427 detalle de cada importe e indicador del estado de resultados en ventanas |
 | 2026-12-14 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.86.0 (merge PR #114) |
+| 2026-12-16 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.86.1: FB-428 merma en destino de los egresos con la tabla de humedad del cereal |
+| 2026-12-16 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.86.1: FB-429 todo lo que devuelve ARCA de una CTG |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
