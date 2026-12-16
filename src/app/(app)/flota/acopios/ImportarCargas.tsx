@@ -10,12 +10,12 @@ const precioNum = (t: string) => Number(t.includes(",") ? t.replace(/\./g, "").r
 const pesos = (v: number) => `$ ${v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmt = (t: string) => t.split("-").reverse().join("/");
 
-export function ImportarCargas({ acopioId, proveedores, equipos, cisternas, litrosAcopio = 0, creditos = {} }: { acopioId: number; proveedores: Op[]; equipos: Op[]; cisternas: Op[]; litrosAcopio?: number; creditos?: Record<string, number> }) {
+export function ImportarCargas({ acopioId, proveedores, equipos, cisternas, litrosAcopio = 0, creditos = {}, proveedorAcopio = "" }: { acopioId: number; proveedores: Op[]; equipos: Op[]; cisternas: Op[]; litrosAcopio?: number; creditos?: Record<string, number>; proveedorAcopio?: string }) {
   const [rev, revisar, revisando] = useActionState(revisarCargasAccion.bind(null, acopioId), undefined);
   const [conf, confirmar, confirmando] = useActionState(confirmarCargasAccion.bind(null, acopioId), undefined);
   const [filas, setFilas] = useState<FilaCarga[]>([]);
   const [canje, setCanje] = useState(true);
-  const [prov, setProv] = useState("");
+  const [prov, setProv] = useState(proveedorAcopio); // FB-431: el del acopio
   // FB-391: cargar solo un rango de fechas (los renglones de afuera no se registran ni se muestran)
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");

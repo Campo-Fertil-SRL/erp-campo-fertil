@@ -46,6 +46,15 @@ export function TraerArca({ ctg, uso, valores, aplicar, nombre }: {
             {r.resumen.map(([k, x]) => <div key={k} className="flex gap-2"><dt className="text-gray-600">{k}:</dt><dd className="font-medium">{x}</dd></div>)}
           </dl>
           {r.avisos.map((a) => <p key={a} className="mt-1 text-amber-800">⚠ {a}</p>)}
+          {/* FB-429: todo lo que devolvió ARCA de esta CTG, campo por campo */}
+          {r.cpe.todo?.length > 0 && (
+            <details className="mt-2">
+              <summary className="cursor-pointer text-marca-700">Todo lo que trae ARCA de esta CTG ({r.cpe.todo.length} datos)</summary>
+              <dl className="mt-1 grid gap-x-6 gap-y-0.5 text-xs sm:grid-cols-2">
+                {r.cpe.todo.map(([k, x], i) => <div key={`${k}-${i}`} className="flex gap-2"><dt className="text-gray-600">{k}:</dt><dd className="font-medium break-all">{x}</dd></div>)}
+              </dl>
+            </details>
+          )}
           <p className="mt-2 text-green-800">{cambios.completados.length ? `Se completó: ${cambios.completados.join(", ")}.` : "No había campos vacíos para completar."}</p>
           {cambios.distintos.length > 0 && (
             <div className="mt-1 text-amber-800">Distinto de lo cargado (no se cambió):

@@ -27,7 +27,7 @@ export function FormNuevoAcopio({ tipo = "TANQUE" }: { tipo?: string }) {
 
 /** FB-327: equipoDeChofer: el equipo o movilidad asignado a cada chofer (choferId → equipoId) */
 /** FB-337: responsables: los responsables de las movilidades (texto), con su movilidad */
-export interface OpcionesAcopio { equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[]; precios?: Record<string, number>; insumos?: Record<string, number> }
+export interface OpcionesAcopio { /** FB-431: proveedor del acopio (no se pide) */ proveedorAcopio?: Op | null; equipos: Op[]; cisternas: Op[]; campos?: Op[]; esCisterna?: boolean; cultivos?: Op[]; choferes: Op[]; proveedores: Op[]; equipoDeChofer: Record<string, string>; responsables: { nombre: string; equipo: string; dominio: string }[]; precios?: Record<string, number>; insumos?: Record<string, number> }
 
 /** Ingreso, salida (para qué se usó) o ajuste por medición. */
 export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { acopioId: number; opciones: OpcionesAcopio; costo: number; corrige?: { id: number; tipo: string; fecha: string; valores: Record<string, string> } }) {
@@ -55,6 +55,13 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
   }, [estado, corrige, router, acopioId]);
   const v = estado?.ok ? {} : estado?.valores ?? cv;
   const hoy = new Date().toISOString().slice(0, 10);
+  // FB-431: en el acopio de un proveedor, el proveedor no se pide (va el del acopio)
+  const pa = opciones.proveedorAcopio;
+  const campoProveedor = pa ? (
+    <div><span className="etiqueta">Proveedor</span><p className="rounded-md bg-gray-50 px-3 py-2 text-sm font-medium">{pa.etiqueta} <span className="text-xs font-normal text-gray-500">(el del acopio)</span></p><input type="hidden" name="proveedorId" value={pa.valor} /></div>
+  ) : (
+    <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+  );
   return (
     <form key={vuelta} ref={ref} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.currentTarget); startTransition(() => enviar(d)); }} className="tarjeta space-y-3 p-4">
       <input type="hidden" name="acopioId" value={acopioId} />
@@ -96,14 +103,14 @@ export function FormMovimientoAcopio({ acopioId, opciones, costo, corrige }: { a
             <label className="block"><span className="etiqueta">Remito (se puede completar después)</span><input name="comprobante" className="input" defaultValue={v.comprobante} placeholder="Ej. 0065-00022176" /></label>
             <label className="block"><span className="etiqueta">Factura (cuando llegue)</span><input name="factura" className="input" defaultValue={v.factura} placeholder="Ej. 61-2862" /></label>
             <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
-            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            {campoProveedor}
           </>
         )}
         {tipo === "INGRESO" && (
           <>
             <label className="block"><span className="etiqueta">Precio por litro *</span><input name="precioLitro" inputMode="decimal" className="input" defaultValue={v.precioLitro} /></label>
             <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="porCanje" value="1" checked={canje} onChange={(e) => setCanje(e.target.checked)} /> A cuenta del canje de cereal</label>
-            <label className="block"><span className="etiqueta">Proveedor{canje ? " *" : ""}</span><select name="proveedorId" className="input" defaultValue={v.proveedorId ?? ""}><option value="">—</option>{opciones.proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
+            {campoProveedor}
             <label className="block"><span className="etiqueta">Comprobante</span><input name="comprobante" className="input" defaultValue={v.comprobante} /></label>
           </>
         )}

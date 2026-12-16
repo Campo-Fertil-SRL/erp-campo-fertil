@@ -16,7 +16,7 @@ import { Decimal } from "decimal.js";
 import { prisma } from "../db";
 import { razonesSociales, rsEfectiva } from "../razonesSociales";
 import { cargarTabla, enMoneda, type TablaCotizaciones } from "../cotizaciones";
-import { asignacionCosechas, nombreConceptoGasto, serviciosPorContrato, type ParteCosecha } from "../planta/contratos";
+import { asignacionCosechas, nombreConceptoGasto, serviciosPorContrato, tnEgreso, type ParteCosecha } from "../planta/contratos";
 import { costosCampania, separarGanaderia, type Importe } from "./arrendamiento";
 import { limitesCiclo } from "./ocupacion";
 
@@ -210,7 +210,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
   });
   const campoIds = base.campos.map((c) => c.campoId);
   const cosechaIds = siembras.flatMap((s) => s.cosechas.map((c) => c.id));
-  const [viajes, liquidaciones, camposDatos, gastosAgro, egresosPlanta, laboresSinSiembra, serviciosCtg] = await Promise.all([
+  const [viajes, liquidaciones, camposDatos, gastosAgro, egresosPlanta, laboresSinSiembra, serviciosCtg, egresosServicios] = await Promise.all([
     // FB-262: fletes de la cosecha (de una cosecha de estas siembras, o grano propio que sale de estos campos en la campaña)
     prisma.viaje.findMany({
       where: { estado: { not: "CANCELADO" }, OR: [
@@ -232,6 +232,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     // FB-267: labores de la campaña sin cultivo (todo el campo o un lote sin siembra elegida)
     prisma.labor.findMany({ where: { anulada: false, siembraId: null, OR: [{ campoId: { in: campoIds } }, { lote: { campoId: { in: campoIds } } }], campania: { OR: [{ ciclo }, { ciclo: null, nombre: { contains: ciclo } }] } }, include: { lote: { select: { nombre: true, campoId: true } }, tipoLabor: true, contratista: true, consumos: { include: { articulo: true } }, insumosManuales: true, cargasCombustible: { where: { activo: true } } } }),
     serviciosPorContrato(), // FB-424
+    // FB-433: egresos propios de la campaña con servicios del comprador (la parte que todavía no se aplicó a un contrato)
+    lim ? prisma.egresoPlanta.findMany({ where: { anulado: false, titular: { interno: true }, fecha: { gte: lim.ini, lt: lim.fin }, servicios: { some: {} } }, include: { servicios: true, aplicaciones: { select: { toneladas: true } }, producto: { select: { nombre: true } } }, orderBy: { fecha: "asc" } }) : Promise.resolve([]),
   ]);
 
   const infoDe = new Map<number, SiembraInfo>();
@@ -272,7 +274,7 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     ...liquidaciones.flatMap((l) => l.gastos.map((g) => ({ linea: "comercializacion" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: g.moneda, importe: d(g.importe), cotizacion: null as Decimal | null, nombre: `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` }))),
     // FB-426: el factor de la liquidación (t × factor por t, en la moneda del precio)
     ...liquidaciones.filter((l) => l.factorTn && l.toneladas && d(l.factorTn).gt(0)).map((l) => ({ linea: "descuentoFactor" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: l.monedaPrecio === "USD" ? "USD" : "ARS", importe: r2(d(l.toneladas).mul(d(l.factorTn))), cotizacion: l.monedaPrecio === "USD" && l.cotizacion ? d(l.cotizacion) : null, nombre: `Factor ${fmtN(d(l.factorTn))} por t × ${fmtN(d(l.toneladas))} t · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` })),
-    ...serviciosCtg.map((g) => ({ linea: "comercializacion" as const, contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, cotizacion: null, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
+    ...serviciosCtg.map((g) => ({ linea: "comercializacion" as const, contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, cotizacion: g.cotizacion, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
   ];
   for (const l of gastosComp) {
     const dol = l.cotizacion ?? tabla.al("DOLAR", l.fecha)?.valor ?? null; // el factor en US$, con el dólar de su liquidación
@@ -326,6 +328,29 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     if (!partes.length) { sinImputar.push(item("flete", importe, eg.fecha, `${detalle}: no hay siembras de ese cereal en la campaña`, tabla, { href })); continue; }
     const totalBase = destinos.reduce((a, x) => a.add(porTn ? tn(x) : x.haSembrada), new Decimal(0));
     for (const p of partes) porCampo.get(p.clave.campoId)?.push(item("flete", p.importe, eg.fecha, detalle, tabla, { href, ...tagDe(p.clave.siembraId), original: importe, reparto: `Por ${porTn ? "t cosechadas" : "ha sembradas"}: ${fmtN(porTn ? tn(p.clave) : p.clave.haSembrada)} de ${fmtN(totalBase)} (${p.pct.toDecimalPlaces(1).toString()} %)` }));
+  }
+
+  // FB-433: los servicios del comprador de la parte de cada CTG propia que todavía no se aplicó a un contrato (lo aplicado
+  // entra por el contrato): se reparten entre las siembras de ese cereal como el flete del egreso
+  for (const eg of egresosServicios) {
+    const t = tnEgreso(eg), aplicado = eg.aplicaciones.reduce((a, x) => a.add(d(x.toneladas)), new Decimal(0));
+    const resto = t.gt(0) ? Decimal.max(0, new Decimal(1).sub(aplicado.div(t))) : new Decimal(1);
+    if (resto.lte(0)) continue;
+    const destinos = siembras.filter((x) => infoDe.has(x.id) && x.cultivo.productoCargaId === eg.productoId).map((x) => infoDe.get(x.id)!);
+    const tn = (x: SiembraInfo) => x.cosechas.reduce((a, k) => a.add(k.tn), new Decimal(0));
+    const porTn = destinos.some((x) => tn(x).gt(0));
+    const totalBase = destinos.reduce((a, x) => a.add(porTn ? tn(x) : x.haSembrada), new Decimal(0));
+    const href = `/planta/egresos/${eg.id}`;
+    for (const sv of eg.servicios) {
+      const dol = sv.moneda === "ARS" ? new Decimal(1) : sv.cotizacion ? d(sv.cotizacion) : tabla.al("DOLAR", eg.fecha)?.valor ?? null;
+      const detalle = `${nombreConceptoGasto(sv.concepto)} · CTG ${eg.ctg ?? `E-${String(eg.numero).padStart(5, "0")}`} ${fmt(eg.fecha)} · ${eg.producto.nombre}${resto.lt(1) ? ` (${fmtN(resto.mul(100), 1)} % sin aplicar a un contrato)` : " (sin aplicar a un contrato)"}`;
+      if (dol === null) { sinImputar.push(item("comercializacion", new Decimal(0), eg.fecha, `${detalle}: falta el dólar del ${fmt(eg.fecha)} para pasarlo a pesos`, tabla, { href })); continue; }
+      const importe = r2(d(sv.importe).mul(resto).mul(dol));
+      if (importe.lte(0)) continue;
+      const partes = repartir(importe, destinos.map((x) => ({ clave: x, peso: porTn ? tn(x) : x.haSembrada })));
+      if (!partes.length) { sinImputar.push(item("comercializacion", importe, eg.fecha, `${detalle}: no hay siembras de ese cereal en la campaña`, tabla, { href })); continue; }
+      for (const p of partes) porCampo.get(p.clave.campoId)?.push(item("comercializacion", p.importe, eg.fecha, detalle, tabla, { href, ...tagDe(p.clave.siembraId), original: importe, reparto: `Por ${porTn ? "t cosechadas" : "ha sembradas"}: ${fmtN(porTn ? tn(p.clave) : p.clave.haSembrada)} de ${fmtN(totalBase)} (${p.pct.toDecimalPlaces(1).toString()} %)` }));
+    }
   }
 
   // FB-271: si el importe en dólares se guardó (dólar divisa de la fecha de compra), se usa ese

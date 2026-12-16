@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { confirmarImportacionCargas, facturasPorPosicion, prepararImportacionCargas, type FilaCarga, type ItemPdf } from "@/lib/flota/importarCargas";
-import { ajusteAcopio, anularMovimientoAcopio, asignarFactura, borrarAcopio, borrarMovimientosAcopio, completarRemito, insumoAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, asignarFactura, borrarAcopio, borrarMovimientosAcopio, completarRemito, insumoAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, proveedorAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { redirect } from "next/navigation";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -66,6 +67,15 @@ export async function cambiarTipoAcopioAccion(id: number) {
   revalidatePath("/flota/acopios");
 }
 
+/** FB-431: el proveedor del acopio (sus movimientos lo llevan sin pedirlo). */
+export async function proveedorAcopioAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("combustible.crear");
+  const r = await proveedorAcopio(id, String(f.get("proveedorId") ?? ""), u.id);
+  revalidatePath(`/flota/acopios/${id}`);
+  if (!r.ok) throw new Error(r.error);
+  redirect(`/flota/acopios/${id}`);
+}
+
 // FB-379: carga masiva de las cargas del resumen del proveedor (PDF)
 export type EstadoImportCargas = { error?: string; filas?: FilaCarga[]; resultado?: string } | undefined;
 
@@ -123,6 +133,19 @@ export async function asignarFacturaAccion(acopioId: number, ids: number[], fact
   const r = await asignarFactura(ids.filter((i) => Number.isInteger(i)), factura, u.id);
   revalidatePath(`/flota/acopios/${acopioId}`); revalidatePath("/flota/canjes");
   return `${factura.trim() ? `Factura ${factura.trim().toUpperCase()} asignada a` : "Factura quitada de"} ${r.asignadas} carga(s).${r.errores.length ? ` No se pudo: ${r.errores.join(" · ")}` : ""}`;
+}
+
+/** FB-432: los remitos de varias cargas a la vez (cada una con el suyo). */
+export async function completarRemitosAccion(acopioId: number, items: { id: number; remito: string }[]) {
+  const u = await requerirPermiso("combustible.crear");
+  let hechos = 0;
+  const errores: string[] = [];
+  for (const it of items.filter((x) => Number.isInteger(x.id))) {
+    const r = await completarRemito(it.id, it.remito, u.id);
+    if (r.ok && r.acopioId === acopioId) hechos++; else if (!r.ok) errores.push(r.error);
+  }
+  revalidatePath(`/flota/acopios/${acopioId}`);
+  return `Remito guardado en ${hechos} carga(s).${errores.length ? ` No se pudo: ${errores.join(" · ")}` : ""}`;
 }
 
 /** FB-403: completar el remito de una carga. */

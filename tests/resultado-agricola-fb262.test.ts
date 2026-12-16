@@ -338,6 +338,27 @@ describe("FB-279: flete de ingresos y egresos de planta en los costos directos",
   });
 });
 
+describe("FB-433: servicios del comprador de las CTG sin aplicar a un contrato", () => {
+  it("se reparten entre las siembras del cereal (por t cosechadas) en «Servicios del comprador»", async () => {
+    const b = await base();
+    const A = await campo("A", [100]), B = await campo("B", [100]);
+    const sA = await sembrar(b, A.ls[0].id, b.soja.id, "100"), sB = await sembrar(b, B.ls[0].id, b.soja.id, "100");
+    await cosechar(sA.id, "2027-04-01", "300"); await cosechar(sB.id, "2027-04-01", "100");
+    const cf = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil", interno: true } });
+    const eg = await prisma.egresoPlanta.create({ data: { fecha: f("2027-05-10"), productoId: b.pSoja.id, titularId: cf.id, kgNetos: 30000, ctg: "10100099" } as never });
+    // $ 400.000 de flete largo y US$ 100 de secada con su factura a $ 1.500
+    await prisma.servicioEgreso.createMany({ data: [
+      { egresoId: eg.id, concepto: "FLETE", calculo: "TN_MERMA", precio: "40000", moneda: "ARS", cantidad: "10", importe: "400000" },
+      { egresoId: eg.id, concepto: "SECADA", calculo: "SECADA", precio: "10", moneda: "USD", cantidad: "10", importe: "100", factura: "F-1", cotizacion: "1500" },
+    ] });
+    const e = await estadoAgricola(CICLO);
+    const de = (n: string) => e.campos.find((c) => c.campo === n)!;
+    // 550.000 × 300/400 y × 100/400
+    expect([s(de("A").lineas.comercializacion.ars), s(de("B").lineas.comercializacion.ars)]).toEqual(["412500", "137500"]);
+    expect(de("A").lineas.comercializacion.items[0].detalle).toMatch(/sin aplicar a un contrato/);
+  });
+});
+
 describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a contratos", () => {
   it("lo liquidado a su precio, después lo entregado valorizado con las fijaciones, el resto como antes", async () => {
     const b = await base();

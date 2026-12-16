@@ -9,18 +9,19 @@ import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
 import { saldoEnPesos, saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
+import { CargasSinRemito } from "../CargasSinRemito";
 import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
 import { ImportarCargas } from "../ImportarCargas";
 import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
-import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion } from "../acciones";
+import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion, completarRemitosAccion, proveedorAcopioAccion } from "../acciones";
 
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"], INSUMO: ["Insumo", "purple"] };
 
-type Filtros = { desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string };
+type Filtros = { desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string; canje?: string };
 const fechaOk = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : undefined);
-const hayFiltro = (f: Filtros) => !!(f.desde || f.hasta || f.tipo || f.equipo || f.producto);
+const hayFiltro = (f: Filtros) => !!(f.desde || f.hasta || f.tipo || f.equipo || f.producto || f.canje);
 function filtroMovs(f: Filtros) {
   const desde = fechaOk(f.desde), hasta = fechaOk(f.hasta);
   return {
@@ -28,10 +29,12 @@ function filtroMovs(f: Filtros) {
     ...(f.tipo && ["INGRESO", "SALIDA", "INSUMO", "AJUSTE"].includes(f.tipo) ? { tipo: f.tipo } : {}),
     ...(f.equipo && /^\d+$/.test(f.equipo) ? { equipoId: Number(f.equipo) } : {}),
     ...(f.producto ? { producto: f.producto } : {}),
+    // FB-431: a cuenta del canje o no afectados al canje
+    ...(f.canje === "si" ? { porCanje: true } : f.canje === "no" ? { porCanje: false } : {}),
   };
 }
 
-export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string; desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string }> }) {
+export default async function Acopio({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ corregir?: string; corregido?: string; anulados?: string; desde?: string; hasta?: string; tipo?: string; equipo?: string; producto?: string; canje?: string }> }) {
   const u = await requerirPermisoPagina("combustible.ver");
   const { id } = await params;
   const sp = await searchParams;
@@ -80,6 +83,11 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
   const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
+  // FB-404/432: las cargas (salidas e insumos) para las ventanas de facturas y de remitos
+  const cargasAcopio = sinFactura.map((m) => {
+              const e = eqSF.find((x) => x.id === m.equipoId);
+              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
+            });
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
   const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
@@ -89,7 +97,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
       .then((x) => prisma.equipo.findMany({ where: { id: { in: x.map((m) => m.equipoId!) } }, select: { id: true, interno: true, patente: true }, orderBy: { interno: "asc" } })),
     prisma.movimientoAcopio.findMany({ where: { acopioId: a.id, producto: { not: null } }, distinct: ["producto"], select: { producto: true }, orderBy: { producto: "asc" } }),
   ]);
-  const qs = (extra: Record<string, string | undefined>) => { const q = new URLSearchParams(Object.entries({ desde: sp.desde, hasta: sp.hasta, tipo: sp.tipo, equipo: sp.equipo, producto: sp.producto, anulados: sp.anulados, ...extra }).filter(([, v]) => v) as [string, string][]).toString(); return `/flota/acopios/${a.id}${q ? `?${q}` : ""}`; };
+  const qs = (extra: Record<string, string | undefined>) => { const q = new URLSearchParams(Object.entries({ desde: sp.desde, hasta: sp.hasta, tipo: sp.tipo, equipo: sp.equipo, producto: sp.producto, canje: sp.canje, anulados: sp.anulados, ...extra }).filter(([, v]) => v) as [string, string][]).toString(); return `/flota/acopios/${a.id}${q ? `?${q}` : ""}`; };
   // FB-416: las observaciones solas (producto, remito y factura van en sus columnas; en un insumo, sin «UREA × 2»)
   const obsDe = (m: (typeof movs)[number]) => m.tipo === "AJUSTE" ? "" : m.tipo === "INSUMO" ? (m.observaciones ?? "").split(" · ").slice(1).join(" · ") : m.observaciones ?? "";
   const corregible = (m: (typeof movs)[number]) => !m.anulado && (m.tipo === "SALIDA" || (m.tipo === "INGRESO" && !m.vinculadoId));
@@ -100,21 +108,27 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     <>
       <Encabezado titulo={`${a.tipo === "CISTERNA" ? "Cisterna · " : ""}${a.nombre}`} subtitulo={`Saldo ${pesos(saldo.pesos.toString())}${saldo.litrosGasoil && saldo.precioGasoil ? ` · equivale a ${num(saldo.litrosGasoil.toString())} l de gasoil común (a ${pesos(saldo.precioGasoil.toString())}/l)` : ""}${a.ubicacion ? ` · ${a.ubicacion}` : ""}`} volver="/flota/acopios" />
       {(sp.corregido || (sp.corregir && movs.some((m) => m.id === Number(sp.corregir) && m.anulado))) && <Aviso>Movimiento corregido: el original quedó anulado y se registró el corregido.</Aviso>}
+      {/* FB-431: acopio de un proveedor: sus movimientos llevan ese proveedor sin pedirlo */}
+      {tienePermiso(u, "combustible.crear") && (
+        <form action={proveedorAcopioAccion.bind(null, a.id)} className="mb-3 flex flex-wrap items-end gap-2 text-sm">
+          <label className="block"><span className="etiqueta">Proveedor del acopio</span><select name="proveedorId" defaultValue={a.proveedorId ?? ""} className="input w-auto"><option value="">— No es de un proveedor —</option>{op.proveedores.map((p) => <option key={p.valor} value={p.valor}>{p.etiqueta}</option>)}</select></label>
+          <button className="btn-secundario">Guardar</button>
+          <span className="pb-2 text-xs text-gray-500">Si el combustible queda en el proveedor, sus cargas e ingresos llevan ese proveedor sin pedirlo.</span>
+        </form>
+      )}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables, precios, insumos }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ proveedorAcopio: a.proveedorId ? op.proveedores.find((p) => p.valor === String(a.proveedorId)) ?? null : null, equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables, precios, insumos }} />
         </div>
       )}
-      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} litrosAcopio={Number(a.litros)} creditos={Object.fromEntries((await saldosCanje()).map((c) => [String(c.proveedorId), Number(Decimal.max(0, c.disponible.sub(c.sinRecibo)))]))} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
+      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} proveedorAcopio={a.proveedorId ? String(a.proveedorId) : ""} litrosAcopio={Number(a.litros)} creditos={Object.fromEntries((await saldosCanje()).map((c) => [String(c.proveedorId), Number(Decimal.max(0, c.disponible.sub(c.sinRecibo)))]))} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
       <section className="tarjeta overflow-x-auto p-4">
         {/* FB-372: los anulados no se muestran salvo que se pidan */}
         {(() => { const n = movs.filter((m) => m.anulado).length; return (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
-            <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={sinFactura.map((m) => {
-              const e = eqSF.find((x) => x.id === m.equipoId);
-              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
-            })} />}
+            <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinRemito cargas={cargasAcopio} guardar={completarRemitosAccion.bind(null, a.id)} />}
+            {tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={cargasAcopio} />}
             {n > 0 && <Link href={qs({ anulados: sp.anulados ? undefined : "1" })} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
           </div>
         ); })()}
@@ -125,6 +139,7 @@ export default async function Acopio({ params, searchParams }: { params: Promise
           <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta} className="input w-auto" /></label>
           <label className="block"><span className="etiqueta">Tipo</span><select name="tipo" defaultValue={sp.tipo ?? ""} className="input w-auto"><option value="">Todos</option><option value="INGRESO">Ingresos</option><option value="SALIDA">Salidas (cargas)</option><option value="INSUMO">Insumos (urea, agua…)</option><option value="AJUSTE">Ajustes</option></select></label>
           <label className="block"><span className="etiqueta">Equipo</span><select name="equipo" defaultValue={sp.equipo ?? ""} className="input w-auto"><option value="">Todos</option>{eqFiltro.map((e) => <option key={e.id} value={e.id}>{e.patente ? `${e.interno} · ${e.patente}` : e.interno}</option>)}</select></label>
+          <label className="block"><span className="etiqueta">Canje</span><select name="canje" defaultValue={sp.canje ?? ""} className="input w-auto"><option value="">Todos</option><option value="si">A cuenta del canje</option><option value="no">No afectados al canje</option></select></label>
           <label className="block"><span className="etiqueta">Producto</span><select name="producto" defaultValue={sp.producto ?? ""} className="input w-auto"><option value="">Todos</option>{prodFiltro.map((x) => <option key={x.producto} value={x.producto!}>{x.producto}</option>)}</select></label>
           <button className="btn-secundario">Filtrar</button>
           {hayFiltro(sp) && <Link href={sp.anulados ? `/flota/acopios/${a.id}?anulados=1` : `/flota/acopios/${a.id}`} className="pb-2 text-xs text-gray-500 underline">Quitar filtros</Link>}

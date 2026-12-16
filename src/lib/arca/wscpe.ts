@@ -27,6 +27,30 @@ export interface CartaPorteArca {
   transporte: { cuitTransportista: string | null; dominios: string[]; fechaHoraPartida: string | null; km: number | null; cuitChofer: string | null; tarifa: number | null; cuitPagadorFlete: string | null; turno: string | null };
   /** PDF de la carta de porte en base64, si ARCA lo mandó */
   pdf: string | null;
+  /** FB-429: todo lo que devolvió ARCA, campo por campo (sección › campo, valor), sin el PDF */
+  todo: [string, string][];
+}
+
+/** FB-429: nombres en castellano de los campos de la carta de porte de ARCA (los demás se muestran con su nombre). */
+export const NOMBRES_CAMPOS_CPE: Record<string, string> = {
+  cabecera: "Cabecera", origen: "Origen", destino: "Destino", destinatario: "Destinatario", datosCarga: "Carga", transporte: "Transporte", intervinientes: "Intervinientes", retiroProductor: "Retiro del productor",
+  tipoCartaPorte: "Tipo de carta de porte", sucursal: "Sucursal", nroOrden: "N° de orden", nroCTG: "CTG", fechaEmision: "Fecha de emisión", estado: "Estado", fechaInicioEstado: "Desde (estado)", fechaVencimiento: "Vencimiento", observaciones: "Observaciones",
+  cuit: "CUIT", codProvincia: "Provincia (código)", codLocalidad: "Localidad (código)", planta: "Planta", domicilio: "Domicilio", domicilioDestino: "Domicilio de destino", nroRenspa: "RENSPA", plantaObservaciones: "Observaciones de la planta", esDestinoCampo: "Destino a campo",
+  codGrano: "Grano (código)", cosecha: "Cosecha", pesoBruto: "Peso bruto (origen)", pesoTara: "Tara (origen)", pesoBrutoDescarga: "Peso bruto (descarga)", pesoTaraDescarga: "Tara (descarga)",
+  cuitTransportista: "Transportista (CUIT)", dominio: "Patente", fechaHoraPartida: "Partida", kmRecorrer: "Km a recorrer", cuitChofer: "Chofer (CUIT)", tarifa: "Tarifa", cuitPagadorFlete: "Pagador del flete (CUIT)", codigoTurno: "Turno", mercaderiaFumigada: "Mercadería fumigada", cuitIntermediarioFlete: "Intermediario del flete (CUIT)",
+  cuitRemitenteComercialProductor: "Remitente comercial productor (CUIT)", cuitRemitenteComercialVentaPrimaria: "Remitente comercial venta primaria (CUIT)", cuitRemitenteComercialVentaSecundaria: "Remitente comercial venta secundaria (CUIT)",
+  cuitRemitenteComercialVentaSecundaria2: "Remitente comercial venta secundaria 2 (CUIT)", cuitMercadoATermino: "Mercado a término (CUIT)", cuitCorredorVentaPrimaria: "Corredor venta primaria (CUIT)", cuitCorredorVentaSecundaria: "Corredor venta secundaria (CUIT)",
+  cuitRepresentanteEntregador: "Representante entregador (CUIT)", cuitRepresentanteRecibidor: "Representante recibidor (CUIT)", correspondeRetiroProductor: "Corresponde retiro del productor", esSolicitanteCampo: "El solicitante es campo",
+};
+
+/** Todos los datos (hojas) de la respuesta, con su sección. */
+function aplanar(n: NodoXml, camino: string[] = [], out: [string, string][] = []) {
+  for (const h of n.c) {
+    if (h.n === "pdf") continue;
+    if (h.c.length) aplanar(h, [...camino, h.n], out);
+    else if (h.t.trim()) out.push([[...camino, h.n].map((x) => NOMBRES_CAMPOS_CPE[x] ?? x).join(" › "), h.t.trim()]);
+  }
+  return out;
 }
 
 const num = (x: string | null) => (x === null || x === "" || !Number.isFinite(Number(x)) ? null : Number(x));
@@ -56,6 +80,7 @@ export function leerCartaPorte(resp: NodoXml): CartaPorteArca {
     cuitDestinatario: cuit(texto(buscar(resp, "destinatario"), "cuit")),
     transporte: { cuitTransportista: cuit(texto(tra, "cuitTransportista")), dominios: hijos(tra, "dominio").map((d) => d.t.trim().toUpperCase()).filter(Boolean), fechaHoraPartida: texto(tra, "fechaHoraPartida"), km: num(texto(tra, "kmRecorrer")), cuitChofer: cuit(texto(tra, "cuitChofer")), tarifa: num(texto(tra, "tarifa")), cuitPagadorFlete: cuit(texto(tra, "cuitPagadorFlete")), turno: texto(tra, "codigoTurno") },
     pdf: texto(resp, "pdf"),
+    todo: aplanar(resp),
   };
 }
 

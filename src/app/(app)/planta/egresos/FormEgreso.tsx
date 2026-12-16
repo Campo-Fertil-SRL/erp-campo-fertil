@@ -6,6 +6,7 @@ import type { OpcionesEgreso } from "@/lib/planta/egresos";
 import { buscarViajeCtgAccion, type EstadoEgreso } from "./acciones";
 import { TraerArca } from "@/components/planta/TraerArca";
 import { ServiciosComprador } from "./ServiciosComprador";
+import { mermaPropuesta } from "@/lib/planta/calculos";
 
 const n = (v?: string) => { const s = (v ?? "").trim().replace(/\s/g, ""); if (!s) return null; const t = s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s; const x = Number(t); return Number.isFinite(x) ? x : null; };
 const kg = (x: number) => x.toLocaleString("es-AR");
@@ -54,7 +55,13 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
   const toneladas = (n(v.kgDescargados) ?? netos ?? 0) / 1000;
   const neto = n(v.tarifaFlete) !== null ? Math.round(n(v.tarifaFlete)! * toneladas * 100) / 100 : null;
   const ivaFlete = neto !== null ? Math.round(neto * iva) / 100 : null;
-  const dif = n(v.kgAplicados) !== null && n(v.kgDescargados) !== null ? n(v.kgAplicados)! - n(v.kgDescargados)! : null;
+  // FB-428: merma en destino con la tabla del cereal (humedad de descarga → merma %, más volátil, manipuleo y zaranda)
+  const cereal = o.cereales.find((c) => c.valor === v.productoId);
+  const reglas = cereal?.reglas ?? null;
+  const mermaDest = n(v.kgDescargados) !== null && n(v.humedadDescarga) !== null && reglas?.tabla.length ? mermaPropuesta(n(v.kgDescargados)!, n(v.humedadDescarga), null, null, reglas) : null;
+  const aplicadosTabla = mermaDest ? n(v.kgDescargados)! - mermaDest.kg : null;
+  const kgAplic = n(v.kgAplicados) ?? aplicadosTabla;
+  const dif = kgAplic !== null && n(v.kgDescargados) !== null ? kgAplic - n(v.kgDescargados)! : null;
   // FB-256: a quién se entrega y contratos pendientes de ese cereal (y comprador)
   const norm = (s?: string) => (s ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").replace(/^0+/, "");
   const delCereal = pendientes.filter((c) => !v.productoId || c.productoId === v.productoId);
@@ -181,9 +188,19 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">En destino (se completa después)</legend>
         {Campo({ k: "kgDescargados", label: "Kg descargados en destino (desc. puerto)", modo: "numeric" })}
-        {Campo({ k: "kgAplicados", label: "Kg aplicados (con merma por manipuleo o factor)", modo: "numeric" })}
+        <label className="block"><span className="etiqueta">Kg aplicados (con merma)</span>
+          <input name="kgAplicados" inputMode="numeric" value={v.kgAplicados ?? ""} placeholder={aplicadosTabla !== null ? `${kg(aplicadosTabla)} (según la tabla)` : ""} onChange={(e) => set("kgAplicados", e.target.value)} className={`input ${err.kgAplicados ? "!border-red-400" : ""}`} />
+          {err.kgAplicados && <span className="mt-1 block text-xs text-red-700">{err.kgAplicados}</span>}
+          {aplicadosTabla !== null && v.kgAplicados && n(v.kgAplicados) !== aplicadosTabla && <button type="button" className="mt-1 text-xs text-marca-700 underline" onClick={() => set("kgAplicados", String(aplicadosTabla))}>Usar los de la tabla: {kg(aplicadosTabla)} kg</button>}
+        </label>
         <Dato t="Diferencia (aplicados − descargados)">{dif === null ? "—" : `${dif > 0 ? "+" : ""}${kg(dif)} kg`}</Dato>
         {Campo({ k: "humedadDescarga", label: "Humedad % de descarga", modo: "decimal" })}
+        {/* FB-428: los puntos (merma %) que da la tabla del cereal para esa humedad */}
+        <Dato t={`Merma según la tabla de ${cereal?.etiqueta ?? "el cereal"}`}>{!reglas?.tabla.length ? (v.productoId ? "El cereal no tiene tabla de merma por humedad" : "—") : !mermaDest ? "Cargá los kg descargados y la humedad" : <>
+          {String(mermaDest.detalle.humedad).replace(".", ",")} puntos por humedad{mermaDest.detalle.buscada !== null && reglas.base !== null ? ` (${String(mermaDest.detalle.buscada).replace(".", ",")} % sobre base ${String(reglas.base).replace(".", ",")} %)` : ""}
+          {[["volátil", mermaDest.detalle.volatil], ["manipuleo", mermaDest.detalle.manipuleo], ["zaranda", mermaDest.detalle.zaranda]].filter(([, x]) => Number(x) > 0).map(([t, x]) => ` + ${String(x).replace(".", ",")} ${t}`).join("")}
+          {` = ${String(Math.round(mermaDest.detalle.total * 1000) / 1000).replace(".", ",")} % → ${kg(mermaDest.kg)} kg`}
+        </>}</Dato>
         {Campo({ k: "phDescarga", label: "PH en destino", modo: "decimal" })}
         {Campo({ k: "proteina", label: "Proteína %", modo: "decimal" })}
         {Campo({ k: "factor", label: "Factor % (según el análisis del camión)", modo: "decimal" })}
@@ -193,7 +210,7 @@ export function FormEgreso({ opciones: o, valores: inicial, propios, accion, can
       <ServiciosComprador key={v.compradorId ?? ""} comprador={o.titulares.find((t) => t.valor === v.compradorId)?.etiqueta ?? ""} error={err.servicios}
         precios={o.preciosComprador.filter((p) => String(p.compradorId) === v.compradorId)} humedadBase={v.productoId ? o.humedadBase[v.productoId] ?? null : null}
         inicial={v.compradorId && v.compradorId === inicial.compradorId ? servicios : null}
-        datos={{ productoId: v.productoId ? Number(v.productoId) : null, kgNetos: n(v.kgNetos), kgDescargados: n(v.kgDescargados), kgAplicados: n(v.kgAplicados), humedadDescarga: n(v.humedadDescarga) }} />
+        datos={{ productoId: v.productoId ? Number(v.productoId) : null, kgNetos: n(v.kgNetos), kgDescargados: n(v.kgDescargados), kgAplicados: kgAplic, humedadDescarga: n(v.humedadDescarga) }} />
 
       <fieldset className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="px-1 text-sm font-semibold">Flete (si lo paga Campo Fértil)</legend>

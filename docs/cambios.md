@@ -1,5 +1,25 @@
 # Registro de cambios
 
+## v0.86.6 — Servicios de los compradores: egresos sin servicios (2026-12-16)
+- **Egresos sin servicios cargados** (FB-434, en Planta → Servicios de los compradores): cada egreso que todavía no tiene los servicios del comprador, con el motivo (no tiene comprador, el comprador no tiene lista de precios, faltan los kg o la humedad de descarga, o «se puede calcular») y un botón para calcularlos con la lista de cada comprador.
+
+## v0.86.5 — Estado de resultados: servicios del comprador de las CTG sin contrato (2026-12-16)
+- **Servicios del comprador** (FB-433): los de las CTG propias que todavía no se aplicaron a un contrato (o la parte sin aplicar) ahora también entran en «Servicios del comprador», repartidos entre las siembras de ese cereal de la campaña por t cosechadas (como el flete del egreso). Lo aplicado a un contrato sigue entrando por el contrato.
+
+## v0.86.4 — Acopio: remitos desde una ventana (2026-12-16)
+- **Remitos · N sin remito** (FB-432): junto a «Facturas», una ventana con las cargas sin N° de remito (o todas, para corregir), con filtros por fecha y búsqueda; se escribe el remito de cada una y «Guardar» los guarda todos juntos.
+
+## v0.86.3 — Acopio: proveedor del acopio y filtro de canje (2026-12-16)
+- **Proveedor del acopio** (FB-431): en cada acopio se elige su proveedor (por ejemplo LEVEAL). Desde ahí, las salidas, los insumos y los ingresos **ya no piden el proveedor**: va el del acopio (también a cuenta del canje), y la carga masiva del PDF lo trae elegido.
+- **Filtro «Canje»** en los movimientos del acopio: a cuenta del canje / **no afectados al canje**.
+
+## v0.86.2 — Planta: servicios de los compradores (factura y dólar) (2026-12-16)
+- **Servicios de los compradores** (FB-430, en el menú de Planta): todos los servicios que cobran los compradores por cada CTG, con filtros (comprador, **pendientes de facturar** / con factura / todos, servicio, fechas, CTG) y lo pendiente en US$ y en $. Se **tildan** los que vienen en una factura y se les asigna el **N° de factura, su fecha y el dólar** (o se les quita la factura). Ese dólar pasa a pesos los servicios en los gastos del contrato y en el estado de resultados.
+
+## v0.86.1 — Egresos: merma en destino con la tabla del cereal (2026-12-16)
+- **Merma según la tabla** (FB-428): en «En destino» del egreso, con los kg descargados y la humedad de descarga se muestra la merma según la tabla de humedad del cereal (la misma de los ingresos: puntos por humedad, más volátil, manipuleo y zaranda) y los **kg aplicados se completan solos** si no se escriben (lo escrito manda; si es distinto, un botón para usar los de la tabla). Los servicios del comprador por t con merma usan esos kg.
+- **Todo lo que trae ARCA** (FB-429): al traer una CTG de ARCA, «Todo lo que trae ARCA de esta CTG» muestra cada dato que devuelve la consulta, campo por campo (cabecera, origen, carga con los pesos de origen y de descarga, destino, transporte, intervinientes…).
+
 ## v0.86.0 — Estado de resultados: el detalle de cada importe en una ventana (2026-12-14)
 - **Hacé clic en cualquier importe** (FB-427) de la tabla o de las tarjetas de arriba y se abre una ventana, sin salir de la pantalla:
   - en una **línea** (ingreso por granos, semilla, servicios del comprador…): los movimientos que la forman (entregas, liquidaciones, gastos), los más grandes primero, con un resumen por tipo y el total;
