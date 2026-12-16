@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.87.0 — Contratos de venta: importar la planilla de comercialización (2026-12-16)
+- **Importar planilla** (FB-435, en Planta → Contratos de venta): se sube la planilla de contratos (una hoja por cereal, con Nro. Negocio, Contrato Corr., Comprador, TT. Pact., TT. Fijadas, Precio, Moneda, Corredor…) y antes de guardar se revisa:
+  - el **cereal de cada hoja** y cada **comprador** se eligen una sola vez (con sugerencia; «CARGIL» y «cargill» son el mismo), o se crea el cliente;
+  - lo **ya cargado** (mismo N° de contrato) se saltea, y se puede destildar cualquier renglón;
+  - las toneladas en **positivo** (contratos de clientes) y los renglones sin comprador, N° o toneladas no se cargan, con el motivo;
+  - cada contrato entra **a fijar**, con las entregas, el corredor y las observaciones (más el N° de negocio, la operación y el precio escrito); lo **fijado** entra como fijación cuando la planilla tiene un solo precio (si tiene varios, o ninguno, avisa para cargarlo a mano).
+
 ## v0.86.6 — Servicios de los compradores: egresos sin servicios (2026-12-16)
 - **Egresos sin servicios cargados** (FB-434, en Planta → Servicios de los compradores): cada egreso que todavía no tiene los servicios del comprador, con el motivo (no tiene comprador, el comprador no tiene lista de precios, faltan los kg o la humedad de descarga, o «se puede calcular») y un botón para calcularlos con la lista de cada comprador.
 
