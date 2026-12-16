@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.86.5 — Estado de resultados: servicios del comprador de las CTG sin contrato (2026-12-16)
+- **Servicios del comprador** (FB-433): los de las CTG propias que todavía no se aplicaron a un contrato (o la parte sin aplicar) ahora también entran en «Servicios del comprador», repartidos entre las siembras de ese cereal de la campaña por t cosechadas (como el flete del egreso). Lo aplicado a un contrato sigue entrando por el contrato.
+
 ## v0.86.4 — Acopio: remitos desde una ventana (2026-12-16)
 - **Remitos · N sin remito** (FB-432): junto a «Facturas», una ventana con las cargas sin N° de remito (o todas, para corregir), con filtros por fecha y búsqueda; se escribe el remito de cada una y «Guardar» los guarda todos juntos.
 
