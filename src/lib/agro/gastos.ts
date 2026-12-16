@@ -25,6 +25,8 @@ export interface EntradaGasto {
   /** FB-274: moneda del importe (ARS por defecto) y cotización del dólar divisa (si no viene, la del día del gasto) */
   moneda?: string;
   cotizacion?: string;
+  /** FB-437: fecha de pago (aaaa-mm-dd): hasta ese día el dólar se actualiza solo (la cotización cargada no se usa) */
+  cotizacionHasta?: string;
   esDemo?: boolean;
 }
 
@@ -78,10 +80,53 @@ export async function importeEnPesos(x: EntradaGasto) {
   const c = parsearNumero(x.cotizacion ?? "");
   if (c === "NaN" || (c && Number(c) < 0)) throw new Error("Cotización inválida");
   let cot = c && Number(c) > 0 ? new Decimal(c) : null;
-  if (!cot && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) cot = (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", new Date(`${x.fecha}T00:00:00Z`))?.valor ?? null;
+  // FB-437: con fecha de pago, el dólar es el último hasta hoy (o hasta la fecha de pago, si ya pasó): provisorio
+  const hasta = moneda === "USD" && /^\d{4}-\d{2}-\d{2}$/.test(x.cotizacionHasta ?? "") ? new Date(`${x.cotizacionHasta}T00:00:00Z`) : null;
+  if (hasta && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && hasta < new Date(`${x.fecha}T00:00:00Z`)) throw new Error("La fecha de pago no puede ser anterior a la del gasto");
+  if (hasta) cot = dolarHasta(await cargarTabla(["DOLAR_DIVISA"]), hasta);
+  else if (!cot && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) cot = (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", new Date(`${x.fecha}T00:00:00Z`))?.valor ?? null;
   if (moneda === "USD" && !cot) throw new Error("No hay dólar divisa cargado a la fecha del gasto: cargá la cotización");
   const ars = moneda === "USD" ? new Decimal(orig).mul(cot!).toDecimalPlaces(2) : new Decimal(orig);
-  return { importe: ars.toString(), moneda, importeOriginal: orig, cotizacion: cot?.toString() ?? null, importeUsd: moneda === "USD" ? orig : cot ? new Decimal(orig).div(cot).toDecimalPlaces(2).toString() : null };
+  return { importe: ars.toString(), moneda, importeOriginal: orig, cotizacion: cot?.toString() ?? null, importeUsd: moneda === "USD" ? orig : cot ? new Decimal(orig).div(cot).toDecimalPlaces(2).toString() : null, cotizacionHasta: hasta };
+}
+
+/** FB-437: dólar divisa venta del día de pago o, si todavía no llegó, el último hasta hoy. */
+function dolarHasta(tabla: Awaited<ReturnType<typeof cargarTabla>>, hasta: Date, hoy = new Date()) {
+  const h = new Date(`${hoy.toISOString().slice(0, 10)}T00:00:00Z`);
+  return tabla.al("DOLAR_DIVISA", hasta < h ? hasta : h)?.valor ?? null;
+}
+
+/**
+ * FB-437: actualiza el dólar de los gastos en dólares con fecha de pago: hasta ese día, con el último dólar divisa venta
+ * (el día de pago queda fijo; se sigue revisando una semana más por si la cotización de ese día llega tarde). Vuelve a
+ * pasar a pesos el importe y el reparto (las mismas proporciones). Devuelve cuántos cambió.
+ */
+export async function actualizarCotizacionGastos(hoy = new Date()) {
+  const desde = new Date(new Date(`${hoy.toISOString().slice(0, 10)}T00:00:00Z`).getTime() - 7 * 86400000);
+  const gs = await prisma.gastoAgricola.findMany({ where: { anulado: false, moneda: "USD", cotizacionHasta: { gte: desde } }, include: { distribucion: { orderBy: { id: "asc" } } } });
+  if (!gs.length) return 0;
+  const tabla = await cargarTabla(["DOLAR_DIVISA"]);
+  let n = 0;
+  for (const g of gs) {
+    const cot = dolarHasta(tabla, g.cotizacionHasta!, hoy);
+    if (!cot || !g.importeOriginal || (g.cotizacion && cot.eq(g.cotizacion.toString()))) continue;
+    const total = new Decimal(g.importeOriginal.toString()).mul(cot).toDecimalPlaces(2);
+    const antes = new Decimal(g.importe.toString());
+    // El reparto, en las mismas proporciones; el redondeo, al último
+    let resto = total;
+    const partes = g.distribucion.map((d, i) => {
+      const v = i === g.distribucion.length - 1 ? resto : (antes.gt(0) ? new Decimal(d.importe.toString()).mul(total).div(antes) : new Decimal(0)).toDecimalPlaces(2);
+      resto = resto.sub(v);
+      return { id: d.id, importe: v };
+    });
+    await prisma.$transaction(async (tx) => {
+      await tx.gastoAgricola.update({ where: { id: g.id }, data: { cotizacion: cot.toString(), importe: total.toString() } });
+      for (const p of partes) await tx.gastoDistribucion.update({ where: { id: p.id }, data: { importe: p.importe.toString() } });
+      await auditar({ usuarioId: null, operacion: "EDITAR", modulo: "gastos_agricolas", registroId: g.id, antes: { cotizacion: g.cotizacion, importe: g.importe }, despues: { cotizacion: cot.toString(), importe: total.toString(), motivo: "Dólar actualizado hasta la fecha de pago" } }, tx);
+    });
+    n++;
+  }
+  return n;
 }
 
 export async function calcularDistribucion(x: EntradaGasto) {
@@ -128,7 +173,7 @@ export async function crearGasto(x: EntradaGasto, usuarioId: number): Promise<{ 
       const g = await tx.gastoAgricola.create({
         data: {
           fecha: new Date(`${x.fecha}T00:00:00Z`), campaniaId: sel.campaniaId ?? (campanias.length === 1 ? campanias[0] : null), ciclo, cultivoIds: sel.cultivoIds.length ? sel.cultivoIds : undefined, categoriaId, descripcion: x.descripcion.trim().slice(0, 300),
-          proveedorId: ent(x.proveedorId), importe, moneda: mon.moneda, importeOriginal: mon.importeOriginal, cotizacion: mon.cotizacion, importeUsd: mon.importeUsd, clase: x.clase, metodo: x.metodo, campoId: ent(x.campoId), razonSocialId, usuarioId, esDemo: x.esDemo ?? false,
+          proveedorId: ent(x.proveedorId), importe, moneda: mon.moneda, importeOriginal: mon.importeOriginal, cotizacion: mon.cotizacion, importeUsd: mon.importeUsd, cotizacionHasta: mon.cotizacionHasta, clase: x.clase, metodo: x.metodo, campoId: ent(x.campoId), razonSocialId, usuarioId, esDemo: x.esDemo ?? false,
           distribucion: { create: reparto.map((r) => ({ siembraId: r.siembraId, porcentaje: r.porcentaje.toString(), importe: r.importe.toString() })) },
         },
       });

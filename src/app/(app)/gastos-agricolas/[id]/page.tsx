@@ -22,7 +22,7 @@ export default async function DetalleGasto({ params, searchParams }: { params: P
       {ok === "1" && <Aviso>Gasto registrado y distribuido.</Aviso>}
       {ok === "anulado" && <Aviso>Gasto anulado: ya no suma en los costos de las siembras.</Aviso>}
       <section className="tarjeta mb-5 grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-4">
-        <div><p className="text-xs text-gray-500">Importe</p><p className="text-lg font-semibold">{pesos(g.importe)}</p>{g.moneda === "USD" && <p className="text-xs text-gray-500">US$ {num(Number(g.importeOriginal))} × dólar divisa $ {num(Number(g.cotizacion))}</p>}</div>
+        <div><p className="text-xs text-gray-500">Importe</p><p className="text-lg font-semibold">{pesos(g.importe)}</p>{g.moneda === "USD" && <p className="text-xs text-gray-500">US$ {num(Number(g.importeOriginal))} × dólar divisa $ {num(Number(g.cotizacion))}</p>}{g.moneda === "USD" && g.cotizacionHasta && <p className="text-xs text-amber-700">{g.cotizacionHasta > new Date() ? `Dólar provisorio: se actualiza solo hasta el pago (${fecha(g.cotizacionHasta)})` : `Dólar del día de pago (${fecha(g.cotizacionHasta)})`}</p>}</div>
         <div><p className="text-xs text-gray-500">Clase</p><p>{g.clase}</p></div>
         <div><p className="text-xs text-gray-500">Método</p><p>{METODOS_PRORRATEO.find((m) => m.valor === g.metodo)?.etiqueta}{g.campo ? ` (solo ${g.campo.nombre})` : ""}</p></div>
         <div><p className="text-xs text-gray-500">Proveedor</p><p>{g.proveedor?.razonSocial ?? "—"}</p></div>

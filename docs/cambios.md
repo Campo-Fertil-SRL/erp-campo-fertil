@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.87.2 — Gastos agrícolas en dólares: el dólar hasta el día de pago (2026-12-16)
+- **Se paga el** (FB-437, en Nuevo gasto agrícola, en US$): si el gasto se paga más adelante (por ejemplo un seguro que vence el 31/12), se escribe la fecha de pago. La cotización queda **provisoria**: el último dólar divisa venta hasta hoy, y **se actualiza sola todos los días** (el importe en pesos y el reparto entre las siembras); el día de pago queda fija. En el detalle del gasto se ve si el dólar es provisorio o ya es el del día de pago.
+- El sistema ahora **trae el dólar y la pizarra solo** (revisa cada hora y los trae como mucho cada 6 horas), sin tener que abrir Cotizaciones.
+- Si la fecha del gasto no es válida (por ejemplo 31/11), el formulario lo avisa.
+
 ## v0.87.1 — Canje: el 10 % en litros (2026-12-16)
 - **10 % a cobrar en litros** (FB-436, en Canje de cereal → Por proveedor): debajo del importe, cuántos litros son aproximadamente, al último precio por litro cargado de ese proveedor (pasando el mouse se ve ese precio). También en la cuenta del proveedor.
 
