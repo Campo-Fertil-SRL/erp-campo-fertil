@@ -2957,6 +2957,8 @@ model AcopioCombustible {
   tipo          String             @default("TANQUE")
   litros        Decimal            @default(0) @db.Decimal(14, 2)
   costoPromedio Decimal            @default(0) @map("costo_promedio") @db.Decimal(14, 4)
+  /// FB-431: acopio de un proveedor (el combustible queda en el proveedor): sus movimientos llevan ese proveedor sin pedirlo
+  proveedorId   Int?               @map("proveedor_id")
   activo        Boolean            @default(true)
   creadoEn      DateTime           @default(now()) @map("creado_en")
   movimientos   MovimientoAcopio[]

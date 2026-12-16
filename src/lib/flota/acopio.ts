@@ -17,17 +17,36 @@ const num = (v?: string) => { const p = parsearNumero(v ?? ""); return p && p !=
 const id = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : null);
 const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T00:00:00Z`) : null);
 
-export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+/** FB-431: si el acopio es de un proveedor, los movimientos sin proveedor elegido llevan el suyo. */
+async function conProveedor<T extends { proveedorId?: string }>(acopioId: number, x: T): Promise<T> {
+  if (x.proveedorId?.trim()) return x;
+  const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId }, select: { proveedorId: true } });
+  return a?.proveedorId ? { ...x, proveedorId: String(a.proveedorId) } : x;
+}
+
+/** FB-431: el proveedor del acopio (vacío: no es de un proveedor). */
+export async function proveedorAcopio(acopioId: number, proveedorId: string, usuarioId: number): Promise<R> {
+  const pid = id(proveedorId);
+  if (pid && !(await prisma.proveedor.findUnique({ where: { id: pid } }))) return { ok: false, error: "Proveedor inválido" };
+  const antes = await prisma.acopioCombustible.findUnique({ where: { id: acopioId } });
+  if (!antes) return { ok: false, error: "Acopio inexistente" };
+  await prisma.acopioCombustible.update({ where: { id: acopioId }, data: { proveedorId: pid } });
+  await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-${acopioId}`, antes: { proveedorId: antes.proveedorId }, despues: { proveedorId: pid } });
+  return { ok: true };
+}
+
+export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo?: string; proveedorId?: string }, usuarioId: number): Promise<R<{ id: number }>> {
   const nombre = (x.nombre ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   if (!nombre) return { ok: false, error: "Escribí el nombre del acopio" };
   if (await prisma.acopioCombustible.findFirst({ where: { nombre: { equals: nombre, mode: "insensitive" } } })) return { ok: false, error: `Ya hay un acopio llamado «${nombre}»` };
-  const a = await prisma.acopioCombustible.create({ data: { nombre, ubicacion: (x.ubicacion ?? "").trim().slice(0, 120) || null, tipo: x.tipo === "CISTERNA" ? "CISTERNA" : "TANQUE" } });
+  const a = await prisma.acopioCombustible.create({ data: { nombre, ubicacion: (x.ubicacion ?? "").trim().slice(0, 120) || null, tipo: x.tipo === "CISTERNA" ? "CISTERNA" : "TANQUE", proveedorId: id(x.proveedorId) } });
   await auditar({ usuarioId, operacion: "CREAR", modulo: "combustible", registroId: `acopio-${a.id}`, despues: a });
   return { ok: true, id: a.id };
 }
 
 /** Ingreso de litros (compra o recarga del tanque): recalcula el costo promedio. */
 export async function ingresoAcopio(acopioId: number, x: { fecha?: string; litros?: string; precioLitro?: string; proveedorId?: string; comprobante?: string; observaciones?: string; porCanje?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+  x = await conProveedor(acopioId, x); // FB-431
   const fecha = fechaDe(x.fecha), litros = num(x.litros), precio = num(x.precioLitro);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0) || litros.gt(1000000)) return { ok: false, error: "Litros inválidos" };
@@ -63,6 +82,7 @@ export interface EntradaSalida {
 
 /** Salida del acopio informando el destino; queda como costo donde corresponde (al costo promedio del acopio). */
 export async function salidaAcopio(acopioId: number, x: EntradaSalida, usuarioId: number): Promise<R<{ aviso?: string }>> {
+  x = await conProveedor(acopioId, x); // FB-431
   const fecha = fechaDe(x.fecha), litros = num(x.litros);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };
   if (!litros || litros.lte(0)) return { ok: false, error: "Litros inválidos" };
@@ -380,6 +400,7 @@ export async function ultimosPreciosInsumos() {
 
 /** FB-402: otro insumo pedido al proveedor (urea, agua destilada…): queda como gasto del equipo (no mueve litros). */
 export async function insumoAcopio(acopioId: number, x: { fecha?: string; insumo?: string; cantidad?: string; precioUnitario?: string; equipoId?: string; comprobante?: string; factura?: string; proveedorId?: string; porCanje?: string; observaciones?: string }, usuarioId: number, reusarGastoId?: number | null): Promise<R> {
+  x = await conProveedor(acopioId, x); // FB-431
   const fecha = fechaDe(x.fecha), cant = num(x.cantidad), precio = num(x.precioUnitario), equipoId = id(x.equipoId);
   const insumo = (x.insumo ?? "").trim().toUpperCase().slice(0, 80);
   if (!fecha) return { ok: false, error: "Elegí la fecha" };

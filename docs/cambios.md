@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.86.3 — Acopio: proveedor del acopio y filtro de canje (2026-12-16)
+- **Proveedor del acopio** (FB-431): en cada acopio se elige su proveedor (por ejemplo LEVEAL). Desde ahí, las salidas, los insumos y los ingresos **ya no piden el proveedor**: va el del acopio (también a cuenta del canje), y la carga masiva del PDF lo trae elegido.
+- **Filtro «Canje»** en los movimientos del acopio: a cuenta del canje / **no afectados al canje**.
+
 ## v0.86.2 — Planta: servicios de los compradores (factura y dólar) (2026-12-16)
 - **Servicios de los compradores** (FB-430, en el menú de Planta): todos los servicios que cobran los compradores por cada CTG, con filtros (comprador, **pendientes de facturar** / con factura / todos, servicio, fechas, CTG) y lo pendiente en US$ y en $. Se **tildan** los que vienen en una factura y se les asigna el **N° de factura, su fecha y el dólar** (o se les quita la factura). Ese dólar pasa a pesos los servicios en los gastos del contrato y en el estado de resultados.
 

@@ -94,3 +94,24 @@ describe("FB-408: saldo por fecha", () => {
     expect(Number(t.litrosGasoil)).toBe(733);
   });
 });
+
+describe("FB-431: acopio de un proveedor", () => {
+  beforeEach(async () => { await limpiar(); });
+  it("los movimientos sin proveedor elegido llevan el del acopio (también a cuenta del canje)", async () => {
+    const actor = await adminId();
+    const { proveedorAcopio } = await import("@/lib/flota/acopio");
+    const prov = await prisma.proveedor.create({ data: { razonSocial: "LEVEAL" } });
+    const r = await crearAcopio({ nombre: "LEVEAL" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    expect(await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000", porCanje: "1" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/proveedor/) });
+    expect((await proveedorAcopio(r.id, String(prov.id), actor)).ok).toBe(true);
+    expect((await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000", porCanje: "1" }, actor)).ok).toBe(true);
+    expect((await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "10", destino: "OTRO", porCanje: "1" }, actor)).ok).toBe(true);
+    const tipo = await prisma.tipoEquipo.findUniqueOrThrow({ where: { nombre: "Camión tractor" } });
+    const disp = await prisma.estadoEquipo.findUniqueOrThrow({ where: { nombre: "Disponible" } });
+    const eq = await prisma.equipo.create({ data: { categoria: "CAMION", tipoId: tipo.id, interno: "T-9", patente: "AA111BB", estadoId: disp.id } });
+    expect((await insumoAcopio(r.id, { fecha: "2026-12-03", insumo: "UREA", cantidad: "1", precioUnitario: "45200", equipoId: String(eq.id) }, actor)).ok).toBe(true);
+    const ms = await prisma.movimientoAcopio.findMany({ where: { acopioId: r.id }, orderBy: { id: "asc" } });
+    expect(ms.map((m) => [m.tipo, m.proveedorId])).toEqual([["INGRESO", prov.id], ["SALIDA", prov.id], ["INSUMO", prov.id]]);
+  });
+});

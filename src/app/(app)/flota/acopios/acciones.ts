@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { confirmarImportacionCargas, facturasPorPosicion, prepararImportacionCargas, type FilaCarga, type ItemPdf } from "@/lib/flota/importarCargas";
-import { ajusteAcopio, anularMovimientoAcopio, asignarFactura, borrarAcopio, borrarMovimientosAcopio, completarRemito, insumoAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { ajusteAcopio, anularMovimientoAcopio, asignarFactura, borrarAcopio, borrarMovimientosAcopio, completarRemito, insumoAcopio, cambiarTipoAcopio, corregirMovimientoAcopio, crearAcopio, ingresoAcopio, proveedorAcopio, salidaAcopio } from "@/lib/flota/acopio";
+import { redirect } from "next/navigation";
 
 export type EstadoAcopio = { ok?: boolean; mensaje?: string; error?: string; valores?: Record<string, string> } | undefined;
 const valoresDe = (f: FormData) => Object.fromEntries([...f.entries()].filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()])) as Record<string, string>;
@@ -64,6 +65,15 @@ export async function cambiarTipoAcopioAccion(id: number) {
   const r = await cambiarTipoAcopio(id, u.id);
   if (!r.ok) throw new Error(r.error);
   revalidatePath("/flota/acopios");
+}
+
+/** FB-431: el proveedor del acopio (sus movimientos lo llevan sin pedirlo). */
+export async function proveedorAcopioAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("combustible.crear");
+  const r = await proveedorAcopio(id, String(f.get("proveedorId") ?? ""), u.id);
+  revalidatePath(`/flota/acopios/${id}`);
+  if (!r.ok) throw new Error(r.error);
+  redirect(`/flota/acopios/${id}`);
 }
 
 // FB-379: carga masiva de las cargas del resumen del proveedor (PDF)
