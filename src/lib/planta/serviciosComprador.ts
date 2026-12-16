@@ -122,6 +122,27 @@ export async function completarServiciosComprador(compradorId: number | null, us
   return { hechos, revisados: egs.length };
 }
 
+/**
+ * FB-441: a los egresos que ya tienen servicios, les agrega el servicio elegido de la lista de precios de su comprador
+ * (por ejemplo, uno nuevo de la lista) si no lo tienen. Los que ya están (con su importe, cambios a mano y factura) no se tocan.
+ */
+export async function agregarServiciosFaltantes(compradorId: number | null, usuarioId: number, concepto?: string | null) {
+  const egs = await prisma.egresoPlanta.findMany({ where: { ...(compradorId ? { compradorId } : { compradorId: { not: null } }), anulado: false, servicios: { some: {} } }, select: { id: true, servicios: { select: { concepto: true } } } });
+  let egresos = 0, servicios = 0;
+  for (const e of egs) {
+    const tiene = new Set(e.servicios.map((x) => x.concepto));
+    // Solo el servicio elegido (por ejemplo, el que se agregó a la lista); sin elegir, todos los que falten
+    const faltan = (await serviciosPropuestos(e.id)).filter((x) => !tiene.has(x.concepto) && (!concepto || x.concepto === concepto));
+    if (!faltan.length) continue;
+    await prisma.$transaction(async (tx) => {
+      await tx.servicioEgreso.createMany({ data: faltan.map((x) => ({ egresoId: e.id, concepto: x.concepto, calculo: x.calculo, precio: String(x.precio), moneda: x.moneda, cantidad: String(x.cantidad), puntos: x.puntos === null ? null : String(x.puntos), importe: String(x.importe) })) });
+      await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: e.id, despues: { serviciosAgregados: faltan } }, tx);
+    });
+    egresos++; servicios += faltan.length;
+  }
+  return { egresos, servicios, revisados: egs.length };
+}
+
 /** FB-434: egresos sin servicios del comprador cargados, con el motivo (y si se pueden calcular con su lista). */
 export async function egresosSinServicios(compradorId?: number | null) {
   const egs = await prisma.egresoPlanta.findMany({

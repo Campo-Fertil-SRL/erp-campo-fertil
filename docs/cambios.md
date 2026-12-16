@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.87.5 — Servicios de los compradores: agregar un servicio nuevo a los egresos (2026-12-16)
+- **¿Agregaste un servicio a la lista de precios?** (FB-441, en Planta → Servicios de los compradores): se elige el servicio (por ejemplo Paritaria) y «Agregarlo a los egresos» lo suma a cada egreso que no lo tiene, calculado con sus kg y humedad. Los demás servicios de cada egreso, y sus facturas, no se tocan. Con un comprador filtrado, solo a los egresos de ese comprador.
+
 ## v0.87.4 — Liquidación del contrato como el papel del comprador (2026-12-16)
 - **Factor en %** y **flete en pesos por t** (FB-439): el factor se escribe como en el papel (90 = se paga el 90 % del precio) y el flete en $ por tonelada. Con precio en dólares ya no da negativo: (precio − factor) × dólar − flete.
 - **Toneladas liquidadas** (FB-440): se completan solas con lo que se aplica de las CTG tildadas (se pueden cambiar; «usar las CTG» vuelve a la suma).
