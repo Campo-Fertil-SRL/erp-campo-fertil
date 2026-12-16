@@ -135,6 +135,19 @@ export async function asignarFacturaAccion(acopioId: number, ids: number[], fact
   return `${factura.trim() ? `Factura ${factura.trim().toUpperCase()} asignada a` : "Factura quitada de"} ${r.asignadas} carga(s).${r.errores.length ? ` No se pudo: ${r.errores.join(" · ")}` : ""}`;
 }
 
+/** FB-432: los remitos de varias cargas a la vez (cada una con el suyo). */
+export async function completarRemitosAccion(acopioId: number, items: { id: number; remito: string }[]) {
+  const u = await requerirPermiso("combustible.crear");
+  let hechos = 0;
+  const errores: string[] = [];
+  for (const it of items.filter((x) => Number.isInteger(x.id))) {
+    const r = await completarRemito(it.id, it.remito, u.id);
+    if (r.ok && r.acopioId === acopioId) hechos++; else if (!r.ok) errores.push(r.error);
+  }
+  revalidatePath(`/flota/acopios/${acopioId}`);
+  return `Remito guardado en ${hechos} carga(s).${errores.length ? ` No se pudo: ${errores.join(" · ")}` : ""}`;
+}
+
 /** FB-403: completar el remito de una carga. */
 export async function completarRemitoAccion(acopioId: number, id: number, remito: string) {
   const u = await requerirPermiso("combustible.crear");

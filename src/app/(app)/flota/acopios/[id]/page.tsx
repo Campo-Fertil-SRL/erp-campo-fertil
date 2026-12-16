@@ -9,11 +9,12 @@ import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
 import { saldoEnPesos, saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
+import { CargasSinRemito } from "../CargasSinRemito";
 import { saldosCanje } from "@/lib/flota/canjes";
 import { BotonAnularMovAcopio } from "../BotonAnular";
 import { ImportarCargas } from "../ImportarCargas";
 import { BorrarSeleccionados } from "@/components/BorrarSeleccionados";
-import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion, proveedorAcopioAccion } from "../acciones";
+import { asignarFacturaAccion, borrarMovimientosAcopioAccion, completarRemitoAccion, completarRemitosAccion, proveedorAcopioAccion } from "../acciones";
 
 export const metadata = { title: "Acopio de combustible" };
 const TIPOS: Record<string, [string, string]> = { INGRESO: ["Ingreso", "green"], SALIDA: ["Salida", "blue"], AJUSTE: ["Ajuste", "orange"], INSUMO: ["Insumo", "purple"] };
@@ -82,6 +83,11 @@ export default async function Acopio({ params, searchParams }: { params: Promise
   ]);
   const eqSF = await prisma.equipo.findMany({ where: { id: { in: sinFactura.map((m) => m.equipoId).filter((x): x is number => !!x) } }, select: { id: true, interno: true, patente: true } });
   const puedeBorrar = puedeAnular && u.rolCodigo === "ADMINISTRADOR"; // FB-387
+  // FB-404/432: las cargas (salidas e insumos) para las ventanas de facturas y de remitos
+  const cargasAcopio = sinFactura.map((m) => {
+              const e = eqSF.find((x) => x.id === m.equipoId);
+              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
+            });
   const puedeCorregir = tienePermiso(u, "combustible.crear") && puedeAnular;
   // FB-340: corregir un movimiento (ingreso o salida no anulados; no el ingreso que viene de otro acopio)
   const visibles = sp.anulados ? movs : movs.filter((m) => !m.anulado);
@@ -121,10 +127,8 @@ export default async function Acopio({ params, searchParams }: { params: Promise
         {(() => { const n = movs.filter((m) => m.anulado).length; return (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-titulo text-base font-semibold uppercase tracking-wide text-marca-800">Movimientos</h2>
-            <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={sinFactura.map((m) => {
-              const e = eqSF.find((x) => x.id === m.equipoId);
-              return { id: m.id, fecha: fecha(m.fecha), iso: m.fecha.toISOString().slice(0, 10), factura: m.factura, remito: (m.comprobante ?? "").replace(/^R /, ""), producto: m.producto ?? "", detalle: [m.destino === "EQUIPO" && e ? e.patente ?? e.interno : m.destino === "CISTERNA" ? `Cisterna ${m.cisternaId ? nombreAcopio.get(m.cisternaId) ?? "" : ""}` : m.destinoTexto ?? "", m.porCanje ? "Canje" : ""].filter(Boolean).join(" · "), litros: Math.abs(Number(m.litros)), importe: Math.abs(Number(m.importe)) };
-            })} />}
+            <span className="flex flex-wrap gap-2">{tienePermiso(u, "combustible.crear") && <CargasSinRemito cargas={cargasAcopio} guardar={completarRemitosAccion.bind(null, a.id)} />}
+            {tienePermiso(u, "combustible.crear") && <CargasSinFactura asignar={asignarFacturaAccion.bind(null, a.id)} remito={completarRemitoAccion.bind(null, a.id)} cargas={cargasAcopio} />}
             {n > 0 && <Link href={qs({ anulados: sp.anulados ? undefined : "1" })} className="btn-secundario !py-1 text-sm">{sp.anulados ? "Ocultar anulados" : `Ver anulados (${n})`}</Link>}</span>
           </div>
         ); })()}

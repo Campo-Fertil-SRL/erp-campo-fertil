@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.86.4 — Acopio: remitos desde una ventana (2026-12-16)
+- **Remitos · N sin remito** (FB-432): junto a «Facturas», una ventana con las cargas sin N° de remito (o todas, para corregir), con filtros por fecha y búsqueda; se escribe el remito de cada una y «Guardar» los guarda todos juntos.
+
 ## v0.86.3 — Acopio: proveedor del acopio y filtro de canje (2026-12-16)
 - **Proveedor del acopio** (FB-431): en cada acopio se elige su proveedor (por ejemplo LEVEAL). Desde ahí, las salidas, los insumos y los ingresos **ya no piden el proveedor**: va el del acopio (también a cuenta del canje), y la carga masiva del PDF lo trae elegido.
 - **Filtro «Canje»** en los movimientos del acopio: a cuenta del canje / **no afectados al canje**.
