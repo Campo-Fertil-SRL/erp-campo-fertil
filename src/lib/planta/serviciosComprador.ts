@@ -107,8 +107,8 @@ export async function guardarPrecioComprador(x: { id?: number; compradorId: stri
 }
 
 /** Calcula y guarda los servicios de los egresos de un comprador que todavía no tienen ninguno (no toca los cargados). */
-export async function completarServiciosComprador(compradorId: number, usuarioId: number) {
-  const egs = await prisma.egresoPlanta.findMany({ where: { compradorId, anulado: false, servicios: { none: {} } }, select: { id: true } });
+export async function completarServiciosComprador(compradorId: number | null, usuarioId: number) {
+  const egs = await prisma.egresoPlanta.findMany({ where: { ...(compradorId ? { compradorId } : { compradorId: { not: null } }), anulado: false, servicios: { none: {} } }, select: { id: true } });
   let hechos = 0;
   for (const e of egs) {
     const s = await serviciosPropuestos(e.id);
@@ -120,4 +120,21 @@ export async function completarServiciosComprador(compradorId: number, usuarioId
     hechos++;
   }
   return { hechos, revisados: egs.length };
+}
+
+/** FB-434: egresos sin servicios del comprador cargados, con el motivo (y si se pueden calcular con su lista). */
+export async function egresosSinServicios(compradorId?: number | null) {
+  const egs = await prisma.egresoPlanta.findMany({
+    where: { anulado: false, servicios: { none: {} }, ...(compradorId ? { compradorId } : {}) },
+    select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, compradorId: true, productoId: true, kgNetos: true, kgDescargados: true, kgAplicados: true, humedadDescarga: true,
+      comprador: { select: { razonSocial: true } }, titular: { select: { razonSocial: true } }, producto: { select: { nombre: true, humedadBase: true } } },
+    orderBy: [{ fecha: "asc" }, { numero: "asc" }], take: 2000,
+  });
+  const precios = await preciosComprador();
+  return egs.map((e) => {
+    const lista = precios.filter((p) => p.compradorId === e.compradorId);
+    const calc = e.compradorId && lista.length ? calcularServicios(lista, { productoId: e.productoId, kgNetos: e.kgNetos, kgDescargados: e.kgDescargados, kgAplicados: e.kgAplicados, humedadDescarga: e.humedadDescarga === null ? null : Number(e.humedadDescarga) }, e.producto.humedadBase === null ? null : Number(e.producto.humedadBase)) : [];
+    const motivo = !e.compradorId ? "No tiene comprador («Se le entrega a»)" : !lista.length ? `${e.comprador?.razonSocial ?? "El comprador"} no tiene lista de precios` : !calc.length ? "Con su lista no da ningún servicio (faltan los kg de descarga o la humedad)" : e.kgDescargados === null ? "Se puede calcular (todavía sin kg de descarga: con los netos)" : "Se puede calcular";
+    return { ...e, motivo, calculable: calc.length > 0 };
+  });
 }

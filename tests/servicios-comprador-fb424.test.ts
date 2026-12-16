@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
 import { agregarFijacion, gastosComprador, guardarContratoCereal, guardarLiquidacion, serviciosPorContrato } from "@/lib/planta/contratos";
 import { calcularServicios, type PrecioComprador } from "@/lib/planta/serviciosCalculo";
-import { asignarFacturaServicios, completarServiciosComprador, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
+import { asignarFacturaServicios, completarServiciosComprador, egresosSinServicios, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -112,5 +112,17 @@ describe("FB-424: servicios del comprador por CTG", () => {
     // Quitar la factura
     expect(await asignarFacturaServicios(secadas.length ? (await prisma.servicioEgreso.findMany({ where: { egresoId: e, factura: { not: null } } })).map((x) => x.id) : [], { factura: "" }, actor)).toMatchObject({ ok: true, cantidad: 2 });
     expect(await listarServiciosComprador({ compradorId: c.cargill })).toHaveLength(6);
+  });
+
+  it("FB-434: egresos sin servicios, con el motivo; se calculan los que se pueden", async () => {
+    const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" }); // Cargill todavía sin lista
+    const e2 = await egreso({ compradorId: "" });
+    let sin = await egresosSinServicios();
+    expect(sin.map((x) => [x.id, x.calculable, x.motivo])).toEqual([[e1, false, "Cargill no tiene lista de precios"], [e2, false, "No tiene comprador («Se le entrega a»)"]]);
+    for (const p of LISTA) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
+    sin = await egresosSinServicios();
+    expect(sin.find((x) => x.id === e1)?.calculable).toBe(true);
+    expect(await completarServiciosComprador(null, actor)).toEqual({ hechos: 1, revisados: 1 });
+    expect((await egresosSinServicios()).map((x) => x.id)).toEqual([e2]);
   });
 });

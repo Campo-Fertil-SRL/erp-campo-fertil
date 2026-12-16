@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.86.6 — Servicios de los compradores: egresos sin servicios (2026-12-16)
+- **Egresos sin servicios cargados** (FB-434, en Planta → Servicios de los compradores): cada egreso que todavía no tiene los servicios del comprador, con el motivo (no tiene comprador, el comprador no tiene lista de precios, faltan los kg o la humedad de descarga, o «se puede calcular») y un botón para calcularlos con la lista de cada comprador.
+
 ## v0.86.5 — Estado de resultados: servicios del comprador de las CTG sin contrato (2026-12-16)
 - **Servicios del comprador** (FB-433): los de las CTG propias que todavía no se aplicaron a un contrato (o la parte sin aplicar) ahora también entran en «Servicios del comprador», repartidos entre las siembras de ese cereal de la campaña por t cosechadas (como el flete del egreso). Lo aplicado a un contrato sigue entrando por el contrato.
 

@@ -4,9 +4,10 @@ import { fecha } from "@/lib/formato";
 import { Aviso, Encabezado, Kpi, Vacio } from "@/components/ui";
 import { numeroEgreso } from "@/lib/planta/egresos";
 import { CONCEPTOS_GASTO_COMPRADOR, nombreConceptoGasto } from "@/lib/planta/serviciosCalculo";
-import { listarServiciosComprador } from "@/lib/planta/serviciosComprador";
+import { egresosSinServicios, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
+import Link from "next/link";
 import { TablaServicios } from "./TablaServicios";
-import { facturaServiciosAccion } from "./acciones";
+import { calcularFaltantesAccion, facturaServiciosAccion } from "./acciones";
 
 export const metadata = { title: "Servicios de los compradores" };
 type SP = { comprador?: string; desde?: string; hasta?: string; estado?: string; servicio?: string; q?: string; ok?: string; error?: string };
@@ -17,12 +18,14 @@ export default async function ServiciosComprador({ searchParams }: { searchParam
   const sp = await searchParams;
   const estado = sp.estado === "con" || sp.estado === "todos" ? sp.estado : "sin";
   const compradorId = Number(sp.comprador) || null;
-  const [ss, compradores, pend, dolar] = await Promise.all([
+  const [ss, compradores, pend, dolar, sinSrv] = await Promise.all([
     listarServiciosComprador({ compradorId, desde: sp.desde, hasta: sp.hasta, estado, concepto: sp.servicio, q: sp.q }),
     prisma.cliente.findMany({ where: { egresosComprados: { some: { servicios: { some: {} } } } }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.servicioEgreso.groupBy({ by: ["moneda"], where: { factura: null, egreso: { anulado: false, ...(compradorId ? { compradorId } : {}) } }, _sum: { importe: true }, _count: true }),
     prisma.cotizacion.findFirst({ where: { tipo: "DOLAR_DIVISA" }, orderBy: { fecha: "desc" }, select: { valor: true } }),
+    egresosSinServicios(compradorId), // FB-434
   ]);
+  const calculables = sinSrv.filter((e) => e.calculable).length;
   const volver = `?${new URLSearchParams(Object.entries({ comprador: sp.comprador, desde: sp.desde, hasta: sp.hasta, estado: sp.estado, servicio: sp.servicio, q: sp.q }).filter(([, v]) => v) as [string, string][]).toString()}`;
   const p = (m: string) => pend.find((x) => x.moneda === m);
   const fmt = (v: number) => v.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -36,6 +39,30 @@ export default async function ServiciosComprador({ searchParams }: { searchParam
         <Kpi titulo="Pendiente de facturar ($)" valor={`$ ${fmt(Number(p("ARS")?._sum.importe ?? 0))}`} detalle={`${p("ARS")?._count ?? 0} servicio(s)`} />
         <Kpi titulo="Pendiente en pesos, aprox." valor={!dolar && Number(p("USD")?._sum.importe ?? 0) > 0 ? "—" : `$ ${fmt(Number(p("USD")?._sum.importe ?? 0) * Number(dolar?.valor ?? 0) + Number(p("ARS")?._sum.importe ?? 0))}`} detalle={dolar ? `con el dólar divisa $ ${fmt(Number(dolar.valor))}` : "sin dólar cargado: falta para pasar lo de US$"} />
       </div>
+      {/* FB-434: los egresos que todavía no tienen servicios cargados, con el motivo */}
+      {sinSrv.length > 0 && (
+        <details className="tarjeta mb-4 p-3 text-sm" open={!!calculables}>
+          <summary className="cursor-pointer font-medium">Egresos sin servicios cargados: {sinSrv.length}{calculables ? ` (${calculables} se pueden calcular)` : ""}</summary>
+          {tienePermiso(u, "planta.editar") && calculables > 0 && (
+            <form action={calcularFaltantesAccion} className="mt-2"><input type="hidden" name="comprador" value={compradorId ?? ""} /><button className="btn-primario">Calcular los servicios de los {calculables} egreso(s) que se pueden</button><span className="ml-2 text-xs text-gray-500">Con la lista de precios de cada comprador; no toca los que ya tienen servicios.</span></form>
+          )}
+          <div className="mt-2 max-h-96 overflow-auto">
+            <table className="tabla text-sm">
+              <thead><tr><th>Fecha</th><th>Egreso · CTG</th><th>De quién</th><th>Comprador</th><th>Cereal</th><th className="text-right">Kg descarga</th><th className="text-right">Humedad</th><th>Motivo</th></tr></thead>
+              <tbody>{sinSrv.map((e) => (
+                <tr key={e.id}>
+                  <td className="whitespace-nowrap">{fecha(e.fecha)}</td>
+                  <td className="text-xs"><Link className="text-marca-700 hover:underline" href={`/planta/egresos/${e.id}`}>{numeroEgreso(e.numero)}</Link><span className="block text-gray-500">{e.ctg ?? e.cartaPorte ?? "—"}</span></td>
+                  <td className="text-xs">{e.titular.razonSocial}</td><td className="text-xs">{e.comprador?.razonSocial ?? "—"}</td><td className="text-xs">{e.producto.nombre}</td>
+                  <td className="text-right">{e.kgDescargados === null ? "—" : e.kgDescargados.toLocaleString("es-AR")}</td>
+                  <td className="text-right">{e.humedadDescarga === null ? "—" : `${Number(e.humedadDescarga).toLocaleString("es-AR")} %`}</td>
+                  <td className={`text-xs ${e.calculable ? "text-green-800" : "text-amber-700"}`}>{e.motivo}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </details>
+      )}
       <form className="tarjeta mb-3 flex flex-wrap items-end gap-2 p-3 text-sm">
         <label className="block"><span className="etiqueta">Comprador</span><select name="comprador" defaultValue={sp.comprador ?? ""} className="input w-auto"><option value="">Todos</option>{compradores.map((c) => <option key={c.id} value={c.id}>{c.razonSocial}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Mostrar</span><select name="estado" defaultValue={estado} className="input w-auto"><option value="sin">Pendientes de facturar</option><option value="con">Con factura</option><option value="todos">Todos</option></select></label>
