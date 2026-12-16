@@ -7,7 +7,7 @@ import { CONCEPTOS_GASTO_COMPRADOR, nombreConceptoGasto } from "@/lib/planta/ser
 import { egresosSinServicios, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
 import Link from "next/link";
 import { TablaServicios } from "./TablaServicios";
-import { calcularFaltantesAccion, facturaServiciosAccion } from "./acciones";
+import { agregarFaltantesAccion, calcularFaltantesAccion, facturaServiciosAccion } from "./acciones";
 
 export const metadata = { title: "Servicios de los compradores" };
 type SP = { comprador?: string; desde?: string; hasta?: string; estado?: string; servicio?: string; q?: string; ok?: string; error?: string };
@@ -39,6 +39,16 @@ export default async function ServiciosComprador({ searchParams }: { searchParam
         <Kpi titulo="Pendiente de facturar ($)" valor={`$ ${fmt(Number(p("ARS")?._sum.importe ?? 0))}`} detalle={`${p("ARS")?._count ?? 0} servicio(s)`} />
         <Kpi titulo="Pendiente en pesos, aprox." valor={!dolar && Number(p("USD")?._sum.importe ?? 0) > 0 ? "—" : `$ ${fmt(Number(p("USD")?._sum.importe ?? 0) * Number(dolar?.valor ?? 0) + Number(p("ARS")?._sum.importe ?? 0))}`} detalle={dolar ? `con el dólar divisa $ ${fmt(Number(dolar.valor))}` : "sin dólar cargado: falta para pasar lo de US$"} />
       </div>
+      {/* FB-441: un servicio nuevo en la lista de precios: agregarlo a los egresos que ya tienen servicios */}
+      {tienePermiso(u, "planta.editar") && (
+        <form action={agregarFaltantesAccion} className="tarjeta mb-4 flex flex-wrap items-center gap-2 p-3 text-sm">
+          <input type="hidden" name="comprador" value={compradorId ?? ""} />
+          <span className="font-medium">¿Agregaste un servicio a la lista de precios?</span>
+          <select name="concepto" required className="input w-auto !py-1" defaultValue=""><option value="">Elegí el servicio…</option>{CONCEPTOS_GASTO_COMPRADOR.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+          <button className="btn-secundario">Agregarlo a los egresos</button>
+          <span className="text-xs text-gray-500">Se agrega solo ese servicio a cada egreso{compradorId ? " de este comprador" : ""} que no lo tiene, calculado con sus kg y humedad. Los demás servicios de cada egreso (y sus facturas) no se tocan.</span>
+        </form>
+      )}
       {/* FB-434: los egresos que todavía no tienen servicios cargados, con el motivo */}
       {sinSrv.length > 0 && (
         <details className="tarjeta mb-4 p-3 text-sm" open={!!calculables}>

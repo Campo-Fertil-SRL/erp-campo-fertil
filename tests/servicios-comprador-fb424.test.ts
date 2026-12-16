@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
 import { agregarFijacion, anularLiquidacion, gastosComprador, guardarContratoCereal, guardarLiquidacion, serviciosPorContrato } from "@/lib/planta/contratos";
 import { calcularServicios, type PrecioComprador } from "@/lib/planta/serviciosCalculo";
-import { asignarFacturaServicios, completarServiciosComprador, egresosSinServicios, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
+import { agregarServiciosFaltantes, asignarFacturaServicios, completarServiciosComprador, egresosSinServicios, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -109,6 +109,20 @@ describe("FB-424: servicios del comprador por CTG", () => {
     // Anulada la liquidación, vuelve a quedar pendiente
     expect((await anularLiquidacion(l.id, "prueba", actor)).ok).toBe(true);
     expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBeNull();
+  });
+
+  it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
+    for (const p of LISTA.filter((x) => x.concepto !== "PARITARIA")) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
+    const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
+    // Uno con factura y otro que se sacó a mano: no se tocan
+    await prisma.servicioEgreso.updateMany({ where: { egresoId: e1, concepto: "SECADA" }, data: { factura: "555000022850" } });
+    await prisma.servicioEgreso.deleteMany({ where: { egresoId: e1, concepto: "LABORATORIO" } });
+    await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: "PARITARIA", calculo: "TN_MERMA", precio: "4", moneda: "USD" }, actor);
+    expect(await agregarServiciosFaltantes(null, actor, "PARITARIA")).toEqual({ egresos: 1, servicios: 1, revisados: 1 });
+    const sv = await prisma.servicioEgreso.findMany({ where: { egresoId: e1 }, orderBy: { id: "asc" } });
+    expect(sv.map((x) => [x.concepto, t(x.importe), x.factura])).toEqual([["COMISION_PLANTA", 338.3, null], ["FLETE", 1420860, null], ["HUMEDAD_EXCEDENTE", 428.4, null], ["SECADA", 142.8, "555000022850"], ["PARITARIA", 135.32, null]]);
+    // Otra vez: ya lo tiene
+    expect(await agregarServiciosFaltantes(null, actor, "PARITARIA")).toEqual({ egresos: 0, servicios: 0, revisados: 1 });
   });
 
   it("FB-428: sin kg aplicados, se calculan con la tabla de merma del cereal (como en el ingreso)", async () => {
