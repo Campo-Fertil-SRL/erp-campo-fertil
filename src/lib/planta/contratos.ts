@@ -613,7 +613,12 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   const nro = (k: string) => { const t = (x[k] ?? "").trim().replace(/\s/g, ""); if (!t) return null; const v = Number(parsearNumero(t) ?? "NaN"); return Number.isFinite(v) && v >= 0 ? new Decimal(v) : undefined; };
   const tn = nro("toneladas"), precio = nro("precioTn"), cotCargada = nro("cotizacion");
   // FB-424: como el papel del comprador: factor y flete por t (se restan al precio), IVA y deducciones (sellado, etc.)
-  const factorTn = nro("factorTn"), fleteTn = nro("fleteTn"), ivaPct = nro("ivaPct"), deducciones = nro("deducciones");
+  // FB-439: el factor es un % del precio (90 = se paga el 90 %: descuenta el 10 %) y el flete, pesos por t (como en el
+  // papel). Se guarda el descuento por factor por t en la moneda del precio (factorTn) y el flete en pesos (fleteTn).
+  // Sin «factorPct» vale el «factorTn» de antes (importe por t en la moneda del precio).
+  const factorPct = nro("factorPct"), fleteTn = nro("fleteTn"), ivaPct = nro("ivaPct"), deducciones = nro("deducciones");
+  let factorTn = nro("factorTn");
+  if (factorPct === undefined || (factorPct && factorPct.gt(100))) return { ok: false, error: "Revisá el factor (%): 90 = se paga el 90 % del precio" };
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
   if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
   if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
@@ -622,33 +627,56 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   if (cotCargada === undefined) return { ok: false, error: "Revisá la cotización" };
   if ((tn && !precio) || (!tn && precio)) return { ok: false, error: "Cargá las toneladas liquidadas y el precio por tonelada" };
   let venta: Record<string, string | null> | null = null;
+  const srvDesc: { servicioId: number; concepto: string; ctg: string | null; importe: string; moneda: string; ars: string }[] = [];
   if (tn && precio && tn.gt(0)) {
     const moneda = x.monedaPrecio === "ARS" ? "ARS" : "USD";
     // FB-425: sin cotización cargada, el dólar divisa comprador del día de la liquidación (o el último anterior; si no hay, el vendedor)
-    const fl = new Date(`${x.fecha}T00:00:00Z`), tabla = await cargarTabla(["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"]);
+    // FB-440: el dólar del día anterior a la liquidación (o el último antes)
+    const fl = new Date(new Date(`${x.fecha}T00:00:00Z`).getTime() - 86400000), tabla = await cargarTabla(["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"]);
     const cot = cotCargada && cotCargada.gt(0) ? cotCargada : (tabla.al("DOLAR_DIVISA_COMPRA", fl) ?? tabla.al("DOLAR_DIVISA", fl))?.valor ?? null;
     if (moneda === "USD" && !cot) return { ok: false, error: "No hay dólar divisa cargado a la fecha de la liquidación: cargá la cotización" };
-    const precioOp = precio.sub(factorTn ?? 0).sub(fleteTn ?? 0);
-    if (precioOp.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
+    if (factorPct && factorPct.gt(0)) factorTn = r2(precio.mul(new Decimal(100).sub(factorPct)).div(100));
     // FB-426: el ingreso de la cosecha es el precio lleno (t × precio); el factor va como «Descuentos por factor» y el flete
     // ya está en los servicios de las CTG (Flete largo): se carga solo para llegar al neto, sin otro gasto. El IVA y el
     // neto a pagar salen, como en el papel, del precio de la operación (precio − factor − flete).
     const aArs = (v: Decimal) => (moneda === "USD" ? v.mul(cot!) : v);
-    const bruto = tn.mul(precio), brutoArs = r2(aArs(bruto)), baseArs = r2(aArs(tn.mul(precioOp)));
+    // Precio de la operación en pesos por t: (precio − factor) pasado a pesos − flete (en pesos)
+    const precioOpArs = aArs(precio.sub(factorTn ?? 0)).sub(fleteTn ?? 0);
+    if (precioOpArs.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
+    const bruto = tn.mul(precio), brutoArs = r2(aArs(bruto)), baseArs = r2(tn.mul(precioOpArs));
     const iva = ivaPct ? r2(baseArs.mul(ivaPct).div(100)) : null;
+    // FB-440: servicios de las CTG elegidas que el comprador descuenta en la liquidación («srvliq__<id>»): la parte de
+    // la CTG que va a este contrato; los de US$, al dólar de la liquidación
+    const srvIds = Object.entries(x).filter(([k, v]) => k.startsWith("srvliq__") && v).map(([k]) => Number(k.slice(8))).filter((n) => Number.isInteger(n) && n > 0);
+    if (srvIds.length) {
+      const ss = await prisma.servicioEgreso.findMany({ where: { id: { in: srvIds } }, include: { egreso: { select: { id: true, ctg: true, kgNetos: true, kgDescargados: true, kgAplicados: true } } } });
+      for (const sv of ss) {
+        const q = ctgs.find((z) => z.egresoId === sv.egresoId);
+        if (!q) return { ok: false, error: "Un servicio descontado no es de las CTG elegidas" };
+        if (sv.factura) return { ok: false, error: `El servicio ${nombreConceptoGasto(sv.concepto)} de la CTG ${sv.egreso.ctg ?? ""} ya tiene factura (${sv.factura})` };
+        if (sv.moneda === "USD" && !cot) return { ok: false, error: "Cargá el dólar para pasar a pesos los servicios en US$" };
+        const t = tnEgreso(sv.egreso), parte = t.gt(0) ? Decimal.min(1, q.tn.div(t)) : new Decimal(1);
+        const importe = r2(d(sv.importe).mul(parte)), ars = sv.moneda === "USD" ? r2(importe.mul(cot!)) : importe;
+        srvDesc.push({ servicioId: sv.id, concepto: sv.concepto, ctg: sv.egreso.ctg, importe: importe.toString(), moneda: sv.moneda, ars: ars.toString() });
+      }
+    }
+    const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0));
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
-      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0)).toString(),
+      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
+      serviciosDescontados: srvDesc.length ? srvArs.toString() : null,
     };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
   await prisma.$transaction(async (tx) => {
     const l = await tx.liquidacionContrato.create({
-      data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), gastos: { create: gastos } },
+      data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), detalleServicios: srvDesc.length ? srvDesc : undefined, gastos: { create: gastos } },
       include: { gastos: true },
     });
+    // FB-440: los servicios descontados quedan «facturados» por la liquidación (no se facturan aparte)
+    if (srvDesc.length) await tx.servicioEgreso.updateMany({ where: { id: { in: srvDesc.map((z) => z.servicioId) }, factura: null }, data: { factura: facturaDeLiquidacion(l), cotizacion: venta?.cotizacion ?? null, fechaFactura: l.fecha } });
     // FB-397: las CTG elegidas quedan aplicadas a este contrato por esta liquidación
     // FB-405: las aplicaciones viejas sin liquidar de esas CTG se reemplazan por esta liquidación
     if (ctgs.length) await tx.aplicacionContrato.deleteMany({ where: { egresoId: { in: ctgs.map((q) => q.egresoId) }, liquidacionId: null } });
@@ -658,6 +686,9 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   return { ok: true };
 }
 
+/** FB-440: el «N° de factura» de los servicios que se descuentan en una liquidación. */
+export const facturaDeLiquidacion = (l: { id: number; numero: string | null }) => `Liquidación ${l.numero || `#${l.id}`}`.slice(0, 60);
+
 export async function anularLiquidacion(id: number, motivo: string, usuarioId: number) {
   if (!motivo.trim()) return { ok: false as const, error: "Escribí el motivo", contratoId: null };
   const l = await prisma.liquidacionContrato.findUnique({ where: { id } });
@@ -666,6 +697,9 @@ export async function anularLiquidacion(id: number, motivo: string, usuarioId: n
   await prisma.$transaction(async (tx) => {
     const aps = await tx.aplicacionContrato.findMany({ where: { liquidacionId: id } });
     await tx.aplicacionContrato.deleteMany({ where: { liquidacionId: id } });
+    // FB-440: los servicios que descontaba vuelven a quedar pendientes de facturar
+    const ids = ((l.detalleServicios ?? []) as { servicioId: number }[]).map((z) => z.servicioId);
+    if (ids.length) await tx.servicioEgreso.updateMany({ where: { id: { in: ids }, factura: facturaDeLiquidacion(l) }, data: { factura: null, cotizacion: null, fechaFactura: null } });
     const g = await tx.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l, aplicaciones: aps }, despues: { liquidacion: g } }, tx);
   });

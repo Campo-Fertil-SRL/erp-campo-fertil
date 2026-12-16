@@ -28,7 +28,11 @@ export function FormGastoAgricola({ campanias, campos, categorias, proveedores, 
   const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
   const [moneda, setMoneda] = useState("ARS");
   const [cot, setCot] = useState<string | null>(null);
-  const divisa = (() => { let r: { fecha: string; valor: string } | null = null; for (const x of divisas) { if (x.fecha <= fecha) r = x; else break; } return r; })();
+  // FB-437: fecha de pago: hasta ese día el dólar se actualiza solo (el último cargado hasta hoy, o el del día de pago)
+  const [pago, setPago] = useState("");
+  const hoyIso = new Date().toISOString().slice(0, 10);
+  const divisaAl = (f: string) => { let r: { fecha: string; valor: string } | null = null; for (const x of divisas) { if (x.fecha <= f) r = x; else break; } return r; };
+  const divisa = divisaAl(pago ? (pago < hoyIso ? pago : hoyIso) : fecha);
 
   useEffect(() => {
     iniciar(async () => {
@@ -64,9 +68,20 @@ export function FormGastoAgricola({ campanias, campos, categorias, proveedores, 
         </div>
         {moneda === "USD" && (
           <div>
-            <label className="etiqueta">Cotización (dólar divisa venta)</label>
-            <input name="cotizacion" inputMode="decimal" value={cot ?? divisa?.valor ?? ""} onChange={(e) => setCot(e.target.value)} className="input" />
-            <p className="mt-1 text-xs text-gray-500">{divisa ? `La del ${divisa.fecha.split("-").reverse().join("/")} (día del gasto o el anterior). Se puede cambiar. El reparto se hace en pesos.` : "No hay dólar divisa cargado a esa fecha: cargala a mano."}</p>
+            <label className="etiqueta">Se paga el (opcional)</label>
+            <input type="date" name="cotizacionHasta" value={pago} min={fecha || undefined} onChange={(e) => setPago(e.target.value)} className="input" />
+            <p className="mt-1 text-xs text-gray-500">Si se paga más adelante, el dólar se actualiza solo todos los días hasta esa fecha, y ese día queda fijo.</p>
+          </div>
+        )}
+        {moneda === "USD" && (
+          <div>
+            <label className="etiqueta">Cotización (dólar divisa venta){pago && " · provisoria"}</label>
+            {pago
+              ? <input value={divisa?.valor ?? ""} readOnly className="input bg-gray-50" aria-label="Cotización provisoria" />
+              : <input name="cotizacion" inputMode="decimal" value={cot ?? divisa?.valor ?? ""} onChange={(e) => setCot(e.target.value)} className="input" />}
+            <p className="mt-1 text-xs text-gray-500">{!fecha ? "Elegí una fecha válida." : pago
+              ? (divisa ? `La del ${divisa.fecha.split("-").reverse().join("/")} (la última hasta hoy). Se actualiza sola hasta el ${pago.split("-").reverse().join("/")}.` : "Todavía no hay dólar divisa cargado.")
+              : divisa ? `La del ${divisa.fecha.split("-").reverse().join("/")} (día del gasto o el anterior). Se puede cambiar. El reparto se hace en pesos.` : "No hay dólar divisa cargado a esa fecha: cargala a mano."}</p>
           </div>
         )}
         <div><label className="etiqueta">Proveedor</label><select name="proveedorId" className="input"><option value="">—</option>{proveedores.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></div>

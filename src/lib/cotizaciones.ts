@@ -467,6 +467,8 @@ export async function actualizarCotizaciones(forzar = false): Promise<ResultadoA
   });
   // FB-232: con las cotizaciones nuevas, la cosecha sin contrato (o a fijar) se vuelve a valorizar
   await import("./planta/contratos").then((m) => m.revalorizarCosechas());
+  // FB-437: los gastos en dólares con fecha de pago toman el dólar nuevo
+  await import("./agro/gastos").then((m) => m.actualizarCotizacionGastos()).catch(() => 0);
   return res;
 }
 

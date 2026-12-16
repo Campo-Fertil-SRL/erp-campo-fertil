@@ -8,7 +8,7 @@ function leer(f: FormData): EntradaGasto {
   const g = (k: string) => String(f.get(k) ?? "");
   const valores: Record<string, string> = {};
   for (const [k, v] of f.entries()) if (k.startsWith("valor_")) valores[k.slice(6)] = String(v);
-  return { fecha: g("fecha"), ciclo: g("ciclo"), cultivoIds: f.getAll("cultivoId").map(String), campaniaId: g("campaniaId"), categoriaId: g("categoriaId"), descripcion: g("descripcion"), proveedorId: g("proveedorId"), importe: g("importe"), clase: g("clase"), metodo: g("metodo"), campoId: g("campoId"), siembraId: g("siembraId"), razonSocialId: g("razonSocialId"), moneda: g("moneda"), cotizacion: g("cotizacion"), valores };
+  return { fecha: g("fecha"), ciclo: g("ciclo"), cultivoIds: f.getAll("cultivoId").map(String), campaniaId: g("campaniaId"), categoriaId: g("categoriaId"), descripcion: g("descripcion"), proveedorId: g("proveedorId"), importe: g("importe"), clase: g("clase"), metodo: g("metodo"), campoId: g("campoId"), siembraId: g("siembraId"), razonSocialId: g("razonSocialId"), moneda: g("moneda"), cotizacion: g("cotizacion"), cotizacionHasta: g("cotizacionHasta"), valores };
 }
 
 /** FB-275: siembras del ciclo (de los cultivos elegidos y del campo), los cultivos del ciclo y la razón social sugerida. */

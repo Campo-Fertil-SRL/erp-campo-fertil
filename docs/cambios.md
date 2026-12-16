@@ -1,5 +1,31 @@
 # Registro de cambios
 
+## v0.87.4 — Liquidación del contrato como el papel del comprador (2026-12-16)
+- **Factor en %** y **flete en pesos por t** (FB-439): el factor se escribe como en el papel (90 = se paga el 90 % del precio) y el flete en $ por tonelada. Con precio en dólares ya no da negativo: (precio − factor) × dólar − flete.
+- **Toneladas liquidadas** (FB-440): se completan solas con lo que se aplica de las CTG tildadas (se pueden cambiar; «usar las CTG» vuelve a la suma).
+- **Precio de la fijación**: si el contrato tiene fijaciones, se elige cuál (o «Otro precio»).
+- **Dólar**: el divisa comprador del **día anterior** a la liquidación (si el papel dice otro, se escribe).
+- **El cálculo renglón por renglón**: t × precio × dólar, − factor, − flete, = neto gravado, + IVA, − servicios descontados, − deducciones = neto a pagar.
+- **Servicios que se descuentan en la liquidación**: en los servicios de cada CTG elegida se tildan los que el comprador descuenta ahí (por ejemplo la paritaria): se restan del neto (la parte de la CTG que va al contrato) y dejan de estar pendientes de facturar (quedan con «Liquidación N°…» como factura). Si se anula la liquidación, vuelven a pendientes.
+
+## v0.87.3 — Estado de resultados: ventanas de detalle más chicas (2026-12-16)
+- **Ventanas de detalle** (FB-438): las que se abren al hacer clic en un importe ya no ocupan toda la pantalla: tienen un ancho máximo y quedan centradas, con toda la información a la vista.
+
+## v0.87.2 — Gastos agrícolas en dólares: el dólar hasta el día de pago (2026-12-16)
+- **Se paga el** (FB-437, en Nuevo gasto agrícola, en US$): si el gasto se paga más adelante (por ejemplo un seguro que vence el 31/12), se escribe la fecha de pago. La cotización queda **provisoria**: el último dólar divisa venta hasta hoy, y **se actualiza sola todos los días** (el importe en pesos y el reparto entre las siembras); el día de pago queda fija. En el detalle del gasto se ve si el dólar es provisorio o ya es el del día de pago.
+- El sistema ahora **trae el dólar y la pizarra solo** (revisa cada hora y los trae como mucho cada 6 horas), sin tener que abrir Cotizaciones.
+- Si la fecha del gasto no es válida (por ejemplo 31/11), el formulario lo avisa.
+
+## v0.87.1 — Canje: el 10 % en litros (2026-12-16)
+- **10 % a cobrar en litros** (FB-436, en Canje de cereal → Por proveedor): debajo del importe, cuántos litros son aproximadamente, al último precio por litro cargado de ese proveedor (pasando el mouse se ve ese precio). También en la cuenta del proveedor.
+
+## v0.87.0 — Contratos de venta: importar la planilla de comercialización (2026-12-16)
+- **Importar planilla** (FB-435, en Planta → Contratos de venta): se sube la planilla de contratos (una hoja por cereal, con Nro. Negocio, Contrato Corr., Comprador, TT. Pact., TT. Fijadas, Precio, Moneda, Corredor…) y antes de guardar se revisa:
+  - el **cereal de cada hoja** y cada **comprador** se eligen una sola vez (con sugerencia; «CARGIL» y «cargill» son el mismo), o se crea el cliente;
+  - lo **ya cargado** (mismo N° de contrato) se saltea, y se puede destildar cualquier renglón;
+  - las toneladas en **positivo** (contratos de clientes) y los renglones sin comprador, N° o toneladas no se cargan, con el motivo;
+  - cada contrato entra **a fijar**, con las entregas, el corredor y las observaciones (más el N° de negocio, la operación y el precio escrito); lo **fijado** entra como fijación cuando la planilla tiene un solo precio (si tiene varios, o ninguno, avisa para cargarlo a mano).
+
 ## v0.86.6 — Servicios de los compradores: egresos sin servicios (2026-12-16)
 - **Egresos sin servicios cargados** (FB-434, en Planta → Servicios de los compradores): cada egreso que todavía no tiene los servicios del comprador, con el motivo (no tiene comprador, el comprador no tiene lista de precios, faltan los kg o la humedad de descarga, o «se puede calcular») y un botón para calcularlos con la lista de cada comprador.
 

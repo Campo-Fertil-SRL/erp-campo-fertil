@@ -41,6 +41,7 @@ export default async function ContratosCereal({ searchParams }: { searchParams: 
       <Encabezado titulo="Planta · Contratos de venta" subtitulo="Cada egreso va al contrato que se le aplica (al cargarlo o después, desde «Egresos pendientes de aplicar»); lo que no tiene contrato queda pendiente hasta que lo apliques. Las liquidaciones no dependen de las entregas">
         <Link href="/planta/egresos" className="btn-secundario">Egresos</Link>
         {tienePermiso(u, "planta.editar") && <form action={revalorizarAccion}><button className="btn-secundario" title="La cosecha se valoriza sola al cambiar contratos, ingresos o cotizaciones; esto lo fuerza ahora">↻ Valorizar la cosecha</button></form>}
+        {tienePermiso(u, "planta.crear") && <Link href="/planta/contratos/importar" className="btn-secundario">Importar planilla</Link>}
         {tienePermiso(u, "planta.crear") && <Link href="/planta/contratos/nuevo" className="btn-primario">+ Nuevo contrato</Link>}
       </Encabezado>
       {sp.ok && <Aviso>{sp.ok}</Aviso>}

@@ -1156,6 +1156,9 @@ model GastoAgricola {
   importeOriginal Decimal?       @map("importe_original") @db.Decimal(14, 2)
   cotizacion      Decimal?       @db.Decimal(14, 4)
   importeUsd      Decimal?       @map("importe_usd") @db.Decimal(14, 2)
+  /// FB-437: fecha de pago (gasto en dólares): hasta ese día la cotización es provisoria y se actualiza sola con el último
+  /// dólar divisa venta; ese día queda fija. Vacía: la cotización es la del día del gasto (o la cargada a mano).
+  cotizacionHasta DateTime?      @map("cotizacion_hasta") @db.Date
   clase           String // DIRECTO | INDIRECTO | GENERAL
   metodo          String // DIRECTO | HECTAREAS | PRODUCCION | PORCENTAJE | MANUAL
   campoId         Int?           @map("campo_id") // limita el prorrateo a un campo
@@ -2746,6 +2749,10 @@ model LiquidacionContrato {
   deducciones        Decimal?             @db.Decimal(16, 2)
   detalleDeducciones String?              @map("detalle_deducciones")
   netoPagar          Decimal?             @map("neto_pagar") @db.Decimal(16, 2)
+  /// FB-440: servicios de las CTG que el comprador descuenta en esta liquidación (no se facturan aparte): total en pesos
+  /// y el detalle [{ servicioId, concepto, ctg, importe, moneda, ars }]. Esos servicios quedan con «factura» = la liquidación.
+  serviciosDescontados Decimal?           @map("servicios_descontados") @db.Decimal(16, 2)
+  detalleServicios   Json?                @map("detalle_servicios")
   anulada            Boolean              @default(false)
   motivoAnulacion    String?              @map("motivo_anulacion")
   usuarioId          Int?                 @map("usuario_id")
