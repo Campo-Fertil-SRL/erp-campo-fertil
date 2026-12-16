@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
 import { agregarFijacion, gastosComprador, guardarContratoCereal, guardarLiquidacion, serviciosPorContrato } from "@/lib/planta/contratos";
 import { calcularServicios, type PrecioComprador } from "@/lib/planta/serviciosCalculo";
-import { completarServiciosComprador, guardarPrecioComprador } from "@/lib/planta/serviciosComprador";
+import { asignarFacturaServicios, completarServiciosComprador, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -90,5 +90,27 @@ describe("FB-424: servicios del comprador por CTG", () => {
     // Si se escriben, mandan
     const e2 = await egreso({ kgNetos: "31500", kgDescargados: "31440", kgAplicados: "29000", humedadDescarga: "12,4" });
     expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: e2 } })).kgAplicados).toBe(29000);
+  });
+
+  it("FB-430: pendientes de facturar; se asigna factura y dólar (se conservan al editar el egreso) y se usan para pasar a pesos", async () => {
+    for (const p of LISTA) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
+    const e = await egreso({ ctg: "10135889855", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
+    let pend = await listarServiciosComprador({ compradorId: c.cargill });
+    expect(pend).toHaveLength(6);
+    const secadas = pend.filter((x) => x.concepto === "SECADA" || x.concepto === "HUMEDAD_EXCEDENTE").map((x) => x.id);
+    expect(await asignarFacturaServicios(secadas, { factura: "555000022850" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/dólar/) });
+    expect(await asignarFacturaServicios(secadas, { factura: "555000022850", cotizacion: "1.542", fecha: "2026-11-04" }, actor)).toEqual({ ok: true, cantidad: 2 });
+    pend = await listarServiciosComprador({ compradorId: c.cargill });
+    expect(pend).toHaveLength(4);
+    expect((await listarServiciosComprador({ compradorId: c.cargill, estado: "con" })).map((x) => [x.concepto, x.factura, t(x.cotizacion!)])).toEqual([["HUMEDAD_EXCEDENTE", "555000022850", 1542], ["SECADA", "555000022850", 1542]]);
+    // Al guardar el egreso desde el formulario (misma factura), el dólar se conserva
+    const actuales = await prisma.servicioEgreso.findMany({ where: { egresoId: e }, orderBy: { id: "asc" } });
+    const r = await guardarEgreso({ fecha: "2026-10-31", productoId: String(c.colza), titularId: String(c.cf), kgNetos: "35700", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3", directo: "1", silos: {}, compradorId: String(c.cargill), serviciosEnviados: true,
+      servicios: actuales.map((x) => ({ concepto: x.concepto, calculo: x.calculo, precio: x.precio.toString().replace(".", ","), moneda: x.moneda, cantidad: x.cantidad.toString().replace(".", ","), puntos: x.puntos?.toString(), factura: x.factura ?? "" })) }, e, actor);
+    expect(r.ok).toBe(true);
+    expect((await prisma.servicioEgreso.findFirstOrThrow({ where: { egresoId: e, concepto: "SECADA" } })).cotizacion?.toString()).toBe("1542");
+    // Quitar la factura
+    expect(await asignarFacturaServicios(secadas.length ? (await prisma.servicioEgreso.findMany({ where: { egresoId: e, factura: { not: null } } })).map((x) => x.id) : [], { factura: "" }, actor)).toMatchObject({ ok: true, cantidad: 2 });
+    expect(await listarServiciosComprador({ compradorId: c.cargill })).toHaveLength(6);
   });
 });

@@ -691,7 +691,7 @@ export async function gastosComprador(contratoIds?: number[]) {
   for (const g of await serviciosPorContrato(contratoIds)) {
     const x = m.get(g.contratoId) ?? { ars: new Decimal(0), faltaDolar: false };
     if (g.moneda === "ARS") x.ars = x.ars.add(g.importe);
-    else { const dol = tabla.al("DOLAR", g.fecha)?.valor; if (dol) x.ars = x.ars.add(g.importe.mul(dol)); else x.faltaDolar = true; }
+    else { const dol = g.cotizacion ?? tabla.al("DOLAR", g.fecha)?.valor; if (dol) x.ars = x.ars.add(g.importe.mul(dol)); else x.faltaDolar = true; } // FB-430: el dólar de su factura
     m.set(g.contratoId, x);
   }
   return m;
@@ -708,7 +708,7 @@ export async function serviciosPorContrato(contratoIds?: number[]) {
   });
   return aps.flatMap((a) => {
     const t = tnEgreso(a.egreso), parte = t.gt(0) ? Decimal.min(1, d(a.toneladas).div(t)) : new Decimal(0);
-    return a.egreso.servicios.map((sv) => ({ contratoId: a.contratoId, contrato: a.contrato.numero, egresoId: a.egreso.id, ctg: a.egreso.ctg, fecha: a.egreso.fecha, concepto: sv.concepto, moneda: sv.moneda, importe: r2(d(sv.importe).mul(parte)), parte, toneladas: d(a.toneladas) }));
+    return a.egreso.servicios.map((sv) => ({ contratoId: a.contratoId, contrato: a.contrato.numero, egresoId: a.egreso.id, ctg: a.egreso.ctg, fecha: a.egreso.fecha, concepto: sv.concepto, moneda: sv.moneda, importe: r2(d(sv.importe).mul(parte)), parte, toneladas: d(a.toneladas), cotizacion: sv.cotizacion ? d(sv.cotizacion) : null }));
   }).filter((g) => g.importe.gt(0));
 }
 

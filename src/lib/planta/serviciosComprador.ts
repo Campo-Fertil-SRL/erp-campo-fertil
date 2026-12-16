@@ -43,8 +43,47 @@ export function leerServicios(items: ServicioEntrada[]): { ok: true; servicios: 
 
 /** Guarda los servicios de un egreso (reemplaza los que tenía). */
 export async function guardarServiciosEgreso(tx: Tx, egresoId: number, servicios: (Omit<ServicioCalculado, "detalle"> & { factura?: string | null })[]) {
+  // FB-430: el dólar y la fecha de la factura se conservan si el servicio sigue con la misma factura
+  const antes = new Map((await tx.servicioEgreso.findMany({ where: { egresoId } })).map((s) => [s.concepto, s]));
   await tx.servicioEgreso.deleteMany({ where: { egresoId } });
-  if (servicios.length) await tx.servicioEgreso.createMany({ data: servicios.map((s) => ({ egresoId, concepto: s.concepto, calculo: s.calculo, precio: String(s.precio), moneda: s.moneda, cantidad: String(s.cantidad), puntos: s.puntos === null ? null : String(s.puntos), importe: String(s.importe), factura: s.factura ?? null })) });
+  if (servicios.length) await tx.servicioEgreso.createMany({ data: servicios.map((s) => {
+    const a = antes.get(s.concepto), misma = !!a?.factura && a.factura === (s.factura ?? null);
+    return { egresoId, concepto: s.concepto, calculo: s.calculo, precio: String(s.precio), moneda: s.moneda, cantidad: String(s.cantidad), puntos: s.puntos === null ? null : String(s.puntos), importe: String(s.importe), factura: s.factura ?? null, cotizacion: misma ? a!.cotizacion : null, fechaFactura: misma ? a!.fechaFactura : null };
+  }) });
+}
+
+/** FB-430: servicios de los compradores (de los egresos no anulados), con filtros. */
+export async function listarServiciosComprador(f: { compradorId?: number | null; desde?: string; hasta?: string; estado?: string; concepto?: string; q?: string }) {
+  const fecha = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : undefined);
+  const desde = fecha(f.desde), hasta = fecha(f.hasta);
+  const q = f.q?.trim();
+  return prisma.servicioEgreso.findMany({
+    where: {
+      egreso: { anulado: false, ...(f.compradorId ? { compradorId: f.compradorId } : {}), ...(desde || hasta ? { fecha: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}), ...(q ? { OR: [{ ctg: { contains: q.replace(/\D/g, "") || q } }, { cartaPorte: { contains: q } }] } : {}) },
+      ...(f.estado === "con" ? { factura: { not: null } } : f.estado === "todos" ? {} : { factura: null }),
+      ...(f.concepto ? { concepto: f.concepto } : {}),
+    },
+    include: { egreso: { select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, comprador: { select: { razonSocial: true } }, producto: { select: { nombre: true } } } } },
+    orderBy: [{ egreso: { fecha: "asc" } }, { egresoId: "asc" }, { id: "asc" }],
+    take: 3000,
+  });
+}
+
+/** FB-430: a los servicios tildados, el N° de factura, su fecha y el dólar (vacío el N°: se quita la factura). */
+export async function asignarFacturaServicios(ids: number[], x: { factura?: string; cotizacion?: string; fecha?: string }, usuarioId: number): Promise<{ ok: true; cantidad: number } | { ok: false; error: string }> {
+  if (!ids.length) return { ok: false, error: "Tildá los servicios" };
+  const ss = await prisma.servicioEgreso.findMany({ where: { id: { in: ids }, egreso: { anulado: false } } });
+  if (ss.length !== ids.length) return { ok: false, error: "Algún servicio no existe o es de un egreso anulado" };
+  const factura = (x.factura ?? "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 40) || null;
+  const cot = x.cotizacion?.trim() ? num(x.cotizacion) : null;
+  if (x.cotizacion?.trim() && (cot === null || cot <= 0)) return { ok: false, error: "Dólar inválido" };
+  if (factura && cot === null && ss.some((s) => s.moneda === "USD")) return { ok: false, error: "Hay servicios en US$: cargá el dólar de la factura para pasarlos a pesos" };
+  const fecha = x.fecha && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) ? new Date(`${x.fecha}T00:00:00Z`) : null;
+  await prisma.$transaction(async (tx) => {
+    await tx.servicioEgreso.updateMany({ where: { id: { in: ids } }, data: factura ? { factura, cotizacion: cot === null ? null : String(cot), fechaFactura: fecha } : { factura: null, cotizacion: null, fechaFactura: null } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: "servicios-comprador", antes: { servicios: ss.map((s) => ({ id: s.id, factura: s.factura, cotizacion: s.cotizacion?.toString() ?? null })) } as never, despues: { ids, factura, cotizacion: cot, fecha: x.fecha ?? null } }, tx);
+  });
+  return { ok: true, cantidad: ids.length };
 }
 
 /** Alta / edición / baja de un precio de la lista de un comprador. */
