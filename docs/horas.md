@@ -578,6 +578,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-17 | — | — | 0 h 20 m | Interactivo | Consultas | 10 | Análisis de la LPG de Cargill (descuento comercial, factor, flete, neto) y de las condiciones comerciales de colza 26/27 |
 | 2026-12-17 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.87.7: FB-443 comisión del comprador en la liquidación (antes del factor) y condiciones de la última liquidación |
 | 2026-12-17 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.87.7: FB-444 servicios de los compradores por factura (filtro y totales) |
+| 2026-12-17 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.87.7: FB-445 detalle del ingreso por granos más corto |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

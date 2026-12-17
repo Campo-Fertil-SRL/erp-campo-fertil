@@ -5,6 +5,7 @@
 - La comisión se ve en su renglón del cálculo y en la lista de liquidaciones, y entra en «Servicios del comprador» del estado de resultados.
 - La próxima liquidación del mismo comprador trae **comisión, factor, flete e IVA de la anterior** (se pueden cambiar).
 - El factor por tonelada se guarda con más decimales (por eso ahora el neto da al centavo).
+- **Estado de resultados, detalle del ingreso por granos** (FB-445): cada cosecha muestra solo las t × el precio y de dónde sale (por ejemplo «precio ponderado de los contratos»), sin listar cada contrato.
 - **Servicios de los compradores por factura** (FB-444): un resumen «Por factura» con cada factura (y lo que está «Sin factura») y cuánto suma en US$, en $ y en pesos (con el dólar de la factura); un clic muestra sus servicios. Filtro «N° de factura» y, arriba de la lista, el total de lo que se está viendo.
 
 ## v0.87.6 — Cotizaciones: filtro por día y encabezado fijo (2026-12-16)

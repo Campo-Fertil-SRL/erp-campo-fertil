@@ -390,7 +390,7 @@ describe("FB-280: el ingreso sale de la liquidación; si no, de lo entregado a c
     const ing = rc.filas.filter((x) => x.linea === "ingreso");
     expect(s(ing.reduce((a, x) => a.add(x.ars), new Decimal(0)))).toBe("46000000");
     expect(s(ing.reduce((a, x) => a.add(x.tn ?? 0), new Decimal(0)))).toBe("140");
-    expect(ing[0].detalle).toMatch(/100 t contrato S-9 × \$ 320\.000 \(liquidado\) \+ 40 t contrato S-9 × \$ 350\.000 \(precio del contrato\)/);
+    expect(ing[0].detalle).toMatch(/100 t × \$ 320\.000 \(liquidado\) \+ 40 t × \$ 350\.000 \(precio del contrato\)/);
   });
 });
 
@@ -443,6 +443,6 @@ describe("FB-397: lo entregado sin liquidar suma al precio ponderado de los cont
     const ing = rc.filas.filter((x) => x.linea === "ingreso");
     expect(s(ing.reduce((a, x) => a.add(x.ars), new Decimal(0)))).toBe("35000000");
     expect(s(ing.reduce((a, x) => a.add(x.tn ?? 0), new Decimal(0)))).toBe("100");
-    expect(ing[0].detalle).toMatch(/100 t entregadas sin liquidar × \$ 350\.000 \(precio ponderado\)/);
+    expect(ing[0].detalle).toMatch(/100 t × \$ 350\.000 \(precio ponderado de los contratos\)/);
   });
 });
