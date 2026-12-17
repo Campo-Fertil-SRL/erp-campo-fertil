@@ -619,8 +619,10 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   const factorPct = nro("factorPct"), fleteTn = nro("fleteTn"), ivaPct = nro("ivaPct"), deducciones = nro("deducciones");
   let factorTn = nro("factorTn");
   if (factorPct === undefined || (factorPct && factorPct.gt(100))) return { ok: false, error: "Revisá el factor (%): 90 = se paga el 90 % del precio" };
-  // FB-443: comisión del comprador (descuento comercial): % sobre un precio por t (vacío = el precio de la liquidación)
-  const comisionPct = nro("comisionPct"), comisionBase = nro("comisionBase");
+  // FB-443: comisión del comprador (descuento comercial): el monto por t en la moneda del precio («comisionTn»), o un %
+  // sobre un precio por t (vacío = el precio de la liquidación)
+  const comisionTn = nro("comisionTn"), comisionPct = nro("comisionPct"), comisionBase = nro("comisionBase");
+  if (comisionTn === undefined) return { ok: false, error: "Revisá la comisión por tonelada" };
   if (comisionPct === undefined || (comisionPct && comisionPct.gt(50))) return { ok: false, error: "Revisá la comisión (%)" };
   if (comisionBase === undefined) return { ok: false, error: "Revisá el precio sobre el que se calcula la comisión" };
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
@@ -640,7 +642,8 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     const cot = cotCargada && cotCargada.gt(0) ? cotCargada : (tabla.al("DOLAR_DIVISA_COMPRA", fl) ?? tabla.al("DOLAR_DIVISA", fl))?.valor ?? null;
     if (moneda === "USD" && !cot) return { ok: false, error: "No hay dólar divisa cargado a la fecha de la liquidación: cargá la cotización" };
     // FB-443: primero la comisión (descuento comercial) y, sobre el precio que queda, el factor (como el papel)
-    const descComercialTn = comisionPct && comisionPct.gt(0) ? (comisionBase && comisionBase.gt(0) ? comisionBase : precio).mul(comisionPct).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP) : null;
+    const descComercialTn = comisionTn && comisionTn.gt(0) ? comisionTn : comisionPct && comisionPct.gt(0) ? (comisionBase && comisionBase.gt(0) ? comisionBase : precio).mul(comisionPct).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP) : null;
+    if (descComercialTn && descComercialTn.gte(precio)) return { ok: false, error: "La comisión supera el precio por tonelada" };
     const precioDesc = precio.sub(descComercialTn ?? 0);
     if (factorPct && factorPct.gt(0)) factorTn = precioDesc.mul(new Decimal(100).sub(factorPct)).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     // FB-426: el ingreso de la cosecha es el precio lleno (t × precio); el factor va como «Descuentos por factor» y el flete
@@ -671,7 +674,7 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
-      comisionPct: descComercialTn ? comisionPct!.toString() : null, comisionBase: descComercialTn && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
+      comisionPct: descComercialTn && !(comisionTn && comisionTn.gt(0)) ? comisionPct!.toString() : null, comisionBase: descComercialTn && !(comisionTn && comisionTn.gt(0)) && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
       netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
       serviciosDescontados: srvDesc.length ? srvArs.toString() : null,

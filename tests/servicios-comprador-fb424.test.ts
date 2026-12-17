@@ -111,15 +111,15 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBeNull();
   });
 
-  it("FB-443: comisión (descuento comercial) antes del factor: reproduce la LPG de Cargill (COE 330132854143)", async () => {
+  it("FB-443: comisión por t (descuento comercial) antes del factor: reproduce la LPG de Cargill (COE 330132854143)", async () => {
     const e1 = await egreso({ ctg: "10135871655", kgNetos: "31520", kgDescargados: "31520", kgAplicados: "29797", humedadDescarga: "8" });
     const e2 = await egreso({ ctg: "10135889855", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "8" });
     const rc = await guardarContratoCereal({ numero: "901521421", fecha: "2026-06-16", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "46,45", aFijar: "SI" }, null, actor);
     if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
     const base = { fecha: "2026-11-04", numero: "330132854143", [`ctg__${e1}`]: "26,26", [`ctg__${e2}`]: "1,78", precioTn: "538", monedaPrecio: "USD", cotizacion: "1542", factorPct: "90", fleteTn: "42.000,04", ivaPct: "10,5", deducciones: "13.415,40" };
-    expect(await guardarLiquidacion(rc.id, { ...base, comisionPct: "60" }, actor)).toMatchObject({ ok: false, error: /comisión/ });
-    // 2 % sobre US$ 603,50 = US$ 12,07 por t; factor 90 sobre US$ 525,93; flete $ 42.000,04
-    expect(await guardarLiquidacion(rc.id, { ...base, comisionPct: "2", comisionBase: "603,50" }, actor)).toEqual({ ok: true });
+    expect(await guardarLiquidacion(rc.id, { ...base, comisionTn: "600" }, actor)).toMatchObject({ ok: false, error: /comisión/ });
+    // Comisión US$ 12,07 por t (el «Desc. comercial» del papel); factor 90 sobre US$ 525,93; flete $ 42.000,04
+    expect(await guardarLiquidacion(rc.id, { ...base, comisionTn: "12,07" }, actor)).toEqual({ ok: true });
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
     expect([t(l.descComercialTn!), t(l.factorTn!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([12.07, 52.593, 23261871.84, 2025272.83, 21300170.05]); // el papel: IVA 2.025.272,83, neto 21.300.170,05
   });

@@ -1,7 +1,7 @@
 # Registro de cambios
 
 ## v0.87.7 — Liquidación: comisión del comprador (descuento comercial) (2026-12-17)
-- **− Comisión %** y **sobre precio** (FB-443, en la liquidación del contrato): la comisión del comprador (en la liquidación de Cargill figura como «Desc. comercial»). Se calcula sobre el precio por t o sobre el que se escriba, se descuenta **antes del factor**, y el factor se aplica sobre lo que queda, como en el papel. Con la liquidación de Cargill (COE 330132854143) da exacto: neto $ 21.300.170,05.
+- **− Comisión US$ por t** (FB-443, en la liquidación del contrato): el monto por tonelada que descuenta el comprador (en la liquidación de Cargill figura como «Desc. comercial»: US$ 12,07 por t). Se descuenta **antes del factor**, y el factor se aplica sobre lo que queda, como en el papel. Con la liquidación de Cargill (COE 330132854143) da exacto: neto $ 21.300.170,05.
 - La comisión se ve en su renglón del cálculo y en la lista de liquidaciones, y entra en «Servicios del comprador» del estado de resultados.
 - La próxima liquidación del mismo comprador trae **comisión, factor, flete e IVA de la anterior** (se pueden cambiar).
 - El factor por tonelada se guarda con más decimales (por eso ahora el neto da al centavo).
