@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { guardarEgreso, type EntradaEgreso } from "@/lib/planta/egresos";
 import { agregarFijacion, anularLiquidacion, gastosComprador, guardarContratoCereal, guardarLiquidacion, serviciosPorContrato } from "@/lib/planta/contratos";
 import { calcularServicios, type PrecioComprador } from "@/lib/planta/serviciosCalculo";
-import { agregarServiciosFaltantes, asignarFacturaServicios, completarServiciosComprador, egresosSinServicios, guardarPrecioComprador, listarServiciosComprador } from "@/lib/planta/serviciosComprador";
+import { agregarServiciosFaltantes, asignarFacturaServicios, completarServiciosComprador, egresosSinServicios, guardarPrecioComprador, listarServiciosComprador, totalesPorFactura } from "@/lib/planta/serviciosComprador";
 import { limpiar, adminId } from "./helpers";
 
 let actor = 0;
@@ -122,6 +122,18 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect(await guardarLiquidacion(rc.id, { ...base, comisionTn: "12,07" }, actor)).toEqual({ ok: true });
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
     expect([t(l.descComercialTn!), t(l.factorTn!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([12.07, 52.593, 23261871.84, 2025272.83, 21300170.05]); // el papel: IVA 2.025.272,83, neto 21.300.170,05
+  });
+
+  it("FB-444: totales por factura (y sin factura) y filtro por N° de factura", async () => {
+    for (const p of LISTA.filter((x) => ["SECADA", "HUMEDAD_EXCEDENTE", "FLETE"].includes(x.concepto))) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
+    const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
+    const sv = await prisma.servicioEgreso.findMany({ where: { egresoId: e1 } });
+    const id = (k: string) => sv.find((x) => x.concepto === k)!.id;
+    expect(await asignarFacturaServicios([id("SECADA"), id("HUMEDAD_EXCEDENTE")], { factura: "555000022850", cotizacion: "1.500", fecha: "2026-11-20" }, actor)).toMatchObject({ ok: true });
+    const tot = await totalesPorFactura();
+    // Sin factura: el flete largo ($ 1.420.860); la factura: secada US$ 142,80 + punto excedente US$ 428,40 = US$ 571,20 × 1.500
+    expect(tot.map((x) => [x.factura, x.servicios, Math.round(x.usd * 100) / 100, x.ars, Math.round(x.pesos * 100) / 100, x.faltaDolar])).toEqual([[null, 1, 0, 1420860, 1420860, false], ["555000022850", 2, 571.2, 0, 856800, false]]);
+    expect((await listarServiciosComprador({ factura: "22850" })).map((x) => x.concepto).sort()).toEqual(["HUMEDAD_EXCEDENTE", "SECADA"]);
   });
 
   it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
