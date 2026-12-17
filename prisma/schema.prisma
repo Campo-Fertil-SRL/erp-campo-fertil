@@ -2742,7 +2742,12 @@ model LiquidacionContrato {
   importeBrutoUsd    Decimal?             @map("importe_bruto_usd") @db.Decimal(16, 2)
   /// FB-424: como el papel del comprador: precio − factor − flete por t = precio de la operación; × t = bruto; + IVA;
   /// − deducciones (sellado, etc.) = neto a pagar (en pesos)
-  factorTn           Decimal?             @map("factor_tn") @db.Decimal(14, 2)
+  factorTn           Decimal?             @map("factor_tn") @db.Decimal(16, 4)
+  /// FB-443: comisión del comprador (descuento comercial): % sobre un precio por t (vacío = el precio de la liquidación)
+  /// y lo que descuenta por t, en la moneda del precio. El factor se aplica después de la comisión (como el papel).
+  comisionPct        Decimal?             @map("comision_pct") @db.Decimal(6, 3)
+  comisionBase       Decimal?             @map("comision_base") @db.Decimal(14, 4)
+  descComercialTn    Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
   fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
   ivaPct             Decimal?             @map("iva_pct") @db.Decimal(5, 2)
   iva                Decimal?             @db.Decimal(16, 2)

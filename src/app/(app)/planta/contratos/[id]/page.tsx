@@ -47,6 +47,15 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const cotsDolar = await prisma.cotizacion.findMany({ where: { tipo: { in: ["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"] }, fecha: { gte: new Date(Date.now() - 400 * 86400000) } }, select: { tipo: true, fecha: true, valor: true } });
   const porDia = new Map<string, { fecha: string; compra: number | null; venta: number | null }>();
   for (const q of cotsDolar) { const k = q.fecha.toISOString().slice(0, 10), d0 = porDia.get(k) ?? { fecha: k, compra: null, venta: null }; if (q.tipo === "DOLAR_DIVISA_COMPRA") d0.compra = Number(q.valor); else d0.venta = Number(q.valor); porDia.set(k, d0); }
+  // FB-443: las condiciones de la última liquidación de este comprador (comisión, factor, flete, IVA), para no volver a escribirlas
+  const ultLiq = x ? await prisma.liquidacionContrato.findFirst({ where: { anulada: false, toneladas: { not: null }, contrato: { compradorId: x.compradorId } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { fecha: true, numero: true, precioTn: true, comisionPct: true, comisionBase: true, factorTn: true, descComercialTn: true, fleteTn: true, ivaPct: true } }) : null;
+  const coma = (v: { toString(): string } | null | undefined) => (v == null ? "" : v.toString().replace(".", ","));
+  const condiciones = ultLiq ? {
+    comisionPct: coma(ultLiq.comisionPct), comisionBase: coma(ultLiq.comisionBase), fleteTn: coma(ultLiq.fleteTn), ivaPct: coma(ultLiq.ivaPct),
+    // el factor guardado es el importe por t: se vuelve a pasar a %
+    factorPct: ultLiq.factorTn && ultLiq.precioTn && Number(ultLiq.precioTn) - Number(ultLiq.descComercialTn ?? 0) > 0 ? coma(Math.round((100 - (Number(ultLiq.factorTn) / (Number(ultLiq.precioTn) - Number(ultLiq.descComercialTn ?? 0))) * 100) * 100) / 100) : "",
+    desde: `${ultLiq.numero ? `N° ${ultLiq.numero}` : "sin N°"} del ${fecha(ultLiq.fecha)}`,
+  } : null;
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
   const anulado = c.estado === "ANULADO";
   const puede = !anulado && tienePermiso(u, "planta.editar");
@@ -128,7 +137,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
                   <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}
                     {/* FB-424: como el papel del comprador */}
-                    {(l.factorTn || l.fleteTn) && <span className="block text-xs text-gray-500">precio − {[l.factorTn ? `factor ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.factorTn).toLocaleString("es-AR")}` : null, l.fleteTn ? `flete $ ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
+                    {(l.factorTn || l.fleteTn || l.descComercialTn) && <span className="block text-xs text-gray-500">precio − {[l.descComercialTn ? `comisión ${Number(l.comisionPct ?? 0).toLocaleString("es-AR")} % (${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.descComercialTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })})` : null, l.factorTn ? `factor ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.factorTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null, l.fleteTn ? `flete $ ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
                     {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
                     {/* FB-440: servicios de las CTG descontados en la liquidación */}
                     {Array.isArray(l.detalleServicios) && l.detalleServicios.length > 0 && <span className="block text-xs text-gray-500">Servicios descontados: {(l.detalleServicios as { concepto: string; ars: string }[]).map((z) => `${nombreConceptoGasto(z.concepto)} ${pesos(z.ars)}`).join(" · ")}</span>}
@@ -151,7 +160,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
           <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
           <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
-            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} ctgs={pendientes.map((p) => ({
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} condiciones={condiciones} ctgs={pendientes.map((p) => ({
               servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ id: q.id, concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: q.factura ?? "" })),
               id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
               pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,

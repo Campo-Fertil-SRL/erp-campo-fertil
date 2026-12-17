@@ -1,6 +1,6 @@
 {
   "name": "erp-agro-transporte",
-  "version": "0.87.6",
+  "version": "0.87.7",
   "private": true,
   "scripts": {
     "dev": "next dev",

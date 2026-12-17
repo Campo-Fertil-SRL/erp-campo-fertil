@@ -619,6 +619,10 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   const factorPct = nro("factorPct"), fleteTn = nro("fleteTn"), ivaPct = nro("ivaPct"), deducciones = nro("deducciones");
   let factorTn = nro("factorTn");
   if (factorPct === undefined || (factorPct && factorPct.gt(100))) return { ok: false, error: "Revisá el factor (%): 90 = se paga el 90 % del precio" };
+  // FB-443: comisión del comprador (descuento comercial): % sobre un precio por t (vacío = el precio de la liquidación)
+  const comisionPct = nro("comisionPct"), comisionBase = nro("comisionBase");
+  if (comisionPct === undefined || (comisionPct && comisionPct.gt(50))) return { ok: false, error: "Revisá la comisión (%)" };
+  if (comisionBase === undefined) return { ok: false, error: "Revisá el precio sobre el que se calcula la comisión" };
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
   if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
   if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
@@ -635,13 +639,16 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     const fl = new Date(new Date(`${x.fecha}T00:00:00Z`).getTime() - 86400000), tabla = await cargarTabla(["DOLAR_DIVISA_COMPRA", "DOLAR_DIVISA"]);
     const cot = cotCargada && cotCargada.gt(0) ? cotCargada : (tabla.al("DOLAR_DIVISA_COMPRA", fl) ?? tabla.al("DOLAR_DIVISA", fl))?.valor ?? null;
     if (moneda === "USD" && !cot) return { ok: false, error: "No hay dólar divisa cargado a la fecha de la liquidación: cargá la cotización" };
-    if (factorPct && factorPct.gt(0)) factorTn = r2(precio.mul(new Decimal(100).sub(factorPct)).div(100));
+    // FB-443: primero la comisión (descuento comercial) y, sobre el precio que queda, el factor (como el papel)
+    const descComercialTn = comisionPct && comisionPct.gt(0) ? (comisionBase && comisionBase.gt(0) ? comisionBase : precio).mul(comisionPct).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP) : null;
+    const precioDesc = precio.sub(descComercialTn ?? 0);
+    if (factorPct && factorPct.gt(0)) factorTn = precioDesc.mul(new Decimal(100).sub(factorPct)).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     // FB-426: el ingreso de la cosecha es el precio lleno (t × precio); el factor va como «Descuentos por factor» y el flete
     // ya está en los servicios de las CTG (Flete largo): se carga solo para llegar al neto, sin otro gasto. El IVA y el
     // neto a pagar salen, como en el papel, del precio de la operación (precio − factor − flete).
     const aArs = (v: Decimal) => (moneda === "USD" ? v.mul(cot!) : v);
     // Precio de la operación en pesos por t: (precio − factor) pasado a pesos − flete (en pesos)
-    const precioOpArs = aArs(precio.sub(factorTn ?? 0)).sub(fleteTn ?? 0);
+    const precioOpArs = aArs(precioDesc.sub(factorTn ?? 0)).sub(fleteTn ?? 0);
     if (precioOpArs.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
     const bruto = tn.mul(precio), brutoArs = r2(aArs(bruto)), baseArs = r2(tn.mul(precioOpArs));
     const iva = ivaPct ? r2(baseArs.mul(ivaPct).div(100)) : null;
@@ -663,7 +670,8 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0));
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
-      factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
+      factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
+      comisionPct: descComercialTn ? comisionPct!.toString() : null, comisionBase: descComercialTn && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
       netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
       serviciosDescontados: srvDesc.length ? srvArs.toString() : null,

@@ -74,13 +74,13 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect(r).toEqual({ ok: true });
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
     // FB-426: el ingreso de la cosecha es el precio lleno (28,04 × 810.984,06); el IVA y el neto, sobre el precio de la operación
-    expect([t(l.toneladas!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([28.04, 22739993.04, 2025272.81, 21300169.91]); // el papel: 21.300.169,88 (redondeos del precio)
+    expect([t(l.toneladas!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([28.04, 22739993.04, 2025272.83, 21300170.05]); // igual que el papel (LPG 330132854143)
     // Servicios: los de la …7135 entran en la proporción aplicada (1,78 de 33,827 t)
     const sp = await serviciosPorContrato([rc.id]);
     const flete2 = sp.find((g) => g.egresoId === e2 && g.concepto === "FLETE")!;
     expect(t(flete2.importe)).toBe(Math.round((1420860 * 1.78 / 33.827) * 100) / 100);
     expect((await gastosComprador([rc.id])).get(rc.id)?.faltaDolar).toBe(true); // los de US$ necesitan el dólar del día
-    expect(t(l.factorTn!)).toBe(81098.41); // FB-439: factor 90 % = 10 % del precio
+    expect(t(l.factorTn!)).toBe(81098.406); // FB-439: factor 90 % = 10 % del precio
     // FB-439: precio en US$, factor en % y flete en pesos por t: (538 − 10 %) × 1.542 − 42.000 = $ 704.636,40 por t
     const e3 = await egreso({ ctg: "10135899999", kgNetos: "28040", kgDescargados: "28040", kgAplicados: "28040", humedadDescarga: "8" });
     const rc2 = await guardarContratoCereal({ numero: "FB439", fecha: "2026-06-15", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "28,04", aFijar: "SI" }, null, actor);
@@ -109,6 +109,19 @@ describe("FB-424: servicios del comprador por CTG", () => {
     // Anulada la liquidación, vuelve a quedar pendiente
     expect((await anularLiquidacion(l.id, "prueba", actor)).ok).toBe(true);
     expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBeNull();
+  });
+
+  it("FB-443: comisión (descuento comercial) antes del factor: reproduce la LPG de Cargill (COE 330132854143)", async () => {
+    const e1 = await egreso({ ctg: "10135871655", kgNetos: "31520", kgDescargados: "31520", kgAplicados: "29797", humedadDescarga: "8" });
+    const e2 = await egreso({ ctg: "10135889855", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "8" });
+    const rc = await guardarContratoCereal({ numero: "901521421", fecha: "2026-06-16", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "46,45", aFijar: "SI" }, null, actor);
+    if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
+    const base = { fecha: "2026-11-04", numero: "330132854143", [`ctg__${e1}`]: "26,26", [`ctg__${e2}`]: "1,78", precioTn: "538", monedaPrecio: "USD", cotizacion: "1542", factorPct: "90", fleteTn: "42.000,04", ivaPct: "10,5", deducciones: "13.415,40" };
+    expect(await guardarLiquidacion(rc.id, { ...base, comisionPct: "60" }, actor)).toMatchObject({ ok: false, error: /comisión/ });
+    // 2 % sobre US$ 603,50 = US$ 12,07 por t; factor 90 sobre US$ 525,93; flete $ 42.000,04
+    expect(await guardarLiquidacion(rc.id, { ...base, comisionPct: "2", comisionBase: "603,50" }, actor)).toEqual({ ok: true });
+    const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
+    expect([t(l.descComercialTn!), t(l.factorTn!), t(l.importeBruto!), t(l.iva!), t(l.netoPagar!)]).toEqual([12.07, 52.593, 23261871.84, 2025272.83, 21300170.05]); // el papel: IVA 2.025.272,83, neto 21.300.170,05
   });
 
   it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
