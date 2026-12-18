@@ -5,14 +5,14 @@ import { prisma } from "@/lib/db";
 import { fecha, pesos } from "@/lib/formato";
 import { Aviso, Encabezado } from "@/components/ui";
 import { formatearCuit } from "@/lib/validaciones";
-import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio } from "@/lib/sueldos/tipos";
+import { AREAS_SUELDO, etiquetaPeriodo, nombreGremio, periodoAnterior } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "../../Pestanas";
 import { centrosCosto } from "@/lib/costos/centros";
-import { editarEmpleadoAccion } from "../../acciones";
+import { cargarPlusMesAccion, editarEmpleadoAccion } from "../../acciones";
 
 export const metadata = { title: "Empleado" };
 
-export default async function Empleado({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function Empleado({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const id = Number((await params).id);
   const e = Number.isInteger(id) ? await prisma.empleado.findUnique({ where: { id }, include: { razonSocial: true, sueldos: { include: { periodoSueldo: true }, orderBy: { periodoSueldo: { periodo: "desc" } }, take: 12 } } }) : null;
@@ -27,6 +27,7 @@ export default async function Empleado({ params, searchParams }: { params: Promi
       <Encabezado titulo={e.nombre} subtitulo={`${e.equivalenteAId ? `Equivalente${e.soloPlus ? " por L2" : ""} · ` : e.soloPlus ? "Solo Plus (L2) · " : e.sueldoFijo ? "Sueldo fijo (sin recibo) · " : ""}${e.razonSocial.nombre} · legajo ${e.legajo ?? "—"} · CUIL ${formatearCuit(e.cuil)} · ${nombreGremio(e.gremio)}${e.categoria ? ` · ${e.categoria}` : ""}${e.fechaIngreso ? ` · ingreso ${fecha(e.fechaIngreso)}` : ""}`} volver="/sueldos/empleados" />
       <PestanasSueldos activa="empleados" />
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {sp.ok && <Aviso>{sp.ok}</Aviso>}
       <form action={editarEmpleadoAccion.bind(null, id)} className="tarjeta grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <label className="block"><span className="etiqueta">Área (para el costo)</span><select name="area" defaultValue={e.area} className="input" disabled={!puede}>{Object.entries(AREAS_SUELDO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="esChofer" value="1" defaultChecked={e.esChofer} disabled={!puede} /> Es chofer: no se paga acá (va con su liquidación); sus cargas sociales del recibo van a los camiones que manejó</label>
@@ -47,6 +48,20 @@ export default async function Empleado({ params, searchParams }: { params: Promi
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="activo" value="1" defaultChecked={e.activo} disabled={!puede} /> Activo</label>
         {puede && <div className="flex gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-4"><button className="btn-primario">Guardar</button><Link href="/sueldos/empleados" className="btn-secundario">Cancelar</Link></div>}
       </form>
+      {/* FB-450: el Plus de un mes a mano (sin planilla): el del mes anterior para arrancar el cálculo, o corregir uno */}
+      {puede && e.cobraPlus && (() => {
+        const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 7);
+        const mesDef = e.plusBasePeriodo ?? periodoAnterior(hoy);
+        return (
+          <form action={cargarPlusMesAccion.bind(null, id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4 text-sm">
+            <p className="w-full font-semibold">Plus de un mes (a mano)</p>
+            <label className="block"><span className="etiqueta">Mes</span><input type="month" name="periodo" defaultValue={mesDef} required className="input" /></label>
+            <label className="block"><span className="etiqueta">Plus $</span><input name="plus" defaultValue={e.plusBase && e.plusBasePeriodo === mesDef ? String(e.plusBase).replace(".", ",") : ""} inputMode="decimal" required className="input w-40 text-right" /></label>
+            <button className="btn-primario">Guardar Plus</button>
+            <p className="w-full text-xs text-gray-500">Por ejemplo, el Plus del mes anterior para que el mes siguiente se calcule con el % del convenio. Si ese mes ya está importado, se guarda en ese mes (como cargado a mano); si no, queda como base.{e.plusBase && e.plusBasePeriodo ? ` Cargado hoy: ${pesos(e.plusBase)} de ${etiquetaPeriodo(e.plusBasePeriodo)}.` : ""}</p>
+          </form>
+        );
+      })()}
       <section className="tarjeta mt-5 p-4">
         <h2 className="mb-2 font-semibold">Últimos meses</h2>
         {!e.sueldos.length ? <p className="text-sm text-gray-500">Sin sueldos importados.</p> : (

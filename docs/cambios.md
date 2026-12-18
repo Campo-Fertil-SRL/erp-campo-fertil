@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.87.9 — Sueldos: el Plus de un mes a mano (2026-12-18)
+- **Plus de un mes (a mano)** (FB-450, en la ficha de cada empleado): se elige el mes y se escribe el Plus, sin planilla. Si ese mes ya está importado, se guarda en ese mes (como cargado a mano); si no, queda como Plus base (por ejemplo, el del mes anterior al primero importado). El mes siguiente, si ya está importado, se recalcula solo con el % del convenio.
+
 ## v0.87.8 — Liquidación: comisión en % y paritaria por t; alta de empleados (2026-12-18)
 - **− Comisión %** (FB-446): la comisión del comprador se carga en %, sobre el precio por t de lo que se liquida; se descuenta antes del factor (reemplaza al monto por t de la versión anterior).
 - **− Paritaria US$ por t**: se multiplica por las **toneladas que se liquidan** (no por la CTG entera) y se resta del neto, en su renglón del cálculo. La paritaria cargada en las CTG de esa liquidación queda descontada en ella (deja de estar pendiente de facturar y no se cuenta dos veces en el estado de resultados); si ninguna CTG la tenía, entra como gasto del comprador. Si se anula la liquidación, vuelve a pendiente.

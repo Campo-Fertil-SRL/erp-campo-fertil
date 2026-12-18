@@ -141,6 +141,15 @@ export async function guardarPorcentajesAccion(f: FormData) {
   ir(`/sueldos/convenios?mes=${periodo}`, r, "Porcentajes guardados. Si el mes ya estaba importado, recalculá el Plus en ese mes.");
 }
 
+/** FB-450: el Plus de un mes de un empleado, a mano (sin planilla). */
+export async function cargarPlusMesAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const { cargarPlusMes } = await import("@/lib/sueldos/plusCbu");
+  const r = await cargarPlusMes(id, g(f, "periodo"), g(f, "plus"), u.id);
+  refrescar();
+  ir(`/sueldos/empleados/${id}`, r, r.ok ? `Plus de ${g(f, "periodo")} guardado${r.recalculados ? "; el mes siguiente se recalculó con el % del convenio" : ""}.` : "");
+}
+
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
   const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
