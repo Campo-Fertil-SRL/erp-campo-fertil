@@ -6,6 +6,7 @@
 - La próxima liquidación del mismo comprador trae la comisión y la paritaria de la anterior.
 - **+ Nuevo empleado** (FB-447, arriba a la derecha en Sueldos → Empleados): da de alta cualquier empleado, eligiendo cómo cobra: **con recibo (L1)**, solo el Plus (L2), sueldo fijo o equivalente al de otro. El de recibo se completa solo al importar el resumen del contador de su empresa (por el CUIL, sin duplicarse).
 - Los botones de los encabezados quedan arriba a la derecha aunque el subtítulo sea largo.
+- **Vendedores y la actualización del Plus** (FB-449): en la ficha del empleado, el tilde **«Es vendedor»**. Al cargar el % de cada convenio en «Convenios del Plus», los que tienen vendedores preguntan **«¿También a los vendedores este mes?»**: si se destilda, a los vendedores ese mes no se les aplica la actualización (su Plus queda igual). Después, como siempre, «Recalcular el Plus» en el mes si ya estaba importado.
 - **Pagar sueldos y adelantos sin caja** (FB-448): «Desde (caja o banco)» ya no es obligatorio; por defecto queda «Sin caja (no va a tesorería)». El pago o el adelanto se registra igual y descuenta de lo que falta pagar, sin movimiento en tesorería. Si se elige una caja, funciona como siempre.
 
 ## v0.87.7 — Liquidación: comisión del comprador; servicios por factura (2026-12-17)

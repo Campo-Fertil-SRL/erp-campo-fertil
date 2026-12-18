@@ -19,7 +19,7 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
  * 0 %). Sin mes anterior queda en 0 (se carga a mano).
  */
 export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
-  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true, soloPlus: true, equivalenteAId: true, sector: { select: { convenioPlusId: true } } } } } } } });
+  const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true, soloPlus: true, equivalenteAId: true, esVendedor: true, sector: { select: { convenioPlusId: true } } } } } } } });
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo) } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
@@ -33,7 +33,9 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
     if (!previa) { if (!l.plusManual) await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plusAnterior: null, porcentajePlus: null } }); continue; }
     // FB-381: el convenio del Plus del empleado (sin convenio, 0 %); los sectores ya no se usan
     const convenioId = l.empleado.convenioPlusId ?? null;
-    const pct = pcts.find((p) => p.convenioId === convenioId)?.porcentaje ?? new Decimal(0);
+    // FB-449: a los vendedores, solo si ese mes se marcó que la actualización también les llega
+    const fila = pcts.find((p) => p.convenioId === convenioId);
+    const pct = fila && (!l.empleado.esVendedor || fila.aplicaVendedores) ? fila.porcentaje : new Decimal(0);
     // FB-375: parte del Plus del mes anterior más su ajuste
     const desde = d(previa.plus).add(d((previa as { ajustePlus?: Decimal.Value | { toString(): string } }).ajustePlus ?? 0));
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(desde.toString(), pct.toString()).toString(), plusAnterior: desde.toString(), porcentajePlus: pct, plusManual: false } });
@@ -293,7 +295,7 @@ export async function anularAdelantoSueldo(id: number, motivo: string, usuarioId
 }
 
 /** % de aumento de cada convenio del Plus en un mes (clave: id del convenio; vacío = borrar). */
-export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number): Promise<R> {
+export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number, /** FB-449: convenioId → si también se aplica a los vendedores (sin dato: sí) */ vendedores: Record<string, boolean> = {}): Promise<R> {
   if (!periodoValido(periodo)) return { ok: false, error: "Mes inválido" };
   const convenios = await prisma.convenioPlus.findMany();
   const leidos: [number, string | null][] = [];
@@ -308,9 +310,9 @@ export async function guardarPorcentajes(periodo: string, valores: Record<string
   await prisma.$transaction(async (tx) => {
     for (const [convenioId, n] of leidos) {
       if (n === null) await tx.porcentajeConvenio.deleteMany({ where: { convenioId, periodo } });
-      else await tx.porcentajeConvenio.upsert({ where: { convenioId_periodo: { convenioId, periodo } }, create: { convenioId, periodo, porcentaje: n }, update: { porcentaje: n } });
+      else { const aplicaVendedores = vendedores[String(convenioId)] ?? true; await tx.porcentajeConvenio.upsert({ where: { convenioId_periodo: { convenioId, periodo } }, create: { convenioId, periodo, porcentaje: n, aplicaVendedores }, update: { porcentaje: n, aplicaVendedores } }); }
     }
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { porcentajesConvenio: periodo, valores: Object.fromEntries(leidos.map(([id, n]) => [convenios.find((c) => c.id === id)!.nombre, n])) } }, tx);
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { porcentajesConvenio: periodo, valores: Object.fromEntries(leidos.map(([id, n]) => [convenios.find((c) => c.id === id)!.nombre, n])), vendedores } }, tx);
   });
   return { ok: true };
 }
@@ -340,7 +342,7 @@ export async function asignarConvenioPlus(empleadoIds: number[], convenioId: num
 }
 
 /** Ficha del empleado: área, si es chofer (solo banco), banco, CBU, activo. */
-export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; convenioPlusId?: string; gremio?: string; banco?: string; cbu?: string; observaciones?: string; activo: boolean; sueldoFijo?: string; cobraPlus?: boolean; sectorId?: string; soloPlus?: boolean; centroCosto?: string; equivalenteAId?: string }, usuarioId: number): Promise<R> {
+export async function editarEmpleado(id: number, x: { area: string; esChofer: boolean; /** FB-449 */ esVendedor?: boolean; convenioPlusId?: string; gremio?: string; banco?: string; cbu?: string; observaciones?: string; activo: boolean; sueldoFijo?: string; cobraPlus?: boolean; sectorId?: string; soloPlus?: boolean; centroCosto?: string; equivalenteAId?: string }, usuarioId: number): Promise<R> {
   // FB-380: equivalente al sueldo de otro empleado
   const equivalenteAId = x.equivalenteAId === undefined ? undefined : /^\d+$/.test(x.equivalenteAId) ? Number(x.equivalenteAId) : null;
   if (equivalenteAId === id) return { ok: false, error: "No puede ser equivalente a sí mismo" };
@@ -366,7 +368,7 @@ export async function editarEmpleado(id: number, x: { area: string; esChofer: bo
   const antes = await prisma.empleado.findUnique({ where: { id } });
   if (!antes) return { ok: false, error: "No existe" };
   await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
+    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, ...(x.esVendedor === undefined ? {} : { esVendedor: x.esVendedor }), convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, observaciones: x.observaciones?.trim().slice(0, 300) || null, activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
     // Si cambia «es chofer», sus meses sin pagos pasan a ser (o dejar de ser) solo banco
     if (antes.esChofer !== x.esChofer) {
       await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });

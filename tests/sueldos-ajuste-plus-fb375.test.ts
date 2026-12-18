@@ -44,4 +44,22 @@ describe("FB-375: ajuste del Plus", () => {
     n = (await detallePeriodo(nov))!.filas[0].l;
     expect(n.plus.toString()).toBe("121000");
   });
+
+  it("FB-449: el % del mes a los vendedores solo si se marca que también les llega", async () => {
+    await guardarConvenioPlus({ nombre: "COM" }, u);
+    const com = await prisma.convenioPlus.findFirstOrThrow();
+    const oct = await importar("2026-10");
+    await prisma.empleado.updateMany({ data: { convenioPlusId: com.id, esVendedor: true } });
+    const l = (await detallePeriodo(oct))!.filas[0];
+    expect((await cargarPlus(l.l.id, "100000", u)).ok).toBe(true);
+    // Noviembre: 10 % pero no a los vendedores → el Plus queda igual
+    await guardarPorcentajes("2026-11", { [com.id]: "10" }, u, { [com.id]: false });
+    expect((await prisma.porcentajeConvenio.findFirstOrThrow()).aplicaVendedores).toBe(false);
+    const nov = await importar("2026-11");
+    expect((await detallePeriodo(nov))!.filas[0].l.plus.toString()).toBe("100000");
+    // Diciembre: 10 % también a los vendedores → 110.000; sin la pregunta (no se manda), se aplica
+    await guardarPorcentajes("2026-12", { [com.id]: "10" }, u);
+    const dic = await importar("2026-12");
+    expect((await detallePeriodo(dic))!.filas[0].l.plus.toString()).toBe("110000");
+  });
 });
