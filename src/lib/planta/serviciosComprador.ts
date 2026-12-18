@@ -53,20 +53,37 @@ export async function guardarServiciosEgreso(tx: Tx, egresoId: number, servicios
 }
 
 /** FB-430: servicios de los compradores (de los egresos no anulados), con filtros. */
-export async function listarServiciosComprador(f: { compradorId?: number | null; desde?: string; hasta?: string; estado?: string; concepto?: string; q?: string }) {
+export async function listarServiciosComprador(f: { compradorId?: number | null; desde?: string; hasta?: string; estado?: string; concepto?: string; q?: string; factura?: string }) {
   const fecha = (t?: string) => (t && /^\d{4}-\d{2}-\d{2}$/.test(t) ? new Date(`${t}T00:00:00Z`) : undefined);
   const desde = fecha(f.desde), hasta = fecha(f.hasta);
   const q = f.q?.trim();
   return prisma.servicioEgreso.findMany({
     where: {
       egreso: { anulado: false, ...(f.compradorId ? { compradorId: f.compradorId } : {}), ...(desde || hasta ? { fecha: { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) } } : {}), ...(q ? { OR: [{ ctg: { contains: q.replace(/\D/g, "") || q } }, { cartaPorte: { contains: q } }] } : {}) },
-      ...(f.estado === "con" ? { factura: { not: null } } : f.estado === "todos" ? {} : { factura: null }),
+      // FB-444: con N° de factura, los de esa factura (cualquiera sea «Mostrar»)
+      ...(f.factura?.trim() ? { factura: { contains: f.factura.trim(), mode: "insensitive" as const } } : f.estado === "con" ? { factura: { not: null } } : f.estado === "todos" ? {} : { factura: null }),
       ...(f.concepto ? { concepto: f.concepto } : {}),
     },
     include: { egreso: { select: { id: true, numero: true, fecha: true, ctg: true, cartaPorte: true, comprador: { select: { razonSocial: true } }, producto: { select: { nombre: true } } } } },
     orderBy: [{ egreso: { fecha: "asc" } }, { egresoId: "asc" }, { id: "asc" }],
     take: 3000,
   });
+}
+
+/** FB-444: totales por factura (y lo que no tiene factura): cantidad, US$, $ y en pesos con el dólar de cada factura. */
+export async function totalesPorFactura(compradorId?: number | null) {
+  const g = await prisma.servicioEgreso.groupBy({ by: ["factura", "moneda", "cotizacion"], where: { egreso: { anulado: false, ...(compradorId ? { compradorId } : {}) } }, _sum: { importe: true }, _count: true, _max: { fechaFactura: true } });
+  const por = new Map<string, { factura: string | null; servicios: number; usd: number; ars: number; pesos: number; faltaDolar: boolean; fecha: Date | null }>();
+  for (const x of g) {
+    const k = x.factura ?? "", t = por.get(k) ?? { factura: x.factura, servicios: 0, usd: 0, ars: 0, pesos: 0, faltaDolar: false, fecha: null };
+    const imp = Number(x._sum.importe ?? 0);
+    t.servicios += x._count;
+    if (x.moneda === "USD") { t.usd += imp; if (x.cotizacion) t.pesos += imp * Number(x.cotizacion); else t.faltaDolar = true; } else { t.ars += imp; t.pesos += imp; }
+    if (x._max.fechaFactura && (!t.fecha || x._max.fechaFactura > t.fecha)) t.fecha = x._max.fechaFactura;
+    por.set(k, t);
+  }
+  // Primero lo que no tiene factura; después las facturas, la más nueva primero
+  return [...por.values()].sort((a, b) => (a.factura === null ? -1 : b.factura === null ? 1 : (b.fecha?.getTime() ?? 0) - (a.fecha?.getTime() ?? 0) || (b.factura ?? "").localeCompare(a.factura ?? "")));
 }
 
 /** FB-430: a los servicios tildados, el N° de factura, su fecha y el dólar (vacío el N°: se quita la factura). */

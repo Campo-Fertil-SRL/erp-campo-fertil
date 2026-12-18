@@ -274,6 +274,8 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
     ...liquidaciones.flatMap((l) => l.gastos.map((g) => ({ linea: "comercializacion" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: g.moneda, importe: d(g.importe), cotizacion: null as Decimal | null, nombre: `${nombreConceptoGasto(g.concepto)}${g.detalle ? ` (${g.detalle})` : ""} · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` }))),
     // FB-426: el factor de la liquidación (t × factor por t, en la moneda del precio)
     ...liquidaciones.filter((l) => l.factorTn && l.toneladas && d(l.factorTn).gt(0)).map((l) => ({ linea: "descuentoFactor" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: l.monedaPrecio === "USD" ? "USD" : "ARS", importe: r2(d(l.toneladas).mul(d(l.factorTn))), cotizacion: l.monedaPrecio === "USD" && l.cotizacion ? d(l.cotizacion) : null, nombre: `Factor ${fmtN(d(l.factorTn))} por t × ${fmtN(d(l.toneladas))} t · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` })),
+    // FB-443: la comisión del comprador (descuento comercial) de la liquidación: t × comisión por t
+    ...liquidaciones.filter((l) => l.descComercialTn && l.toneladas && d(l.descComercialTn).gt(0)).map((l) => ({ linea: "comercializacion" as const, contratoId: l.contratoId, fecha: l.fecha, moneda: l.monedaPrecio === "USD" ? "USD" : "ARS", importe: r2(d(l.toneladas).mul(d(l.descComercialTn))), cotizacion: l.monedaPrecio === "USD" && l.cotizacion ? d(l.cotizacion) : null, nombre: `Comisión ${fmtN(d(l.descComercialTn))} por t × ${fmtN(d(l.toneladas))} t · liquidación ${l.numero ?? fmt(l.fecha)} del contrato ${l.contrato.numero}` })),
     ...serviciosCtg.map((g) => ({ linea: "comercializacion" as const, contratoId: g.contratoId, fecha: g.fecha, moneda: g.moneda, importe: g.importe, cotizacion: g.cotizacion, nombre: `${nombreConceptoGasto(g.concepto)} · CTG ${g.ctg ?? `#${g.egresoId}`}${g.parte.lt(1) ? ` (${fmtN(g.parte.mul(100), 1)} % aplicado)` : ""} del contrato ${g.contrato}` })),
   ];
   for (const l of gastosComp) {
@@ -417,17 +419,22 @@ export async function estadoAgricola(ciclo: string, opciones: { hoy?: Date; rs?:
           const grupos = new Map<string, { ta: Decimal; texto: string; precio: Decimal }>();
           for (const p of aplic) {
             const ta = p.tnAplicadas ?? p.tn, precio = ta.gt(0) ? p.tn.mul(p.precio!).div(ta).toDecimalPlaces(2) : p.precio!;
-            const texto = `${p.pendienteLiquidar ? "entregadas sin liquidar" : `contrato ${p.numero ?? ""}`}|${precio.toString()}|${p.pendienteLiquidar ? "precio ponderado" : como(p.origen)}`;
+            // FB-445: sin el detalle de cada contrato, solo el precio y de dónde sale
+            const texto = `|${precio.toString()}|${p.pendienteLiquidar || p.origen === "PONDERADO" ? "precio ponderado de los contratos" : como(p.origen)}`;
             const g = grupos.get(texto) ?? { ta: new Decimal(0), texto, precio };
             g.ta = g.ta.add(ta); grupos.set(texto, g);
           }
-          const det = [...grupos.values()].map((g) => { const [q, , c] = g.texto.split("|"); return `${fmtN(g.ta)} t ${q} × $ ${fmtN(g.precio)} (${c})`; }).join(" + ");
+          const det = [...grupos.values()].map((g) => { const [, , c] = g.texto.split("|"); return `${fmtN(g.ta)} t × $ ${fmtN(g.precio)} (${c})`; }).join(" + ");
           items.push(item("ingreso", ingresoC, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t cosechadas (${nombre})${det ? ` · aplicadas: ${det}` : " · sin egresos aplicados a contratos"}${sinC.gt(0) ? ` · ${fmtN(sinC)} t sin aplicar (no suman)` : ""}`, tabla, { href, ...tag, tn: tnC }));
           if (sinC.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}): ${fmtN(sinC)} t sin egresos aplicados a contratos (no suman al ingreso)`);
           continue;
         }
         const precio = k.precioTn ? ` × $ ${fmtN(k.precioTn)}` : "";
-        const como = k.origen === "MANUAL" ? "precio cargado a mano" : k.origen === "SIN_PRECIO" ? (k.detalle ?? "sin precio") : (k.detalle ?? "");
+        // FB-445: de dónde sale el precio, sin el detalle de cada contrato (ej. «precio ponderado de los contratos»)
+        const ORIGEN: Record<string, string> = { LIQUIDACION: "liquidado", ENTREGA: "precio del contrato", PONDERADO: "precio ponderado de los contratos" };
+        const fuentes = [...new Set(k.partes.map((p) => (p.contratoId === null ? "cotización (sin contrato)" : p.origen ? ORIGEN[p.origen] ?? "precio del contrato" : p.fijo ? "precio del contrato" : "a fijar (cotización)")))];
+        const faltaPrecio = /sin precio/.test(k.detalle ?? "") ? ` · ${k.detalle!.split(" · ").at(-1)}` : "";
+        const como = k.origen === "MANUAL" ? "precio cargado a mano" : k.origen === "SIN_PRECIO" ? (k.detalle ?? "sin precio") : fuentes.length ? `${fuentes.join(" + ")}${faltaPrecio}` : (k.detalle ?? "");
         items.push(item("ingreso", k.ingreso, k.fecha, `Cosecha ${fmt(k.fecha)} · ${fmtN(k.tn)} t${precio} (${nombre})${como ? ` · ${como}` : ""}`, tabla, { href, ...tag, tn: k.origen === "SIN_PRECIO" && soloContratos ? new Decimal(0) : k.tn }));
         if (k.origen !== "SIN_PRECIO" && /sin precio/.test(k.detalle ?? "")) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) valorizada en parte: ${k.detalle!.split(" · ").at(-1)}`); // FB-281
         if (k.origen === "SIN_PRECIO" && k.tn.gt(0)) avisos.push(`Cosecha del ${fmt(k.fecha)} (${nombre}) sin valorizar: ${k.detalle ?? "falta el precio"}`);
