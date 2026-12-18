@@ -195,9 +195,9 @@ export async function cargarPlusCbuAccion(f: FormData) {
 /** FB-362: alta de un empleado sin recibo (sueldo fijo). */
 export async function crearEmpleadoFijoAccion(f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1"), equivalenteAId: g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "", centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1"), equivalenteAId: g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "", centroCosto: g(f, "centroCosto"), conRecibo: g(f, "modalidad") === "RECIBO", fechaIngreso: g(f, "fechaIngreso"), esChofer: f.get("esChofer") === "1" }, u.id);
   refrescar();
-  ir("/sueldos/empleados", r, "Empleado con sueldo fijo creado. Se agrega solo a cada mes que importes de su empresa (en los ya importados: botón «Actualizar sueldos fijos» del mes).");
+  ir("/sueldos/empleados", r, g(f, "modalidad") === "RECIBO" ? "Empleado creado (con recibo, L1): su sueldo de cada mes se completa al importar el resumen del contador." : "Empleado creado. Se agrega solo a cada mes que importes de su empresa (en los ya importados: botón «Actualizar sueldos fijos» del mes).");
 }
 
 /** FB-362: agregar / actualizar los sueldos fijos de un mes ya importado. */

@@ -55,6 +55,13 @@ describe("FB-362: sueldos fijos", () => {
     await actualizarSueldosFijos(per, u);
     expect((await detallePeriodo(per))!.filas.map((f) => f.l.empleado.nombre)).toEqual(["PEREZ JUAN", "DIRECTOR DOS"]);
   });
+  it("FB-447: alta a mano de un empleado con recibo (L1): sin sueldo fijo, y al importar el resumen se completa (no se duplica)", async () => {
+    const r = await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "Perez Juan", cuil: A, area: "CAMPO", sueldoFijo: "", cobraPlus: false, conRecibo: true, fechaIngreso: "2026-12-01", esChofer: false }, u);
+    if (!r.ok) throw new Error(r.error);
+    expect(await prisma.empleado.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ sueldoFijo: null, soloPlus: false, equivalenteAId: null, fechaIngreso: new Date("2026-12-01T00:00:00Z") });
+    await importar("2026-12");
+    expect(await prisma.empleado.count({ where: { cuil: A } })).toBe(1);
+  });
 });
 
 describe("FB-376/377: centro de costo y empleados que cobran solo el Plus (L2)", () => {

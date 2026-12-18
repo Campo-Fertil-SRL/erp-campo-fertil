@@ -2,14 +2,15 @@ import Link from "next/link";
 
 export function Encabezado({ titulo, subtitulo, children, volver }: { titulo: string; subtitulo?: string; children?: React.ReactNode; volver?: string }) {
   return (
+    // FB-447: el texto se achica para que los botones queden arriba a la derecha (aunque el subtítulo sea largo)
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
+      <div className="min-w-0 flex-1 basis-80">
         {volver && <Link href={volver} className="mb-1 inline-block text-xs text-marca-600 hover:underline">← Volver</Link>}
         <h1 className="text-2xl font-semibold text-marca-900">{titulo}</h1>
         <div className="mt-1 h-0.5 w-10 rounded bg-acento-500" />
         {subtitulo && <p className="mt-1 text-sm text-gray-600">{subtitulo}</p>}
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="ml-auto flex flex-wrap justify-end gap-2">{children}</div>}
     </div>
   );
 }

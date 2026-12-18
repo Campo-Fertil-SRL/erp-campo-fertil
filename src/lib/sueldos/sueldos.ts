@@ -519,7 +519,7 @@ export async function actualizarSueldosFijos(periodoId: number, usuarioId: numbe
 }
 
 /** FB-362: alta a mano de un empleado sin recibo (sueldo fijo). */
-export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: string; cuil: string; legajo?: string; area: string; sueldoFijo: string; cobraPlus: boolean; convenioPlusId?: string; sectorId?: string; cbu?: string; soloPlus?: boolean; centroCosto?: string; equivalenteAId?: string }, usuarioId: number): Promise<R<{ id: number }>> {
+export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: string; cuil: string; legajo?: string; area: string; sueldoFijo: string; cobraPlus: boolean; convenioPlusId?: string; sectorId?: string; cbu?: string; soloPlus?: boolean; centroCosto?: string; equivalenteAId?: string; /** FB-447: con recibo (L1): el sueldo sale del resumen del contador */ conRecibo?: boolean; fechaIngreso?: string; esChofer?: boolean }, usuarioId: number): Promise<R<{ id: number }>> {
   const equiv = x.equivalenteAId && /^\d+$/.test(x.equivalenteAId) ? await prisma.empleado.findUnique({ where: { id: Number(x.equivalenteAId) } }) : null;
   if (x.equivalenteAId && !equiv) return { ok: false, error: "Elegí a quién es equivalente" };
   const rs = await prisma.razonSocial.findFirst({ where: { id: Number(x.razonSocialId), activo: true } });
@@ -529,17 +529,19 @@ export async function crearEmpleadoFijo(x: { razonSocialId: string; nombre: stri
   if (!cuitValido(cuil)) return { ok: false, error: "CUIL inválido" };
   if (!AREAS_SUELDO[x.area]) return { ok: false, error: "Elegí el área" };
   // FB-377: solo Plus (L2): sin sueldo fijo, cobra el Plus
-  const fijo = x.soloPlus || equiv ? null : numero(x.sueldoFijo);
-  if (!x.soloPlus && !equiv && (!fijo || d(fijo).lte(0) || d(fijo).decimalPlaces() > 2)) return { ok: false, error: "Poné el sueldo fijo mensual" };
+  // FB-447: con recibo (L1): sin sueldo fijo; lo de cada mes viene en el resumen del contador
+  const fijo = x.conRecibo || x.soloPlus || equiv ? null : numero(x.sueldoFijo);
+  if (!x.conRecibo && !x.soloPlus && !equiv && (!fijo || d(fijo).lte(0) || d(fijo).decimalPlaces() > 2)) return { ok: false, error: "Poné el sueldo fijo mensual" };
+  const ingreso = x.fechaIngreso && /^\d{4}-\d{2}-\d{2}$/.test(x.fechaIngreso) ? new Date(`${x.fechaIngreso}T00:00:00Z`) : null;
   const centro = x.centroCosto?.trim() || null;
   if (centro && !(await prisma.centroCosto.findFirst({ where: { codigo: centro } }))) return { ok: false, error: "Centro de costo inválido" };
   const cbu = (x.cbu ?? "").replace(/\D/g, "");
   if (cbu && cbu.length !== 22) return { ok: false, error: "El CBU tiene que tener 22 dígitos" };
-  if (await prisma.empleado.findUnique({ where: { razonSocialId_cuil: { razonSocialId: rs.id, cuil } } })) return { ok: false, error: `Ya hay un empleado con ese CUIL en ${rs.nombre}: cargale el sueldo fijo en su ficha` };
+  if (await prisma.empleado.findUnique({ where: { razonSocialId_cuil: { razonSocialId: rs.id, cuil } } })) return { ok: false, error: `Ya hay un empleado con ese CUIL en ${rs.nombre}: buscalo en la lista y cambiá lo que haga falta en su ficha` };
   const convenioPlusId = x.convenioPlusId && /^\d+$/.test(x.convenioPlusId) ? Number(x.convenioPlusId) : null;
   const sector = x.sectorId && /^\d+$/.test(x.sectorId) ? await prisma.sectorSueldo.findUnique({ where: { id: Number(x.sectorId) } }) : null;
   const e = await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.create({ data: { razonSocialId: rs.id, nombre: x.nombre.trim().toUpperCase().slice(0, 120), cuil, legajo: x.legajo?.trim() || null, area: sector?.area ?? x.area, sectorId: sector?.id ?? null, sueldoFijo: fijo, soloPlus: !!x.soloPlus, equivalenteAId: equiv?.id ?? null, centroCosto: centro, cobraPlus: x.soloPlus ? true : x.cobraPlus, convenioPlusId: x.cobraPlus || x.soloPlus ? convenioPlusId : null, cbu: cbu || null } });
+    const e = await tx.empleado.create({ data: { razonSocialId: rs.id, nombre: x.nombre.trim().toUpperCase().slice(0, 120), cuil, legajo: x.legajo?.trim() || null, area: sector?.area ?? x.area, sectorId: sector?.id ?? null, sueldoFijo: fijo, soloPlus: !!x.soloPlus, equivalenteAId: x.conRecibo ? null : equiv?.id ?? null, centroCosto: centro, cobraPlus: x.soloPlus ? true : x.cobraPlus, fechaIngreso: ingreso, esChofer: !!x.esChofer, convenioPlusId: x.cobraPlus || x.soloPlus ? convenioPlusId : null, cbu: cbu || null } });
     await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: e.id, despues: { empleado: e } }, tx);
     return e;
   });

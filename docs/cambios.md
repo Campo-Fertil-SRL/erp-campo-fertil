@@ -1,9 +1,11 @@
 # Registro de cambios
 
-## v0.87.8 — Liquidación: comisión en % y paritaria por tonelada liquidada (2026-12-18)
+## v0.87.8 — Liquidación: comisión en % y paritaria por t; alta de empleados (2026-12-18)
 - **− Comisión %** (FB-446): la comisión del comprador se carga en %, sobre el precio por t de lo que se liquida; se descuenta antes del factor (reemplaza al monto por t de la versión anterior).
 - **− Paritaria US$ por t**: se multiplica por las **toneladas que se liquidan** (no por la CTG entera) y se resta del neto, en su renglón del cálculo. La paritaria cargada en las CTG de esa liquidación queda descontada en ella (deja de estar pendiente de facturar y no se cuenta dos veces en el estado de resultados); si ninguna CTG la tenía, entra como gasto del comprador. Si se anula la liquidación, vuelve a pendiente.
 - La próxima liquidación del mismo comprador trae la comisión y la paritaria de la anterior.
+- **+ Nuevo empleado** (FB-447, arriba a la derecha en Sueldos → Empleados): da de alta cualquier empleado, eligiendo cómo cobra: **con recibo (L1)**, solo el Plus (L2), sueldo fijo o equivalente al de otro. El de recibo se completa solo al importar el resumen del contador de su empresa (por el CUIL, sin duplicarse).
+- Los botones de los encabezados quedan arriba a la derecha aunque el subtítulo sea largo.
 
 ## v0.87.7 — Liquidación: comisión del comprador; servicios por factura (2026-12-17)
 - **− Comisión US$ por t** (FB-443, en la liquidación del contrato): el monto por tonelada que descuenta el comprador (en la liquidación de Cargill figura como «Desc. comercial»: US$ 12,07 por t). Se descuenta **antes del factor**, y el factor se aplica sobre lo que queda, como en el papel. Con la liquidación de Cargill (COE 330132854143) da exacto: neto $ 21.300.170,05.
