@@ -623,6 +623,9 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   // sobre un precio por t (vacío = el precio de la liquidación)
   const comisionTn = nro("comisionTn"), comisionPct = nro("comisionPct"), comisionBase = nro("comisionBase");
   if (comisionTn === undefined) return { ok: false, error: "Revisá la comisión por tonelada" };
+  // FB-446: paritaria por t liquidada (en la moneda del precio)
+  const paritariaTn = nro("paritariaTn");
+  if (paritariaTn === undefined) return { ok: false, error: "Revisá la paritaria por tonelada" };
   if (comisionPct === undefined || (comisionPct && comisionPct.gt(50))) return { ok: false, error: "Revisá la comisión (%)" };
   if (comisionBase === undefined) return { ok: false, error: "Revisá el precio sobre el que se calcula la comisión" };
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
@@ -670,14 +673,18 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
         srvDesc.push({ servicioId: sv.id, concepto: sv.concepto, ctg: sv.egreso.ctg, importe: importe.toString(), moneda: sv.moneda, ars: ars.toString() });
       }
     }
-    const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0));
+    // FB-446: con la paritaria por t de la liquidación, la paritaria de las CTG no se tilda aparte (se contaría dos veces)
+    if (paritariaTn && paritariaTn.gt(0) && srvDesc.some((z) => z.concepto === "PARITARIA")) return { ok: false, error: "La paritaria ya va por tonelada liquidada: destildá la paritaria de las CTG" };
+    const paritariaArs = paritariaTn && paritariaTn.gt(0) ? r2(aArs(tn.mul(paritariaTn))) : new Decimal(0);
+    const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0)).add(paritariaArs);
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
       comisionPct: descComercialTn && !(comisionTn && comisionTn.gt(0)) ? comisionPct!.toString() : null, comisionBase: descComercialTn && !(comisionTn && comisionTn.gt(0)) && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
       netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
-      serviciosDescontados: srvDesc.length ? srvArs.toString() : null,
+      serviciosDescontados: srvDesc.length || paritariaArs.gt(0) ? srvArs.toString() : null,
+      paritariaTn: paritariaTn && paritariaTn.gt(0) ? paritariaTn.toString() : null,
     };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
@@ -688,6 +695,11 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     });
     // FB-440: los servicios descontados quedan «facturados» por la liquidación (no se facturan aparte)
     if (srvDesc.length) await tx.servicioEgreso.updateMany({ where: { id: { in: srvDesc.map((z) => z.servicioId) }, factura: null }, data: { factura: facturaDeLiquidacion(l), cotizacion: venta?.cotizacion ?? null, fechaFactura: l.fecha } });
+    // FB-446: la paritaria por t: la de las CTG liquidadas queda «facturada» por la liquidación; si ninguna la tenía, es gasto
+    if (venta?.paritariaTn) {
+      const r = ctgs.length ? await tx.servicioEgreso.updateMany({ where: { egresoId: { in: ctgs.map((q) => q.egresoId) }, concepto: "PARITARIA", factura: null }, data: { factura: facturaDeLiquidacion(l), cotizacion: venta.cotizacion ?? null, fechaFactura: l.fecha } }) : { count: 0 };
+      if (!r.count) await tx.liquidacionContrato.update({ where: { id: l.id }, data: { paritariaGasto: true } });
+    }
     // FB-397: las CTG elegidas quedan aplicadas a este contrato por esta liquidación
     // FB-405: las aplicaciones viejas sin liquidar de esas CTG se reemplazan por esta liquidación
     if (ctgs.length) await tx.aplicacionContrato.deleteMany({ where: { egresoId: { in: ctgs.map((q) => q.egresoId) }, liquidacionId: null } });
@@ -711,6 +723,8 @@ export async function anularLiquidacion(id: number, motivo: string, usuarioId: n
     // FB-440: los servicios que descontaba vuelven a quedar pendientes de facturar
     const ids = ((l.detalleServicios ?? []) as { servicioId: number }[]).map((z) => z.servicioId);
     if (ids.length) await tx.servicioEgreso.updateMany({ where: { id: { in: ids }, factura: facturaDeLiquidacion(l) }, data: { factura: null, cotizacion: null, fechaFactura: null } });
+    // FB-446: y las paritarias de sus CTG
+    if (l.paritariaTn && aps.length) await tx.servicioEgreso.updateMany({ where: { egresoId: { in: aps.map((a) => a.egresoId) }, concepto: "PARITARIA", factura: facturaDeLiquidacion(l) }, data: { factura: null, cotizacion: null, fechaFactura: null } });
     const g = await tx.liquidacionContrato.update({ where: { id }, data: { anulada: true, motivoAnulacion: motivo.trim().slice(0, 300) } });
     await auditar({ usuarioId, operacion: "ANULAR", modulo: "planta", registroId: l.contratoId, antes: { liquidacion: l, aplicaciones: aps }, despues: { liquidacion: g } }, tx);
   });

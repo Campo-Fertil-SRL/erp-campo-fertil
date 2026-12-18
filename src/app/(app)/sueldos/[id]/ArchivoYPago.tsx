@@ -23,7 +23,7 @@ export function ArchivoYPago({ etiqueta, tipo, filas, cuentas, hoy, accion }: { 
       <form action={accion} className="text-sm">
         <div className="mb-3 grid gap-3 sm:grid-cols-3">
           <label className="block"><span className="etiqueta">Fecha del pago</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
-          <label className="block"><span className="etiqueta">Desde (caja o banco)</span><select name="cuentaId" required className="input" defaultValue=""><option value="">Elegí…</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
+          <label className="block"><span className="etiqueta">Desde (caja o banco)</span><select name="cuentaId" className="input" defaultValue="" title="Opcional: sin caja, no se registra en tesorería"><option value="">Sin caja (no va a tesorería)</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
           <label className="block"><span className="etiqueta">Detalle (opcional)</span><input name="descripcion" className="input" placeholder={`Ej. 50 % ${que}`} /></label>
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-2">

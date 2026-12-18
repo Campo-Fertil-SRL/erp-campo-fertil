@@ -2748,6 +2748,10 @@ model LiquidacionContrato {
   comisionPct        Decimal?             @map("comision_pct") @db.Decimal(6, 3)
   comisionBase       Decimal?             @map("comision_base") @db.Decimal(14, 4)
   descComercialTn    Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
+  /// FB-446: paritaria por t liquidada (en la moneda del precio), que se resta del neto. Las paritarias de las CTG de la
+  /// liquidación quedan «facturadas» por ella; si ninguna CTG la tenía cargada, cuenta como gasto (paritariaGasto).
+  paritariaTn        Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
+  paritariaGasto     Boolean              @default(false) @map("paritaria_gasto")
   fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
   ivaPct             Decimal?             @map("iva_pct") @db.Decimal(5, 2)
   iva                Decimal?             @db.Decimal(16, 2)
@@ -3105,6 +3109,8 @@ model Empleado {
   equivalenteA    Empleado?     @relation("SueldoEquivalente", fields: [equivalenteAId], references: [id])
   equivalentes    Empleado[]    @relation("SueldoEquivalente")
   soloPlus        Boolean       @default(false) @map("solo_plus")
+  /// FB-449: vendedor: al cargar el % del convenio de cada mes se elige si la actualización también le llega
+  esVendedor      Boolean       @default(false) @map("es_vendedor")
   cobraPlus       Boolean       @default(true) @map("cobra_plus")
   observaciones   String?
   activo          Boolean       @default(true)
@@ -3157,6 +3163,8 @@ model PorcentajeConvenio {
   convenio   ConvenioPlus @relation(fields: [convenioId], references: [id])
   periodo    String // AAAA-MM
   porcentaje Decimal      @db.Decimal(7, 3)
+  /// FB-449: si este mes la actualización también se aplica a los vendedores (si no, su Plus queda igual)
+  aplicaVendedores Boolean @default(true) @map("aplica_vendedores")
   creadoEn   DateTime     @default(now()) @map("creado_en")
 
   @@unique([convenioId, periodo])
@@ -3220,7 +3228,7 @@ model SueldoEmpleado {
 model PagoSueldo {
   id              Int      @id @default(autoincrement())
   fecha           DateTime @db.Date
-  cuentaId        Int      @map("cuenta_id")
+  cuentaId        Int?     @map("cuenta_id") // FB-448: vacía = sin caja (todavía no se llevan las cajas de los bancos)
   total           Decimal  @db.Decimal(14, 2)
   descripcion     String?
   anulado         Boolean  @default(false)
@@ -3261,7 +3269,7 @@ model AdelantoSueldo {
   concepto        String?
   /// FB-419: de qué se descuenta: RECIBO | PLUS
   sobre           String   @default("RECIBO")
-  cuentaId        Int      @map("cuenta_id")
+  cuentaId        Int?     @map("cuenta_id") // FB-448: vacía = sin caja (todavía no se llevan las cajas de los bancos)
   anulado         Boolean  @default(false)
   motivoAnulacion String?  @map("motivo_anulacion")
   usuarioId       Int?     @map("usuario_id")

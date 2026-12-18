@@ -134,14 +134,16 @@ export async function guardarPorcentajesAccion(f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
   const periodo = g(f, "periodo");
   const valores = Object.fromEntries([...f.entries()].filter(([k]) => k.startsWith("pct_")).map(([k, v]) => [k.slice(4), String(v)]));
-  const r = await guardarPorcentajes(periodo, valores, u.id);
+  // FB-449: si la actualización también se aplica a los vendedores (solo los convenios que tienen vendedores lo preguntan)
+  const vendedores = Object.fromEntries([...f.keys()].filter((k) => k.startsWith("hayvend_")).map((k) => [k.slice(8), f.get(`vend_${k.slice(8)}`) === "1"]));
+  const r = await guardarPorcentajes(periodo, valores, u.id, vendedores);
   refrescar();
   ir(`/sueldos/convenios?mes=${periodo}`, r, "Porcentajes guardados. Si el mes ya estaba importado, recalculá el Plus en ese mes.");
 }
 
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
   refrescar();
   ir(r.ok ? "/sueldos/empleados" : `/sueldos/empleados/${id}`, r, "Empleado guardado");
 }
@@ -195,9 +197,9 @@ export async function cargarPlusCbuAccion(f: FormData) {
 /** FB-362: alta de un empleado sin recibo (sueldo fijo). */
 export async function crearEmpleadoFijoAccion(f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1"), equivalenteAId: g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "", centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await crearEmpleadoFijo({ razonSocialId: g(f, "razonSocialId"), nombre: g(f, "nombre"), cuil: g(f, "cuil"), legajo: g(f, "legajo"), area: g(f, "area"), sueldoFijo: g(f, "sueldoFijo"), cobraPlus: f.get("cobraPlus") === "1", convenioPlusId: g(f, "convenioPlusId"), sectorId: g(f, "sectorId"), cbu: g(f, "cbu"), soloPlus: g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1"), equivalenteAId: g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "", centroCosto: g(f, "centroCosto"), conRecibo: g(f, "modalidad") === "RECIBO", fechaIngreso: g(f, "fechaIngreso"), esChofer: f.get("esChofer") === "1" }, u.id);
   refrescar();
-  ir("/sueldos/empleados", r, "Empleado con sueldo fijo creado. Se agrega solo a cada mes que importes de su empresa (en los ya importados: botón «Actualizar sueldos fijos» del mes).");
+  ir("/sueldos/empleados", r, g(f, "modalidad") === "RECIBO" ? "Empleado creado (con recibo, L1): su sueldo de cada mes se completa al importar el resumen del contador." : "Empleado creado. Se agrega solo a cada mes que importes de su empresa (en los ya importados: botón «Actualizar sueldos fijos» del mes).");
 }
 
 /** FB-362: agregar / actualizar los sueldos fijos de un mes ya importado. */

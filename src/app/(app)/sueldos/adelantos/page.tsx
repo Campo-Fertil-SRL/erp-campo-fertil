@@ -39,7 +39,7 @@ export default async function AdelantosSueldo({ searchParams }: { searchParams: 
             <tbody>{adelantos.map((a) => (
               <tr key={a.id} className={a.anulado ? "text-gray-400 line-through" : ""}>
                 <td className="whitespace-nowrap">{fecha(a.fecha)}</td><td>{a.empleado.nombre}</td><td className="text-xs">{a.empleado.razonSocial.nombre}</td><td>{etiquetaPeriodo(a.periodo)}</td><td>{a.sobre === "PLUS" ? "Plus" : a.sobre === "RECIBO" ? "Recibo" : "Recibo + Plus"}</td>
-                <td>{nombresCuenta[a.cuentaId] ?? "—"}</td><td>{a.concepto ?? ""}</td><td className="text-right font-medium">{pesos(a.importe)}</td>
+                <td>{a.cuentaId ? nombresCuenta[a.cuentaId] ?? "—" : "Sin caja"}</td><td>{a.concepto ?? ""}</td><td className="text-right font-medium">{pesos(a.importe)}</td>
                 <td>{a.anulado ? <Insignia color="red">Anulado</Insignia> : tienePermiso(u, "sueldos.anular") && (
                   <form action={anularAdelantoAccion.bind(null, a.id)} className="flex gap-1"><input name="motivo" required placeholder="Motivo" className="input w-28 !py-1 text-xs" /><button className="text-xs text-red-700 hover:underline">Anular</button></form>
                 )}</td>

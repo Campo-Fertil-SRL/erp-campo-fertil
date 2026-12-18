@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { adminId, limpiar } from "./helpers";
 import { confirmarImportacionSueldos, prepararImportacionSueldos } from "@/lib/sueldos/importar";
-import { actualizarSueldosFijos, cargarPlus, crearEmpleadoFijo, detallePeriodo, editarEmpleado, pagarSueldos } from "@/lib/sueldos/sueldos";
+import { actualizarSueldosFijos, cargarPlus, crearAdelantosSueldo, crearEmpleadoFijo, detallePeriodo, editarEmpleado, pagarSueldos } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco } from "@/lib/sueldos/archivoBanco";
 
 const ENC = ["Legajo", "Nombre", "Fcha ing", "CUIL", "Gremio", "Categ", "Remunerativo", "No Remun", "Retenciones", "Neto"];
@@ -54,6 +54,26 @@ describe("FB-362: sueldos fijos", () => {
     expect((await editarEmpleado(ger, { area: "ADMINISTRACION", esChofer: false, activo: true, sueldoFijo: "", cobraPlus: false }, u)).ok).toBe(true);
     await actualizarSueldosFijos(per, u);
     expect((await detallePeriodo(per))!.filas.map((f) => f.l.empleado.nombre)).toEqual(["PEREZ JUAN", "DIRECTOR DOS"]);
+  });
+  it("FB-448: pagos y adelantos sin caja: se registran, sin movimiento de tesorería", async () => {
+    const pid = await importar("2026-11");
+    const l = (await prisma.sueldoEmpleado.findFirstOrThrow({ where: { periodoId: pid } }));
+    expect(await crearAdelantosSueldo({ fecha: "2026-11-10", periodo: "2026-11", cuentaId: "" }, [{ empleadoId: String(l.empleadoId), importe: "100" }], u)).toMatchObject({ ok: true });
+    expect(await pagarSueldos({ fecha: "2026-12-01", cuentaId: "", items: [{ lineaId: l.id, importe: "500" }] }, u)).toMatchObject({ ok: true });
+    expect(await prisma.pagoSueldo.findFirstOrThrow()).toMatchObject({ cuentaId: null });
+    expect(await prisma.adelantoSueldo.findFirstOrThrow()).toMatchObject({ cuentaId: null });
+    expect(await prisma.movimientoTesoreria.count()).toBe(0);
+    // Con caja, como siempre
+    expect(await pagarSueldos({ fecha: "2026-12-02", cuentaId: String(caja), items: [{ lineaId: l.id, importe: "100" }] }, u)).toMatchObject({ ok: true });
+    expect(await prisma.movimientoTesoreria.count()).toBe(1);
+  });
+
+  it("FB-447: alta a mano de un empleado con recibo (L1): sin sueldo fijo, y al importar el resumen se completa (no se duplica)", async () => {
+    const r = await crearEmpleadoFijo({ razonSocialId: String(rs), nombre: "Perez Juan", cuil: A, area: "CAMPO", sueldoFijo: "", cobraPlus: false, conRecibo: true, fechaIngreso: "2026-12-01", esChofer: false }, u);
+    if (!r.ok) throw new Error(r.error);
+    expect(await prisma.empleado.findUniqueOrThrow({ where: { id: r.id } })).toMatchObject({ sueldoFijo: null, soloPlus: false, equivalenteAId: null, fechaIngreso: new Date("2026-12-01T00:00:00Z") });
+    await importar("2026-12");
+    expect(await prisma.empleado.count({ where: { cuil: A } })).toBe(1);
   });
 });
 
