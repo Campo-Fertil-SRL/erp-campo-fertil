@@ -6,6 +6,7 @@
 - La próxima liquidación del mismo comprador trae la comisión y la paritaria de la anterior.
 - **+ Nuevo empleado** (FB-447, arriba a la derecha en Sueldos → Empleados): da de alta cualquier empleado, eligiendo cómo cobra: **con recibo (L1)**, solo el Plus (L2), sueldo fijo o equivalente al de otro. El de recibo se completa solo al importar el resumen del contador de su empresa (por el CUIL, sin duplicarse).
 - Los botones de los encabezados quedan arriba a la derecha aunque el subtítulo sea largo.
+- **Pagar sueldos y adelantos sin caja** (FB-448): «Desde (caja o banco)» ya no es obligatorio; por defecto queda «Sin caja (no va a tesorería)». El pago o el adelanto se registra igual y descuenta de lo que falta pagar, sin movimiento en tesorería. Si se elige una caja, funciona como siempre.
 
 ## v0.87.7 — Liquidación: comisión del comprador; servicios por factura (2026-12-17)
 - **− Comisión US$ por t** (FB-443, en la liquidación del contrato): el monto por tonelada que descuenta el comprador (en la liquidación de Cargill figura como «Desc. comercial»: US$ 12,07 por t). Se descuenta **antes del factor**, y el factor se aplica sobre lo que queda, como en el papel. Con la liquidación de Cargill (COE 330132854143) da exacto: neto $ 21.300.170,05.

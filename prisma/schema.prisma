@@ -3224,7 +3224,7 @@ model SueldoEmpleado {
 model PagoSueldo {
   id              Int      @id @default(autoincrement())
   fecha           DateTime @db.Date
-  cuentaId        Int      @map("cuenta_id")
+  cuentaId        Int?     @map("cuenta_id") // FB-448: vacía = sin caja (todavía no se llevan las cajas de los bancos)
   total           Decimal  @db.Decimal(14, 2)
   descripcion     String?
   anulado         Boolean  @default(false)
@@ -3265,7 +3265,7 @@ model AdelantoSueldo {
   concepto        String?
   /// FB-419: de qué se descuenta: RECIBO | PLUS
   sobre           String   @default("RECIBO")
-  cuentaId        Int      @map("cuenta_id")
+  cuentaId        Int?     @map("cuenta_id") // FB-448: vacía = sin caja (todavía no se llevan las cajas de los bancos)
   anulado         Boolean  @default(false)
   motivoAnulacion String?  @map("motivo_anulacion")
   usuarioId       Int?     @map("usuario_id")

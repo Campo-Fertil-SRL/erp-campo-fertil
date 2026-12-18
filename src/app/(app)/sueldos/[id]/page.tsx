@@ -99,7 +99,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
             <thead><tr><th>Fecha</th><th>Desde</th><th>Detalle</th><th>Empleados</th><th className="text-right">Total</th><th /></tr></thead>
             <tbody>{pagos.map((p) => (
               <tr key={p.id} className={p.anulado ? "text-gray-400 line-through" : ""}>
-                <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{nombresCuenta[p.cuentaId] ?? "—"}</td><td>{p.descripcion}</td>
+                <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{p.cuentaId ? nombresCuenta[p.cuentaId] ?? "—" : "Sin caja"}</td><td>{p.descripcion}</td>
                 <td className="text-xs">{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}${i.concepto ? ` (${i.concepto === "PLUS" ? "Plus" : "recibo"})` : ""}`).join(" · ")}
                   {/* FB-419: el archivo del banco de este pago, con lo que se pagó */}
                   {!p.anulado && tienePermiso(u, "sueldos.liquidar") && (["recibo", "plus"] as const).filter((t) => p.items.some((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO"))).map((t) => (

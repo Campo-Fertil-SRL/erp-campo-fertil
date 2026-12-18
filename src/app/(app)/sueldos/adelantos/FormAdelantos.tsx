@@ -29,7 +29,7 @@ export function FormAdelantos({ accion, empleados, cuentas, hoy }: { accion: (f:
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" defaultValue={hoy} required className="input" /></label>
         <label className="block"><span className="etiqueta">Se descuenta del sueldo de</span><input type="month" name="periodo" value={periodo} onChange={(e) => setPeriodo(e.target.value)} required className="input" /></label>
-        <label className="block"><span className="etiqueta">Desde (caja o banco)</span><select name="cuentaId" required className="input" defaultValue=""><option value="">Elegí…</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
+        <label className="block"><span className="etiqueta">Desde (caja o banco)</span><select name="cuentaId" className="input" defaultValue="" title="Opcional: sin caja, no se registra en tesorería"><option value="">Sin caja (no va a tesorería)</option>{cuentas.map((c) => <option key={c.valor} value={c.valor}>{c.etiqueta}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Se descuenta del</span><select name="sobre" className="input" value={sobre} onChange={(e) => setSobre(e.target.value as typeof sobre)}><option value="AMBOS">Total del mes (recibo + Plus)</option><option value="RECIBO">Recibo</option><option value="PLUS">Plus</option></select></label>
         <label className="block"><span className="etiqueta">Concepto (opcional)</span><input name="concepto" className="input" placeholder="Ej. vale" /></label>
       </div>

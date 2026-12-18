@@ -178,8 +178,9 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
   try {
     const id = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_TESORERIA);
-      const cuenta = await tx.cuentaTesoreria.findFirst({ where: { id: cuentaId, activo: true } });
-      if (!cuenta) throw new Error("Elegí la caja o banco");
+      // FB-448: sin caja (vacía): se registra el pago, sin movimiento de tesorería
+      const cuenta = cuentaId ? await tx.cuentaTesoreria.findFirst({ where: { id: cuentaId, activo: true } }) : null;
+      if (cuentaId && !cuenta) throw new Error("La caja o banco elegida no existe");
       const lineas = await tx.sueldoEmpleado.findMany({ where: { id: { in: items.map((i) => i.lineaId) } }, include: { empleado: true, periodoSueldo: { include: { razonSocial: true } } } });
       if (lineas.length !== items.length) throw new Error("Empleado inválido");
       const partes: { sueldoEmpleadoId: number; importe: string; concepto: ConceptoSueldo }[] = [];
@@ -199,9 +200,9 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       const total = items.reduce((s, i) => s.add(d(i.importe)), new Decimal(0));
       const pers = [...new Set(lineas.map((l) => `${etiquetaPeriodo(l.periodoSueldo.periodo)} ${l.periodoSueldo.razonSocial.nombre}`))];
       const desc = e.descripcion?.trim() || `Sueldos ${pers.join(" / ")}: ${lineas.length === 1 ? lineas[0].empleado.nombre : `${lineas.length} empleados`}`;
-      const pago = await tx.pagoSueldo.create({ data: { fecha, cuentaId, total: total.toString(), descripcion: desc.slice(0, 300), usuarioId, items: { create: partes } } });
-      await tx.movimientoTesoreria.create({ data: { fecha, cuentaId, tipo: "PAGO_SUELDO", importe: total.neg().toString(), descripcion: desc.slice(0, 300), categoria: "SUELDO", pagoSueldoId: pago.id, usuarioId } });
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: pago.id, despues: { pagoSueldo: pago, cuenta: cuenta.nombre, sobre, items: partes.map((i) => ({ empleado: lineas.find((l) => l.id === i.sueldoEmpleadoId)!.empleado.nombre, importe: i.importe, concepto: i.concepto })) } }, tx);
+      const pago = await tx.pagoSueldo.create({ data: { fecha, cuentaId: cuenta?.id ?? null, total: total.toString(), descripcion: desc.slice(0, 300), usuarioId, items: { create: partes } } });
+      if (cuenta) await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "PAGO_SUELDO", importe: total.neg().toString(), descripcion: desc.slice(0, 300), categoria: "SUELDO", pagoSueldoId: pago.id, usuarioId } });
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: pago.id, despues: { pagoSueldo: pago, cuenta: cuenta?.nombre ?? "sin caja", sobre, items: partes.map((i) => ({ empleado: lineas.find((l) => l.id === i.sueldoEmpleadoId)!.empleado.nombre, importe: i.importe, concepto: i.concepto })) } }, tx);
       return pago.id;
     });
     return { ok: true, id };
@@ -246,8 +247,9 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
   try {
     const creados = await prisma.$transaction(async (tx) => {
       await bloquear(tx, LOCK_TESORERIA);
-      const cuenta = await tx.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } });
-      if (!cuenta) throw new Error("Elegí la caja o banco");
+      // FB-448: sin caja (vacía): se registra el adelanto, sin movimiento de tesorería
+      const cuenta = Number(e.cuentaId) ? await tx.cuentaTesoreria.findFirst({ where: { id: Number(e.cuentaId), activo: true } }) : null;
+      if (Number(e.cuentaId) && !cuenta) throw new Error("La caja o banco elegida no existe");
       const out: number[] = [];
       for (const it of items) {
         const emp = await tx.empleado.findFirst({ where: { id: Number(it.empleadoId) }, include: { razonSocial: true } });
@@ -264,9 +266,9 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
           if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar ${sobre === "PLUS" ? "del Plus" : sobre === "AMBOS" ? "(recibo + Plus)" : "del recibo"} de ese mes ($ ${Decimal.max(0, saldo).toFixed(2)})`);
         }
         const desc = `Adelanto ${sobre === "PLUS" ? "del Plus" : sobre === "AMBOS" ? "de sueldo y Plus" : "de sueldo"} ${etiquetaPeriodo(e.periodo)}: ${emp.nombre} (${emp.razonSocial.nombre})${e.concepto?.trim() ? ` · ${e.concepto.trim()}` : ""}`.slice(0, 300);
-        const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, sobre, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta.id, usuarioId } });
-        await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "ADELANTO_SUELDO", importe: d(imp).neg().toString(), descripcion: desc, categoria: "SUELDO", adelantoSueldoId: a.id, usuarioId } });
-        await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: a.id, despues: { adelantoSueldo: a, empleado: emp.nombre, cuenta: cuenta.nombre } }, tx);
+        const a = await tx.adelantoSueldo.create({ data: { empleadoId: emp.id, fecha, periodo: e.periodo, importe: imp, sobre, concepto: e.concepto?.trim().slice(0, 200) || null, cuentaId: cuenta?.id ?? null, usuarioId } });
+        if (cuenta) await tx.movimientoTesoreria.create({ data: { fecha, cuentaId: cuenta.id, tipo: "ADELANTO_SUELDO", importe: d(imp).neg().toString(), descripcion: desc, categoria: "SUELDO", adelantoSueldoId: a.id, usuarioId } });
+        await auditar({ usuarioId, operacion: "CREAR", modulo: "sueldos", registroId: a.id, despues: { adelantoSueldo: a, empleado: emp.nombre, cuenta: cuenta?.nombre ?? "sin caja" } }, tx);
         out.push(a.id);
       }
       return out;
