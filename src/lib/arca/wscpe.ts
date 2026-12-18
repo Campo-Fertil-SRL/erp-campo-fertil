@@ -1,6 +1,6 @@
 // FB-285: consultas al servicio de Carta de Porte Electrónica de ARCA (WSCPE). Solo consultas: no se emite ni se
 // modifica ninguna carta de porte desde el ERP.
-import { promises as fs } from "node:fs";
+import { guardarArchivo, leerTexto } from "@/lib/archivosServidor";
 import { ambienteArca, archivos, soloDigitos, URLS, type Ambiente } from "./config";
 import { obtenerTicket } from "./wsaa";
 import { respuestaSoap, sobre, transporte } from "./soap";
@@ -103,14 +103,14 @@ export async function consultarCtg(cuitRep: string, ctg: string, amb: Ambiente =
 
 /** Tabla de granos de ARCA (código → nombre). Se guarda en el servidor y se renueva cada 30 días. */
 export async function tiposGrano(cuitRep: string, amb: Ambiente = ambienteArca()): Promise<Record<string, string>> {
-  const f = archivos(cuitRep, amb).ticket("granos").replace(/ta-\d+-granos/, "granos");
-  const g = await fs.readFile(f, "utf8").then((x) => JSON.parse(x) as { fecha: string; granos: Record<string, string> }, () => null);
+  const f = archivos(cuitRep, amb).granos;
+  const g = await leerTexto(f).then((x) => (x ? (JSON.parse(x) as { fecha: string; granos: Record<string, string> }) : null), () => null);
   if (g && Date.now() - new Date(g.fecha).getTime() < 30 * 86400000) return g.granos;
   const xml = await transporte.enviar(URLS[amb].wscpe, `${NS}consultarTiposGrano`, sobre(NS, `<ns:ConsultarTiposGranoReq>${await auth(cuitRep, amb)}</ns:ConsultarTiposGranoReq>`));
   const resp = buscar(respuestaSoap(xml), "respuesta");
   errores(resp);
   const granos = Object.fromEntries(hijos(resp, "grano").map((x) => [texto(x, "codigo") ?? "", texto(x, "descripcion") ?? ""]).filter(([c]) => c));
-  await fs.writeFile(f, JSON.stringify({ fecha: new Date().toISOString(), granos }), { mode: 0o600 });
+  await guardarArchivo(f, JSON.stringify({ fecha: new Date().toISOString(), granos }));
   return granos;
 }
 

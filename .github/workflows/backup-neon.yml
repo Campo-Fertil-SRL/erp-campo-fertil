@@ -1,0 +1,49 @@
+name: Backup de la base (Neon) a Google Drive
+# FB-453: con el ERP en Vercel + Neon no hay un servidor propio que haga el backup de la noche. Lo hace GitHub: copia
+# completa y verificada de la base de PRODUCCIÓN, subida a la carpeta «Backups ERP» del Drive (se conservan 30 días),
+# igual que hacía scripts/vps/drive-subir.sh en el VPS. El archivo nunca se guarda en el repositorio.
+# Se activa creando la variable BACKUP_NEON_ACTIVO=1 (Settings → Secrets and variables → Actions → Variables) y los
+# secretos NEON_DATABASE_URL (conexión directa de Neon) y RCLONE_CONF (configuración de rclone con el remoto «gdrive»).
+on:
+  schedule:
+    - cron: "30 3 * * *" # 00:30 de Argentina
+  workflow_dispatch:
+concurrency:
+  group: backup-neon
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.BACKUP_NEON_ACTIVO == '1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.NEON_DATABASE_URL }}
+      RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+      PGSSLMODE: require
+      CARPETA: Backups ERP
+      DIAS: "30"
+    steps:
+      - name: Revisar la configuración
+        run: |
+          [ -n "$DB_URL" ] || { echo "::error::Falta el secreto NEON_DATABASE_URL"; exit 1; }
+          [ -n "$RCLONE_CONF" ] || { echo "::error::Falta el secreto RCLONE_CONF"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: Backup completo y verificado
+        run: bash scripts/db/backup-db.sh erp_drive | tee salida.txt
+      - name: Subir a Google Drive y verificar
+        run: |
+          sudo apt-get install -y -qq rclone >/dev/null
+          mkdir -p ~/.config/rclone && printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf && chmod 600 ~/.config/rclone/rclone.conf
+          archivo=$(grep -oE 'backups/erp_drive_[^ ]+\.sql' salida.txt | tail -1)
+          [ -n "$archivo" ] || { echo "::error::No se encontró el backup"; exit 1; }
+          gzip -9 "$archivo" && archivo="$archivo.gz"
+          rclone copy "$archivo" "gdrive:$CARPETA" --retries 5
+          local_tam=$(stat -c %s "$archivo")
+          drive_tam=$(rclone size "gdrive:$CARPETA/$(basename "$archivo")" --json | grep -oE '"bytes":[0-9]+' | cut -d: -f2)
+          [ "$local_tam" = "${drive_tam:-0}" ] || { echo "::error::El archivo en Drive no quedó completo"; exit 1; }
+          rclone delete "gdrive:$CARPETA" --min-age "${DIAS}d" --include 'erp_drive_*.sql*' || true
+          echo "Backup subido a Google Drive: $CARPETA/$(basename "$archivo") ($(( local_tam / 1024 )) KB)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Borrar la copia del equipo de GitHub
+        if: always()
+        run: rm -rf backups salida.txt ~/.config/rclone

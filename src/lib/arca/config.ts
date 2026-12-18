@@ -1,9 +1,9 @@
-// FB-285: conexión con ARCA (ex AFIP). El certificado y la clave privada de cada CUIT viven en el servidor, en la
-// carpeta de archivos de la app (STORAGE_DIR/arca/<ambiente>/), nunca en GitHub ni en la base. ARCA_AMBIENTE elige
-// producción (predeterminado) u homologación (pruebas).
-import { execFile } from "node:child_process";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+// FB-285: conexión con ARCA (ex AFIP). El certificado y la clave privada de cada CUIT viven en el servidor: en la
+// carpeta de archivos de la app (STORAGE_DIR/arca/<ambiente>/) o, en la nube, cifrados en la base (FB-453, ver
+// archivosServidor.ts); nunca en GitHub. ARCA_AMBIENTE elige producción (predeterminado) u homologación (pruebas).
+// FB-453: la clave, el pedido y la firma se hacen con Node (cripto.ts), sin el programa openssl.
+import { borrarArchivo, existeArchivo, guardarArchivo, leerTexto } from "@/lib/archivosServidor";
+import { datosCertificado, nuevaClave, pedidoCertificado } from "./cripto";
 
 export type Ambiente = "produccion" | "homologacion";
 export const ambienteArca = (): Ambiente => (process.env.ARCA_AMBIENTE === "homologacion" ? "homologacion" : "produccion");
@@ -24,36 +24,20 @@ export function cuitValido(cuit: string) {
   return (v === 11 ? 0 : v === 10 ? 9 : v) === Number(c[10]);
 }
 
-export const dirArca = (amb: Ambiente = ambienteArca()) => path.join(process.env.ARCA_DIR ?? path.join(process.env.STORAGE_DIR ?? path.join(process.cwd(), "storage"), "arca"), amb);
+/** Nombres (claves) de los archivos de un CUIT en el almacenamiento del servidor. */
 export const archivos = (cuit: string, amb: Ambiente = ambienteArca()) => {
-  const d = dirArca(amb), c = soloDigitos(cuit);
-  return { dir: d, clave: path.join(d, `${c}.key`), pedido: path.join(d, `${c}.csr`), certificado: path.join(d, `${c}.crt`), ticket: (servicio: string) => path.join(d, `ta-${c}-${servicio}.json`) };
+  const d = `arca/${amb}`, c = soloDigitos(cuit);
+  return { clave: `${d}/${c}.key`, pedido: `${d}/${c}.csr`, certificado: `${d}/${c}.crt`, ticket: (servicio: string) => `${d}/ta-${c}-${servicio}.json`, granos: `${d}/granos-${c}.json` };
 };
-export const existe = (f: string) => fs.access(f).then(() => true, () => false);
-
-/** Corre openssl (está en la imagen del servidor). `entrada` va por stdin. */
-export function openssl(args: string[], entrada?: string | Buffer): Promise<Buffer> {
-  return new Promise((ok, mal) => {
-    const p = execFile("openssl", args, { encoding: "buffer", maxBuffer: 10 * 1024 * 1024 }, (e, out, err) => (e ? mal(new Error(`openssl: ${String(err || e.message).trim()}`)) : ok(out)));
-    if (entrada !== undefined) p.stdin?.end(entrada); else p.stdin?.end();
-  });
-}
 
 export interface EstadoCertificado { cuit: string; tieneClave: boolean; tienePedido: boolean; certificado: { sujeto: string; vence: Date; coincide: boolean } | null }
 
 export async function estadoCertificado(cuit: string, amb: Ambiente = ambienteArca()): Promise<EstadoCertificado> {
   const a = archivos(cuit, amb);
-  const [tieneClave, tienePedido, tieneCrt] = await Promise.all([existe(a.clave), existe(a.pedido), existe(a.certificado)]);
+  const [clave, tienePedido, crt] = await Promise.all([leerTexto(a.clave), existeArchivo(a.pedido), leerTexto(a.certificado)]);
   let certificado: EstadoCertificado["certificado"] = null;
-  if (tieneCrt) {
-    const info = (await openssl(["x509", "-in", a.certificado, "-noout", "-subject", "-enddate", "-modulus"])).toString();
-    const sujeto = /subject\s*=\s*(.*)/.exec(info)?.[1]?.trim() ?? "";
-    const vence = new Date(/notAfter=(.*)/.exec(info)?.[1]?.trim() ?? "");
-    const mod = /Modulus=(\w+)/.exec(info)?.[1];
-    const modClave = tieneClave ? /Modulus=(\w+)/.exec((await openssl(["rsa", "-in", a.clave, "-noout", "-modulus"])).toString())?.[1] : undefined;
-    certificado = { sujeto, vence, coincide: !!mod && mod === modClave };
-  }
-  return { cuit: soloDigitos(cuit), tieneClave, tienePedido, certificado };
+  if (crt) { try { certificado = datosCertificado(crt, clave); } catch { certificado = null; } }
+  return { cuit: soloDigitos(cuit), tieneClave: !!clave, tienePedido, certificado };
 }
 
 const asciiSeguro = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9 .\-]/g, "").trim().slice(0, 60) || "Empresa";
@@ -65,26 +49,24 @@ const asciiSeguro = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").re
 export async function generarPedido(cuit: string, empresa: string, amb: Ambiente = ambienteArca()) {
   if (!cuitValido(cuit)) throw new Error("El CUIT no es válido");
   const a = archivos(cuit, amb);
-  await fs.mkdir(a.dir, { recursive: true, mode: 0o700 });
-  if (!(await existe(a.clave))) {
-    await openssl(["genrsa", "-out", a.clave, "2048"]);
-    await fs.chmod(a.clave, 0o600);
-  }
-  const sujeto = `/C=AR/O=${asciiSeguro(empresa)}/CN=erp${soloDigitos(cuit)}/serialNumber=CUIT ${soloDigitos(cuit)}`;
-  await openssl(["req", "-new", "-key", a.clave, "-subj", sujeto, "-out", a.pedido]);
-  return fs.readFile(a.pedido, "utf8");
+  let clave = await leerTexto(a.clave);
+  if (!clave) { clave = nuevaClave(); await guardarArchivo(a.clave, clave); }
+  const c = soloDigitos(cuit);
+  const csr = pedidoCertificado(clave, { pais: "AR", organizacion: asciiSeguro(empresa), nombreComun: `erp${c}`, numeroSerie: `CUIT ${c}` });
+  await guardarArchivo(a.pedido, csr);
+  return csr;
 }
 
 /** Guarda el certificado que devuelve ARCA, verificando que sea un certificado válido y que corresponda a la clave. */
 export async function guardarCertificado(cuit: string, pem: string, amb: Ambiente = ambienteArca()) {
   const a = archivos(cuit, amb);
-  if (!(await existe(a.clave))) throw new Error("Primero generá el pedido de certificado para este CUIT");
+  const clave = await leerTexto(a.clave);
+  if (!clave) throw new Error("Primero generá el pedido de certificado para este CUIT");
   const limpio = pem.replace(/\r/g, "").trim();
   if (!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----$/.test(limpio)) throw new Error("El archivo no es un certificado (.crt) de ARCA");
-  const mod = /Modulus=(\w+)/.exec((await openssl(["x509", "-noout", "-modulus"], limpio).catch(() => Buffer.from(""))).toString())?.[1];
-  const modClave = /Modulus=(\w+)/.exec((await openssl(["rsa", "-in", a.clave, "-noout", "-modulus"])).toString())?.[1];
-  if (!mod) throw new Error("No se pudo leer el certificado");
-  if (mod !== modClave) throw new Error("Ese certificado no corresponde al pedido generado en este sistema para este CUIT");
-  await fs.writeFile(a.certificado, limpio + "\n", { mode: 0o600 });
-  await fs.rm(a.ticket("wscpe"), { force: true });
+  let coincide: boolean;
+  try { coincide = datosCertificado(limpio, clave).coincide; } catch { throw new Error("No se pudo leer el certificado"); }
+  if (!coincide) throw new Error("Ese certificado no corresponde al pedido generado en este sistema para este CUIT");
+  await guardarArchivo(a.certificado, limpio + "\n");
+  await borrarArchivo(a.ticket("wscpe"));
 }

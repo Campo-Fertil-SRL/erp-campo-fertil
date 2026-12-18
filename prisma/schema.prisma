@@ -3280,3 +3280,13 @@ model AdelantoSueldo {
   @@index([empleadoId, periodo])
   @@map("adelantos_sueldo")
 }
+
+/// FB-453: archivos de configuración del servidor (certificado y clave de ARCA, tickets de acceso, cuenta de mail) cuando
+/// el ERP corre en la nube (Vercel), sin disco propio. El contenido va cifrado con ERP_CLAVE_ARCHIVOS (AES-256-GCM).
+model ArchivoServidor {
+  clave         String   @id
+  contenido     Bytes
+  actualizadoEn DateTime @default(now()) @map("actualizado_en")
+
+  @@map("archivos_servidor")
+}
