@@ -2748,6 +2748,10 @@ model LiquidacionContrato {
   comisionPct        Decimal?             @map("comision_pct") @db.Decimal(6, 3)
   comisionBase       Decimal?             @map("comision_base") @db.Decimal(14, 4)
   descComercialTn    Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
+  /// FB-446: paritaria por t liquidada (en la moneda del precio), que se resta del neto. Las paritarias de las CTG de la
+  /// liquidación quedan «facturadas» por ella; si ninguna CTG la tenía cargada, cuenta como gasto (paritariaGasto).
+  paritariaTn        Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
+  paritariaGasto     Boolean              @default(false) @map("paritaria_gasto")
   fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
   ivaPct             Decimal?             @map("iva_pct") @db.Decimal(5, 2)
   iva                Decimal?             @db.Decimal(16, 2)

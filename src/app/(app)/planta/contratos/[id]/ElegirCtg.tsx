@@ -26,7 +26,7 @@ type Gasto = { base: Base; kg: string; tarifa: string; importe: string; detalle:
 export type Fijacion = { id: number; fecha: string; toneladas: number; precio: number; moneda: string };
 
 /** FB-443: lo de la última liquidación de este comprador (para no volver a escribir las condiciones) */
-export type Condiciones = { comisionTn: string; factorPct: string; fleteTn: string; ivaPct: string; desde: string };
+export type Condiciones = { comisionPct: string; paritariaTn: string; factorPct: string; fleteTn: string; ivaPct: string; desde: string };
 
 export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, fijaciones = [], dolares, condiciones = null }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; fijaciones?: Fijacion[]; dolares: Dolar[]; condiciones?: Condiciones | null }) {
   const [tns, setTns] = useState<Record<number, string>>({});
@@ -42,7 +42,8 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
   const [moneda, setMoneda] = useState((f0?.moneda ?? precioFijado?.moneda) === "ARS" ? "ARS" : "USD");
   const [cotEscrita, setCotEscrita] = useState("");
   const [factor, setFactor] = useState(condiciones?.factorPct ?? ""), [flete, setFlete] = useState(condiciones?.fleteTn ?? ""), [ivaPct, setIvaPct] = useState(condiciones?.ivaPct || "10,5"), [deduc, setDeduc] = useState("");
-  const [comTn, setComTn] = useState(condiciones?.comisionTn ?? "");
+  // FB-446: comisión en % del precio de lo que se liquida y paritaria por t liquidada
+  const [comPct, setComPct] = useState(condiciones?.comisionPct ?? ""), [parTn, setParTn] = useState(condiciones?.paritariaTn ?? "");
   // FB-440: el dólar del día anterior a la liquidación (o el último antes)
   const dolar = [...dolares].filter((d) => d.fecha < fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).find((d) => d.compra ?? d.venta);
   const cotDia = dolar ? (dolar.compra ?? dolar.venta)! : null;
@@ -87,7 +88,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
   // FB-440: servicios tildados para descontar en la liquidación: la parte de la CTG que va a este contrato
   const serviciosElegidos = (cot: number) => ctgs.filter((c) => tns[c.id] !== undefined).flatMap((c) => {
     const parte = c.tnEgreso > 0 ? Math.min(1, num(tns[c.id]) / c.tnEgreso) : 1;
-    return c.servicios.filter((x) => !x.detalle && srvSel.has(x.id)).map((x) => {
+    return c.servicios.filter((x) => !x.detalle && srvSel.has(x.id) && !(x.concepto === "PARITARIA" && num(parTn) > 0)).map((x) => {
       const importe = Math.round(x.importe * parte * 100) / 100;
       return { id: x.id, nombre: x.nombre, ctg: c.ctg, moneda: x.moneda, importe, ars: x.moneda === "USD" ? Math.round(importe * cot * 100) / 100 : importe };
     });
@@ -139,11 +140,12 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
       {/* FB-280 / FB-424: lo que liquida por el cereal, como el papel del comprador (es el ingreso de la cosecha) */}
       {(() => {
         // FB-439: factor en % del precio (90 = se paga el 90 %), flete en pesos por t
-        // FB-443: primero la comisión (monto por t, en la moneda del precio) y, sobre lo que queda, el factor
-        const tn = totalTn === null ? total : num(totalTn), p = num(precio), dc = num(comTn);
+        // FB-443/446: primero la comisión (% del precio) y, sobre lo que queda, el factor; la paritaria, por t liquidada
+        const tn = totalTn === null ? total : num(totalTn), p = num(precio), cp = num(comPct), dc = cp > 0 ? Math.round(p * cp * 100) / 10000 : 0, par = num(parTn);
         const f = num(factor), fa = f > 0 ? ((p - dc) * (100 - f)) / 100 : 0, fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
         const k = moneda === "USD" ? cot : 1, op = (p - dc - fa) * k - fl, bruto = Math.round(tn * op * 100) / 100, iva = Math.round(bruto * num(ivaPct)) / 100;
-        const srvs = serviciosElegidos(cot), srvArs = srvs.reduce((a, z) => a + z.ars, 0), neto = bruto + iva - num(deduc) - srvArs;
+        const parArs = Math.round(tn * par * k * 100) / 100;
+        const srvs = serviciosElegidos(cot), srvArs = srvs.reduce((a, z) => a + z.ars, 0), neto = bruto + iva - num(deduc) - srvArs - parArs;
         const $ = (x: number) => x.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const m = moneda === "USD" ? "US$" : "$";
         return (
@@ -160,7 +162,8 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               )}
               <label className="block"><span className="etiqueta">Precio por t</span><input name="precioTn" value={precio} onChange={(e) => { setPrecio(e.target.value); setFij("otro"); }} inputMode="decimal" className="input w-32 text-right" /></label>
               <label className="block"><span className="etiqueta">Moneda</span><select name="monedaPrecio" value={moneda} onChange={(e) => { setMoneda(e.target.value); setFij("otro"); }} className="input w-auto"><option value="USD">US$</option><option value="ARS">$</option></select></label>
-              <label className="block"><span className="etiqueta">− Comisión {moneda === "USD" ? "US$" : "$"} por t</span><input name="comisionTn" value={comTn} onChange={(e) => setComTn(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" title="Comisión o descuento comercial del comprador por tonelada (en la liquidación de Cargill: «Desc. Comercial»)" /></label>
+              <label className="block"><span className="etiqueta">− Comisión %</span><input name="comisionPct" value={comPct} onChange={(e) => setComPct(e.target.value)} inputMode="decimal" className="input w-20 text-right" placeholder="0" title="Comisión del comprador, en % del precio por t (ej. 2)" /></label>
+              <label className="block"><span className="etiqueta">− Paritaria {moneda === "USD" ? "US$" : "$"} por t</span><input name="paritariaTn" value={parTn} onChange={(e) => setParTn(e.target.value)} inputMode="decimal" className="input w-24 text-right" placeholder="0" title="Por cada tonelada liquidada (ej. 4)" /></label>
               <label className="block"><span className="etiqueta">Factor %</span><input name="factorPct" value={factor} onChange={(e) => setFactor(e.target.value)} inputMode="decimal" className="input w-24 text-right" placeholder="100" title="90 = se paga el 90 % del precio (descuenta el 10 %)" /></label>
               <label className="block"><span className="etiqueta">− Flete $ por t</span><input name="fleteTn" value={flete} onChange={(e) => setFlete(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" /></label>
               <label className="block"><span className="etiqueta">Dólar (tasa de cambio)</span><input name="cotizacion" value={cotEscrita} onChange={(e) => setCotEscrita(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={cotDia ? String(cotDia).replace(".", ",") : "cargalo"} /></label>
@@ -178,11 +181,12 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               <table className="w-auto text-sm">
                 <tbody>
                   <tr><td className="pr-4">{fmt(tn)} t × {m} {$(p)}{moneda === "USD" && <> = US$ {$(tn * p)} × dólar {$(cot)}</>}</td><td className="text-right font-medium">$ {$(tn * p * k)}</td></tr>
-                  {dc > 0 && <tr><td className="pr-4">− Comisión: {fmt(tn)} t × {m} {$(dc)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * dc * k)}</td></tr>}
+                  {dc > 0 && <tr><td className="pr-4">− Comisión {$(cp)} % de {m} {$(p)} = {m} {$(dc)} por t: {fmt(tn)} t × {m} {$(dc)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * dc * k)}</td></tr>}
                   {fa > 0 && <tr><td className="pr-4">− Factor {$(f)} % (descuenta {$(100 - f)} % de {m} {$(p - dc)}): {fmt(tn)} t × {m} {fa.toLocaleString("es-AR", { maximumFractionDigits: 4 })}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * fa * k)}</td></tr>}
                   {fl > 0 && <tr><td className="pr-4">− Flete: {fmt(tn)} t × $ {$(fl)}</td><td className="text-right">− $ {$(tn * fl)}</td></tr>}
                   <tr className="border-t"><td className="pr-4">= Neto gravado ($ {$(op)} por t)</td><td className="text-right font-medium">$ {$(bruto)}</td></tr>
                   {iva !== 0 && <tr><td className="pr-4">+ IVA {ivaPct} %</td><td className="text-right">$ {$(iva)}</td></tr>}
+                  {parArs > 0 && <tr><td className="pr-4">− Paritaria: {fmt(tn)} t × {m} {$(par)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(parArs)}</td></tr>}
                   {srvs.map((z) => <tr key={z.id}><td className="pr-4">− {z.nombre} (CTG {z.ctg}){z.moneda === "USD" && <> US$ {$(z.importe)} × {$(cot)}</>}</td><td className="text-right">− $ {$(z.ars)}</td></tr>)}
                   {num(deduc) > 0 && <tr><td className="pr-4">− Deducciones</td><td className="text-right">− $ {$(num(deduc))}</td></tr>}
                   <tr className="border-t"><td className="pr-4 font-semibold">= Neto a pagar</td><td className={`text-right font-semibold ${neto < 0 ? "text-red-700" : ""}`}>$ {$(neto)}</td></tr>
@@ -201,7 +205,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
             <div key={c.id} className="mb-1"><span className="text-xs text-gray-600">CTG {c.ctg}:</span>{" "}
               {c.servicios.length ? c.servicios.map((x) => (
                 <label key={x.id} className="mr-3 inline-flex items-center gap-1">
-                  {x.detalle ? <span className="text-xs text-gray-500">(factura {x.detalle})</span> : <input type="checkbox" name={`srvliq__${x.id}`} value="1" checked={srvSel.has(x.id)} onChange={(e) => { const n = new Set(srvSel); if (e.target.checked) n.add(x.id); else n.delete(x.id); setSrvSel(n); }} />}
+                  {x.detalle ? <span className="text-xs text-gray-500">(factura {x.detalle})</span> : x.concepto === "PARITARIA" && num(parTn) > 0 ? <span className="text-xs text-gray-500">(va en «Paritaria por t»)</span> : <input type="checkbox" name={`srvliq__${x.id}`} value="1" checked={srvSel.has(x.id)} onChange={(e) => { const n = new Set(srvSel); if (e.target.checked) n.add(x.id); else n.delete(x.id); setSrvSel(n); }} />}
                   {x.nombre} {x.moneda === "USD" ? "US$" : "$"} {x.importe.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </label>
               )) : <span className="text-amber-700">sin servicios cargados (se cargan en el egreso)</span>}

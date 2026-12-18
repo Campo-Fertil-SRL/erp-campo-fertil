@@ -136,6 +136,29 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect((await listarServiciosComprador({ factura: "22850" })).map((x) => x.concepto).sort()).toEqual(["HUMEDAD_EXCEDENTE", "SECADA"]);
   });
 
+  it("FB-446: comisión en % del precio y paritaria por t liquidada (no por la CTG entera)", async () => {
+    expect(await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: "PARITARIA", calculo: "TN_MERMA", precio: "4", moneda: "USD" }, actor)).toEqual({ ok: true });
+    const e1 = await egreso({ ctg: "10135800002", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "8" });
+    const par = await prisma.servicioEgreso.findFirstOrThrow({ where: { egresoId: e1, concepto: "PARITARIA" } });
+    const rc = await guardarContratoCereal({ numero: "FB446", fecha: "2026-06-15", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "20", aFijar: "SI" }, null, actor);
+    if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
+    const base = { fecha: "2026-11-04", numero: "L-446", [`ctg__${e1}`]: "20", precioTn: "500", monedaPrecio: "USD", cotizacion: "1000", comisionPct: "2", paritariaTn: "4" };
+    // Con la paritaria por t no se tilda también la de la CTG
+    expect(await guardarLiquidacion(rc.id, { ...base, [`srvliq__${par.id}`]: "1" }, actor)).toMatchObject({ ok: false, error: /paritaria/ });
+    expect(await guardarLiquidacion(rc.id, base, actor)).toEqual({ ok: true });
+    const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
+    // 20 t × (US$ 500 − 2 % = 490) × 1.000 = $ 9.800.000; paritaria 20 t × US$ 4 × 1.000 = $ 80.000
+    expect([t(l.descComercialTn!), t(l.paritariaTn!), t(l.serviciosDescontados!), t(l.netoPagar!), l.paritariaGasto]).toEqual([10, 4, 80000, 9720000, false]);
+    // La paritaria de la CTG queda descontada en la liquidación (no pendiente de facturar); anulada, vuelve
+    expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBe("Liquidación L-446");
+    expect((await anularLiquidacion(l.id, "prueba", actor)).ok).toBe(true);
+    expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBeNull();
+    // Si la CTG no tiene paritaria cargada, la de la liquidación cuenta como gasto
+    await prisma.servicioEgreso.delete({ where: { id: par.id } });
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-447" }, actor)).toEqual({ ok: true });
+    expect((await prisma.liquidacionContrato.findFirstOrThrow({ where: { numero: "L-447" } })).paritariaGasto).toBe(true);
+  });
+
   it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
     for (const p of LISTA.filter((x) => x.concepto !== "PARITARIA")) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
     const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });
