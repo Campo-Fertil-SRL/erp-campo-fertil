@@ -23,7 +23,7 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
     const archivo = f.get("archivo");
     if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí los recibos (.pdf) o el resumen del contador (.xlsx)" };
     if (archivo.size > 15 * 1024 * 1024) return { error: "El archivo supera los 15 MB" };
-    const o = { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null };
+    const o = { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null, tipo: g(f, "tipo") || null };
     const datos = Buffer.from(await archivo.arrayBuffer());
     // FB-350: los recibos en PDF (traen el costo del empleador) o el resumen en Excel
     if (/\.pdf$/i.test(archivo.name)) return { previa: await prepararImportacionRecibos(new Uint8Array(datos), o) };
@@ -38,7 +38,7 @@ export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData)
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");
@@ -152,7 +152,7 @@ export async function cargarPlusMesAccion(id: number, f: FormData) {
 
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: f.has("gremio") ? g(f, "gremio") : undefined, banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: f.has("observaciones") ? g(f, "observaciones") : undefined, activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
   refrescar();
   ir(r.ok ? "/sueldos/empleados" : `/sueldos/empleados/${id}`, r, "Empleado guardado");
 }

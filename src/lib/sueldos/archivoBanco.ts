@@ -3,7 +3,7 @@
 // Formato de la plantilla de Cresium: CBU/CVU/Alias, Monto «150.000,50», Motivo, Emails, Fecha de envío, Referencia, Nota interna.
 import Decimal from "decimal.js";
 import { crearXlsx, type ValorCelda } from "../xlsx";
-import { etiquetaPeriodo } from "./tipos";
+import { etiquetaLiquidacion, etiquetaPeriodo } from "./tipos";
 
 export type TipoArchivoBanco = "recibo" | "plus";
 export const TIPOS_ARCHIVO_BANCO: Record<TipoArchivoBanco, string> = { recibo: "Recibo", plus: "Plus" };
@@ -31,13 +31,15 @@ export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
 }
 
 /** Renglones del archivo y los empleados que quedan afuera por no tener CBU en su ficha. */
-export function armarArchivoBanco(filas: Fila[], periodo: string, tipo: TipoArchivoBanco) {
+export function armarArchivoBanco(filas: Fila[], periodo: Periodo, tipo: TipoArchivoBanco) {
   return renglonesBanco(filas.map((f) => ({ empleado: f.l.empleado, importe: importeArchivo(f, tipo) })), periodo, tipo);
 }
 
+/** El mes (AAAA-MM) o la liquidación con su tipo (FB-456: «DIC26 SAC»). */
+type Periodo = string | { periodo: string; tipo?: string | null };
 type Empleado = { nombre: string; legajo: string | null; cbu: string | null };
-function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], periodo: string, tipo: TipoArchivoBanco) {
-  const ref = `${TIPOS_ARCHIVO_BANCO[tipo]} ${etiquetaPeriodo(periodo)}`;
+function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], periodo: Periodo, tipo: TipoArchivoBanco) {
+  const ref = `${TIPOS_ARCHIVO_BANCO[tipo]} ${typeof periodo === "string" ? etiquetaPeriodo(periodo) : etiquetaLiquidacion(periodo)}`;
   const renglones: ValorCelda[][] = [];
   const sinCbu: string[] = [];
   let total = new Decimal(0);
@@ -51,7 +53,7 @@ function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], perio
 }
 
 /** FB-419: el archivo de un pago registrado: lo que se pagó a cada uno sobre el recibo o sobre el Plus (lo que dijo el pago). */
-export function armarArchivoPago(items: { importe: { toString(): string }; concepto: string | null; empleado: Empleado }[], periodo: string, tipo: TipoArchivoBanco) {
+export function armarArchivoPago(items: { importe: { toString(): string }; concepto: string | null; empleado: Empleado }[], periodo: Periodo, tipo: TipoArchivoBanco) {
   const concepto = tipo === "plus" ? "PLUS" : "RECIBO";
   const porEmp = new Map<string, { empleado: Empleado; importe: Decimal }>();
   for (const i of items.filter((x) => x.concepto === concepto)) {

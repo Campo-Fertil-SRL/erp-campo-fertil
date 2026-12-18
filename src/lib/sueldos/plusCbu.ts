@@ -16,7 +16,7 @@ const siguiente = (p: string) => { const [a, m] = p.split("-").map(Number); retu
 
 /** Planilla con los empleados activos (no choferes con Plus; los choferes van para el CBU) y lo que ya tienen cargado. */
 export async function planillaPlusCbu(periodo: string) {
-  const emps = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: true, sueldos: { where: { periodoSueldo: { periodo } }, select: { plus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }] });
+  const emps = await prisma.empleado.findMany({ where: { activo: true }, include: { razonSocial: true, sueldos: { where: { periodoSueldo: { periodo, tipo: "MENSUAL" } }, select: { plus: true } } }, orderBy: [{ razonSocialId: "asc" }, { legajo: "asc" }, { nombre: "asc" }] });
   const filas = emps.map((e) => {
     const plus = e.sueldos[0]?.plus ?? (e.plusBasePeriodo === periodo ? e.plusBase : null);
     return [e.razonSocial.nombre, e.legajo ?? "", e.cuil, e.nombre, e.gremio ?? "", e.cbu ?? "", e.esChofer || !e.cobraPlus ? "" : plus !== null && plus !== undefined ? Number(plus) : ""];
@@ -103,13 +103,13 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
       }
       if (Object.keys(data).length) await tx.empleado.update({ where: { id: c.id }, data });
       if (c.plus !== undefined) {
-        const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: c.id, periodoSueldo: { periodo } } });
+        const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: c.id, periodoSueldo: { periodo, tipo: "MENSUAL" } } });
         if (linea) await tx.sueldoEmpleado.update({ where: { id: linea.id }, data: { plus: c.plus, plusManual: true } });
         else await tx.empleado.update({ where: { id: c.id }, data: { plusBase: c.plus, plusBasePeriodo: periodo } });
       }
     }
     // El mes siguiente, si ya está importado, se recalcula con el Plus y los convenios nuevos (salvo los cargados a mano)
-    const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), lineas: { some: { empleadoId: { in: cambios.map((c) => c.id) } } } } });
+    const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), tipo: "MENSUAL", lineas: { some: { empleadoId: { in: cambios.map((c) => c.id) } } } } });
     for (const p of sig) { await calcularPlusLineas(tx, p.id, false); recalculados++; }
     await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", despues: { plusCbu: periodo, cambios, omitidas } }, tx);
   });
@@ -131,10 +131,10 @@ export async function cargarPlusMes(empleadoId: number, periodo: string, monto: 
   if (!e) return { ok: false, error: "Empleado inexistente" };
   let recalculados = 0;
   await prisma.$transaction(async (tx) => {
-    const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId, periodoSueldo: { periodo } } });
+    const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId, periodoSueldo: { periodo, tipo: "MENSUAL" } } });
     if (linea) await tx.sueldoEmpleado.update({ where: { id: linea.id }, data: { plus: n, plusManual: true } });
     else await tx.empleado.update({ where: { id: empleadoId }, data: { plusBase: n, plusBasePeriodo: periodo } });
-    const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), lineas: { some: { empleadoId } } } });
+    const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), tipo: "MENSUAL", lineas: { some: { empleadoId } } } });
     for (const p of sig) { await calcularPlusLineas(tx, p.id, false); recalculados++; }
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: empleadoId, antes: { plusBase: e.plusBase, plusBasePeriodo: e.plusBasePeriodo, linea: linea ? { plus: linea.plus } : null } as never, despues: { plusMes: periodo, plus: n, enLinea: !!linea } }, tx);
   });

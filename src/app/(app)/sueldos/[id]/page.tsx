@@ -7,7 +7,7 @@ import { detallePeriodo } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
 import { ElegirArchivo } from "./ElegirArchivo";
 import { ArchivoYPago, BajarArchivo } from "./ArchivoYPago";
-import { AREAS_SUELDO, etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
+import { AREAS_SUELDO, etiquetaLiquidacion, periodoLargo } from "@/lib/sueldos/tipos";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
@@ -27,7 +27,8 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     prisma.pagoSueldo.findMany({ where: { items: { some: { sueldoEmpleado: { periodoId: id } } } }, include: { items: { include: { sueldoEmpleado: { include: { empleado: true } } } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }] }),
   ]);
   const nombresCuenta = Object.fromEntries((await prisma.cuentaTesoreria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
-  const sinPlusAnterior = filas.filter((f) => !f.l.soloBanco && f.l.empleado.cobraPlus && f.l.plusAnterior === null && !f.l.plusManual).length;
+  const sac = per.tipo === "SAC"; // FB-456: el SAC aparte no lleva Plus ni adelantos
+  const sinPlusAnterior = sac ? 0 : filas.filter((f) => !f.l.soloBanco && f.l.empleado.cobraPlus && f.l.plusAnterior === null && !f.l.plusManual).length;
   const volver = `/sueldos/${id}`;
   // FB-359: archivos para Cresium (lo del recibo y el Plus)
   const banco = (["recibo", "plus"] as const).map((t) => ({ t, ...armarArchivoBanco(filas, per.periodo, t) }));
@@ -46,7 +47,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   const totalNeto = filas.reduce((a, f) => a + n(f.l.neto), 0);
   return (
     <>
-      <Encabezado titulo={`Sueldos ${etiquetaPeriodo(per.periodo)} · ${per.razonSocial.nombre}`} subtitulo={`${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
+      <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
       <PestanasSueldos activa="meses" />
       {sp.ok && <Aviso>{sp.ok}{sp.bajar?.startsWith(`/api/sueldos-banco/${id}?`) && <span className="ml-2"><BajarArchivo url={sp.bajar} /></span>}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
@@ -89,7 +90,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
         </div>
       )}
-      {tienePermiso(u, "sueldos.editar") && (
+      {tienePermiso(u, "sueldos.editar") && !sac && (
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <button className="btn-secundario">Recalcular el Plus</button>
           <label className="flex items-center gap-1 text-gray-600"><input type="checkbox" name="todos" value="1" /> también los cargados a mano</label>
@@ -101,7 +102,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         hoy={new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10)}
         cuentas={cuentas}
         puedePagar={tienePermiso(u, "sueldos.liquidar")}
-        puedePlus={tienePermiso(u, "sueldos.editar")}
+        puedePlus={tienePermiso(u, "sueldos.editar") && !sac}
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
         ajuste={Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}

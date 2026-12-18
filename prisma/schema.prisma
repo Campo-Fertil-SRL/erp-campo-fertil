@@ -3177,6 +3177,8 @@ model PeriodoSueldo {
   razonSocialId Int         @map("razon_social_id")
   razonSocial   RazonSocial @relation(fields: [razonSocialId], references: [id])
   periodo       String // AAAA-MM
+  /// FB-456: MENSUAL (el recibo del mes) o SAC (aguinaldo liquidado aparte: «DIC26 SAC», sin Plus ni adelantos)
+  tipo          String      @default("MENSUAL")
   archivo       String?
   usuarioId     Int?        @map("usuario_id")
   creadoEn      DateTime    @default(now()) @map("creado_en")
@@ -3184,7 +3186,7 @@ model PeriodoSueldo {
 
   lineas SueldoEmpleado[]
 
-  @@unique([razonSocialId, periodo])
+  @@unique([razonSocialId, periodo, tipo])
   @@map("periodos_sueldo")
 }
 
