@@ -3,6 +3,7 @@
 ## v0.87.9 — Sueldos: el Plus de un mes a mano; eliminar lotes vacíos (2026-12-18)
 - **Plus de un mes (a mano)** (FB-450, en la ficha de cada empleado): se elige el mes y se escribe el Plus, sin planilla. Si ese mes ya está importado, se guarda en ese mes (como cargado a mano); si no, queda como Plus base (por ejemplo, el del mes anterior al primero importado). El mes siguiente, si ya está importado, se recalcula solo con el % del convenio.
 - **Eliminar un lote** (FB-451, en la ficha del lote): si el lote no tiene nada cargado (siembras, labores, ganado, viajes, ingresos o egresos de planta), aparece «Eliminar» y se borra (con confirmación). Si tiene algo, dice qué tiene y solo se puede desactivar.
+- **Del neto del contador al archivo del recibo** (FB-452, en cada mes de sueldos, debajo de los archivos del banco): la lista de los empleados cuyo importe en el archivo es distinto de su neto, con el motivo (sin CBU, ya pagado sobre el recibo, chofer con «monto para el banco», adelantos o neto en cero) y los totales, para ver de dónde sale la diferencia.
 
 ## v0.87.8 — Liquidación: comisión en % y paritaria por t; alta de empleados (2026-12-18)
 - **− Comisión %** (FB-446): la comisión del comprador se carga en %, sobre el precio por t de lo que se liquida; se descuenta antes del factor (reemplaza al monto por t de la versión anterior).

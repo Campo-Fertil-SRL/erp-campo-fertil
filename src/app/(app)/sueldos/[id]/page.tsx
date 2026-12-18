@@ -32,6 +32,18 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   // FB-359: archivos para Cresium (lo del recibo y el Plus)
   const banco = (["recibo", "plus"] as const).map((t) => ({ t, ...armarArchivoBanco(filas, per.periodo, t) }));
   const sinCbu = [...new Set(banco.flatMap((b) => b.sinCbu))];
+  // FB-452: del neto del contador al archivo del recibo: quién queda distinto y por qué
+  const n = (v: { toString(): string } | null | undefined) => Number(v?.toString() ?? 0);
+  const difRecibo = filas.map((f) => {
+    const neto = n(f.l.neto), arch = Number(importeArchivo(f, "recibo"));
+    const adel = n(f.adelantos);
+    const motivo = !f.l.empleado.cbu && arch > 0 ? "Sin CBU: no va en el archivo"
+      : neto <= 0 ? "Neto en cero o negativo"
+      : f.l.soloBanco && f.l.montoBanco !== null && f.l.montoBanco !== undefined ? "Chofer: va el «monto para el banco» que se le cargó"
+      : f.l.soloBanco ? "Chofer" : adel > 0 && Math.abs(neto - adel - arch) < 1 ? "Adelantos del mes" : neto - adel - arch >= 1 ? "Ya pagado (pagos registrados sobre el recibo)" : "";
+    return { nombre: f.l.empleado.nombre, neto, arch: f.l.empleado.cbu ? arch : 0, chofer: f.l.soloBanco, motivo };
+  }).filter((x) => Math.abs(x.neto - x.arch) >= 1);
+  const totalNeto = filas.reduce((a, f) => a + n(f.l.neto), 0);
   return (
     <>
       <Encabezado titulo={`Sueldos ${etiquetaPeriodo(per.periodo)} · ${per.razonSocial.nombre}`} subtitulo={`${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
@@ -63,6 +75,16 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
                 filas={filas.map((f) => ({ linea: f.l.id, nombre: f.l.empleado.nombre, legajo: f.l.empleado.legajo ?? "", importe: Number(importeArchivo(f, b.t)), cbu: !!f.l.empleado.cbu, chofer: f.l.soloBanco }))} />
             ))}
           </div>
+          {/* FB-452: cómo se llega del neto del contador a lo que va en el archivo del recibo */}
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer text-marca-700">Del neto del contador ({pesos(totalNeto)}) al archivo del recibo ({pesos(banco[0].total)}): {difRecibo.length} empleado(s) con diferencia · choferes en el archivo: {filas.filter((f) => f.l.soloBanco && f.l.empleado.cbu && Number(importeArchivo(f, "recibo")) > 0).length}</summary>
+            {!difRecibo.length ? <p className="mt-1 text-gray-600">Todos van con su neto.</p> : (
+              <table className="tabla mt-1 text-xs"><thead><tr><th>Empleado</th><th className="text-right">Neto</th><th className="text-right">En el archivo</th><th className="text-right">Diferencia</th><th>Por qué</th></tr></thead>
+                <tbody>{difRecibo.map((x) => <tr key={x.nombre}><td>{x.nombre}{x.chofer && <span className="ml-1 text-gray-500">(chofer)</span>}</td><td className="text-right">{pesos(x.neto)}</td><td className="text-right">{pesos(x.arch)}</td><td className="text-right">{pesos(x.neto - x.arch)}</td><td>{x.motivo}</td></tr>)}</tbody>
+                <tfoot><tr className="font-medium"><td>Total</td><td className="text-right">{pesos(difRecibo.reduce((a, x) => a + x.neto, 0))}</td><td className="text-right">{pesos(difRecibo.reduce((a, x) => a + x.arch, 0))}</td><td className="text-right">{pesos(difRecibo.reduce((a, x) => a + x.neto - x.arch, 0))}</td><td /></tr></tfoot>
+              </table>
+            )}
+          </details>
           <p className="mt-1 text-xs text-gray-500">Lo que falta pagar de cada uno: del recibo (el neto menos los adelantos y pagos sobre el recibo; incluye a los choferes), motivo «Haberes»; del Plus, motivo «Varios». En la ventana se elige a quiénes y cuánto (todo o un %): al bajar el archivo queda registrado como pago y lo que falta se recalcula para el próximo. El archivo de cada pago se puede volver a bajar desde «Pagos de este mes». Se sube en Cresium como «pago en lotes».</p>
           {sinCbu.length > 0 && <p className="mt-1 text-red-700">Sin CBU en la ficha (no van en el archivo): {sinCbu.join(", ")}. Cargalo en Empleados.</p>}
         </div>
