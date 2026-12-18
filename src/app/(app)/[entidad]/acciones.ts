@@ -9,6 +9,7 @@ import { cambiarEstadoEquipo, estadosManualesPermitidos } from "@/lib/flota/esta
 import { prisma } from "@/lib/db";
 import { ESTADOS_ACTIVOS } from "@/lib/viajes/calculos";
 import type { Errores } from "@/lib/entidades/validacion";
+import { eliminarLote } from "@/lib/agro/lotesCampos";
 
 export type EstadoForm = { errores?: Errores; mensaje?: string; valores?: Record<string, string> } | undefined;
 
@@ -71,4 +72,15 @@ export async function cambiarEstado(slug: string, equipoId: number, _prev: Estad
   }
   revalidatePath(`/${slug}/${equipoId}`);
   redirect(`/${slug}/${equipoId}?ok=estado`);
+}
+
+/** FB-451: elimina un lote sin nada cargado (si tiene algo, solo se puede desactivar). */
+export async function eliminarLoteAccion(id: number) {
+  const def = obtenerEntidad("lotes");
+  if (!def) throw new Error("Módulo inexistente");
+  const u = await requerirPermiso(permisoDe(def, "anular"));
+  const r = await eliminarLote(id, u.id);
+  if (!r.ok) redirect(`/lotes/${id}?error=${encodeURIComponent(r.error)}`);
+  revalidatePath("/lotes"); revalidatePath(`/campos/cultivos/${r.campoId}`);
+  redirect(`/campos/cultivos/${r.campoId}?ok=${encodeURIComponent("Lote eliminado.")}`);
 }
