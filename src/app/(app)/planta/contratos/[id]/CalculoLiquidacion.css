@@ -1,0 +1,49 @@
+/* FB-457: cálculo de la liquidación del comprador, renglón por renglón (por t y total). Mobile First. */
+.calculo-liquidacion {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-xs);
+}
+
+.calculo-liquidacion th,
+.calculo-liquidacion td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  text-align: left;
+}
+
+.calculo-liquidacion th {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.calculo-liquidacion__num {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.calculo-liquidacion__num--negativo {
+  color: var(--color-error);
+}
+
+.calculo-liquidacion__resultado td {
+  border-top: 1px solid var(--color-border);
+  font-weight: var(--font-weight-semibold);
+}
+
+.calculo-liquidacion__final td {
+  border-top: 2px solid var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+@media (min-width: 768px) {
+  .calculo-liquidacion {
+    width: auto;
+    font-size: var(--font-size-sm);
+  }
+
+  .calculo-liquidacion th,
+  .calculo-liquidacion td {
+    padding: var(--spacing-xs) var(--spacing-md);
+  }
+}

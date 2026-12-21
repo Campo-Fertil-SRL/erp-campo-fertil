@@ -48,14 +48,17 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const porDia = new Map<string, { fecha: string; compra: number | null; venta: number | null }>();
   for (const q of cotsDolar) { const k = q.fecha.toISOString().slice(0, 10), d0 = porDia.get(k) ?? { fecha: k, compra: null, venta: null }; if (q.tipo === "DOLAR_DIVISA_COMPRA") d0.compra = Number(q.valor); else d0.venta = Number(q.valor); porDia.set(k, d0); }
   // FB-443: las condiciones de la última liquidación de este comprador (comisión, factor, flete, IVA), para no volver a escribirlas
-  const ultLiq = x ? await prisma.liquidacionContrato.findFirst({ where: { anulada: false, toneladas: { not: null }, contrato: { compradorId: x.compradorId } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { fecha: true, numero: true, precioTn: true, comisionPct: true, comisionBase: true, factorTn: true, descComercialTn: true, paritariaTn: true, fleteTn: true, ivaPct: true } }) : null;
+  const ultLiq = x ? await prisma.liquidacionContrato.findFirst({ where: { anulada: false, toneladas: { not: null }, contrato: { compradorId: x.compradorId } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], select: { fecha: true, numero: true, precioTn: true, comisionPct: true, comisionBase: true, factorTn: true, descComercialTn: true, paritariaTn: true, paritariaEnPrecio: true, fleteTn: true, ivaPct: true } }) : null;
   const coma = (v: { toString(): string } | null | undefined) => (v == null ? "" : v.toString().replace(".", ","));
   const condiciones = ultLiq ? {
     // la comisión como % del precio (si se cargó como monto, se pasa a %)
     comisionPct: ultLiq.comisionPct ? coma(Number(ultLiq.comisionPct)) : ultLiq.descComercialTn && ultLiq.precioTn && Number(ultLiq.precioTn) > 0 ? coma(Math.round((Number(ultLiq.descComercialTn) / Number(ultLiq.precioTn)) * 10000) / 100) : "",
     paritariaTn: coma(ultLiq.paritariaTn ? Number(ultLiq.paritariaTn) : null), fleteTn: coma(ultLiq.fleteTn), ivaPct: coma(ultLiq.ivaPct),
-    // el factor guardado es el importe por t: se vuelve a pasar a %
-    factorPct: ultLiq.factorTn && ultLiq.precioTn && Number(ultLiq.precioTn) - Number(ultLiq.descComercialTn ?? 0) > 0 ? coma(Math.round((100 - (Number(ultLiq.factorTn) / (Number(ultLiq.precioTn) - Number(ultLiq.descComercialTn ?? 0))) * 100) * 100) / 100) : "",
+    // el factor guardado es el importe por t: se vuelve a pasar a % (FB-457: sobre el subtotal, ya sin la paritaria)
+    factorPct: (() => {
+      const sub = Number(ultLiq.precioTn ?? 0) - Number(ultLiq.descComercialTn ?? 0) - (ultLiq.paritariaEnPrecio ? Number(ultLiq.paritariaTn ?? 0) : 0);
+      return ultLiq.factorTn && sub > 0 ? coma(Math.round((100 - (Number(ultLiq.factorTn) / sub) * 100) * 100) / 100) : "";
+    })(),
     desde: `${ultLiq.numero ? `N° ${ultLiq.numero}` : "sin N°"} del ${fecha(ultLiq.fecha)}`,
   } : null;
   const fechaFij = new Map((x?.fijaciones ?? []).map((f) => [f.id, fecha(f.fecha)]));
@@ -139,8 +142,21 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   <td className="whitespace-nowrap text-xs">{l.toneladas ? <>{Number(l.toneladas).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t × {l.monedaPrecio === "USD" ? "US$" : "$"} {Number(l.precioTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}{l.monedaPrecio === "USD" && l.cotizacion ? <span className="block text-gray-500">dólar divisa $ {Number(l.cotizacion).toLocaleString("es-AR")}</span> : null}</> : "—"}</td>
                   <td className="whitespace-nowrap text-right">{l.importeBruto ? pesos(l.importeBruto) : "—"}
                     {/* FB-424: como el papel del comprador */}
-                    {(l.factorTn || l.fleteTn || l.descComercialTn) && <span className="block text-xs text-gray-500">precio − {[l.descComercialTn ? `comisión ${l.comisionPct ? `${Number(l.comisionPct).toLocaleString("es-AR")} % ` : ""}(${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.descComercialTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })})` : null, l.factorTn ? `factor ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.factorTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null, l.fleteTn ? `flete $ ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
-                    {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.serviciosDescontados ? ` − servicios${l.paritariaTn ? ` (con paritaria ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.paritariaTn).toLocaleString("es-AR")} por t)` : ""} ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
+                    {/* FB-457: precio − comisión − paritaria = subtotal − factor − flete = total de la operación; + IVA = importe bruto; − deducciones = total a cobrar */}
+                    {l.paritariaEnPrecio && l.netoPagar ? (() => {
+                      const mo = l.monedaPrecio === "USD" ? "US$" : "$", n = (v: unknown) => Number(v ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+                      const sub = Number(l.precioTn ?? 0) - Number(l.descComercialTn ?? 0) - Number(l.paritariaTn ?? 0);
+                      const total = Number(l.netoPagar) + Number(l.deducciones ?? 0) + Number(l.serviciosDescontados ?? 0) - Number(l.iva ?? 0);
+                      return (
+                        <span className="block text-xs text-gray-500">
+                          {mo} {n(l.precioTn)}{l.descComercialTn ? ` − comisión${l.comisionPct ? ` ${n(l.comisionPct)} %` : ""} ${n(l.descComercialTn)}` : ""}{l.paritariaTn ? ` − paritaria ${n(l.paritariaTn)}` : ""} = subtotal {mo} {n(sub)}{l.factorTn ? ` − factor ${n(l.factorTn)}` : ""}{l.fleteTn ? ` − flete $ ${n(l.fleteTn)}` : ""} por t
+                          <span className="block text-gray-900">Total de la operación {pesos(total)} + IVA {pesos(l.iva ?? 0)} = importe bruto {pesos(total + Number(l.iva ?? 0))}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − deducciones ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>total a cobrar {pesos(l.netoPagar)}</b></span>
+                        </span>
+                      );
+                    })() : <>
+                      {(l.factorTn || l.fleteTn || l.descComercialTn) && <span className="block text-xs text-gray-500">precio − {[l.descComercialTn ? `comisión ${l.comisionPct ? `${Number(l.comisionPct).toLocaleString("es-AR")} % ` : ""}(${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.descComercialTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })})` : null, l.factorTn ? `factor ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.factorTn).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null, l.fleteTn ? `flete $ ${Number(l.fleteTn).toLocaleString("es-AR")}` : null].filter(Boolean).join(" − ")} por t</span>}
+                      {l.netoPagar && <span className="block text-xs">+ IVA {pesos(l.iva ?? 0)}{l.serviciosDescontados ? ` − servicios${l.paritariaTn ? ` (con paritaria ${l.monedaPrecio === "USD" ? "US$" : "$"} ${Number(l.paritariaTn).toLocaleString("es-AR")} por t)` : ""} ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>neto {pesos(l.netoPagar)}</b></span>}
+                    </>}
                     {/* FB-440: servicios de las CTG descontados en la liquidación */}
                     {Array.isArray(l.detalleServicios) && l.detalleServicios.length > 0 && <span className="block text-xs text-gray-500">Servicios descontados: {(l.detalleServicios as { concepto: string; ars: string }[]).map((z) => `${nombreConceptoGasto(z.concepto)} ${pesos(z.ars)}`).join(" · ")}</span>}
                   </td>

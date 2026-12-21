@@ -1,0 +1,15 @@
+/* FB-456: elegir si los recibos son del mes o del SAC (aguinaldo liquidado aparte). Mobile First. */
+.importador-sueldos__tipo {
+  display: block;
+}
+
+.importador-sueldos__ayuda {
+  display: block;
+  margin-top: var(--spacing-xs);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.importador-sueldos__sac {
+  color: var(--color-secondary-hover);
+}

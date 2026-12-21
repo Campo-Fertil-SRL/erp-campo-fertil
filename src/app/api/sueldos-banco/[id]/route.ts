@@ -5,7 +5,7 @@ import { auditar } from "@/lib/auditoria";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
 import { prisma } from "@/lib/db";
 import { armarArchivoBanco, armarArchivoPago, importeArchivo, xlsxCresium, type TipoArchivoBanco } from "@/lib/sueldos/archivoBanco";
-import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
+import { etiquetaLiquidacion } from "@/lib/sueldos/tipos";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await obtenerUsuario();
@@ -27,12 +27,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const choferes = new Set(new URL(req.url).searchParams.getAll("ch").map(Number).filter(Boolean));
   const deChoferes = tipo === "recibo" ? det.filas.filter((f) => f.l.soloBanco && choferes.has(f.l.id)).map((f) => ({ importe: importeArchivo(f, "recibo"), concepto: "RECIBO", empleado: f.l.empleado })) : [];
   const { renglones, sinCbu, total } = pago
-    ? armarArchivoPago([...pago.items.filter((i) => va(i.sueldoEmpleadoId)).map((i) => ({ importe: i.importe, concepto: i.concepto, empleado: i.sueldoEmpleado.empleado })), ...deChoferes], det.per.periodo, tipo)
-    : armarArchivoBanco(det.filas.filter((f) => va(f.l.id)), det.per.periodo, tipo);
+    ? armarArchivoPago([...pago.items.filter((i) => va(i.sueldoEmpleadoId)).map((i) => ({ importe: i.importe, concepto: i.concepto, empleado: i.sueldoEmpleado.empleado })), ...deChoferes], det.per, tipo)
+    : armarArchivoBanco(det.filas.filter((f) => va(f.l.id)), det.per, tipo);
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "sueldos", registroId: id, despues: { archivo: `cresium-${tipo}`, pago: pagoId, elegidos: elegidas.size || "todos", renglones: renglones.length, total: total.toString(), sinCbu } });
   const sigla = det.per.razonSocial.nombre.split(/\s+/).map((p) => p[0]).join("").toUpperCase().replace(/[^A-Z]/g, "");
   return new NextResponse(new Uint8Array(xlsxCresium(renglones)), { headers: {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="cresium-${tipo}-${sigla}-${etiquetaPeriodo(det.per.periodo)}${pagoId ? `-pago${pagoId}` : "-pendiente"}.xlsx"`,
+    "Content-Disposition": `attachment; filename="cresium-${tipo}-${sigla}-${etiquetaLiquidacion(det.per).replace(" ", "-")}${pagoId ? `-pago${pagoId}` : "-pendiente"}.xlsx"`,
   } });
 }

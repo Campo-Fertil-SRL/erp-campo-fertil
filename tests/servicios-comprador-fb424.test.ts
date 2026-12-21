@@ -142,13 +142,15 @@ describe("FB-424: servicios del comprador por CTG", () => {
     const par = await prisma.servicioEgreso.findFirstOrThrow({ where: { egresoId: e1, concepto: "PARITARIA" } });
     const rc = await guardarContratoCereal({ numero: "FB446", fecha: "2026-06-15", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "20", aFijar: "SI" }, null, actor);
     if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
-    const base = { fecha: "2026-11-04", numero: "L-446", [`ctg__${e1}`]: "20", precioTn: "500", monedaPrecio: "USD", cotizacion: "1000", comisionPct: "2", paritariaTn: "4" };
+    const base = { fecha: "2026-11-04", numero: "L-446", [`ctg__${e1}`]: "20", precioTn: "500", monedaPrecio: "USD", cotizacion: "1000", comisionPct: "2", paritariaTn: "4", factorPct: "90", fleteTn: "1000", ivaPct: "10,5", deducciones: "4440" };
     // Con la paritaria por t no se tilda también la de la CTG
     expect(await guardarLiquidacion(rc.id, { ...base, [`srvliq__${par.id}`]: "1" }, actor)).toMatchObject({ ok: false, error: /paritaria/ });
     expect(await guardarLiquidacion(rc.id, base, actor)).toEqual({ ok: true });
     const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
-    // 20 t × (US$ 500 − 2 % = 490) × 1.000 = $ 9.800.000; paritaria 20 t × US$ 4 × 1.000 = $ 80.000
-    expect([t(l.descComercialTn!), t(l.paritariaTn!), t(l.serviciosDescontados!), t(l.netoPagar!), l.paritariaGasto]).toEqual([10, 4, 80000, 9720000, false]);
+    // FB-457: US$ 500 − comisión 2 % (10) − paritaria 4 = subtotal 486; − factor 10 % (48,6) = 437,4 × 1.000 = $ 437.400
+    // − flete $ 1.000 = $ 436.400 por t; × 20 t = total de la operación $ 8.728.000; + IVA 10,5 % ($ 916.440) = importe
+    // bruto $ 9.644.440; − deducciones $ 4.440 = total a cobrar $ 9.640.000
+    expect([t(l.descComercialTn!), t(l.paritariaTn!), t(l.factorTn!), t(l.iva!), l.serviciosDescontados, t(l.netoPagar!), l.paritariaGasto, l.paritariaEnPrecio]).toEqual([10, 4, 48.6, 916440, null, 9640000, false, true]);
     // La paritaria de la CTG queda descontada en la liquidación (no pendiente de facturar); anulada, vuelve
     expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: par.id } })).factura).toBe("Liquidación L-446");
     expect((await anularLiquidacion(l.id, "prueba", actor)).ok).toBe(true);
