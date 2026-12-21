@@ -170,6 +170,11 @@ describe("FB-424: servicios del comprador por CTG", () => {
     const l449 = await prisma.liquidacionContrato.findUniqueOrThrow({ where: { id: l448.id } });
     expect([t(l449.deducciones!), l449.detalleDeducciones, l449.deduccionesDetalle, t(l449.netoPagar!)]).toEqual([4440, "Sellado · Retención de IVA", [{ concepto: "Sellado", importe: "4000" }, { concepto: "Retención de IVA", importe: "440" }], 9640000]);
     expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-449", ded__0__concepto: "Sellado", ded__0__importe: "" }, actor, l448.id)).toMatchObject({ ok: false, error: /Sellado/ });
+    // FB-464: una deducción con IVA 21 %: se descuenta el importe + su IVA
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-449", deducciones: "", ded__0__concepto: "Sellado", ded__0__importe: "4000", ded__1__concepto: "Gastos administrativos", ded__1__importe: "1000", ded__1__iva: "21" }, actor, l448.id)).toEqual({ ok: true });
+    const l450 = await prisma.liquidacionContrato.findUniqueOrThrow({ where: { id: l448.id } });
+    expect([t(l450.deducciones!), l450.deduccionesDetalle, t(l450.netoPagar!)]).toEqual([5210, [{ concepto: "Sellado", importe: "4000" }, { concepto: "Gastos administrativos", importe: "1000", ivaPct: "21", iva: "210" }], 9639230]);
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-449", ded__0__concepto: "X", ded__0__importe: "10", ded__0__iva: "27" }, actor, l448.id)).toMatchObject({ ok: false, error: /IVA/ });
   });
 
   it("FB-460: modificar una liquidación la vuelve a calcular en el mismo registro (CTG y servicios incluidos)", async () => {

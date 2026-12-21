@@ -636,16 +636,20 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
   if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
   // FB-463: varias deducciones, cada una con su concepto e importe («ded__<n>__concepto» / «ded__<n>__importe»)
-  const dedItems: { concepto: string; importe: string }[] = [];
+  // FB-464: y si lleva IVA («ded__<n>__iva»: vacío = sin IVA, 10,5 o 21): se descuenta el importe + su IVA
+  const dedItems: { concepto: string; importe: string; ivaPct?: string; iva?: string }[] = [];
   const nrosDed = [...new Set(Object.keys(x).filter((k) => /^ded__\d+__(concepto|importe)$/.test(k)).map((k) => Number(k.split("__")[1])))].sort((a, b) => a - b);
   for (const n of nrosDed) {
     const concepto = (x[`ded__${n}__concepto`] ?? "").trim().slice(0, 80), t = (x[`ded__${n}__importe`] ?? "").trim().replace(/\s/g, "");
     if (!t) { if (concepto) return { ok: false, error: `Falta el importe de la deducción «${concepto}»` }; continue; }
     const v = Number(parsearNumero(t) ?? "NaN");
     if (!Number.isFinite(v) || v < 0) return { ok: false, error: `Revisá el importe de la deducción${concepto ? ` «${concepto}»` : ""}` };
-    if (v > 0) dedItems.push({ concepto: concepto || "Deducción", importe: new Decimal(v).toDecimalPlaces(2).toString() });
+    const ivaTxt = (x[`ded__${n}__iva`] ?? "").trim().replace(",", ".");
+    if (ivaTxt && !["0", "10.5", "21"].includes(ivaTxt)) return { ok: false, error: `Revisá el IVA de la deducción${concepto ? ` «${concepto}»` : ""}` };
+    const imp = new Decimal(v).toDecimalPlaces(2), pctIva = ivaTxt && ivaTxt !== "0" ? new Decimal(ivaTxt) : null;
+    if (v > 0) dedItems.push({ concepto: concepto || "Deducción", importe: imp.toString(), ...(pctIva ? { ivaPct: pctIva.toString(), iva: imp.mul(pctIva).div(100).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toString() } : {}) });
   }
-  const deduccionesTotal = nrosDed.length ? (dedItems.length ? dedItems.reduce((a, z) => a.add(z.importe), new Decimal(0)) : null) : deducciones;
+  const deduccionesTotal = nrosDed.length ? (dedItems.length ? dedItems.reduce((a, z) => a.add(z.importe).add(z.iva ?? 0), new Decimal(0)) : null) : deducciones;
   // FB-459: ajuste por redondeo (± pesos), después de las deducciones
   const ajusteTxt = (x.ajusteRedondeo ?? "").trim().replace(/\s/g, "");
   const ajusteNum = ajusteTxt ? Number(parsearNumero(ajusteTxt.replace(/^[-−]/, "")) ?? "NaN") * (/^[-−]/.test(ajusteTxt) ? -1 : 1) : 0;

@@ -71,6 +71,10 @@
   text-align: right;
 }
 
+.deducciones-liquidacion__iva {
+  width: auto;
+}
+
 .deducciones-liquidacion__moneda {
   color: var(--color-text-muted);
 }
@@ -96,6 +100,6 @@
 
 @media (min-width: 768px) {
   .deducciones-liquidacion {
-    max-width: 32rem;
+    max-width: 42rem;
   }
 }

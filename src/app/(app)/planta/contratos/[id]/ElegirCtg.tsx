@@ -32,7 +32,7 @@ export interface InicialLiquidacion {
   fecha: string; numero: string; observaciones: string; tns: Record<number, string>; totalTn: string | null; precio: string; moneda: string; cotizacion: string;
   comisionPct: string; paritariaTn: string; factorPct: string; fleteTn: string; ivaPct: string; deducciones: string; detalleDeducciones: string; ajuste: string;
   /** FB-463: las deducciones una por una */
-  deduccionesItems: { concepto: string; importe: string }[];
+  deduccionesItems: { concepto: string; importe: string; ivaPct?: string }[];
   servicios: number[]; gastos: Record<string, { importe: string; moneda: string; detalle: string }>;
 }
 
@@ -54,8 +54,10 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
   const [cotEscrita, setCotEscrita] = useState(inicial?.cotizacion ?? "");
   const ini = inicial ?? condiciones; // FB-460: al modificar, lo de la liquidación; si no, lo de la última del comprador
   // FB-463: varias deducciones (sellado, derecho de registro, retenciones…), cada una con su importe
-  const [deds, setDeds] = useState<{ concepto: string; importe: string }[]>(() => inicial?.deduccionesItems?.length ? inicial.deduccionesItems : inicial?.deducciones ? [{ concepto: inicial.detalleDeducciones, importe: inicial.deducciones }] : [{ concepto: "", importe: "" }]);
-  const deduc = deds.reduce((a, z) => a + num(z.importe), 0);
+  // FB-464: cada una puede llevar IVA (10,5 o 21 %): se descuenta el importe + su IVA
+  const [deds, setDeds] = useState<{ concepto: string; importe: string; ivaPct?: string }[]>(() => inicial?.deduccionesItems?.length ? inicial.deduccionesItems : inicial?.deducciones ? [{ concepto: inicial.detalleDeducciones, importe: inicial.deducciones }] : [{ concepto: "", importe: "" }]);
+  const ivaDed = (z: { importe: string; ivaPct?: string }) => Math.round(num(z.importe) * num(z.ivaPct ?? "")) / 100;
+  const deduc = deds.reduce((a, z) => a + num(z.importe) + ivaDed(z), 0);
   const [factor, setFactor] = useState(ini?.factorPct ?? ""), [flete, setFlete] = useState(ini?.fleteTn ?? ""), [ivaPct, setIvaPct] = useState(inicial ? inicial.ivaPct : condiciones?.ivaPct || "10,5"), [ajuste, setAjuste] = useState(inicial?.ajuste ?? ""); // FB-459: ajuste por redondeo (±)
   // FB-446: comisión en % del precio de lo que se liquida y paritaria por t liquidada
   const [comPct, setComPct] = useState(ini?.comisionPct ?? ""), [parTn, setParTn] = useState(ini?.paritariaTn ?? "");
@@ -193,6 +195,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
                   <input name={`ded__${i}__concepto`} value={z.concepto} onChange={(e) => setDeds(deds.map((w, j) => (j === i ? { ...w, concepto: e.target.value } : w)))} list="conceptos-deduccion" className="input deducciones-liquidacion__concepto" placeholder="Concepto (ej. sellado)" />
                   <span className="deducciones-liquidacion__moneda">$</span>
                   <input name={`ded__${i}__importe`} value={z.importe} onChange={(e) => setDeds(deds.map((w, j) => (j === i ? { ...w, importe: e.target.value } : w)))} inputMode="decimal" className="input deducciones-liquidacion__importe" placeholder="0" />
+                  <select name={`ded__${i}__iva`} value={z.ivaPct ?? ""} onChange={(e) => setDeds(deds.map((w, j) => (j === i ? { ...w, ivaPct: e.target.value } : w)))} className="input deducciones-liquidacion__iva" aria-label="IVA de la deducción"><option value="">Sin IVA</option><option value="10,5">+ IVA 10,5 %</option><option value="21">+ IVA 21 %</option></select>
                   {deds.length > 1 && <button type="button" className="deducciones-liquidacion__quitar" onClick={() => setDeds(deds.filter((_, j) => j !== i))} aria-label="Quitar esta deducción">×</button>}
                 </div>
               ))}
@@ -220,7 +223,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
                   {iva !== 0 && <tr><td>+ IVA {ivaPct} %</td><td /><td className="calculo-liquidacion__num">$ {$(iva)}</td></tr>}
                   <tr className="calculo-liquidacion__resultado"><td>= Importe bruto</td><td /><td className="calculo-liquidacion__num">$ {$(bruto + iva)}</td></tr>
                   {srvs.map((z) => <tr key={z.id}><td>− {z.nombre} (CTG {z.ctg}){z.moneda === "USD" && <> US$ {$(z.importe)} × {$(cot)}</>}</td><td /><td className="calculo-liquidacion__num">− $ {$(z.ars)}</td></tr>)}
-                  {deds.filter((z) => num(z.importe) > 0).map((z, i) => <tr key={`ded${i}`}><td>− {z.concepto.trim() || "Deducción"}</td><td /><td className="calculo-liquidacion__num">− $ {$(num(z.importe))}</td></tr>)}
+                  {deds.filter((z) => num(z.importe) > 0).map((z, i) => <tr key={`ded${i}`}><td>− {z.concepto.trim() || "Deducción"}{ivaDed(z) > 0 && <> (${" "}{$(num(z.importe))} + IVA {z.ivaPct} % ${" "}{$(ivaDed(z))})</>}</td><td /><td className="calculo-liquidacion__num">− $ {$(num(z.importe) + ivaDed(z))}</td></tr>)}
                   {aj !== 0 && <tr><td>{aj > 0 ? "+" : "−"} Ajuste por redondeo</td><td /><td className="calculo-liquidacion__num">{aj > 0 ? "" : "− "}$ {$(Math.abs(aj))}</td></tr>}
                   <tr className="calculo-liquidacion__final"><td>= TOTAL A COBRAR</td><td /><td className={`calculo-liquidacion__num${neto < 0 ? " calculo-liquidacion__num--negativo" : ""}`}>$ {$(neto)}</td></tr>
                 </tbody>
