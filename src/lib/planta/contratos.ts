@@ -631,6 +631,11 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
   if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
   if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
+  // FB-459: ajuste por redondeo (± pesos), después de las deducciones
+  const ajusteTxt = (x.ajusteRedondeo ?? "").trim().replace(/\s/g, "");
+  const ajusteNum = ajusteTxt ? Number(parsearNumero(ajusteTxt.replace(/^[-−]/, "")) ?? "NaN") * (/^[-−]/.test(ajusteTxt) ? -1 : 1) : 0;
+  if (!Number.isFinite(ajusteNum) || Math.abs(ajusteNum) >= 100000) return { ok: false, error: "Revisá el ajuste por redondeo (positivo suma, negativo resta)" };
+  const ajusteRedondeo = new Decimal(ajusteNum).toDecimalPlaces(2);
   if (tn === undefined) return { ok: false, error: "Revisá las toneladas liquidadas" };
   if (precio === undefined) return { ok: false, error: "Revisá el precio por tonelada" };
   if (cotCargada === undefined) return { ok: false, error: "Revisá la cotización" };
@@ -685,7 +690,8 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
       comisionPct: descComercialTn && !(comisionTn && comisionTn.gt(0)) ? comisionPct!.toString() : null, comisionBase: descComercialTn && !(comisionTn && comisionTn.gt(0)) && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
-      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
+      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs).add(ajusteRedondeo)).toString(),
+      ajusteRedondeo: ajusteRedondeo.isZero() ? null : ajusteRedondeo.toString(),
       serviciosDescontados: srvDesc.length ? srvArs.toString() : null,
       paritariaTn: paritariaTn && paritariaTn.gt(0) ? paritariaTn.toString() : null,
     };
