@@ -8,7 +8,8 @@ import { valoresIniciales } from "@/lib/entidades/presentacion";
 import { FormularioEntidad } from "@/components/FormularioEntidad";
 import { HistorialAuditoria } from "@/components/HistorialAuditoria";
 import { Aviso, Encabezado } from "@/components/ui";
-import { guardarEntidad, cambiarActivoEntidad } from "../acciones";
+import { guardarEntidad, cambiarActivoEntidad, eliminarLoteAccion } from "../acciones";
+import { usoDeLote } from "@/lib/agro/lotesCampos";
 import { SeccionEquipo } from "./SeccionEquipo";
 import { SeccionCostosEquipo } from "./SeccionCostosEquipo";
 import { SeccionDocumentosEquipo } from "./SeccionDocumentosEquipo";
@@ -44,6 +45,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
   const puedeAnular = tienePermiso(u, permisoDe(def, "anular"));
   const opciones = await opcionesRelaciones(def, reg);
   const activo = reg.activo !== false;
+  // FB-451: un lote sin nada cargado se puede eliminar; con algo, solo desactivar
+  const usoLote = def.slug === "lotes" ? await usoDeLote(id) : null;
   const faltanCat = faltantesFicha(def, reg, (await noAplicaFicha(def, [id])).get(id)); // FB-221
   const faltan = def.slug === "camiones" || def.slug === "acoplados" ? (await fichasIncompletas([id])).get(id) : faltanCat.length ? faltanCat : undefined;
 
@@ -52,6 +55,15 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       <Encabezado titulo={etiquetaDe(def.etiqueta, reg)} subtitulo={`${def.singular[0].toUpperCase()}${def.singular.slice(1)}${activo ? "" : " · INACTIVO"}`} volver={`/${def.slug}`}>
         {/* FB-185: Lotes y cultivos, arriba */}
         {def.slug === "campos" && <Link href={`/campos/cultivos/${id}${sp.ciclo ? `?ciclo=${encodeURIComponent(sp.ciclo)}` : ""}`} className="btn-primario">Lotes y cultivos →</Link>}
+        {puedeAnular && usoLote?.libre && (
+          <details className="relative">
+            <summary className="btn-peligro cursor-pointer list-none">Eliminar</summary>
+            <form action={eliminarLoteAccion.bind(null, id)} className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-red-200 bg-white p-3 text-sm shadow-lg">
+              <p className="mb-2">El lote no tiene nada cargado: se borra definitivamente.</p>
+              <button className="btn-peligro w-full">Sí, eliminar el lote</button>
+            </form>
+          </details>
+        )}
         {puedeAnular && (
           <form action={cambiarActivoEntidad.bind(null, def.slug, id, !activo)}>
             <button className={activo ? "btn-peligro" : "btn-secundario"}>{activo ? "Desactivar" : "Reactivar"}</button>
@@ -62,6 +74,8 @@ export default async function DetalleEntidad({ params, searchParams }: { params:
       {def.slug === "fleteros" && ok && !MENSAJES[ok] && <Aviso>{ok}</Aviso>}
       {def.slug === "fleteros" && (sp as Record<string, string | undefined>).error && <Aviso tipo="error">{(sp as Record<string, string | undefined>).error}</Aviso>}
       {faltan && <Aviso tipo="info">⚠ Ficha incompleta — falta: {faltan.join(", ")}. Se puede usar y guardar igual; completala cuando tengas los datos.</Aviso>}
+      {def.slug === "lotes" && (sp as Record<string, string | undefined>).error && <Aviso tipo="error">{(sp as Record<string, string | undefined>).error}</Aviso>}
+      {usoLote && !usoLote.libre && puedeAnular && <Aviso tipo="info">Este lote tiene cargado: {usoLote.usos.join(", ")}. Por eso no se puede eliminar: solo desactivar.</Aviso>}
       {!activo && <Aviso tipo="info">Este registro está inactivo: se conserva con todo su historial pero no se ofrece para nuevas operaciones.</Aviso>}
 
       {/* Equipos (FB-145): primero la ficha técnica (dominio, año…), después la documentación, el estado y los costos */}

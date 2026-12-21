@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { listadoPeriodos } from "@/lib/sueldos/sueldos";
-import { etiquetaPeriodo, periodoLargo } from "@/lib/sueldos/tipos";
+import { etiquetaLiquidacion, periodoLargo } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "./Pestanas";
 
 export const metadata = { title: "Sueldos" };
@@ -35,7 +35,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
             <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th /></tr></thead>
             <tbody>{meses.map((m) => (
               <tr key={m.per.id}>
-                <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={periodoLargo(m.per.periodo)}>{etiquetaPeriodo(m.per.periodo)}</Link></td>
+                <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={`${m.per.tipo === "SAC" ? "SAC (aguinaldo) de " : ""}${periodoLargo(m.per.periodo)}`}>{etiquetaLiquidacion(m.per)}</Link></td>
                 <td>{m.per.razonSocial.nombre}</td>
                 <td className="text-right">{m.filas.filter((f) => !f.l.soloBanco).length}{m.filas.some((f) => f.l.soloBanco) && <span className="block text-xs text-gray-500">+ {m.filas.filter((f) => f.l.soloBanco).length} choferes</span>}</td>
                 <td className="whitespace-nowrap text-right">{pesos(m.totales.neto)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.plus)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.adelantos)}</td>

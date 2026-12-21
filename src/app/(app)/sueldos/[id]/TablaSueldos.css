@@ -1,0 +1,11 @@
+/* FB-458: pagar el mismo importe a cada uno. Mobile First. */
+.pago-sueldos__igual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.pago-sueldos__igual-importe {
+  width: 7rem;
+  text-align: right;
+}

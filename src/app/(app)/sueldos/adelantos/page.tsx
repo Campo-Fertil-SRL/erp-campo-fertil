@@ -17,7 +17,7 @@ export default async function AdelantosSueldo({ searchParams }: { searchParams: 
   const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const mes = periodoValido(sp.mes) ? sp.mes : undefined;
   const [emps, cuentas, adelantos] = await Promise.all([
-    prisma.empleado.findMany({ where: { activo: true, esChofer: false }, include: { razonSocial: true, sueldos: { select: { neto: true, plus: true, ajustePlus: true, periodoSueldo: { select: { periodo: true } } } } }, orderBy: [{ razonSocialId: "asc" }, { nombre: "asc" }] }),
+    prisma.empleado.findMany({ where: { activo: true, esChofer: false }, include: { razonSocial: true, sueldos: { where: { periodoSueldo: { tipo: "MENSUAL" } }, select: { neto: true, plus: true, ajustePlus: true, periodoSueldo: { select: { periodo: true } } } } }, orderBy: [{ razonSocialId: "asc" }, { nombre: "asc" }] }),
     opcionesCuentas(u),
     prisma.adelantoSueldo.findMany({ where: mes ? { periodo: mes } : {}, include: { empleado: { include: { razonSocial: true } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }], take: 300 }),
   ]);
