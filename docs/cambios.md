@@ -1,8 +1,9 @@
 # Registro de cambios
 
-## v0.87.11 — Liquidaciones: modificar y lista con el cálculo; archivo del banco de cada pago (2026-12-21)
+## v0.87.11 — Liquidaciones: modificar, lista con el cálculo y solo fijaciones pendientes; archivo del banco de cada pago (2026-12-21)
 - **Modificar una liquidación del comprador** (FB-460): en la ficha del contrato, cada liquidación tiene **«Modificar»**: se abre el formulario con todo lo cargado (CTG, precio, comisión, paritaria, factor, flete, dólar, IVA, deducciones, redondeo, servicios y gastos), se cambia lo que haga falta y se vuelve a calcular en la misma liquidación. Las CTG y los servicios se vuelven a aplicar según lo nuevo; lo anterior queda en la auditoría. Si algo no es válido, la liquidación queda como estaba.
 - **Planta → Liquidaciones del comprador** (FB-460): las columnas siguen el cálculo: t liquidadas, precio, comisión, paritaria, factor, flete, total de la operación, IVA, importe bruto, deducciones y **total a cobrar** (con su total abajo). Los gastos cargados aparte (secada, zarandeo…) quedan como columnas para agregar desde «Columnas».
+- **Precio de la fijación: solo las pendientes** (FB-462, al cargar una liquidación): el selector muestra las fijaciones que todavía tienen toneladas sin liquidar («18,41 t pendientes»); las ya liquidadas no aparecen. Lo liquidado se descuenta de las fijaciones del mismo precio, en orden de fecha. Al modificar una liquidación, aparece también la suya.
 - **Archivo del banco de un pago de sueldos** (FB-461): después de «Pagar», arriba aparece **«Archivo del banco de este pago»** (recibo y Plus) para bajarlo en el momento. Si ninguno de los pagados tiene CBU en su ficha, la ventana lo dice (sin CBU no pueden ir en el archivo).
 
 ## v0.87.10 — Liquidaciones: ajuste por redondeo (2026-12-21)

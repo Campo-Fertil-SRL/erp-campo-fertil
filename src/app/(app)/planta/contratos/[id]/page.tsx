@@ -63,6 +63,18 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   const srvs = await prisma.servicioEgreso.findMany({ where: { egresoId: { in: pendientes.map((p) => p.id) } }, orderBy: { id: "asc" } });
   // FB-425: precio de las fijaciones (promedio ponderado, si son de una sola moneda) y dólar divisa de los últimos meses
   const fijs = x?.fijaciones ?? [];
+  // FB-462: al liquidar solo se ofrecen las fijaciones con toneladas pendientes de liquidar. Lo liquidado se descuenta de
+  // las fijaciones del mismo precio y moneda, en orden de fecha (la liquidación que se modifica no cuenta)
+  const liquidadoA = new Map<string, number>();
+  for (const l of (x?.liquidaciones ?? []).filter((l) => !l.anulada && l.id !== mod?.id && l.toneladas && l.precioTn)) {
+    const k = `${l.monedaPrecio}|${Number(l.precioTn)}`;
+    liquidadoA.set(k, (liquidadoA.get(k) ?? 0) + Number(l.toneladas));
+  }
+  const fijsPendientes = fijs.map((f) => {
+    const k = `${f.moneda}|${Number(f.precio)}`, usado = Math.min(Number(f.toneladas), liquidadoA.get(k) ?? 0);
+    liquidadoA.set(k, (liquidadoA.get(k) ?? 0) - usado);
+    return { id: f.id, fecha: fecha(f.fecha), toneladas: Math.round((Number(f.toneladas) - usado) * 1000) / 1000, precio: Number(f.precio), moneda: f.moneda };
+  }).filter((f) => f.toneladas > 0.0005);
   const monedasFij = [...new Set(fijs.map((f) => f.moneda))];
   const tnFij = fijs.reduce((a, f) => a + Number(f.toneladas), 0);
   const precioFijado = fijs.length && monedasFij.length === 1 && tnFij > 0 ? { precio: Math.round((fijs.reduce((a, f) => a + Number(f.precio) * Number(f.toneladas), 0) / tnFij) * 100) / 100, moneda: monedasFij[0], detalle: fijs.map((f) => `${(Number(f.toneladas)).toLocaleString("es-AR", { maximumFractionDigits: 3 })} t a ${f.moneda === "USD" ? "US$" : "$"} ${Number(f.precio).toLocaleString("es-AR")}`).join(" · ") } : null;
@@ -204,7 +216,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
           {mod && <p className="mt-2 text-sm text-gray-600">Cambiá lo que haga falta y guardá: se vuelve a calcular en la misma liquidación (lo anterior queda en la auditoría). <Link className="text-marca-700 underline" href={`/planta/contratos/${c.id}`}>Cancelar</Link></p>}
           <form key={mod?.id ?? "nueva"} action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
             {mod && <input type="hidden" name="reemplaza" value={mod.id} />}
-            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} condiciones={mod ? null : condiciones} inicial={mod ? inicialLiquidacion(mod) : null} ctgs={pendientes.map((p) => ({
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijsPendientes} dolares={[...porDia.values()]} condiciones={mod ? null : condiciones} inicial={mod ? inicialLiquidacion(mod) : null} ctgs={pendientes.map((p) => ({
               servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ id: q.id, concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: mod && q.factura === facturaDeLiquidacion(mod) ? "" : q.factura ?? "" })),
               id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
               pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,

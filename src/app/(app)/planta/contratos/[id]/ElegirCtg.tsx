@@ -41,7 +41,8 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
   // FB-440: las toneladas liquidadas salen de lo aplicado de las CTG elegidas (se pueden cambiar a mano)
   const [totalTn, setTotalTn] = useState<string | null>(inicial?.totalTn ?? null);
   // FB-440: el precio se elige entre las fijaciones del contrato (o «otro precio»)
-  const [fij, setFij] = useState(inicial ? "otro" : fijaciones.length ? String(fijaciones[0].id) : "otro");
+  // FB-462: solo las fijaciones con toneladas pendientes; al modificar, la del precio de la liquidación (si está)
+  const [fij, setFij] = useState(inicial ? String(fijaciones.find((f) => num(inicial.precio) === f.precio && f.moneda === inicial.moneda)?.id ?? "otro") : fijaciones.length ? String(fijaciones[0].id) : "otro");
   const [srvSel, setSrvSel] = useState<Set<number>>(new Set(inicial?.servicios ?? []));
   // FB-425: precio (de las fijaciones), dólar del día de la liquidación (comprador; si no hay, vendedor) y el cálculo del papel
   const [fecha, setFecha] = useState(inicial?.fecha ?? hoy);
@@ -164,7 +165,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               {fijaciones.length > 0 && (
                 <label className="block"><span className="etiqueta">Precio de la fijación</span>
                   <select value={fij} onChange={(e) => { setFij(e.target.value); const f = fijaciones.find((z) => String(z.id) === e.target.value); if (f) { setPrecio(String(f.precio).replace(".", ",")); setMoneda(f.moneda === "ARS" ? "ARS" : "USD"); } }} className="input w-auto">
-                    {fijaciones.map((f) => <option key={f.id} value={f.id}>{f.moneda === "USD" ? "US$" : "$"} {f.precio.toLocaleString("es-AR")} · {fmt(f.toneladas)} t · {f.fecha}</option>)}
+                    {fijaciones.map((f) => <option key={f.id} value={f.id}>{f.moneda === "USD" ? "US$" : "$"} {f.precio.toLocaleString("es-AR")} · {fmt(f.toneladas)} t pendientes · {f.fecha}</option>)}
                     <option value="otro">Otro precio</option>
                   </select>
                 </label>
@@ -182,7 +183,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               <label className="block"><span className="etiqueta">± Ajuste por redondeo $</span><input name="ajusteRedondeo" value={ajuste} onChange={(e) => setAjuste(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" title="Positivo suma, negativo resta (ej. -0,05)" /></label>
             </div>
             <p className="text-xs text-gray-600">
-              {precioFijado ? <>Fijaciones del contrato: {precioFijado.detalle}. </> : fijaciones.length ? null : "El contrato no tiene fijaciones: cargá el precio. "}
+              {precioFijado ? <>Fijaciones del contrato: {precioFijado.detalle}. </> : fijaciones.length ? null : "No hay fijaciones pendientes de liquidar: cargá el precio. "}
               {condiciones && <>Comisión, factor, flete e IVA como la última liquidación de este comprador ({condiciones.desde}). </>}
               {dolar ? <>Dólar divisa {dolar.compra ? "comprador" : "vendedor"} del {dolar.fecha.split("-").reverse().join("/")}: {String(cotDia).replace(".", ",")} (si el papel dice otra tasa, escribila).</> : "No hay dólar divisa cargado a esa fecha: escribilo."}
             </p>
