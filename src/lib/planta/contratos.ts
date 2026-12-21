@@ -635,6 +635,17 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   if (factorTn === undefined || fleteTn === undefined) return { ok: false, error: "Revisá el factor y el flete por tonelada" };
   if (ivaPct === undefined || (ivaPct && ivaPct.gt(50))) return { ok: false, error: "Revisá el % de IVA" };
   if (deducciones === undefined) return { ok: false, error: "Revisá las deducciones" };
+  // FB-463: varias deducciones, cada una con su concepto e importe («ded__<n>__concepto» / «ded__<n>__importe»)
+  const dedItems: { concepto: string; importe: string }[] = [];
+  const nrosDed = [...new Set(Object.keys(x).filter((k) => /^ded__\d+__(concepto|importe)$/.test(k)).map((k) => Number(k.split("__")[1])))].sort((a, b) => a - b);
+  for (const n of nrosDed) {
+    const concepto = (x[`ded__${n}__concepto`] ?? "").trim().slice(0, 80), t = (x[`ded__${n}__importe`] ?? "").trim().replace(/\s/g, "");
+    if (!t) { if (concepto) return { ok: false, error: `Falta el importe de la deducción «${concepto}»` }; continue; }
+    const v = Number(parsearNumero(t) ?? "NaN");
+    if (!Number.isFinite(v) || v < 0) return { ok: false, error: `Revisá el importe de la deducción${concepto ? ` «${concepto}»` : ""}` };
+    if (v > 0) dedItems.push({ concepto: concepto || "Deducción", importe: new Decimal(v).toDecimalPlaces(2).toString() });
+  }
+  const deduccionesTotal = nrosDed.length ? (dedItems.length ? dedItems.reduce((a, z) => a.add(z.importe), new Decimal(0)) : null) : deducciones;
   // FB-459: ajuste por redondeo (± pesos), después de las deducciones
   const ajusteTxt = (x.ajusteRedondeo ?? "").trim().replace(/\s/g, "");
   const ajusteNum = ajusteTxt ? Number(parsearNumero(ajusteTxt.replace(/^[-−]/, "")) ?? "NaN") * (/^[-−]/.test(ajusteTxt) ? -1 : 1) : 0;
@@ -693,8 +704,9 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
       comisionPct: descComercialTn && !(comisionTn && comisionTn.gt(0)) ? comisionPct!.toString() : null, comisionBase: descComercialTn && !(comisionTn && comisionTn.gt(0)) && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
-      deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
-      netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs).add(ajusteRedondeo)).toString(),
+      deducciones: deduccionesTotal && deduccionesTotal.gt(0) ? deduccionesTotal.toString() : null,
+      detalleDeducciones: !(deduccionesTotal && deduccionesTotal.gt(0)) ? null : nrosDed.length ? dedItems.map((z) => z.concepto).join(" · ").slice(0, 200) : x.detalleDeducciones?.trim().slice(0, 200) || null,
+      netoPagar: r2(baseArs.add(iva ?? 0).sub(deduccionesTotal ?? 0).sub(srvArs).add(ajusteRedondeo)).toString(),
       ajusteRedondeo: ajusteRedondeo.isZero() ? null : ajusteRedondeo.toString(),
       serviciosDescontados: srvDesc.length ? srvArs.toString() : null,
       paritariaTn: paritariaTn && paritariaTn.gt(0) ? paritariaTn.toString() : null,
@@ -702,13 +714,14 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
   await prisma.$transaction(async (tx) => {
+    const dedJson = venta && dedItems.length ? dedItems : null;
     const comunes = { fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, ...VENTA_VACIA, ...(venta ?? {}), paritariaEnPrecio: !!venta, paritariaGasto: false };
     // FB-460: modificar = deshacer lo que hacía la liquidación (CTG, servicios y paritaria marcados) y guardarla de nuevo
     // en el mismo registro; lo anterior queda en la auditoría
     if (vieja) { await deshacerEfectosLiquidacion(tx, vieja); await tx.gastoLiquidacion.deleteMany({ where: { liquidacionId: vieja.id } }); }
     const l = vieja
-      ? await tx.liquidacionContrato.update({ where: { id: vieja.id }, data: { ...comunes, detalleServicios: srvDesc.length ? srvDesc : Prisma.DbNull, gastos: { create: gastos } }, include: { gastos: true } })
-      : await tx.liquidacionContrato.create({ data: { contratoId, usuarioId, ...comunes, detalleServicios: srvDesc.length ? srvDesc : undefined, gastos: { create: gastos } }, include: { gastos: true } });
+      ? await tx.liquidacionContrato.update({ where: { id: vieja.id }, data: { ...comunes, detalleServicios: srvDesc.length ? srvDesc : Prisma.DbNull, deduccionesDetalle: dedJson ?? Prisma.DbNull, gastos: { create: gastos } }, include: { gastos: true } })
+      : await tx.liquidacionContrato.create({ data: { contratoId, usuarioId, ...comunes, detalleServicios: srvDesc.length ? srvDesc : undefined, deduccionesDetalle: dedJson ?? undefined, gastos: { create: gastos } }, include: { gastos: true } });
     // FB-440: los servicios descontados quedan «facturados» por la liquidación (no se facturan aparte)
     if (srvDesc.length) await tx.servicioEgreso.updateMany({ where: { id: { in: srvDesc.map((z) => z.servicioId) }, factura: null }, data: { factura: facturaDeLiquidacion(l), cotizacion: venta?.cotizacion ?? null, fechaFactura: l.fecha } });
     // FB-446: la paritaria por t: la de las CTG liquidadas queda «facturada» por la liquidación; si ninguna la tenía, es gasto

@@ -165,6 +165,11 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-448", ajusteRedondeo: "-0,05" }, actor)).toEqual({ ok: true });
     const l448 = await prisma.liquidacionContrato.findFirstOrThrow({ where: { numero: "L-448" } });
     expect([t(l448.ajusteRedondeo!), t(l448.netoPagar!)]).toEqual([-0.05, 9639999.95]);
+    // FB-463: varias deducciones, cada una con su concepto (reemplazan al campo único)
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-449", deducciones: "", ded__0__concepto: "Sellado", ded__0__importe: "4000", ded__1__concepto: "Retención de IVA", ded__1__importe: "440", ded__2__concepto: "", ded__2__importe: "" }, actor, l448.id)).toEqual({ ok: true });
+    const l449 = await prisma.liquidacionContrato.findUniqueOrThrow({ where: { id: l448.id } });
+    expect([t(l449.deducciones!), l449.detalleDeducciones, l449.deduccionesDetalle, t(l449.netoPagar!)]).toEqual([4440, "Sellado · Retención de IVA", [{ concepto: "Sellado", importe: "4000" }, { concepto: "Retención de IVA", importe: "440" }], 9640000]);
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-449", ded__0__concepto: "Sellado", ded__0__importe: "" }, actor, l448.id)).toMatchObject({ ok: false, error: /Sellado/ });
   });
 
   it("FB-460: modificar una liquidación la vuelve a calcular en el mismo registro (CTG y servicios incluidos)", async () => {

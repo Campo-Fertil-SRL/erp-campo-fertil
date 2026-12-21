@@ -16,7 +16,7 @@ const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], 
 
 type Num = { toString(): string };
 /** FB-460: los datos de una liquidación cargada, para abrirla en el formulario y modificarla. */
-function inicialLiquidacion(l: { fecha: Date; numero: string | null; observaciones: string | null; toneladas: Num | null; precioTn: Num | null; monedaPrecio: string | null; cotizacion: Num | null; comisionPct: Num | null; descComercialTn: Num | null; paritariaTn: Num | null; paritariaEnPrecio: boolean; factorTn: Num | null; fleteTn: Num | null; ivaPct: Num | null; deducciones: Num | null; detalleDeducciones: string | null; ajusteRedondeo: Num | null; detalleServicios: unknown; gastos: { concepto: string; importe: Num; moneda: string; detalle: string | null }[]; aplicaciones: { egresoId: number; toneladas: Num }[] }): InicialLiquidacion {
+function inicialLiquidacion(l: { fecha: Date; numero: string | null; observaciones: string | null; toneladas: Num | null; precioTn: Num | null; monedaPrecio: string | null; cotizacion: Num | null; comisionPct: Num | null; descComercialTn: Num | null; paritariaTn: Num | null; paritariaEnPrecio: boolean; factorTn: Num | null; fleteTn: Num | null; ivaPct: Num | null; deducciones: Num | null; detalleDeducciones: string | null; deduccionesDetalle: unknown; ajusteRedondeo: Num | null; detalleServicios: unknown; gastos: { concepto: string; importe: Num; moneda: string; detalle: string | null }[]; aplicaciones: { egresoId: number; toneladas: Num }[] }): InicialLiquidacion {
   const coma = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
   const precio = Number(l.precioTn ?? 0), desc = Number(l.descComercialTn ?? 0), par = Number(l.paritariaTn ?? 0);
   const sub = precio - desc - (l.paritariaEnPrecio ? par : 0);
@@ -29,6 +29,7 @@ function inicialLiquidacion(l: { fecha: Date; numero: string | null; observacion
     comisionPct: l.comisionPct ? coma(l.comisionPct) : desc && precio ? coma(Math.round((desc / precio) * 10000) / 100) : "",
     paritariaTn: coma(l.paritariaTn), factorPct: l.factorTn && sub > 0 ? coma(Math.round((100 - (Number(l.factorTn) / sub) * 100) * 100) / 100) : "",
     fleteTn: coma(l.fleteTn), ivaPct: coma(l.ivaPct), deducciones: coma(l.deducciones), detalleDeducciones: l.detalleDeducciones ?? "", ajuste: coma(l.ajusteRedondeo),
+    deduccionesItems: (Array.isArray(l.deduccionesDetalle) ? (l.deduccionesDetalle as { concepto: string; importe: string }[]) : []).map((z) => ({ concepto: z.concepto, importe: coma(z.importe) })),
     servicios: (Array.isArray(l.detalleServicios) ? (l.detalleServicios as { servicioId: number }[]) : []).map((z) => z.servicioId),
     gastos: Object.fromEntries(l.gastos.map((g) => [g.concepto, { importe: coma(g.importe), moneda: g.moneda, detalle: g.detalle ?? "" }])),
   };
@@ -184,7 +185,7 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                       return (
                         <span className="block text-xs text-gray-500">
                           {mo} {n(l.precioTn)}{l.descComercialTn ? ` − comisión${l.comisionPct ? ` ${n(l.comisionPct)} %` : ""} ${n(l.descComercialTn)}` : ""}{l.paritariaTn ? ` − paritaria ${n(l.paritariaTn)}` : ""} = subtotal {mo} {n(sub)}{l.factorTn ? ` − factor ${n(l.factorTn)}` : ""}{l.fleteTn ? ` − flete $ ${n(l.fleteTn)}` : ""} por t
-                          <span className="block text-gray-900">Total de la operación {pesos(total)} + IVA {pesos(l.iva ?? 0)} = importe bruto {pesos(total + Number(l.iva ?? 0))}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − deducciones ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""}{l.ajusteRedondeo ? ` ${Number(l.ajusteRedondeo) > 0 ? "+" : "−"} redondeo ${pesos(Math.abs(Number(l.ajusteRedondeo)))}` : ""} = <b>total a cobrar {pesos(l.netoPagar)}</b></span>
+                          <span className="block text-gray-900">Total de la operación {pesos(total)} + IVA {pesos(l.iva ?? 0)} = importe bruto {pesos(total + Number(l.iva ?? 0))}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − deducciones ${pesos(l.deducciones)}${Array.isArray(l.deduccionesDetalle) && l.deduccionesDetalle.length ? ` (${(l.deduccionesDetalle as { concepto: string; importe: string }[]).map((z) => `${z.concepto} ${pesos(z.importe)}`).join(" · ")})` : l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""}{l.ajusteRedondeo ? ` ${Number(l.ajusteRedondeo) > 0 ? "+" : "−"} redondeo ${pesos(Math.abs(Number(l.ajusteRedondeo)))}` : ""} = <b>total a cobrar {pesos(l.netoPagar)}</b></span>
                         </span>
                       );
                     })() : <>
