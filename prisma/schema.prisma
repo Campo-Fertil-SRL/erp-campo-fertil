@@ -2750,6 +2750,9 @@ model LiquidacionContrato {
   descComercialTn    Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
   /// FB-446: paritaria por t liquidada (en la moneda del precio), que se resta del neto. Las paritarias de las CTG de la
   /// liquidación quedan «facturadas» por ella; si ninguna CTG la tenía cargada, cuenta como gasto (paritariaGasto).
+  /// FB-457: la paritaria se resta del precio por t (precio − comisión − paritaria = subtotal; el factor va sobre el
+  /// subtotal). Las liquidaciones anteriores la restaban al final, del neto: quedan como se calcularon.
+  paritariaEnPrecio Boolean @default(false) @map("paritaria_en_precio")
   paritariaTn        Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
   paritariaGasto     Boolean              @default(false) @map("paritaria_gasto")
   fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
@@ -3177,6 +3180,8 @@ model PeriodoSueldo {
   razonSocialId Int         @map("razon_social_id")
   razonSocial   RazonSocial @relation(fields: [razonSocialId], references: [id])
   periodo       String // AAAA-MM
+  /// FB-456: MENSUAL (el recibo del mes) o SAC (aguinaldo liquidado aparte: «DIC26 SAC», sin Plus ni adelantos)
+  tipo          String      @default("MENSUAL")
   archivo       String?
   usuarioId     Int?        @map("usuario_id")
   creadoEn      DateTime    @default(now()) @map("creado_en")
@@ -3184,7 +3189,7 @@ model PeriodoSueldo {
 
   lineas SueldoEmpleado[]
 
-  @@unique([razonSocialId, periodo])
+  @@unique([razonSocialId, periodo, tipo])
   @@map("periodos_sueldo")
 }
 

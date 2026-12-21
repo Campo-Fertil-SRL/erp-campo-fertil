@@ -27,6 +27,32 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - Versión visible: `package.json` → `version` y `erp.etapa`; entorno por `APP_ENV`.
 - Horas en `docs/horas.md` separadas en: desarrollo, correcciones, pruebas automáticas, despliegue/configuración, espera.
 
+## Requerimientos de la Asociación de Cooperativas (FB-454, OBLIGATORIOS desde el 18/12/2026)
+Todo cambio nuevo cumple la guía «Requerimientos del proyecto» que pasó la usuaria (resumida acá). Por decisión
+de la usuaria **no se reestructura lo existente** (sigue Next.js + el código actual); se aplica a lo que se crea o se
+reescribe:
+- **Git:** ramas base `main` (producción, la que instala el servidor), `test` (preproducción) y `dev` (desarrollo).
+  Cada cambio en una rama desde `dev` con prefijo y nombre literal: `feat/…`, `fix/…`, `chore/…`, `refactor/…`
+  (ej. `feat/plus-manual-borrar-lotes-detalle-banco`). Al «publicá»: PR rama → `dev`, `dev` → `test`, `test` → `main`
+  (merge, nunca `push --force` ni borrar ramas base). Los `[sin-online]` de horas van a `main` como siempre.
+- **Estilos:** prohibido Tailwind en código NUEVO. CSS nativo, un `.css` por componente o pantalla (clases BEM:
+  `bloque__elemento--variante`), consumiendo SOLO las variables de `src/app/variables.css` (sin colores ni medidas
+  sueltas). **Mobile First**: estilos base para celular y `@media (min-width: …)` para agrandar; nunca `max-width`
+  como estrategia. Lo existente en Tailwind se pasa a CSS nativo recién cuando se reescribe esa parte.
+- **Componentes** (`src/components/`): agnósticos al negocio, todo por props, con variantes (`variant="default" |
+  "action" | "danger"…`) y wrappers para repetir hermanos (ej. `Card` + `CardWrapper`).
+- **Tipado:** interfaces en `src/interfaces/<nombre>.interface.ts` (una por archivo, exportadas); tipos genéricos en
+  `src/types/`. No declarar en el componente tipos que se usen en más de un lugar.
+- **Datos estáticos** (textos, listados, opciones de menú) en `src/data/<nombre>.data.ts`, tipados; nunca dentro del
+  componente. Hooks propios en `src/hooks/`, funciones puras en `src/utils/`, llamadas externas (ARCA, cotizaciones,
+  mail) en `src/services/` cuando se creen o reescriban.
+- **Pantallas:** las rutas siguen en `src/app/` (en Next.js una carpeta `src/pages` activaría el enrutador viejo); una
+  pantalla compleja se divide en una subcarpeta `secciones/` al lado de su `page.tsx`.
+- **Imágenes:** WebP, siempre con `alt`, `width` y `height`, y `loading="lazy"` si no están en la vista inicial.
+- **Pendiente de la usuaria (no se puede desde acá):** reglas de protección de `main`/`test`/`dev` en GitHub (sin
+  borrado ni force push) y SonarQube/SonarCloud (requiere cuenta y token).
+- **No aplicado por decisión de la usuaria:** el stack React + Vite (sigue Next.js 16) y la separación frontend/backend.
+
 ## Pendientes técnicos conocidos
 - Prisma 7 + `pg` 8 emiten un aviso de "consultas en paralelo en el mismo cliente" dentro de algunos guardados anidados (interno de Prisma). No afecta hoy; NO actualizar `pg` a la versión 9 hasta que Prisma lo resuelva.
 

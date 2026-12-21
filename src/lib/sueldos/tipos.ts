@@ -36,6 +36,13 @@ const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "O
 /** "2026-11" → "NOV26" */
 export const etiquetaPeriodo = (p: string) => { const [a, m] = p.split("-"); return `${MESES[Number(m) - 1] ?? m}${a.slice(2)}`; };
 /** "2026-11" → "noviembre 2026" */
+/** FB-456: tipos de liquidación de un mes: el recibo mensual y el SAC (aguinaldo) liquidado aparte. */
+export const TIPOS_LIQUIDACION: Record<string, string> = { MENSUAL: "Mensual", SAC: "SAC (aguinaldo)" };
+export const tipoLiquidacionValido = (t: unknown): t is "MENSUAL" | "SAC" => t === "MENSUAL" || t === "SAC";
+/** «DIC26» o «DIC26 SAC». */
+export const etiquetaLiquidacion = (p: { periodo: string; tipo?: string | null }) => `${etiquetaPeriodo(p.periodo)}${p.tipo === "SAC" ? " SAC" : ""}`;
+/** El nombre del archivo dice SAC o aguinaldo. */
+export const pareceSac = (archivo: string) => /(^|[^a-z])(sac|aguinaldo)([^a-z]|$)|s\.a\.c/i.test(archivo);
 export const periodoLargo = (p: string) => { const [a, m] = p.split("-"); return `${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][Number(m) - 1] ?? m} ${a}`; };
 export const periodoValido = (p: string | null | undefined): p is string => !!p && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
 /** Mes anterior: "2026-01" → "2025-12" */

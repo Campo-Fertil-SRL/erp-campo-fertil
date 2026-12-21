@@ -1,11 +1,14 @@
 "use client";
 // FB-350: sueldos de un mes: elegir a quién se paga y cuánto (todo el saldo, un % o un importe), y cargar el Plus.
 import { useMemo, useState } from "react";
+import "./TablaSueldos.css";
 
 export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; sinRecibo: boolean; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; saldoRecibo: string; saldoPlus: string; estado: string; soloBanco: boolean; montoBanco: string }
 const n = (v: string) => Number(v) || 0;
 const $ = (v: number | string) => `$ ${n(String(v)).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
+// FB-458: importe escrito a mano: «100.000» es cien mil (puntos de miles), «1.500,50» también se entiende
+const importeEscrito = (t: string) => (/^\d{1,3}(\.\d{3})+$/.test(t.trim()) ? Number(t.trim().replace(/\./g, "")) : num(t));
 const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"] };
 
 export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; banco: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
@@ -16,13 +19,15 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
   const [sel, setSel] = useState<Record<number, boolean>>({});
   const [imp, setImp] = useState<Record<number, string>>({});
   const [pct, setPct] = useState("50");
+  const [igual, setIgual] = useState(""); // FB-458: el mismo importe a cada uno
   const elegidos = pagables.filter((f) => sel[f.id]);
   const saldoTxt = (f: FilaTabla) => String(Math.max(0, n(saldoDe(f)))).replace(".", ",");
   const total = elegidos.reduce((a, f) => a + num(imp[f.id] ?? ""), 0);
-  const poner = (modo: "saldo" | "pct") => {
+  const poner = (modo: "saldo" | "pct" | "importe") => {
     const s: Record<number, boolean> = {}, i: Record<number, string> = {};
     const base = elegidos.length ? elegidos : pagables;
-    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" ? saldoTxt(f) : String(Math.min(n(saldoDe(f)), Math.round((n(saldoDe(f)) * num(pct)) / 100))); }
+    // FB-458: «importe»: el mismo a cada uno (al que le falta menos, solo lo que le falta)
+    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" ? saldoTxt(f) : modo === "importe" ? String(Math.min(n(saldoDe(f)), importeEscrito(igual))).replace(".", ",") : String(Math.min(n(saldoDe(f)), Math.round((n(saldoDe(f)) * num(pct)) / 100))); }
     setSel(s); setImp({ ...imp, ...i });
   };
   return (
@@ -40,6 +45,8 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
             <button type="button" className="btn-secundario" onClick={() => poner("saldo")}>Todo lo que falta</button>
             <span className="flex items-center gap-1"><input value={pct} onChange={(e) => setPct(e.target.value)} className="input w-16" inputMode="decimal" aria-label="Porcentaje" /> %</span>
             <button type="button" className="btn-secundario" onClick={() => poner("pct")}>de lo que falta {sobre === "RECIBO" ? "del recibo" : sobre === "PLUS" ? "del Plus" : "(recibo + Plus)"}</button>
+            <span className="pago-sueldos__igual">$ <input value={igual} onChange={(e) => setIgual(e.target.value)} className="input pago-sueldos__igual-importe" inputMode="decimal" aria-label="Importe para cada uno" placeholder="100.000" /></span>
+            <button type="button" className="btn-secundario" disabled={!(importeEscrito(igual) > 0)} onClick={() => poner("importe")} title="El mismo importe a cada uno; al que le falta menos, solo lo que le falta">a cada uno</button>
             <button type="button" className="text-xs text-gray-500 underline" onClick={() => { setSel({}); setImp({}); }}>Limpiar</button>
           </div>
         </form>

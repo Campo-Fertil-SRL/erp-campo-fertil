@@ -647,14 +647,17 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     // FB-443: primero la comisión (descuento comercial) y, sobre el precio que queda, el factor (como el papel)
     const descComercialTn = comisionTn && comisionTn.gt(0) ? comisionTn : comisionPct && comisionPct.gt(0) ? (comisionBase && comisionBase.gt(0) ? comisionBase : precio).mul(comisionPct).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP) : null;
     if (descComercialTn && descComercialTn.gte(precio)) return { ok: false, error: "La comisión supera el precio por tonelada" };
-    const precioDesc = precio.sub(descComercialTn ?? 0);
-    if (factorPct && factorPct.gt(0)) factorTn = precioDesc.mul(new Decimal(100).sub(factorPct)).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    // FB-457: precio − comisión − paritaria = subtotal; el factor se calcula sobre el subtotal
+    const subtotalTn = precio.sub(descComercialTn ?? 0).sub(paritariaTn ?? 0);
+    if (subtotalTn.lte(0)) return { ok: false, error: "La comisión y la paritaria superan el precio por tonelada" };
+    if (factorPct && factorPct.gt(0)) factorTn = subtotalTn.mul(new Decimal(100).sub(factorPct)).div(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     // FB-426: el ingreso de la cosecha es el precio lleno (t × precio); el factor va como «Descuentos por factor» y el flete
     // ya está en los servicios de las CTG (Flete largo): se carga solo para llegar al neto, sin otro gasto. El IVA y el
     // neto a pagar salen, como en el papel, del precio de la operación (precio − factor − flete).
     const aArs = (v: Decimal) => (moneda === "USD" ? v.mul(cot!) : v);
-    // Precio de la operación en pesos por t: (precio − factor) pasado a pesos − flete (en pesos)
-    const precioOpArs = aArs(precioDesc.sub(factorTn ?? 0)).sub(fleteTn ?? 0);
+    // FB-457: total de la operación por t: (subtotal − factor) pasado a pesos − flete (en pesos); × toneladas = total
+    // de la operación; + IVA = importe bruto; − deducciones (y servicios descontados) = total a cobrar
+    const precioOpArs = aArs(subtotalTn.sub(factorTn ?? 0)).sub(fleteTn ?? 0);
     if (precioOpArs.lt(0)) return { ok: false, error: "El factor y el flete superan el precio por tonelada" };
     const bruto = tn.mul(precio), brutoArs = r2(aArs(bruto)), baseArs = r2(tn.mul(precioOpArs));
     const iva = ivaPct ? r2(baseArs.mul(ivaPct).div(100)) : null;
@@ -675,22 +678,22 @@ export async function guardarLiquidacion(contratoId: number, x: Record<string, s
     }
     // FB-446: con la paritaria por t de la liquidación, la paritaria de las CTG no se tilda aparte (se contaría dos veces)
     if (paritariaTn && paritariaTn.gt(0) && srvDesc.some((z) => z.concepto === "PARITARIA")) return { ok: false, error: "La paritaria ya va por tonelada liquidada: destildá la paritaria de las CTG" };
-    const paritariaArs = paritariaTn && paritariaTn.gt(0) ? r2(aArs(tn.mul(paritariaTn))) : new Decimal(0);
-    const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0)).add(paritariaArs);
+    // FB-457: la paritaria ya está restada en el precio por t (no se vuelve a restar del neto)
+    const srvArs = srvDesc.reduce((a, z) => a.add(z.ars), new Decimal(0));
     venta = {
       toneladas: tn.toString(), precioTn: precio.toString(), monedaPrecio: moneda, cotizacion: cot?.toString() ?? null, importeBruto: brutoArs.toString(), importeBrutoUsd: moneda === "USD" ? r2(bruto).toString() : cot ? r2(bruto.div(cot)).toString() : null,
       factorTn: factorTn?.toString() ?? null, fleteTn: fleteTn?.toString() ?? null,
       comisionPct: descComercialTn && !(comisionTn && comisionTn.gt(0)) ? comisionPct!.toString() : null, comisionBase: descComercialTn && !(comisionTn && comisionTn.gt(0)) && comisionBase && comisionBase.gt(0) ? comisionBase.toString() : null, descComercialTn: descComercialTn?.toString() ?? null, ivaPct: ivaPct?.toString() ?? null, iva: iva?.toString() ?? null,
       deducciones: deducciones?.toString() ?? null, detalleDeducciones: deducciones ? x.detalleDeducciones?.trim().slice(0, 200) || null : null,
       netoPagar: r2(baseArs.add(iva ?? 0).sub(deducciones ?? 0).sub(srvArs)).toString(),
-      serviciosDescontados: srvDesc.length || paritariaArs.gt(0) ? srvArs.toString() : null,
+      serviciosDescontados: srvDesc.length ? srvArs.toString() : null,
       paritariaTn: paritariaTn && paritariaTn.gt(0) ? paritariaTn.toString() : null,
     };
   }
   if (!gastos.length && !venta) return { ok: false, error: "Cargá las toneladas y el precio liquidados, o al menos un gasto" };
   await prisma.$transaction(async (tx) => {
     const l = await tx.liquidacionContrato.create({
-      data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), detalleServicios: srvDesc.length ? srvDesc : undefined, gastos: { create: gastos } },
+      data: { contratoId, fecha: new Date(`${x.fecha}T00:00:00Z`), numero: x.numero?.trim().slice(0, 60) || null, observaciones: x.observaciones?.trim().slice(0, 500) || null, usuarioId, ...(venta ?? {}), ...(venta ? { paritariaEnPrecio: true } : {}), detalleServicios: srvDesc.length ? srvDesc : undefined, gastos: { create: gastos } },
       include: { gastos: true },
     });
     // FB-440: los servicios descontados quedan «facturados» por la liquidación (no se facturan aparte)
