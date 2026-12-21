@@ -146,11 +146,11 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                     {l.paritariaEnPrecio && l.netoPagar ? (() => {
                       const mo = l.monedaPrecio === "USD" ? "US$" : "$", n = (v: unknown) => Number(v ?? 0).toLocaleString("es-AR", { maximumFractionDigits: 2 });
                       const sub = Number(l.precioTn ?? 0) - Number(l.descComercialTn ?? 0) - Number(l.paritariaTn ?? 0);
-                      const total = Number(l.netoPagar) + Number(l.deducciones ?? 0) + Number(l.serviciosDescontados ?? 0) - Number(l.iva ?? 0);
+                      const total = Number(l.netoPagar) + Number(l.deducciones ?? 0) + Number(l.serviciosDescontados ?? 0) - Number(l.iva ?? 0) - Number(l.ajusteRedondeo ?? 0);
                       return (
                         <span className="block text-xs text-gray-500">
                           {mo} {n(l.precioTn)}{l.descComercialTn ? ` − comisión${l.comisionPct ? ` ${n(l.comisionPct)} %` : ""} ${n(l.descComercialTn)}` : ""}{l.paritariaTn ? ` − paritaria ${n(l.paritariaTn)}` : ""} = subtotal {mo} {n(sub)}{l.factorTn ? ` − factor ${n(l.factorTn)}` : ""}{l.fleteTn ? ` − flete $ ${n(l.fleteTn)}` : ""} por t
-                          <span className="block text-gray-900">Total de la operación {pesos(total)} + IVA {pesos(l.iva ?? 0)} = importe bruto {pesos(total + Number(l.iva ?? 0))}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − deducciones ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""} = <b>total a cobrar {pesos(l.netoPagar)}</b></span>
+                          <span className="block text-gray-900">Total de la operación {pesos(total)} + IVA {pesos(l.iva ?? 0)} = importe bruto {pesos(total + Number(l.iva ?? 0))}{l.serviciosDescontados ? ` − servicios ${pesos(l.serviciosDescontados)}` : ""}{l.deducciones ? ` − deducciones ${pesos(l.deducciones)}${l.detalleDeducciones ? ` (${l.detalleDeducciones})` : ""}` : ""}{l.ajusteRedondeo ? ` ${Number(l.ajusteRedondeo) > 0 ? "+" : "−"} redondeo ${pesos(Math.abs(Number(l.ajusteRedondeo)))}` : ""} = <b>total a cobrar {pesos(l.netoPagar)}</b></span>
                         </span>
                       );
                     })() : <>

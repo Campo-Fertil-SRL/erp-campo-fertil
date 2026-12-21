@@ -159,6 +159,12 @@ describe("FB-424: servicios del comprador por CTG", () => {
     await prisma.servicioEgreso.delete({ where: { id: par.id } });
     expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-447" }, actor)).toEqual({ ok: true });
     expect((await prisma.liquidacionContrato.findFirstOrThrow({ where: { numero: "L-447" } })).paritariaGasto).toBe(true);
+    // FB-459: ajuste por redondeo después de las deducciones (negativo resta, positivo suma)
+    expect((await anularLiquidacion((await prisma.liquidacionContrato.findFirstOrThrow({ where: { numero: "L-447" } })).id, "prueba", actor)).ok).toBe(true);
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-448", ajusteRedondeo: "abc" }, actor)).toMatchObject({ ok: false, error: /redondeo/ });
+    expect(await guardarLiquidacion(rc.id, { ...base, numero: "L-448", ajusteRedondeo: "-0,05" }, actor)).toEqual({ ok: true });
+    const l448 = await prisma.liquidacionContrato.findFirstOrThrow({ where: { numero: "L-448" } });
+    expect([t(l448.ajusteRedondeo!), t(l448.netoPagar!)]).toEqual([-0.05, 9639999.95]);
   });
 
   it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
