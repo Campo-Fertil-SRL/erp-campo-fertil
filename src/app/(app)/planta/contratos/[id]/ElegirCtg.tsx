@@ -27,29 +27,37 @@ type Gasto = { base: Base; kg: string; tarifa: string; importe: string; detalle:
 export type Fijacion = { id: number; fecha: string; toneladas: number; precio: number; moneda: string };
 
 /** FB-443: lo de la última liquidación de este comprador (para no volver a escribir las condiciones) */
+/** FB-460: una liquidación cargada que se abre para modificarla */
+export interface InicialLiquidacion {
+  fecha: string; numero: string; observaciones: string; tns: Record<number, string>; totalTn: string | null; precio: string; moneda: string; cotizacion: string;
+  comisionPct: string; paritariaTn: string; factorPct: string; fleteTn: string; ivaPct: string; deducciones: string; detalleDeducciones: string; ajuste: string;
+  servicios: number[]; gastos: Record<string, { importe: string; moneda: string; detalle: string }>;
+}
+
 export type Condiciones = { comisionPct: string; paritariaTn: string; factorPct: string; fleteTn: string; ivaPct: string; desde: string };
 
-export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, fijaciones = [], dolares, condiciones = null }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; fijaciones?: Fijacion[]; dolares: Dolar[]; condiciones?: Condiciones | null }) {
-  const [tns, setTns] = useState<Record<number, string>>({});
+export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precioFijado, fijaciones = [], dolares, condiciones = null, inicial = null }: { ctgs: CtgPendiente[]; saldo: number; hoy: string; conceptos: readonly (readonly [string, string])[]; precioFijado: { precio: number; moneda: string; detalle: string } | null; fijaciones?: Fijacion[]; dolares: Dolar[]; condiciones?: Condiciones | null; inicial?: InicialLiquidacion | null }) {
+  const [tns, setTns] = useState<Record<number, string>>(inicial?.tns ?? {});
   // FB-440: las toneladas liquidadas salen de lo aplicado de las CTG elegidas (se pueden cambiar a mano)
-  const [totalTn, setTotalTn] = useState<string | null>(null);
+  const [totalTn, setTotalTn] = useState<string | null>(inicial?.totalTn ?? null);
   // FB-440: el precio se elige entre las fijaciones del contrato (o «otro precio»)
-  const [fij, setFij] = useState(fijaciones.length ? String(fijaciones[0].id) : "otro");
-  const [srvSel, setSrvSel] = useState<Set<number>>(new Set());
+  const [fij, setFij] = useState(inicial ? "otro" : fijaciones.length ? String(fijaciones[0].id) : "otro");
+  const [srvSel, setSrvSel] = useState<Set<number>>(new Set(inicial?.servicios ?? []));
   // FB-425: precio (de las fijaciones), dólar del día de la liquidación (comprador; si no hay, vendedor) y el cálculo del papel
-  const [fecha, setFecha] = useState(hoy);
+  const [fecha, setFecha] = useState(inicial?.fecha ?? hoy);
   const f0 = fijaciones[0];
-  const [precio, setPrecio] = useState(f0 ? String(f0.precio).replace(".", ",") : precioFijado ? String(precioFijado.precio).replace(".", ",") : "");
-  const [moneda, setMoneda] = useState((f0?.moneda ?? precioFijado?.moneda) === "ARS" ? "ARS" : "USD");
-  const [cotEscrita, setCotEscrita] = useState("");
-  const [factor, setFactor] = useState(condiciones?.factorPct ?? ""), [flete, setFlete] = useState(condiciones?.fleteTn ?? ""), [ivaPct, setIvaPct] = useState(condiciones?.ivaPct || "10,5"), [deduc, setDeduc] = useState(""), [ajuste, setAjuste] = useState(""); // FB-459: ajuste por redondeo (±)
+  const [precio, setPrecio] = useState(inicial ? inicial.precio : f0 ? String(f0.precio).replace(".", ",") : precioFijado ? String(precioFijado.precio).replace(".", ",") : "");
+  const [moneda, setMoneda] = useState(inicial ? inicial.moneda : (f0?.moneda ?? precioFijado?.moneda) === "ARS" ? "ARS" : "USD");
+  const [cotEscrita, setCotEscrita] = useState(inicial?.cotizacion ?? "");
+  const ini = inicial ?? condiciones; // FB-460: al modificar, lo de la liquidación; si no, lo de la última del comprador
+  const [factor, setFactor] = useState(ini?.factorPct ?? ""), [flete, setFlete] = useState(ini?.fleteTn ?? ""), [ivaPct, setIvaPct] = useState(inicial ? inicial.ivaPct : condiciones?.ivaPct || "10,5"), [deduc, setDeduc] = useState(inicial?.deducciones ?? ""), [ajuste, setAjuste] = useState(inicial?.ajuste ?? ""); // FB-459: ajuste por redondeo (±)
   // FB-446: comisión en % del precio de lo que se liquida y paritaria por t liquidada
-  const [comPct, setComPct] = useState(condiciones?.comisionPct ?? ""), [parTn, setParTn] = useState(condiciones?.paritariaTn ?? "");
+  const [comPct, setComPct] = useState(ini?.comisionPct ?? ""), [parTn, setParTn] = useState(ini?.paritariaTn ?? "");
   // FB-440: el dólar del día anterior a la liquidación (o el último antes)
   const dolar = [...dolares].filter((d) => d.fecha < fecha).sort((a, b) => b.fecha.localeCompare(a.fecha)).find((d) => d.compra ?? d.venta);
   const cotDia = dolar ? (dolar.compra ?? dolar.venta)! : null;
-  const [todas, setTodas] = useState(false);
-  const [gastos, setGastos] = useState<Record<string, Gasto>>({});
+  const [todas, setTodas] = useState(!!inicial && ctgs.some((c) => inicial.tns[c.id] !== undefined && !c.mismoComprador && !c.sinComprador));
+  const [gastos, setGastos] = useState<Record<string, Gasto>>(Object.fromEntries(Object.entries(inicial?.gastos ?? {}).map(([k, g]) => [k, { base: "", kg: "", tarifa: "", importe: g.importe, detalle: g.detalle }])));
   const total = Object.values(tns).reduce((a, t) => a + num(t), 0);
   // Lo aplicado sin liquidar a este contrato de las CTG elegidas se libera (se reemplaza por esta liquidación)
   const saldoCon = (sel: Record<number, string>) => saldoBase + ctgs.filter((c) => sel[c.id] !== undefined).reduce((a, c) => a + c.legadoAqui, 0);
@@ -100,8 +108,8 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="block"><span className="etiqueta">Fecha</span><input type="date" name="fecha" value={fecha} onChange={(e) => setFecha(e.target.value)} className="input" required /></label>
-        <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" className="input w-48" /></label>
-        <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>
+        <label className="block"><span className="etiqueta">N° de liquidación</span><input name="numero" defaultValue={inicial?.numero} className="input w-48" /></label>
+        <label className="block flex-1"><span className="etiqueta">Observaciones</span><input name="observaciones" defaultValue={inicial?.observaciones} className="input" /></label>
       </div>
       <div className="rounded-md border border-marca-200 p-2">
         <div className="mb-1 flex flex-wrap items-center gap-3 text-sm">
@@ -170,7 +178,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               <label className="block"><span className="etiqueta">Dólar (tasa de cambio)</span><input name="cotizacion" value={cotEscrita} onChange={(e) => setCotEscrita(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder={cotDia ? String(cotDia).replace(".", ",") : "cargalo"} /></label>
               <label className="block"><span className="etiqueta">IVA %</span><input name="ivaPct" value={ivaPct} onChange={(e) => setIvaPct(e.target.value)} inputMode="decimal" className="input w-20 text-right" /></label>
               <label className="block"><span className="etiqueta">− Deducciones $</span><input name="deducciones" value={deduc} onChange={(e) => setDeduc(e.target.value)} inputMode="decimal" className="input w-32 text-right" placeholder="0" /></label>
-              <label className="block"><span className="etiqueta">Detalle de las deducciones</span><input name="detalleDeducciones" className="input w-56" placeholder="Ej. sellado y derecho de registro" /></label>
+              <label className="block"><span className="etiqueta">Detalle de las deducciones</span><input name="detalleDeducciones" defaultValue={inicial?.detalleDeducciones} className="input w-56" placeholder="Ej. sellado y derecho de registro" /></label>
               <label className="block"><span className="etiqueta">± Ajuste por redondeo $</span><input name="ajusteRedondeo" value={ajuste} onChange={(e) => setAjuste(e.target.value)} inputMode="decimal" className="input w-28 text-right" placeholder="0" title="Positivo suma, negativo resta (ej. -0,05)" /></label>
             </div>
             <p className="text-xs text-gray-600">
@@ -234,7 +242,7 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               <td className="text-right">{v.base && <input value={v.kg} onChange={(e) => cambiar(k, { kg: e.target.value })} readOnly={v.base !== "MANO"} className={`input w-28 !py-1 text-right text-sm ${v.base !== "MANO" ? "bg-gray-50" : ""}`} inputMode="decimal" aria-label={`Kg de ${t}`} />}</td>
               <td className="text-right">{v.base && <input value={v.tarifa} onChange={(e) => cambiar(k, { tarifa: e.target.value })} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Tarifa de ${t}`} />}</td>
               <td className="text-right"><input name={`gasto__${k}`} value={v.importe} onChange={(e) => cambiar(k, { importe: e.target.value })} inputMode="decimal" className="input w-40 text-right" placeholder="0" /></td>
-              <td><select name={`moneda__${k}`} className="input w-auto"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></td>
+              <td><select name={`moneda__${k}`} defaultValue={inicial?.gastos[k]?.moneda ?? "ARS"} className="input w-auto"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></td>
               <td><input name={`detalle__${k}`} value={v.detalle} onChange={(e) => cambiar(k, { detalle: e.target.value })} className="input" /></td>
             </tr>
           );

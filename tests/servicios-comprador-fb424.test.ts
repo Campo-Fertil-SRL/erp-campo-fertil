@@ -167,6 +167,34 @@ describe("FB-424: servicios del comprador por CTG", () => {
     expect([t(l448.ajusteRedondeo!), t(l448.netoPagar!)]).toEqual([-0.05, 9639999.95]);
   });
 
+  it("FB-460: modificar una liquidación la vuelve a calcular en el mismo registro (CTG y servicios incluidos)", async () => {
+    const e1 = await egreso({ ctg: "10135800003", kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "8" });
+    const sv = await prisma.servicioEgreso.create({ data: { egresoId: e1, concepto: "SECADA", calculo: "FIJO", precio: "1000", cantidad: "1", importe: "1000", moneda: "ARS" } });
+    const rc = await guardarContratoCereal({ numero: "FB460", fecha: "2026-06-15", compradorId: String(c.cargill), productoId: String(c.colza), toneladas: "30", aFijar: "SI" }, null, actor);
+    if (!rc.ok) throw new Error(JSON.stringify(rc.errores));
+    const base = { fecha: "2026-11-04", numero: "L-460", [`ctg__${e1}`]: "20", precioTn: "500", monedaPrecio: "USD", cotizacion: "1000", ivaPct: "10,5", ajusteRedondeo: "-0,17", [`srvliq__${sv.id}`]: "1" };
+    expect(await guardarLiquidacion(rc.id, base, actor)).toEqual({ ok: true });
+    const l = await prisma.liquidacionContrato.findFirstOrThrow({ where: { contratoId: rc.id } });
+    expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: sv.id } })).factura).toBe("Liquidación L-460");
+    // Sin la liquidación que se modifica, las 20 t de la CTG ya estarían liquidadas: al modificarla se liberan
+    const mod = { ...base, [`ctg__${e1}`]: "25", ajusteRedondeo: "", [`srvliq__${sv.id}`]: "" };
+    expect(await guardarLiquidacion(rc.id, mod, actor)).toMatchObject({ ok: false }); // sin «reemplaza» supera lo pendiente
+    expect(await guardarLiquidacion(rc.id, mod, actor, l.id)).toEqual({ ok: true });
+    const ls = await prisma.liquidacionContrato.findMany({ where: { contratoId: rc.id }, include: { aplicaciones: true } });
+    expect(ls).toHaveLength(1);
+    expect([ls[0].id, t(ls[0].toneladas!), ls[0].ajusteRedondeo, ls[0].serviciosDescontados, ls[0].aplicaciones.map((a) => t(a.toneladas))]).toEqual([l.id, 25, null, null, [25]]);
+    // 25 t × US$ 500 × 1.000 = $ 12.500.000 + IVA 10,5 % = $ 13.812.500
+    expect(t(ls[0].netoPagar!)).toBe(13812500);
+    // El servicio que ya no se descuenta vuelve a pendiente de facturar
+    expect((await prisma.servicioEgreso.findUniqueOrThrow({ where: { id: sv.id } })).factura).toBeNull();
+    // Si la modificación no es válida, la liquidación queda como estaba
+    expect(await guardarLiquidacion(rc.id, { ...mod, precioTn: "" }, actor, l.id)).toMatchObject({ ok: false });
+    expect(t((await prisma.liquidacionContrato.findUniqueOrThrow({ where: { id: l.id } })).netoPagar!)).toBe(13812500);
+    // Una anulada no se modifica
+    expect((await anularLiquidacion(l.id, "prueba", actor)).ok).toBe(true);
+    expect(await guardarLiquidacion(rc.id, mod, actor, l.id)).toMatchObject({ ok: false, error: /anulada/ });
+  });
+
   it("FB-441: un servicio nuevo en la lista se agrega solo ese a los egresos que ya tienen servicios", async () => {
     for (const p of LISTA.filter((x) => x.concepto !== "PARITARIA")) await guardarPrecioComprador({ compradorId: String(c.cargill), concepto: p.concepto, calculo: p.calculo, precio: String(p.precio).replace(".", ","), moneda: p.moneda, humedadDesde: p.humedadDesde ? "9,5" : "" }, actor);
     const e1 = await egreso({ kgDescargados: "35700", kgAplicados: "33827", humedadDescarga: "12,3" });

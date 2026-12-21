@@ -7,14 +7,34 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
 import { fecha, pesos, pesosEnteros, tn } from "@/lib/formato";
 import { numeroEgreso } from "@/lib/planta/egresos";
-import { CONCEPTOS_GASTO_COMPRADOR, ctgPendientesLiquidar, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
-import { FormLiquidacion } from "./ElegirCtg";
+import { CONCEPTOS_GASTO_COMPRADOR, ctgPendientesLiquidar, facturaDeLiquidacion, gastosComprador, nombreConceptoGasto, resumenContratos } from "@/lib/planta/contratos";
+import { FormLiquidacion, type InicialLiquidacion } from "./ElegirCtg";
 import { agregarFijacionAccion, anularContratoAccion, anularLiquidacionAccion, cancelarSaldoAccion, guardarLiquidacionAccion, quitarFijacionAccion, reabrirSaldoAccion, desaplicarEgresoAccion } from "../acciones";
 
-const MSJ: Record<string, string> = { creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada.", desaplicado: "El egreso se quitó del contrato: quedó pendiente de aplicar." };
+const MSJ: Record<string, string> = { "liquidacion-modificada": "Liquidación modificada: se volvió a calcular con los datos nuevos.", creado: "Contrato guardado.", editado: "Cambios guardados.", anulado: "Contrato anulado.", fijado: "Fijación agregada.", quitada: "Fijación quitada.", cancelado: "Saldo cancelado: el contrato queda con lo entregado.", reabierto: "Saldo reabierto.", liquidacion: "Liquidación del comprador guardada.", liquidacionAnulada: "Liquidación anulada.", desaplicado: "El egreso se quitó del contrato: quedó pendiente de aplicar." };
 const ESTADO = { VIGENTE: ["blue", "Vigente"], CUMPLIDO: ["green", "Cumplido"], VENCIDO: ["amber", "Vencido con saldo"], ANULADO: ["red", "Anulado"], SALDO_CANCELADO: ["gray", "Saldo cancelado"] } as const;
 
-export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liquidar?: string }> }) {
+type Num = { toString(): string };
+/** FB-460: los datos de una liquidación cargada, para abrirla en el formulario y modificarla. */
+function inicialLiquidacion(l: { fecha: Date; numero: string | null; observaciones: string | null; toneladas: Num | null; precioTn: Num | null; monedaPrecio: string | null; cotizacion: Num | null; comisionPct: Num | null; descComercialTn: Num | null; paritariaTn: Num | null; paritariaEnPrecio: boolean; factorTn: Num | null; fleteTn: Num | null; ivaPct: Num | null; deducciones: Num | null; detalleDeducciones: string | null; ajusteRedondeo: Num | null; detalleServicios: unknown; gastos: { concepto: string; importe: Num; moneda: string; detalle: string | null }[]; aplicaciones: { egresoId: number; toneladas: Num }[] }): InicialLiquidacion {
+  const coma = (v: unknown) => (v === null || v === undefined ? "" : String(Number(v)).replace(".", ","));
+  const precio = Number(l.precioTn ?? 0), desc = Number(l.descComercialTn ?? 0), par = Number(l.paritariaTn ?? 0);
+  const sub = precio - desc - (l.paritariaEnPrecio ? par : 0);
+  const tns = Object.fromEntries(l.aplicaciones.map((a) => [a.egresoId, coma(a.toneladas)]));
+  const sumaCtg = l.aplicaciones.reduce((a, q) => a + Number(q.toneladas), 0);
+  return {
+    fecha: l.fecha.toISOString().slice(0, 10), numero: l.numero ?? "", observaciones: l.observaciones ?? "", tns,
+    totalTn: l.toneladas !== null && Math.abs(Number(l.toneladas) - sumaCtg) > 0.0005 ? coma(l.toneladas) : null,
+    precio: coma(l.precioTn), moneda: l.monedaPrecio === "ARS" ? "ARS" : "USD", cotizacion: coma(l.cotizacion),
+    comisionPct: l.comisionPct ? coma(l.comisionPct) : desc && precio ? coma(Math.round((desc / precio) * 10000) / 100) : "",
+    paritariaTn: coma(l.paritariaTn), factorPct: l.factorTn && sub > 0 ? coma(Math.round((100 - (Number(l.factorTn) / sub) * 100) * 100) / 100) : "",
+    fleteTn: coma(l.fleteTn), ivaPct: coma(l.ivaPct), deducciones: coma(l.deducciones), detalleDeducciones: l.detalleDeducciones ?? "", ajuste: coma(l.ajusteRedondeo),
+    servicios: (Array.isArray(l.detalleServicios) ? (l.detalleServicios as { servicioId: number }[]) : []).map((z) => z.servicioId),
+    gastos: Object.fromEntries(l.gastos.map((g) => [g.concepto, { importe: coma(g.importe), moneda: g.moneda, detalle: g.detalle ?? "" }])),
+  };
+}
+
+export default async function FichaContrato({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; liquidar?: string; modificar?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
@@ -26,11 +46,13 @@ export default async function FichaContrato({ params, searchParams }: { params: 
   ]);
   const eg = new Map(egresos.map((e) => [e.id, e]));
   // FB-397: CTG pendientes de liquidar (primero las de este comprador) y lo ya liquidado
-  const pendientes = x ? await ctgPendientesLiquidar(x.productoId, x.compradorId) : [];
+  // FB-460: «?modificar=<id>»: la liquidación que se modifica (sus CTG cuentan como pendientes y el formulario la trae)
+  const mod = sp.modificar && /^\d+$/.test(sp.modificar) ? (x?.liquidaciones ?? []).find((l) => l.id === Number(sp.modificar) && !l.anulada) ?? null : null;
+  const pendientes = x ? await ctgPendientesLiquidar(x.productoId, x.compradorId, mod?.id) : [];
   // FB-405: lo que le queda al contrato para liquidar: lo pactado menos lo liquidado y lo aplicado sin liquidar; si se
   // elige una CTG aplicada sin liquidar a este contrato, esa parte se libera (la aplicación vieja se reemplaza)
   const apsContrato = await prisma.aplicacionContrato.findMany({ where: { contratoId: id }, select: { egresoId: true, toneladas: true, liquidacionId: true } });
-  const saldoLiquidar = Math.max(0, Number(c.pactado) - apsContrato.reduce((a, q) => a + Number(q.toneladas), 0));
+  const saldoLiquidar = Math.max(0, Number(c.pactado) - apsContrato.filter((q) => !mod || q.liquidacionId !== mod.id).reduce((a, q) => a + Number(q.toneladas), 0));
   const legadoAqui = new Map<number, number>();
   for (const q of apsContrato) if (q.liquidacionId === null) legadoAqui.set(q.egresoId, (legadoAqui.get(q.egresoId) ?? 0) + Number(q.toneladas));
   const delCliente = pendientes.filter((p) => p.mismoComprador).reduce((a, p) => a + Number(p.pendiente), 0);
@@ -163,11 +185,13 @@ export default async function FichaContrato({ params, searchParams }: { params: 
                   <td className="text-xs">{l.gastos.map((g) => <div key={g.id}>{nombreConceptoGasto(g.concepto)}: {g.moneda === "USD" ? `US$ ${Number(g.importe).toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : pesos(g.importe)}{g.detalle ? ` · ${g.detalle}` : ""}</div>)}</td>
                   <td className="whitespace-nowrap text-right font-medium">{[tot("ARS") ? pesos(tot("ARS")) : null, tot("USD") ? `US$ ${tot("USD").toLocaleString("es-AR", { maximumFractionDigits: 2 })}` : null].filter(Boolean).join(" + ")}</td>
                   <td className="text-xs">{l.anulada ? `Anulada: ${l.motivoAnulacion ?? ""}` : l.observaciones ?? ""}</td>
-                  {puede && <td className="text-right">{!l.anulada && (
+                  {puede && <td className="text-right">{!l.anulada && (<>
+                    {/* FB-460: modificar la liquidación (se vuelve a calcular en el mismo registro) */}
+                    <Link className="mb-1 block text-xs text-marca-700 underline" href={`/planta/contratos/${c.id}?modificar=${l.id}#liquidar`}>Modificar</Link>
                     <details className="text-xs"><summary className="cursor-pointer text-red-700">Anular</summary>
                       <form action={anularLiquidacionAccion.bind(null, l.id, c.id)} className="mt-1 flex gap-1"><input name="motivo" required placeholder="Motivo" className="input !py-1 text-xs" /><button className="btn-peligro !py-1 text-xs">Anular</button></form>
                     </details>
-                  )}</td>}
+                  </>)}</td>}
                 </tr>
               );
             })}</tbody>
@@ -175,11 +199,13 @@ export default async function FichaContrato({ params, searchParams }: { params: 
         )}
       </div>
       {puede && (
-        <details className="tarjeta mb-6 p-4" open={sp.liquidar === "1"}>
-          <summary className="cursor-pointer font-medium text-marca-700">+ Cargar liquidación del comprador</summary>
-          <form action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
-            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} condiciones={condiciones} ctgs={pendientes.map((p) => ({
-              servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ id: q.id, concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: q.factura ?? "" })),
+        <details id="liquidar" className="tarjeta mb-6 p-4" open={sp.liquidar === "1" || !!mod}>
+          <summary className="cursor-pointer font-medium text-marca-700">{mod ? `Modificar la liquidación ${mod.numero ? `N° ${mod.numero}` : "sin N°"} del ${fecha(mod.fecha)}` : "+ Cargar liquidación del comprador"}</summary>
+          {mod && <p className="mt-2 text-sm text-gray-600">Cambiá lo que haga falta y guardá: se vuelve a calcular en la misma liquidación (lo anterior queda en la auditoría). <Link className="text-marca-700 underline" href={`/planta/contratos/${c.id}`}>Cancelar</Link></p>}
+          <form key={mod?.id ?? "nueva"} action={guardarLiquidacionAccion.bind(null, c.id)} className="mt-3">
+            {mod && <input type="hidden" name="reemplaza" value={mod.id} />}
+            <FormLiquidacion saldo={saldoLiquidar} hoy={hoy} conceptos={CONCEPTOS_GASTO_COMPRADOR} precioFijado={precioFijado} fijaciones={fijs.map((f) => ({ id: f.id, fecha: fecha(f.fecha), toneladas: Number(f.toneladas), precio: Number(f.precio), moneda: f.moneda }))} dolares={[...porDia.values()]} condiciones={mod ? null : condiciones} inicial={mod ? inicialLiquidacion(mod) : null} ctgs={pendientes.map((p) => ({
+              servicios: srvs.filter((q) => q.egresoId === p.id).map((q) => ({ id: q.id, concepto: q.concepto, nombre: nombreConceptoGasto(q.concepto), importe: Number(q.importe), moneda: q.moneda, detalle: mod && q.factura === facturaDeLiquidacion(mod) ? "" : q.factura ?? "" })),
               id: p.id, numero: numeroEgreso(p.numero), fecha: fecha(p.fecha), ctg: [p.cartaPorte, p.ctg].filter(Boolean).join(" · ") || "—", comprador: p.comprador ?? "Sin comprador cargado", destino: p.destino ?? "—",
               pendiente: Number(p.pendiente), tnEgreso: Number(p.tnEgreso), kgOrigen: p.kgNetos, kgDescarga: p.kgDescargados, kgAplicados: p.kgAplicados, mismoComprador: p.mismoComprador, sinComprador: p.sinComprador, aplicadaA: p.aplicadaSinLiquidar, legadoAqui: legadoAqui.get(p.id) ?? 0,
             }))} />
