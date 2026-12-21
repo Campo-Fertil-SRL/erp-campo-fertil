@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.87.10 — Liquidaciones: ajuste por redondeo (2026-12-21)
+- **± Ajuste por redondeo** (FB-459, en la liquidación del comprador, después de las deducciones): los centavos que el papel del comprador suma o resta para redondear el total. Positivo suma, negativo resta (ej. −0,05). Se ve como renglón antes del TOTAL A COBRAR y en la lista de liquidaciones.
+
 ## v0.87.9 — Liquidaciones: nuevo orden del cálculo; Sueldos: SAC aparte, ficha simplificada y el Plus de un mes a mano; eliminar lotes vacíos (2026-12-21)
 - **Liquidaciones de compradores: nuevo orden del cálculo** (FB-457), por tonelada y después por las toneladas liquidadas: **Precio − Comisión − Paritaria = Subtotal**; **Subtotal − Factor − Flete = Total de la operación** (el factor va sobre el subtotal, ya sin la paritaria); **Total de la operación + IVA = Importe bruto**; **Importe bruto − Deducciones = TOTAL A COBRAR** (los servicios de las CTG que descuenta el comprador van con las deducciones). En el formulario se ve renglón por renglón, con la columna «Por t» y la del total. Las liquidaciones ya cargadas quedan como se calcularon.
 - **Pagar sueldos: el mismo importe a cada uno** (FB-458, en «Pagar» de cada mes): junto a «Todo lo que falta» y al «%», se escribe un importe (ej. 100.000) y «a cada uno» lo pone a todos (o a los elegidos). Al que le falta menos, se le pone solo lo que le falta.
