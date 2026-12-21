@@ -6,6 +6,7 @@
 // FB-405: cada CTG muestra los kg de origen, de descarga y aplicados. FB-406: cada gasto (servicio) se puede calcular
 // sobre los kg de origen, de descarga o aplicados de las CTG elegidas (o kg tipeados) × la tarifa por tonelada.
 import { useState } from "react";
+import "./CalculoLiquidacion.css";
 
 export interface CtgPendiente {
   id: number; numero: string; fecha: string; ctg: string; comprador: string; destino: string; pendiente: number; tnEgreso: number;
@@ -140,12 +141,12 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
       {/* FB-280 / FB-424: lo que liquida por el cereal, como el papel del comprador (es el ingreso de la cosecha) */}
       {(() => {
         // FB-439: factor en % del precio (90 = se paga el 90 %), flete en pesos por t
-        // FB-443/446: primero la comisión (% del precio) y, sobre lo que queda, el factor; la paritaria, por t liquidada
+        // FB-457: precio − comisión − paritaria = subtotal; subtotal − factor − flete = total de la operación;
+        // × toneladas + IVA = importe bruto; − deducciones = total a cobrar
         const tn = totalTn === null ? total : num(totalTn), p = num(precio), cp = num(comPct), dc = cp > 0 ? Math.round(p * cp * 100) / 10000 : 0, par = num(parTn);
-        const f = num(factor), fa = f > 0 ? ((p - dc) * (100 - f)) / 100 : 0, fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
-        const k = moneda === "USD" ? cot : 1, op = (p - dc - fa) * k - fl, bruto = Math.round(tn * op * 100) / 100, iva = Math.round(bruto * num(ivaPct)) / 100;
-        const parArs = Math.round(tn * par * k * 100) / 100;
-        const srvs = serviciosElegidos(cot), srvArs = srvs.reduce((a, z) => a + z.ars, 0), neto = bruto + iva - num(deduc) - srvArs - parArs;
+        const sub = p - dc - par, f = num(factor), fa = f > 0 ? (sub * (100 - f)) / 100 : 0, fl = num(flete), cot = num(cotEscrita) || cotDia || 0;
+        const k = moneda === "USD" ? cot : 1, op = (sub - fa) * k - fl, bruto = Math.round(tn * op * 100) / 100, iva = Math.round(bruto * num(ivaPct)) / 100;
+        const srvs = serviciosElegidos(cot), srvArs = srvs.reduce((a, z) => a + z.ars, 0), neto = bruto + iva - num(deduc) - srvArs;
         const $ = (x: number) => x.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         const m = moneda === "USD" ? "US$" : "$";
         return (
@@ -177,19 +178,23 @@ export function FormLiquidacion({ ctgs, saldo: saldoBase, hoy, conceptos, precio
               {dolar ? <>Dólar divisa {dolar.compra ? "comprador" : "vendedor"} del {dolar.fecha.split("-").reverse().join("/")}: {String(cotDia).replace(".", ",")} (si el papel dice otra tasa, escribila).</> : "No hay dólar divisa cargado a esa fecha: escribilo."}
             </p>
             {p > 0 && tn > 0 && (
-              // FB-440: renglón por renglón, como el papel
-              <table className="w-auto text-sm">
+              // FB-457: renglón por renglón, como el papel: por tonelada y el total de lo que se liquida
+              <table className="calculo-liquidacion">
+                <thead><tr><th /><th className="calculo-liquidacion__num">Por t</th><th className="calculo-liquidacion__num">Total ({fmt(tn)} t)</th></tr></thead>
                 <tbody>
-                  <tr><td className="pr-4">{fmt(tn)} t × {m} {$(p)}{moneda === "USD" && <> = US$ {$(tn * p)} × dólar {$(cot)}</>}</td><td className="text-right font-medium">$ {$(tn * p * k)}</td></tr>
-                  {dc > 0 && <tr><td className="pr-4">− Comisión {$(cp)} % de {m} {$(p)} = {m} {$(dc)} por t: {fmt(tn)} t × {m} {$(dc)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * dc * k)}</td></tr>}
-                  {fa > 0 && <tr><td className="pr-4">− Factor {$(f)} % (descuenta {$(100 - f)} % de {m} {$(p - dc)}): {fmt(tn)} t × {m} {fa.toLocaleString("es-AR", { maximumFractionDigits: 4 })}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(tn * fa * k)}</td></tr>}
-                  {fl > 0 && <tr><td className="pr-4">− Flete: {fmt(tn)} t × $ {$(fl)}</td><td className="text-right">− $ {$(tn * fl)}</td></tr>}
-                  <tr className="border-t"><td className="pr-4">= Neto gravado ($ {$(op)} por t)</td><td className="text-right font-medium">$ {$(bruto)}</td></tr>
-                  {iva !== 0 && <tr><td className="pr-4">+ IVA {ivaPct} %</td><td className="text-right">$ {$(iva)}</td></tr>}
-                  {parArs > 0 && <tr><td className="pr-4">− Paritaria: {fmt(tn)} t × {m} {$(par)}{moneda === "USD" && <> × {$(cot)}</>}</td><td className="text-right">− $ {$(parArs)}</td></tr>}
-                  {srvs.map((z) => <tr key={z.id}><td className="pr-4">− {z.nombre} (CTG {z.ctg}){z.moneda === "USD" && <> US$ {$(z.importe)} × {$(cot)}</>}</td><td className="text-right">− $ {$(z.ars)}</td></tr>)}
-                  {num(deduc) > 0 && <tr><td className="pr-4">− Deducciones</td><td className="text-right">− $ {$(num(deduc))}</td></tr>}
-                  <tr className="border-t"><td className="pr-4 font-semibold">= Neto a pagar</td><td className={`text-right font-semibold ${neto < 0 ? "text-red-700" : ""}`}>$ {$(neto)}</td></tr>
+                  <tr><td>Precio</td><td className="calculo-liquidacion__num">{m} {$(p)}</td><td /></tr>
+                  {dc > 0 && <tr><td>− Comisión {$(cp)} %</td><td className="calculo-liquidacion__num">− {m} {$(dc)}</td><td /></tr>}
+                  {par > 0 && <tr><td>− Paritaria</td><td className="calculo-liquidacion__num">− {m} {$(par)}</td><td /></tr>}
+                  <tr className="calculo-liquidacion__resultado"><td>= Subtotal</td><td className="calculo-liquidacion__num">{m} {$(sub)}</td><td /></tr>
+                  {fa > 0 && <tr><td>− Factor {$(f)} % (descuenta {$(100 - f)} % del subtotal)</td><td className="calculo-liquidacion__num">− {m} {fa.toLocaleString("es-AR", { maximumFractionDigits: 4 })}</td><td /></tr>}
+                  {moneda === "USD" && <tr><td>× dólar {$(cot)}</td><td className="calculo-liquidacion__num">$ {$((sub - fa) * k)}</td><td /></tr>}
+                  {fl > 0 && <tr><td>− Flete</td><td className="calculo-liquidacion__num">− $ {$(fl)}</td><td /></tr>}
+                  <tr className="calculo-liquidacion__resultado"><td>= Total de la operación</td><td className="calculo-liquidacion__num">$ {$(op)}</td><td className="calculo-liquidacion__num">$ {$(bruto)}</td></tr>
+                  {iva !== 0 && <tr><td>+ IVA {ivaPct} %</td><td /><td className="calculo-liquidacion__num">$ {$(iva)}</td></tr>}
+                  <tr className="calculo-liquidacion__resultado"><td>= Importe bruto</td><td /><td className="calculo-liquidacion__num">$ {$(bruto + iva)}</td></tr>
+                  {srvs.map((z) => <tr key={z.id}><td>− {z.nombre} (CTG {z.ctg}){z.moneda === "USD" && <> US$ {$(z.importe)} × {$(cot)}</>}</td><td /><td className="calculo-liquidacion__num">− $ {$(z.ars)}</td></tr>)}
+                  {num(deduc) > 0 && <tr><td>− Deducciones</td><td /><td className="calculo-liquidacion__num">− $ {$(num(deduc))}</td></tr>}
+                  <tr className="calculo-liquidacion__final"><td>= TOTAL A COBRAR</td><td /><td className={`calculo-liquidacion__num${neto < 0 ? " calculo-liquidacion__num--negativo" : ""}`}>$ {$(neto)}</td></tr>
                 </tbody>
               </table>
             )}
