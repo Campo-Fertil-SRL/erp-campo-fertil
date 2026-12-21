@@ -2753,6 +2753,8 @@ model LiquidacionContrato {
   /// FB-457: la paritaria se resta del precio por t (precio − comisión − paritaria = subtotal; el factor va sobre el
   /// subtotal). Las liquidaciones anteriores la restaban al final, del neto: quedan como se calcularon.
   paritariaEnPrecio Boolean @default(false) @map("paritaria_en_precio")
+  /// FB-459: ajuste por redondeo del total a cobrar (± pesos), después de las deducciones, como en el papel del comprador
+  ajusteRedondeo     Decimal?             @map("ajuste_redondeo") @db.Decimal(14, 2)
   paritariaTn        Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
   paritariaGasto     Boolean              @default(false) @map("paritaria_gasto")
   fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
