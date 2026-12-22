@@ -82,7 +82,8 @@ export async function pagarAccion(periodoId: number, f: FormData) {
   const items = [...f.entries()].filter(([k]) => k.startsWith("pagar_")).map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId && i.importe && f.get(`sel_${i.lineaId}`) === "1");
   const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: g(f, "sobre"), items }, u.id);
   refrescar();
-  ir(`/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
+  // FB-461: con el pago registrado, la pantalla ofrece bajar el archivo del banco de ese pago
+  ir(r.ok ? `/sueldos/${periodoId}?pago=${r.id}` : `/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
 }
 
 /** FB-421: el archivo de lo que falta del recibo / del Plus: registra el pago de los elegidos y baja su archivo. */
