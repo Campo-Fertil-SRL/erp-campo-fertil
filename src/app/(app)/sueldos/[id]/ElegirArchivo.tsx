@@ -32,7 +32,9 @@ export function ElegirArchivo({ etiqueta, titulo, href, filas, clase = "btn-secu
         </table>
       </div>
       <div className="mt-3 flex justify-end">
-        {elegidas.length ? <a href={url} className="btn-primario">Bajar archivo · {elegidas.length} · {$(total)}</a> : <span className="text-sm text-gray-500">Tildá al menos uno</span>}
+        {elegidas.length ? <a href={url} className="btn-primario">Bajar archivo · {elegidas.length} · {$(total)}</a>
+          : !posibles.length ? <span className="text-sm text-red-700">Ninguno tiene el CBU cargado: sin CBU no pueden ir en el archivo del banco. Cargalo en Sueldos → Empleados (ficha de cada uno → CBU) y volvé a bajarlo.</span>
+          : <span className="text-sm text-gray-500">Tildá al menos uno</span>}
       </div>
     </VentanaEmergente>
   );

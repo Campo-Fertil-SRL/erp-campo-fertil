@@ -596,6 +596,11 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-21 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.87.9 (merge PR #120 → dev, #121 → test, #122 → main) |
 | 2026-12-21 | — | — | 0 h 25 m | Interactivo | Desarrollo | 10 | v0.87.10: FB-459 ajuste por redondeo en la liquidación del comprador |
 | 2026-12-21 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.87.10 (merge PR #123 → dev, #124 → test, #125 → main) |
+| 2026-12-21 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-460 modificar liquidaciones y lista con el cálculo |
+| 2026-12-21 | — | — | 0 h 30 m | Interactivo | Correcciones | 10 | v0.87.11: FB-461 archivo del banco de cada pago de sueldos |
+| 2026-12-21 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | v0.87.11: FB-462 solo las fijaciones pendientes al liquidar |
+| 2026-12-21 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-463 varias deducciones en la liquidación del comprador |
+| 2026-12-21 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-464 IVA en cada deducción |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
