@@ -15,7 +15,7 @@ import { actualizarSueldosFijosAccion, anularPagoAccion, pagoArchivoAccion, carg
 
 export const metadata = { title: "Sueldos del mes" };
 
-export default async function SueldosMes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; bajar?: string }> }) {
+export default async function SueldosMes({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; bajar?: string; pago?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const id = Number((await params).id);
   const det = Number.isInteger(id) ? await detallePeriodo(id) : null;
@@ -45,11 +45,19 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     return { nombre: f.l.empleado.nombre, neto, arch: f.l.empleado.cbu ? arch : 0, chofer: f.l.soloBanco, motivo };
   }).filter((x) => Math.abs(x.neto - x.arch) >= 1);
   const totalNeto = filas.reduce((a, f) => a + n(f.l.neto), 0);
+  // FB-461: los archivos del banco de un pago (recibo y Plus), para la lista de pagos y para recién pagado
+  const archivosDelPago = (p: (typeof pagos)[number], clase = "text-marca-700 underline") => (["recibo", "plus"] as const).filter((t) => p.items.some((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO"))).map((t) => (
+                    <span key={t} className="mt-1 block"><ElegirArchivo href={`/api/sueldos-banco/${id}?tipo=${t}&pago=${p.id}`} clase={clase} titulo={`Archivo del banco del pago del ${fecha(p.fecha)}: ${t === "plus" ? "Plus" : "recibo"} (elegí a quiénes incluir)`}
+                      etiqueta={<>Archivo banco · {t === "plus" ? "Plus" : "Recibo"} {pesos(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).reduce((a, i) => a + Number(i.importe), 0))}</>}
+                      filas={[...new Map(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).map((i) => [i.sueldoEmpleadoId, i])).values()].map((i) => ({ linea: i.sueldoEmpleadoId, nombre: i.sueldoEmpleado.empleado.nombre, legajo: i.sueldoEmpleado.empleado.legajo ?? "", cbu: !!i.sueldoEmpleado.empleado.cbu, importe: p.items.filter((x) => x.sueldoEmpleadoId === i.sueldoEmpleadoId && x.concepto === i.concepto).reduce((a, x) => a + Number(x.importe), 0) }))} /></span>
+                  ));
+  const recienPagado = sp.pago ? pagos.find((p) => p.id === Number(sp.pago) && !p.anulado) : undefined;
   return (
     <>
       <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
       <PestanasSueldos activa="meses" />
       {sp.ok && <Aviso>{sp.ok}{sp.bajar?.startsWith(`/api/sueldos-banco/${id}?`) && <span className="ml-2"><BajarArchivo url={sp.bajar} /></span>}</Aviso>}
+      {sp.ok && recienPagado && tienePermiso(u, "sueldos.liquidar") && <Aviso tipo="info"><span className="mb-1 block">Archivo del banco de este pago:</span><span className="flex flex-wrap gap-2">{archivosDelPago(recienPagado, "btn-secundario")}</span></Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <Kpi titulo="Neto (contador)" valor={pesosEnteros(totales.neto)} />
@@ -125,11 +133,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
                 <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{p.cuentaId ? nombresCuenta[p.cuentaId] ?? "—" : "Sin caja"}</td><td>{p.descripcion}</td>
                 <td className="text-xs">{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}${i.concepto ? ` (${i.concepto === "PLUS" ? "Plus" : "recibo"})` : ""}`).join(" · ")}
                   {/* FB-419: el archivo del banco de este pago, con lo que se pagó */}
-                  {!p.anulado && tienePermiso(u, "sueldos.liquidar") && (["recibo", "plus"] as const).filter((t) => p.items.some((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO"))).map((t) => (
-                    <span key={t} className="mt-1 block"><ElegirArchivo href={`/api/sueldos-banco/${id}?tipo=${t}&pago=${p.id}`} clase="text-marca-700 underline" titulo={`Archivo del banco del pago del ${fecha(p.fecha)}: ${t === "plus" ? "Plus" : "recibo"} (elegí a quiénes incluir)`}
-                      etiqueta={<>Archivo banco · {t === "plus" ? "Plus" : "Recibo"} {pesos(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).reduce((a, i) => a + Number(i.importe), 0))}</>}
-                      filas={[...new Map(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).map((i) => [i.sueldoEmpleadoId, i])).values()].map((i) => ({ linea: i.sueldoEmpleadoId, nombre: i.sueldoEmpleado.empleado.nombre, legajo: i.sueldoEmpleado.empleado.legajo ?? "", cbu: !!i.sueldoEmpleado.empleado.cbu, importe: p.items.filter((x) => x.sueldoEmpleadoId === i.sueldoEmpleadoId && x.concepto === i.concepto).reduce((a, x) => a + Number(x.importe), 0) }))} /></span>
-                  ))}
+                  {!p.anulado && tienePermiso(u, "sueldos.liquidar") && archivosDelPago(p)}
                 </td>
                 <td className="text-right font-medium">{pesos(p.total)}</td>
                 <td className="no-underline">{p.anulado ? <Insignia color="red">Anulado</Insignia> : tienePermiso(u, "sueldos.anular") && (

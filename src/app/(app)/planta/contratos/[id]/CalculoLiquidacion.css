@@ -47,3 +47,59 @@
     padding: var(--spacing-xs) var(--spacing-md);
   }
 }
+
+/* FB-463: deducciones una por una (concepto e importe), con «+ Agregar otra deducción». Mobile First. */
+.deducciones-liquidacion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.deducciones-liquidacion__fila {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.deducciones-liquidacion__concepto {
+  flex: 1;
+  min-width: 0;
+}
+
+.deducciones-liquidacion__importe {
+  width: 8rem;
+  text-align: right;
+}
+
+.deducciones-liquidacion__iva {
+  width: auto;
+}
+
+.deducciones-liquidacion__moneda {
+  color: var(--color-text-muted);
+}
+
+.deducciones-liquidacion__quitar {
+  border: none;
+  background: none;
+  color: var(--color-error);
+  font-size: var(--font-size-lg);
+  line-height: 1;
+  padding: 0 var(--spacing-xs);
+}
+
+.deducciones-liquidacion__agregar {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--color-primary);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+@media (min-width: 768px) {
+  .deducciones-liquidacion {
+    max-width: 42rem;
+  }
+}

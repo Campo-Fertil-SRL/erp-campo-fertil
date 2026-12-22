@@ -79,11 +79,13 @@ export async function reabrirSaldoAccion(id: number) {
 /** FB-261: liquidación del comprador con sus gastos. */
 export async function guardarLiquidacionAccion(contratoId: number, f: FormData) {
   const u = await requerirPermiso("planta.editar");
-  const r = await guardarLiquidacion(contratoId, Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])), u.id);
-  if (!r.ok) redirect(`/planta/contratos/${contratoId}?error=${encodeURIComponent(r.error)}`);
+  // FB-460: «reemplaza» = la liquidación que se está modificando
+  const reemplaza = Number(f.get("reemplaza")) || null;
+  const r = await guardarLiquidacion(contratoId, Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])), u.id, reemplaza);
+  if (!r.ok) redirect(`/planta/contratos/${contratoId}?error=${encodeURIComponent(r.error)}${reemplaza ? `&modificar=${reemplaza}` : ""}`);
   await revalorizarCosechas(); // FB-280: el ingreso de la cosecha sale de lo liquidado
   revalidatePath("/planta/contratos");
-  redirect(`/planta/contratos/${contratoId}?ok=liquidacion`);
+  redirect(`/planta/contratos/${contratoId}?ok=${reemplaza ? "liquidacion-modificada" : "liquidacion"}`);
 }
 
 export async function anularLiquidacionAccion(id: number, contratoId: number, f: FormData) {
