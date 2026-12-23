@@ -93,3 +93,14 @@
     align-items: flex-end;
   }
 }
+
+/* FB-466: carta de porte emitida en el ambiente de pruebas de ARCA */
+.seccion-cpe__prueba {
+  align-self: flex-start;
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-light);
+  color: var(--color-warning);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}

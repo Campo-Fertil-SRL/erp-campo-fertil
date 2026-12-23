@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { obtenerUsuario, tienePermiso } from "@/lib/auth";
 import { cuitsConArca } from "@/lib/arca/cartaPorte";
-import { soloDigitos } from "@/lib/arca/config";
+import { ambienteArca, soloDigitos, type Ambiente } from "@/lib/arca/config";
 import { tiposGrano } from "@/lib/arca/wscpe";
 import { localidadesPorProvincia, localidadesProductor, plantas, provincias } from "@/lib/arca/wscpeEmision";
 
@@ -14,14 +14,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ consulta
   if (!tienePermiso(u, "planta.editar")) return NextResponse.json({ error: "Sin permiso" }, { status: 403 });
   const q = new URL(req.url).searchParams;
   const rep = soloDigitos(q.get("rep"));
-  if (!(await cuitsConArca()).some((c) => c.cuit === rep)) return NextResponse.json({ error: "Elegí una razón social conectada con ARCA" }, { status: 400 });
+  // FB-466: ?amb=homologacion para la carta de porte de prueba
+  const amb: Ambiente = q.get("amb") === "homologacion" ? "homologacion" : ambienteArca();
+  if (!(await cuitsConArca(amb)).some((c) => c.cuit === rep)) return NextResponse.json({ error: "Elegí una razón social conectada con ARCA" }, { status: 400 });
   try {
     const consulta = (await params).consulta;
-    if (consulta === "provincias") return NextResponse.json(await provincias(rep));
-    if (consulta === "localidades") return NextResponse.json(await localidadesPorProvincia(rep, Number(q.get("provincia"))));
-    if (consulta === "localidades-productor") return NextResponse.json(await localidadesProductor(rep, soloDigitos(q.get("cuit"))));
-    if (consulta === "plantas") return NextResponse.json(await plantas(rep, soloDigitos(q.get("cuit"))));
-    if (consulta === "granos") return NextResponse.json(Object.entries(await tiposGrano(rep)).map(([codigo, descripcion]) => ({ codigo: Number(codigo), descripcion })));
+    if (consulta === "provincias") return NextResponse.json(await provincias(rep, amb));
+    if (consulta === "localidades") return NextResponse.json(await localidadesPorProvincia(rep, Number(q.get("provincia")), amb));
+    if (consulta === "localidades-productor") return NextResponse.json(await localidadesProductor(rep, soloDigitos(q.get("cuit")), amb));
+    if (consulta === "plantas") return NextResponse.json(await plantas(rep, soloDigitos(q.get("cuit")), amb));
+    if (consulta === "granos") return NextResponse.json(Object.entries(await tiposGrano(rep, amb)).map(([codigo, descripcion]) => ({ codigo: Number(codigo), descripcion })));
     return NextResponse.json({ error: "Consulta inválida" }, { status: 404 });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

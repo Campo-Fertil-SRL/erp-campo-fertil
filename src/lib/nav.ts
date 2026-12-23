@@ -4,6 +4,14 @@ export interface GrupoNav { titulo: string; items: ItemNav[] }
 
 export const NAVEGACION: GrupoNav[] = [
   { titulo: "", items: [{ href: "/", etiqueta: "Dashboard", permiso: "dashboard.ver" }, { href: "/alertas", etiqueta: "Alertas", permiso: "dashboard.ver" }, { href: "/calendario", etiqueta: "Calendario", permiso: "calendario.ver" }, { href: "/reportes", etiqueta: "Reportes", permiso: "reportes.ver" }] },
+  // FB-467: pestaña propia, arriba: emitir cartas de porte y confirmar las que nos emiten
+  {
+    titulo: "Cartas de porte",
+    items: [
+      { href: "/cartas-porte", etiqueta: "Emitir y emitidas", permiso: "planta.ver" },
+      { href: "/cartas-porte/recibidas", etiqueta: "Confirmar recibidas", permiso: "planta.ver" },
+    ],
+  },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
   { titulo: "Mi campo", items: [{ href: "/parte", etiqueta: "Parte de hacienda", permiso: "partes_hacienda.crear" }] },
   // FB-254: Costos arriba de todo (después del Dashboard)

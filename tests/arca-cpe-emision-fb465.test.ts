@@ -8,7 +8,7 @@ import { limpiar, adminId } from "./helpers";
 import { archivos, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
 import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
 import { xmlSolicitud, type SolicitudCpe } from "@/lib/arca/wscpeEmision";
-import { anularCartaPorte, confirmarArriboIngreso, confirmarDefinitivaIngreso, emitirCartaPorte, leerSolicitud } from "@/lib/arca/emitirCpe";
+import { anularCartaPorte, cartasRecibidas, sucursalesUsadas, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaIngreso, emitirCartaPorte, leerSolicitud } from "@/lib/arca/emitirCpe";
 
 function conDv(base: string) {
   const p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -129,6 +129,61 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     expect(await confirmarDefinitivaIngreso(ing.id, { pesoBruto: "44800", pesoTara: "15020" }, u)).toEqual({ ok: true, estado: "CN" });
     expect(pedidos.at(-1)!.cuerpo).toContain("<pesoBrutoDescarga>44800</pesoBrutoDescarga><pesoTaraDescarga>15020</pesoTaraDescarga>");
     expect(await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).toMatchObject({ cpeBrutoDescarga: 44800, cpeTaraDescarga: 15020 });
+  });
+
+  it("FB-467: lista las que llegan a nuestras plantas (con su ingreso) y confirma el arribo por CTG", async () => {
+    const prod = await prisma.cliente.create({ data: { razonSocial: "Productor", cuit: FLETE } });
+    const soja = await prisma.productoCarga.findFirstOrThrow({ where: { nombre: "Soja" } });
+    const ing = await prisma.ingresoPlanta.create({ data: { fecha: new Date("2026-12-23"), productoId: soja.id, productorId: prod.id, operacion: "ACOPIO", kgSinMerma: 30000, kgConMerma: 30000, ctg: "10200000042" } });
+    respuestas.consultarPlantas = () => `<respuesta><planta><nroPlanta>555</nroPlanta><codProvincia>12</codProvincia><codLocalidad>5544</codLocalidad></planta></respuesta>`;
+    respuestas.consultarCPEPorDestino = () => `<respuesta><cartaPorte><tipoCartaPorte>74</tipoCartaPorte><nroCTG>10200000042</nroCTG><fechaPartida>2026-12-22T08:00:00</fechaPartida><estado>AC</estado></cartaPorte><cartaPorte><nroCTG>10200000099</nroCTG><fechaPartida>2026-12-23T10:00:00</fechaPartida><estado>CN</estado></cartaPorte></respuesta>`;
+    const r = await cartasRecibidas("2026-12-21", "2026-12-23");
+    expect(r.avisos).toEqual([]);
+    expect(r.lista.map((x) => [x.ctg, x.estado, x.planta, x.ingreso?.id ?? null])).toEqual([["10200000099", "CN", 555, null], ["10200000042", "AC", 555, ing.id]]);
+    expect(pedidos.find((x) => x.accion === "consultarCPEPorDestino")!.cuerpo).toContain("<planta>555</planta><fechaPartidaDesde>2026-12-21</fechaPartidaDesde><fechaPartidaHasta>2026-12-23</fechaPartidaHasta><tipoCartaPorte>74</tipoCartaPorte>");
+    // sin cartas de porte en esas fechas ARCA contesta con un error, que no se muestra como problema
+    respuestas.consultarCPEPorDestino = () => `<respuesta><errores><error><codigo>2100</codigo><descripcion>No se encontraron cartas de porte</descripcion></error></errores></respuesta>`;
+    expect(await cartasRecibidas("2026-12-21", "2026-12-23")).toEqual({ lista: [], avisos: [] });
+    // confirmar el arribo por CTG: queda anotado en el ingreso que tiene ese CTG
+    respuestas.consultarCPEAutomotor = () => cpe("AC");
+    respuestas.confirmarArriboCPE = () => `<respuesta><cabecera><estado>CF</estado></cabecera></respuesta>`;
+    expect(await confirmarArriboCtg("10200000042", u)).toEqual({ ok: true, estado: "CF" });
+    expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).cpeArriboEn).not.toBeNull();
+    respuestas.consultarCPEAutomotor = () => cpe("CF");
+    expect(await confirmarArriboCtg("10200000042", u)).toMatchObject({ ok: false, error: /cuando está activa/ });
+  });
+
+  it("FB-468: muestra las sucursales que ya usó en ARCA, con su última carta de porte", async () => {
+    await prisma.egresoPlanta.update({ where: { id: egreso }, data: { cartaPorte: "00003-77" } });
+    const ult: Record<string, number> = { "1": 0, "3": 77 };
+    respuestas.consultarUltNroOrden = () => { const suc = /<sucursal>(\d+)<\/sucursal>/.exec(pedidos.at(-1)!.cuerpo)![1]; return `<respuesta><nroOrden>${ult[suc] ?? 0}</nroOrden></respuesta>`; };
+    expect(await sucursalesUsadas(rs)).toEqual({ ok: true, cuit: CF, usadas: [{ sucursal: 3, ultimo: 77 }], revisadas: [1, 3] });
+  });
+
+  it("FB-466: la de prueba va al ambiente de pruebas con su certificado, no se carga en el egreso ni impide la real", async () => {
+    delete process.env.ARCA_AMBIENTE; // el sistema en producción
+    try {
+      // (el certificado de antes quedó en la carpeta de pruebas; el de producción todavía no está)
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /conectada con ARCA/ });
+      let ult = 41; // ARCA cuenta los números de orden de cada ambiente por separado
+      respuestas.consultarUltNroOrden = () => `<respuesta><nroOrden>${ult++}</nroOrden></respuesta>`;
+      const urls: string[] = [];
+      const enviar = transporte.enviar;
+      transporte.enviar = async (url, accion, cuerpo) => { urls.push(url); return enviar(url, accion, cuerpo); };
+      const r = await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso), ambiente: "homologacion" }, u);
+      expect(r).toMatchObject({ ok: true, ctg: "10200000042", prueba: true });
+      expect(urls.every((x) => /homo|qaext/.test(x))).toBe(true);
+      expect(await prisma.cartaPorteEmitida.findFirstOrThrow({ where: { egresoId: egreso } })).toMatchObject({ ambiente: "homologacion", estado: "AC" });
+      expect(await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).toMatchObject({ ctg: null, cartaPorte: null });
+      // otra de prueba se puede; y la real también (con el certificado de producción)
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso), ambiente: "homologacion" }, u)).toMatchObject({ ok: true });
+      await generarPedido(CF, "Campo Fértil SRL", "produccion");
+      await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", archivos(CF, "produccion").clave, "-subj", `/CN=erp${CF}`, "-days", "30"])).toString(), "produccion");
+      urls.length = 0;
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: true, prueba: false });
+      expect(urls.some((x) => /homo|qaext/.test(x))).toBe(false);
+      expect(await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).toMatchObject({ ctg: "10200000042" });
+    } finally { process.env.ARCA_AMBIENTE = "homologacion"; }
   });
 });
 

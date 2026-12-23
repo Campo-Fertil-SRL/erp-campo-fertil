@@ -43,6 +43,8 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
     <>
       <Encabezado titulo={`Egreso ${numeroEgreso(x.numero)}`} subtitulo={`${fecha(x.fecha)} · ${x.producto.nombre} · ${x.titular.razonSocial}${x.anulado ? " · ANULADO" : ""}`} volver="/planta/egresos">
         {x.anulado && <Insignia color="red">Anulado</Insignia>}
+        {/* FB-466: a la vista, para no tener que bajar hasta el final */}
+        {!x.anulado && <a href="#carta-porte" className="btn-secundario">Carta de porte en ARCA</a>}
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
