@@ -44,7 +44,7 @@ export default async function ConfiguracionArca() {
               {e?.certificado ? (e.certificado.coincide ? (e.certificado.vence > new Date() ? <Insignia color="green">Certificado cargado · vence {fecha(e.certificado.vence)}</Insignia> : <Insignia color="red">Certificado vencido</Insignia>) : <Insignia color="red">El certificado no corresponde a la clave</Insignia>)
                 : e?.tienePedido ? <Insignia color="amber">Pedido generado · falta el certificado</Insignia> : valido ? <Insignia>Sin conectar</Insignia> : null}
             </div>
-            {valido ? <FormArca id={r.id} accion={accionArca} tienePedido={!!e?.tienePedido} tieneCertificado={!!e?.certificado?.coincide} sucursalCpe={r.sucursalCpe} cg={{ iibb: r.iibbCg, pto: r.ptoEmisionCg, actividad: r.actividadCg }} />
+            {valido ? <FormArca id={r.id} accion={accionArca} tienePedido={!!e?.tienePedido} tieneCertificado={!!e?.certificado?.coincide} sucursalCpe={r.sucursalCpe} sucursalCpeCampo={r.sucursalCpeCampo} cg={{ iibb: r.iibbCg, pto: r.ptoEmisionCg, actividad: r.actividadCg }} />
               : <p className="text-sm text-gray-600">Cargale el CUIT en <Link className="text-marca-700 underline" href="/razones-sociales">Razones sociales</Link> para poder conectarla.</p>}
             {valido && conPrueba && (
               <details className="mt-4 border-t pt-3 text-sm">

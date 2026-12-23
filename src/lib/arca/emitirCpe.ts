@@ -14,11 +14,13 @@ const dec = (t: string | undefined) => { const v = (t ?? "").trim().replace(/\./
 const DOMINIO = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2})$/;
 
 /** La razón social que emite, con el certificado de ARCA cargado y su sucursal (vacía = 1). */
-async function solicitante(razonSocialId: number, amb: Ambiente) {
+async function solicitante(razonSocialId: number, amb: Ambiente, origen?: string) {
   const rs = await prisma.razonSocial.findFirst({ where: { id: razonSocialId, activo: true } });
   if (!rs || !cuitValido(rs.cuit ?? "")) return null;
   const e = await estadoCertificado(rs.cuit!, amb).catch(() => null);
-  return e?.certificado?.coincide ? { rs, cuit: soloDigitos(rs.cuit), sucursal: rs.sucursalCpe ?? 1 } : null;
+    // FB-472: la que sale del campo (como productor) va con su propia sucursal (ej. la 0); la de la planta, con la otra
+  const sucursal = origen === "CAMPO" ? rs.sucursalCpeCampo ?? rs.sucursalCpe ?? 1 : rs.sucursalCpe ?? 1;
+  return e?.certificado?.coincide ? { rs, cuit: soloDigitos(rs.cuit), sucursal } : null;
 }
 
 /** Lee y revisa lo cargado en el formulario de emisión. */
@@ -97,7 +99,7 @@ export async function emitirCartaPorte(x: Record<string, string | undefined>, us
   // FB-466: «homologacion» = de prueba, en el ambiente de pruebas de ARCA (sin validez), con su propio certificado
   const amb: Ambiente = x.ambiente === "homologacion" ? "homologacion" : ambienteArca();
   const prueba = amb !== ambienteArca();
-  const sol = await solicitante(Number(x.razonSocialId), amb);
+  const sol = await solicitante(Number(x.razonSocialId), amb, x.origenTipo);
   if (!sol) return { ok: false, error: prueba ? "Elegí una razón social con el certificado de pruebas cargado (Configuración → ARCA)" : "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
   const egresoId = Number(x.egresoId) || null, ingresoId = Number(x.ingresoId) || null;
   if (egresoId && !(await prisma.egresoPlanta.findFirst({ where: { id: egresoId, anulado: false } }))) return { ok: false, error: "El egreso no existe o está anulado" };
@@ -271,13 +273,18 @@ export async function sucursalesUsadas(razonSocialId: number): Promise<R<{ cuit:
     prisma.cartaPorteEmitida.findMany({ where: { cuitSolicitante: cuit, ambiente: ambienteArca() }, select: { sucursal: true } }),
   ]);
   const cuenta = new Map<number, number>();
-  const sumar = (n: number) => { if (Number.isInteger(n) && n >= 1 && n <= 99999) cuenta.set(n, (cuenta.get(n) ?? 0) + 1); };
+  const sumar = (n: number) => { if (Number.isInteger(n) && n >= 0 && n <= 99999) cuenta.set(n, (cuenta.get(n) ?? 0) + 1); };
   for (const x of [...egr, ...ing]) { const m = /^\s*0*(\d{1,5})\s*-\s*\d+/.exec(x.cartaPorte ?? ""); if (m) sumar(Number(m[1])); }
   for (const x of emi) sumar(x.sucursal);
-  const revisadas = [...new Set([1, rs.sucursalCpe ?? 1, ...[...cuenta.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s)])].slice(0, 15).sort((a, b) => a - b);
+  // FB-472: también la 0 (la que usa ARCA para las que salen del campo como productor)
+  const revisadas = [...new Set([0, 1, rs.sucursalCpe ?? 1, rs.sucursalCpeCampo ?? 0, ...[...cuenta.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s)])].slice(0, 15).sort((a, b) => a - b);
   try {
     const usadas: { sucursal: number; ultimo: number }[] = [];
-    for (const s of revisadas) { const u = await ultimoNroOrden(cuit, s); if (u > 0) usadas.push({ sucursal: s, ultimo: u }); }
+    for (const s of revisadas) {
+      // una sucursal que ARCA no acepta (ej. la 0 por web service) no corta la consulta de las demás
+      const u = await ultimoNroOrden(cuit, s).catch((e) => { if (s === 0 && e instanceof ErrorArca) return 0; throw e; });
+      if (u > 0) usadas.push({ sucursal: s, ultimo: u });
+    }
     return { ok: true, cuit, usadas, revisadas };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -290,7 +297,7 @@ export async function sucursalesUsadas(razonSocialId: number): Promise<R<{ cuit:
  */
 export async function revisarCartaPorte(x: Record<string, string | undefined>): Promise<R<{ resumen: string[] }>> {
   const amb: Ambiente = x.ambiente === "homologacion" ? "homologacion" : ambienteArca();
-  const sol = await solicitante(Number(x.razonSocialId), amb);
+  const sol = await solicitante(Number(x.razonSocialId), amb, x.origenTipo);
   if (!sol) return { ok: false, error: "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
   const l = leerSolicitud(x, sol.cuit);
   if (!l.ok) return l;

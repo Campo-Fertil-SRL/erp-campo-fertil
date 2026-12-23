@@ -943,15 +943,18 @@ model Articulo {
 }
 
 model Deposito {
-  id          Int               @id @default(autoincrement())
-  nombre      String            @unique
-  ubicacion   String?
-  activo      Boolean           @default(true)
-  stock       StockArticulo[]
-  movimientos MovimientoStock[]
-  ordenes     OrdenCompra[]
-  recepciones Recepcion[]
-  lotes       StockLote[]
+  id             Int               @id @default(autoincrement())
+  nombre         String            @unique
+  ubicacion      String?
+  activo         Boolean           @default(true)
+  /// FB-471: talonario de remito interno de la sucursal (ej. Villaguay 2-10679): punto de venta y próximo número
+  remitoPtoVenta Int?              @map("remito_pto_venta")
+  remitoProximo  Int?              @map("remito_proximo")
+  stock          StockArticulo[]
+  movimientos    MovimientoStock[]
+  ordenes        OrdenCompra[]
+  recepciones    Recepcion[]
+  lotes          StockLote[]
 
   @@map("depositos")
 }
@@ -1009,6 +1012,8 @@ model MovimientoStock {
   loteProveedor   String?        @map("lote_proveedor")
   vencimiento     DateTime?      @db.Date
   comprobante     String?
+  /// FB-471: N° de remito interno (talonario del depósito de donde sale) en transferencias y entregas a terceros
+  remitoInterno   String?        @map("remito_interno")
   /// FB-357: entrega a terceros: VENTA | CANJE | PESIFICACION
   tipoEntrega     String?        @map("tipo_entrega")
   observaciones   String?
@@ -1020,6 +1025,7 @@ model MovimientoStock {
   @@index([articuloId, depositoId])
   @@index([laborId])
   @@index([recepcionId])
+  @@index([remitoInterno])
   @@map("movimientos_stock")
 }
 
@@ -1040,6 +1046,8 @@ model Labor {
   equipoId          Int?       @map("equipo_id")
   equipo            Equipo?    @relation(fields: [equipoId], references: [id])
   operador          String?
+  /// FB-471: N° del remito del tercero (contratista / proveedor) de la labor
+  remitoTercero     String?    @map("remito_tercero")
   contratistaId     Int?       @map("contratista_id")
   contratista       Proveedor? @relation(fields: [contratistaId], references: [id])
   hectareas         Decimal    @db.Decimal(12, 2)
@@ -2517,18 +2525,20 @@ model RazonSocial {
   activo         Boolean  @default(true)
   creadoEn       DateTime @default(now()) @map("creado_en")
 
-  contratos       ContratoArrendamiento[]
-  contratosCereal ContratoCereal[]
-  gastosAgricolas GastoAgricola[]
-  gastosAgroCiclo GastoAgroCiclo[]
-  empleados       Empleado[] // FB-350
-  periodosSueldo  PeriodoSueldo[] // FB-350
+  contratos        ContratoArrendamiento[]
+  contratosCereal  ContratoCereal[]
+  gastosAgricolas  GastoAgricola[]
+  gastosAgroCiclo  GastoAgroCiclo[]
+  empleados        Empleado[] // FB-350
+  periodosSueldo   PeriodoSueldo[] // FB-350
   /// FB-465: número de sucursal con el que esta razón social emite las cartas de porte en ARCA (vacío = 1)
-  sucursalCpe     Int?                    @map("sucursal_cpe")
+  sucursalCpe      Int?                    @map("sucursal_cpe")
+  /// FB-472: sucursal de las cartas de porte que salen del campo, como productor (Campo Fértil usa la 0); vacío = la de la planta
+  sucursalCpeCampo Int?                    @map("sucursal_cpe_campo")
   // FB-469: certificación de granos (WSLPG): ingresos brutos, punto de emisión y actividad de depositario (RUCA)
-  iibbCg          String?                 @map("iibb_cg")
-  ptoEmisionCg    Int?                    @map("pto_emision_cg")
-  actividadCg     Int?                    @map("actividad_cg")
+  iibbCg           String?                 @map("iibb_cg")
+  ptoEmisionCg     Int?                    @map("pto_emision_cg")
+  actividadCg      Int?                    @map("actividad_cg")
 
   @@map("razones_sociales")
 }

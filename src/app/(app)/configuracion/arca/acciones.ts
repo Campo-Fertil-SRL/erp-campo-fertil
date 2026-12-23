@@ -37,11 +37,13 @@ export async function accionArca(_p: EstadoArca, f: FormData): Promise<EstadoArc
       await guardarCertificado(r.cuit, await a.text(), amb);
       mensaje = "Certificado cargado. Ahora tocá «Probar conexión».";
     } else if (op === "sucursal") {
-      // FB-465: el número de sucursal con el que emite las cartas de porte (1 a 99999)
-      const n = Number(String(f.get("sucursalCpe") ?? "").trim());
-      if (!Number.isInteger(n) || n < 1 || n > 99999) throw new Error("La sucursal es un número de 1 a 99999");
-      await prisma.razonSocial.update({ where: { id: r.id }, data: { sucursalCpe: n } });
-      mensaje = `Las cartas de porte de ${r.nombre} se emiten con la sucursal ${n}.`;
+      // FB-465: el número de sucursal con el que emite las cartas de porte. FB-472: una para las que salen de la planta
+      // y otra para las que salen del campo como productor (Campo Fértil usa la 0)
+      const leer = (k: string) => { const t = String(f.get(k) ?? "").trim(); return t === "" ? null : Number(t); };
+      const n = leer("sucursalCpe"), c = leer("sucursalCpeCampo");
+      for (const v of [n, c]) if (v !== null && (!Number.isInteger(v) || v < 0 || v > 99999)) throw new Error("La sucursal es un número de 0 a 99999");
+      await prisma.razonSocial.update({ where: { id: r.id }, data: { sucursalCpe: n ?? 1, sucursalCpeCampo: c } });
+      mensaje = `Las cartas de porte de ${r.nombre} se emiten con la sucursal ${n ?? 1} desde la planta y la ${c ?? n ?? 1} desde el campo.`;
     } else if (op === "sucursales") {
       // FB-468: qué sucursales ya usó en ARCA (con su último número de carta de porte)
       const x = await sucursalesUsadas(r.id);

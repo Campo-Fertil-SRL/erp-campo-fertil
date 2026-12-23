@@ -14,7 +14,7 @@ const TIPOS: { k: TipoMov; titulo: string; ayuda: string; permiso: string }[] = 
   { k: "ajuste", titulo: "Ajuste por conteo", ayuda: "Lo que se contó de cada producto (y lote): el sistema registra la diferencia contra lo que había.", permiso: "stock.editar" },
   { k: "transferencia", titulo: "Transferencia entre depósitos", ayuda: "Sale de un depósito y entra al otro al costo promedio del depósito de origen.", permiso: "stock.crear" },
   { k: "baja", titulo: "Baja", ayuda: "Rotura, vencimiento o pérdida: sale del stock al costo promedio.", permiso: "stock.editar" },
-  { k: "entrega", titulo: "Entrega a terceros", ayuda: "Venta, canje o pesificación: sale del stock al costo promedio; en los movimientos queda «Entrega a tercero» con el tipo, a quién y el remito.", permiso: "stock.crear" },
+  { k: "entrega", titulo: "Entrega a terceros", ayuda: "Venta, canje o pesificación: sale del stock al costo promedio; en los movimientos queda «Entrega a tercero» con el tipo, a quién y el remito interno.", permiso: "stock.crear" },
 ];
 
 /** FB-356: los movimientos manuales del stock (ajuste, transferencia, baja y entrega), de varios productos a la vez. */
@@ -37,7 +37,7 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
     ...(Number(sp.articulo) ? { articuloId: Number(sp.articulo) } : {}),
     ...(Number(sp.deposito) ? { depositoId: Number(sp.deposito) } : {}),
     ...(sp.mov && TIPO_MOV_STOCK[sp.mov] ? { tipo: sp.mov } : {}),
-    ...(tercero ? { OR: [{ observaciones: { contains: tercero, mode: "insensitive" } }, { proveedor: { razonSocial: { contains: tercero, mode: "insensitive" } } }, { comprobante: { contains: tercero, mode: "insensitive" } }] } : {}),
+    ...(tercero ? { OR: [{ observaciones: { contains: tercero, mode: "insensitive" } }, { proveedor: { razonSocial: { contains: tercero, mode: "insensitive" } } }, { comprobante: { contains: tercero, mode: "insensitive" } }, { remitoInterno: { contains: tercero } }] } : {}),
   };
   const TOPE = 1000;
   const [movs, cantidad] = await Promise.all([
@@ -63,7 +63,8 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
             articulos={articulos.map((a) => ({ valor: String(a.id), etiqueta: `${a.nombre} (${a.unidad.toLowerCase()})` }))}
             depositos={depositos.map((d) => ({ valor: String(d.id), etiqueta: d.nombre }))}
             lotes={await lotesPorArticulo()} terceros={terceros}
-            stock={Object.fromEntries(saldos.map((s) => [`${s.articuloId}-${s.depositoId}`, s.cantidad.toString()]))} />
+            stock={Object.fromEntries(saldos.map((s) => [`${s.articuloId}-${s.depositoId}`, s.cantidad.toString()]))}
+            remitos={Object.fromEntries(depositos.filter((d) => d.remitoPtoVenta !== null && d.remitoProximo !== null).map((d) => [String(d.id), `${d.remitoPtoVenta}-${d.remitoProximo}`]))} />
         </section>
       )}
       <section className="tarjeta mt-5 overflow-x-auto">
@@ -74,7 +75,7 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
             <label className="block"><span className="etiqueta">Desde</span><input type="date" name="desde" defaultValue={sp.desde ?? ""} className="input" /></label>
             <label className="block"><span className="etiqueta">Hasta</span><input type="date" name="hasta" defaultValue={sp.hasta ?? ""} className="input" /></label>
             <label className="block"><span className="etiqueta">Producto</span><select name="articulo" defaultValue={sp.articulo ?? ""} className="input max-w-xs"><option value="">Todos</option>{articulos.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></label>
-            <label className="block"><span className="etiqueta">Cliente / tercero</span><input name="tercero" defaultValue={tercero ?? ""} list="terceros-mov" className="input" placeholder="Nombre o remito" /></label>
+            <label className="block"><span className="etiqueta">Cliente / tercero</span><input name="tercero" defaultValue={tercero ?? ""} list="terceros-mov" className="input" placeholder="Nombre o N° de remito" /></label>
             <datalist id="terceros-mov">{terceros.map((t) => <option key={t} value={t} />)}</datalist>
             <label className="block"><span className="etiqueta">Depósito</span><select name="deposito" defaultValue={sp.deposito ?? ""} className="input"><option value="">Todos</option>{depositos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></label>
             <label className="block"><span className="etiqueta">Movimiento</span><select name="mov" defaultValue={sp.mov ?? ""} className="input"><option value="">Todos</option>{Object.entries(TIPO_MOV_STOCK).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>

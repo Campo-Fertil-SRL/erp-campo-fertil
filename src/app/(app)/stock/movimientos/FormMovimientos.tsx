@@ -10,7 +10,7 @@ type Op = { valor: string; etiqueta: string };
 export type TipoMov = "ajuste" | "transferencia" | "baja" | "entrega";
 type Renglon = { id: number; art: string; dep: string };
 
-export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, stock }: { tipo: TipoMov; articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo; terceros: string[]; stock: Record<string, string> }) {
+export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, stock, remitos = {} }: { tipo: TipoMov; articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo; terceros: string[]; stock: Record<string, string>; remitos?: Record<string, string> }) {
   const [e, enviar, pend] = useActionState(movimientosAccion.bind(null, tipo), undefined as EstadoStock);
   const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const dep0 = depositos[0]?.valor ?? "";
@@ -37,10 +37,16 @@ export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, s
           <label className="block"><span className="etiqueta">Tipo *</span><select name="tipoEntrega" required defaultValue="" className="input"><option value="">Elegí…</option>{Object.entries(TIPOS_ENTREGA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>
           <label className="block"><span className="etiqueta">A quién (cliente / tercero) *</span><input name="destinatario" list="terceros-entrega" required autoComplete="off" className="input" /></label>
           <datalist id="terceros-entrega">{terceros.map((t) => <option key={t} value={t} />)}</datalist>
-          <label className="block"><span className="etiqueta">Remito / comprobante</span><input name="comprobante" className="input" /></label>
+          <label className="block"><span className="etiqueta">Otro comprobante (opcional)</span><input name="comprobante" className="input" /></label>
         </>)}
         {(tipo === "transferencia" || tipo === "entrega") && <label className="block lg:col-span-4"><span className="etiqueta">Observaciones</span><input name="observaciones" className="input" /></label>}
       </div>
+      {/* FB-471: el remito interno lo numera el sistema con el talonario del depósito de donde sale */}
+      {(tipo === "transferencia" || tipo === "entrega") && (() => {
+        const deps = [...new Set(tipo === "transferencia" ? [desde] : filas.map((f) => f.dep))];
+        const texto = deps.map((dp) => `${depositos.find((o) => o.valor === dp)?.etiqueta ?? ""}: ${remitos[dp] ? `N° ${remitos[dp]}` : "sin talonario (cargalo en Depósitos)"}`).join(" · ");
+        return <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">Remito interno, lo numera el sistema · {texto}{deps.length > 1 ? " (uno por depósito)" : ""}</p>;
+      })()}
       {/* Un renglón por producto */}
       <div className="space-y-2">
         {filas.map((f, i) => {
