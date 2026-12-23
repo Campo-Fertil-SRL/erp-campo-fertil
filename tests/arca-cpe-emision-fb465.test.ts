@@ -131,3 +131,18 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     expect(await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).toMatchObject({ cpeBrutoDescarga: 44800, cpeTaraDescarga: 15020 });
   });
 });
+
+describe("FB-465: datos propuestos para la carta de porte", () => {
+  it("la cosecha sale de la campaña o, si no hay, de la fecha según el cultivo; las patentes del texto", async () => {
+    const { cosechaDe, patentes } = await import("@/lib/arca/prefillCpe");
+    expect(cosechaDe("Soja 2025/2026", new Date("2026-12-10"), "Soja")).toBe("2526");
+    expect(cosechaDe(null, new Date("2026-12-10"), "Soja")).toBe("2526");
+    expect(cosechaDe(null, new Date("2026-05-10"), "Maíz")).toBe("2526");
+    expect(cosechaDe(null, new Date("2027-02-10"), "Soja")).toBe("2526");
+    expect(cosechaDe(null, new Date("2026-12-10"), "Trigo pan")).toBe("2627");
+    expect(cosechaDe(null, new Date("2027-01-10"), "Colza")).toBe("2627");
+    expect(cosechaDe(null, new Date("2026-07-10"), "Trigo")).toBe("2526");
+    expect(patentes("ab 123 cd / AA111BB")).toEqual(["AB123CD", "AA111BB"]);
+    expect(patentes("ABC123")).toEqual(["ABC123"]);
+  });
+});
