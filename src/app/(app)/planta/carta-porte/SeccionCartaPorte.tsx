@@ -1,0 +1,71 @@
+// FB-465: en la ficha del egreso o del ingreso: las cartas de porte emitidas desde el ERP (PDF, anular), el botón para
+// emitir una y, en los ingresos, la confirmación de arribo y la definitiva de lo que se recibe.
+import Link from "next/link";
+import { prisma } from "@/lib/db";
+import { fecha } from "@/lib/formato";
+import { ESTADOS_CPE } from "@/lib/arca/wscpe";
+import { MOTIVOS_ANULACION } from "@/lib/arca/wscpeEmision";
+import { anularCartaPorteAccion, confirmarArriboAccion, confirmarDefinitivaAccion } from "./acciones";
+import "./SeccionCartaPorte.css";
+
+const ESTADO_PROPIO: Record<string, string> = { ENVIANDO: "Sin respuesta de ARCA (se revisa sola)", ERROR: "No se emitió" };
+
+export async function SeccionCartaPorte({ egresoId, ctgEgreso, ingreso, puedeEditar, puedeAnular }: {
+  egresoId?: number; ctgEgreso?: string | null; ingreso?: { id: number; ctg: string | null; kgSinMerma: number; cpeArriboEn: Date | null; cpeDefinitivaEn: Date | null; cpeBrutoDescarga: number | null; cpeTaraDescarga: number | null };
+  puedeEditar: boolean; puedeAnular: boolean;
+}) {
+  const lista = await prisma.cartaPorteEmitida.findMany({ where: egresoId ? { egresoId } : { ingresoId: ingreso?.id ?? -1 }, orderBy: { id: "desc" } });
+  const vigente = lista.find((p) => !["ERROR", "AN"].includes(p.estado));
+  const volver = egresoId ? `/planta/egresos/${egresoId}` : `/planta/${ingreso!.id}`;
+  return (
+    <section className="seccion-cpe tarjeta">
+      <h2 className="seccion-cpe__titulo">Carta de porte en ARCA</h2>
+      {lista.length > 0 && (
+        <ul className="seccion-cpe__lista">
+          {lista.map((p) => (
+            <li key={p.id} className={`seccion-cpe__item${["ERROR", "AN"].includes(p.estado) ? " seccion-cpe__item--inactiva" : ""}`}>
+              <span><b>{p.sucursal}-{p.nroOrden}</b>{p.ctg && <> · CTG <b>{p.ctg}</b></>} · {ESTADO_PROPIO[p.estado] ?? ESTADOS_CPE[p.estado] ?? p.estado} · {fecha(p.creadoEn)}{p.ambiente === "homologacion" ? " · pruebas" : ""}</span>
+              {p.error && p.estado !== "AC" && <span className="seccion-cpe__detalle">{p.error}</span>}
+              {p.motivoAnulacion && <span className="seccion-cpe__detalle">Anulada: {p.motivoAnulacion}</span>}
+              {p.ctg && <a className="seccion-cpe__enlace" href={`/api/arca/cpe-pdf/${p.id}`} target="_blank" rel="noreferrer">Ver PDF</a>}
+              {puedeAnular && ["AC", "CO"].includes(p.estado) && (
+                <details className="seccion-cpe__anular"><summary>Anular en ARCA</summary>
+                  <form action={anularCartaPorteAccion.bind(null, p.id, volver)} className="seccion-cpe__form">
+                    <select name="motivo" className="input" required defaultValue=""><option value="" disabled>Motivo</option>{Object.entries(MOTIVOS_ANULACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+                    <input name="observaciones" className="input" placeholder="Observaciones (obligatorias si es «Otro»)" />
+                    <button className="btn-peligro">Anular</button>
+                  </form>
+                </details>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {/* si ya tiene CTG (emitida en la página de ARCA o por otro), no se ofrece emitir otra */}
+      {!vigente && !(egresoId ? ctgEgreso : ingreso?.ctg) && puedeEditar && (
+        <p className="seccion-cpe__accion">
+          <Link className="btn-primario" href={`/planta/carta-porte/nueva?${egresoId ? `egreso=${egresoId}` : `ingreso=${ingreso!.id}`}`}>Emitir carta de porte en ARCA</Link>
+          <span className="seccion-cpe__ayuda">{egresoId ? "Sale de la planta (o del campo, si es un egreso directo) hacia el comprador." : "Sale del campo hacia la planta."} Se completa con lo cargado acá; se puede cambiar antes de emitir.</span>
+        </p>
+      )}
+      {ingreso?.ctg && (
+        <div className="seccion-cpe__recibida">
+          <h3 className="seccion-cpe__subtitulo">Lo que recibe la planta (CTG {ingreso.ctg})</h3>
+          <p className="seccion-cpe__ayuda">Las confirma el destinatario de la carta de porte (la razón social de la planta, conectada con ARCA).</p>
+          {ingreso.cpeArriboEn ? <p>✓ Arribo confirmado el {fecha(ingreso.cpeArriboEn)}</p>
+            : puedeEditar && <form action={confirmarArriboAccion.bind(null, ingreso.id)}><button className="btn-secundario">Confirmar arribo en ARCA</button></form>}
+          {ingreso.cpeDefinitivaEn ? <p>✓ Confirmación definitiva el {fecha(ingreso.cpeDefinitivaEn)}: bruto {ingreso.cpeBrutoDescarga?.toLocaleString("es-AR")} kg − tara {ingreso.cpeTaraDescarga?.toLocaleString("es-AR")} kg</p>
+            : puedeEditar && ingreso.cpeArriboEn && (
+              <form action={confirmarDefinitivaAccion.bind(null, ingreso.id)} className="seccion-cpe__form">
+                <label className="seccion-cpe__campo"><span className="etiqueta">Peso bruto descarga (kg)</span><input name="pesoBruto" inputMode="numeric" className="input" required /></label>
+                <label className="seccion-cpe__campo"><span className="etiqueta">Tara descarga (kg)</span><input name="pesoTara" inputMode="numeric" className="input" required /></label>
+                <label className="seccion-cpe__campo"><span className="etiqueta">CUIT representante recibidor (opcional)</span><input name="cuitRecibidor" inputMode="numeric" className="input" /></label>
+                <button className="btn-primario">Confirmación definitiva en ARCA</button>
+                <span className="seccion-cpe__ayuda">Neto pesado en la planta: {ingreso.kgSinMerma.toLocaleString("es-AR")} kg.</span>
+              </form>
+            )}
+        </div>
+      )}
+    </section>
+  );
+}

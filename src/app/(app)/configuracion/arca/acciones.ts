@@ -31,9 +31,15 @@ export async function accionArca(_p: EstadoArca, f: FormData): Promise<EstadoArc
       if (a.size > 20000) throw new Error("El archivo es demasiado grande para ser un certificado");
       await guardarCertificado(r.cuit, await a.text());
       mensaje = "Certificado cargado. Ahora tocá «Probar conexión».";
+    } else if (op === "sucursal") {
+      // FB-465: el número de sucursal con el que emite las cartas de porte (1 a 99999)
+      const n = Number(String(f.get("sucursalCpe") ?? "").trim());
+      if (!Number.isInteger(n) || n < 1 || n > 99999) throw new Error("La sucursal es un número de 1 a 99999");
+      await prisma.razonSocial.update({ where: { id: r.id }, data: { sucursalCpe: n } });
+      mensaje = `Las cartas de porte de ${r.nombre} se emiten con la sucursal ${n}.`;
     } else if (op === "probar") {
       const x = await probarConexion(r.cuit);
-      mensaje = `Conexión con ARCA correcta (${x.granos} tipos de grano recibidos). Ya podés traer cartas de porte con el CTG.`;
+      mensaje = `Conexión con ARCA correcta (${x.granos} tipos de grano recibidos). Ya podés traer, emitir y confirmar cartas de porte.`;
     } else throw new Error("Operación desconocida");
     await auditar({ usuarioId: u.id, operacion: `ARCA_${op.toUpperCase()}`, modulo: "configuracion", despues: { razonSocial: r.nombre, cuit: r.cuit } });
     revalidatePath("/configuracion/arca");
