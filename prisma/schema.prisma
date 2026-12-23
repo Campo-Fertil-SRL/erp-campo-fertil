@@ -2525,18 +2525,20 @@ model RazonSocial {
   activo         Boolean  @default(true)
   creadoEn       DateTime @default(now()) @map("creado_en")
 
-  contratos       ContratoArrendamiento[]
-  contratosCereal ContratoCereal[]
-  gastosAgricolas GastoAgricola[]
-  gastosAgroCiclo GastoAgroCiclo[]
-  empleados       Empleado[] // FB-350
-  periodosSueldo  PeriodoSueldo[] // FB-350
+  contratos        ContratoArrendamiento[]
+  contratosCereal  ContratoCereal[]
+  gastosAgricolas  GastoAgricola[]
+  gastosAgroCiclo  GastoAgroCiclo[]
+  empleados        Empleado[] // FB-350
+  periodosSueldo   PeriodoSueldo[] // FB-350
   /// FB-465: número de sucursal con el que esta razón social emite las cartas de porte en ARCA (vacío = 1)
-  sucursalCpe     Int?                    @map("sucursal_cpe")
+  sucursalCpe      Int?                    @map("sucursal_cpe")
+  /// FB-472: sucursal de las cartas de porte que salen del campo, como productor (Campo Fértil usa la 0); vacío = la de la planta
+  sucursalCpeCampo Int?                    @map("sucursal_cpe_campo")
   // FB-469: certificación de granos (WSLPG): ingresos brutos, punto de emisión y actividad de depositario (RUCA)
-  iibbCg          String?                 @map("iibb_cg")
-  ptoEmisionCg    Int?                    @map("pto_emision_cg")
-  actividadCg     Int?                    @map("actividad_cg")
+  iibbCg           String?                 @map("iibb_cg")
+  ptoEmisionCg     Int?                    @map("pto_emision_cg")
+  actividadCg      Int?                    @map("actividad_cg")
 
   @@map("razones_sociales")
 }

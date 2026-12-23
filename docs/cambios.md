@@ -1,8 +1,9 @@
 # Registro de cambios
 
-## v0.90.0 — Remito interno de insumos y remito de terceros en las labores (2026-12-23)
+## v0.90.0 — Remito interno de insumos, remito de terceros en las labores y sucursales de la carta de porte (2026-12-23)
 - **Remito interno por sucursal** (FB-471): cada depósito tiene su talonario (**Depósitos** → punto de venta y próximo número; Villaguay arranca en **2-10679**). En **Stock → Movimientos**, cada **transferencia** y cada **entrega a terceros** (venta, canje, pesificación) toma sola el número siguiente del depósito de donde sale; el formulario muestra qué número va a salir. Si el registro no se hace, el número no se gasta, y nunca se repite.
 - En la tabla de movimientos, columna **«Remito int.»**; el filtro «Cliente / tercero» también busca por N° de remito.
+- **Carta de porte: sucursal según de dónde sale** (FB-472): en **Configuración → ARCA** cada razón social tiene la sucursal **desde la planta (acopio)** y la **desde el campo (productor)**. Campo Fértil usa la **1** desde la planta de Villaguay y la **0** desde el campo; el sistema emite con la que corresponde. «Ver mis sucursales en ARCA» también revisa la 0.
 - **Labores**: campo **«N° de remito de terceros»** (el del contratista o del proveedor), en el formulario, la ficha y el listado (columna «Remito de terceros»; si tenés una vista guardada, agregala desde «Columnas»).
 
 ## v0.89.0 — Certificados de granos en ARCA (2026-12-23)
