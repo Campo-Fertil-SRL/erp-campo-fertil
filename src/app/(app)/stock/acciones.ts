@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote, movimientosEnLote } from "@/lib/agro/stock";
+import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote, movimientosEnLote, remitosPorDeposito } from "@/lib/agro/stock";
 import { parsearNumero } from "@/lib/validaciones";
 
 export type EstadoStock = { mensaje?: string; ok?: boolean } | undefined;
@@ -48,24 +48,28 @@ export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja
       if (!r.depositoId) return { mensaje: `Renglón ${k + 1}: elegí el depósito` };
     }
     let r;
+    // FB-471: un remito interno por depósito de donde sale (del talonario del depósito), en la misma transacción
+    const remitos = remitosPorDeposito();
+    const remito = remitos.tomar;
     if (tipo === "ajuste") {
       if (!g("motivo")) return { mensaje: "El motivo es obligatorio" };
       r = await movimientosEnLote(renglones, (x, tx) => ajustarStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidadContada: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote, vencimiento: x.vencimiento }, u.id, tx));
     } else if (tipo === "transferencia") {
-      r = await movimientosEnLote(renglones, (x, tx) => transferirStock({ articuloId: x.articuloId, desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad: x.cantidad, fecha, observaciones: g("observaciones") || null, lote: x.lote }, u.id, tx));
+      r = await movimientosEnLote(renglones, async (x, tx) => transferirStock({ articuloId: x.articuloId, desdeId: Number(g("desdeId")), haciaId: Number(g("haciaId")), cantidad: x.cantidad, fecha, observaciones: g("observaciones") || null, lote: x.lote, remitoInterno: await remito(tx, Number(g("desdeId"))) }, u.id, tx));
     } else if (tipo === "baja") {
       if (!g("motivo")) return { mensaje: "El motivo es obligatorio" };
       r = await movimientosEnLote(renglones, (x, tx) => darDeBajaStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote }, u.id, tx));
     } else {
       if (!g("destinatario")) return { mensaje: "Indicá a quién se entregó" };
       if (!g("tipoEntrega")) return { mensaje: "Elegí si es venta, canje o pesificación" };
-      r = await movimientosEnLote(renglones, (x, tx) => entregarATercero({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha, lote: x.lote, tipoEntrega: g("tipoEntrega") }, u.id, tx));
+      r = await movimientosEnLote(renglones, async (x, tx) => entregarATercero({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, destinatario: g("destinatario"), comprobante: g("comprobante") || null, observaciones: g("observaciones") || null, fecha, lote: x.lote, tipoEntrega: g("tipoEntrega"), remitoInterno: await remito(tx, x.depositoId) }, u.id, tx));
     }
     if (!r.ok) return { mensaje: `No se registró nada. ${r.error}` };
     revalidatePath("/stock");
     revalidatePath("/stock/movimientos");
     const nombre = { ajuste: "Ajuste", transferencia: "Transferencia", baja: "Baja", entrega: "Entrega" }[tipo];
-    return { ok: true, mensaje: `${nombre} registrada: ${r.cantidad} producto${r.cantidad === 1 ? "" : "s"}.` };
+    const nros = remitos.numeros();
+    return { ok: true, mensaje: `${nombre} registrada: ${r.cantidad} producto${r.cantidad === 1 ? "" : "s"}.${nros.length ? ` Remito interno N° ${nros.join(", ")}.` : ""}` };
   } catch (e) {
     return { mensaje: (e as Error).message };
   }

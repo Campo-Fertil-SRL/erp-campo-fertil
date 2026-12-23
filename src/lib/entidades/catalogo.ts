@@ -581,10 +581,13 @@ export const ENTIDADES: EntidadDef[] = [
     etiqueta: ["nombre"],
     orden: { nombre: "asc" },
     busqueda: ["nombre", "ubicacion"],
-    columnas: ["nombre", "ubicacion"],
+    columnas: ["nombre", "ubicacion", "remitoPtoVenta", "remitoProximo"],
     campos: [
       { nombre: "nombre", etiqueta: "Nombre", tipo: "texto", requerido: true },
       { nombre: "ubicacion", etiqueta: "Ubicación", tipo: "texto" },
+      // FB-471: talonario de remito interno de la sucursal
+      { nombre: "remitoPtoVenta", etiqueta: "Remito interno: punto de venta", tipo: "entero", ayuda: "El número antes del guion (ej. 2 en 2-10679). Vacío = este depósito no numera remitos" },
+      { nombre: "remitoProximo", etiqueta: "Remito interno: próximo número", tipo: "entero", ayuda: "El número que va a tener el próximo remito (ej. 10679). Avanza solo con cada transferencia y entrega a terceros" },
     ],
   },
   {

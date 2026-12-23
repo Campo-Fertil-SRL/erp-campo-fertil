@@ -25,6 +25,8 @@ export interface EntradaLabor {
   tipoLaborId: string;
   equipoId?: string;
   operador?: string;
+  /** FB-471: N° del remito del tercero (contratista / proveedor) */
+  remitoTercero?: string;
   contratistaId?: string;
   hectareas: string;
   horas?: string;
@@ -187,7 +189,7 @@ export async function crearLabor(x: EntradaLabor, usuarioId: number, txExterna?:
         await tx.insumoManualLabor.deleteMany({ where: { laborId: editarId } });
       }
       const datos = {
-          fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null,
+          fecha, campaniaId: campaniaId!, campoId: campoId!, loteId, siembraId, tipoLaborId: tipoLaborId!, equipoId: ent(x.equipoId), operador: x.operador?.trim() || null, remitoTercero: x.remitoTercero?.trim().slice(0, 40) || null,
           contratistaId: servicio === "PROPIO" ? null : ent(x.contratistaId), hectareas: String(ha), horas: horas === null ? null : String(horas), costoServicio: valorHa?.costoServicio ?? (servicio === "PROPIO" ? "0" : String(costo ?? 0)),
           ...(valorHa ? { precioHa: valorHa.precioHa, monedaPrecio: valorHa.monedaPrecio, fechaPrecio: valorHa.fechaPrecio, dolarPrecio: valorHa.dolarPrecio, costoServicioUsd: valorHa.costoServicioUsd } : {}),
           combustibleLitros: litros === null ? null : String(litros), observaciones: x.observaciones?.trim() || null,

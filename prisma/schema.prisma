@@ -943,15 +943,18 @@ model Articulo {
 }
 
 model Deposito {
-  id          Int               @id @default(autoincrement())
-  nombre      String            @unique
-  ubicacion   String?
-  activo      Boolean           @default(true)
-  stock       StockArticulo[]
-  movimientos MovimientoStock[]
-  ordenes     OrdenCompra[]
-  recepciones Recepcion[]
-  lotes       StockLote[]
+  id             Int               @id @default(autoincrement())
+  nombre         String            @unique
+  ubicacion      String?
+  activo         Boolean           @default(true)
+  /// FB-471: talonario de remito interno de la sucursal (ej. Villaguay 2-10679): punto de venta y próximo número
+  remitoPtoVenta Int?              @map("remito_pto_venta")
+  remitoProximo  Int?              @map("remito_proximo")
+  stock          StockArticulo[]
+  movimientos    MovimientoStock[]
+  ordenes        OrdenCompra[]
+  recepciones    Recepcion[]
+  lotes          StockLote[]
 
   @@map("depositos")
 }
@@ -1009,6 +1012,8 @@ model MovimientoStock {
   loteProveedor   String?        @map("lote_proveedor")
   vencimiento     DateTime?      @db.Date
   comprobante     String?
+  /// FB-471: N° de remito interno (talonario del depósito de donde sale) en transferencias y entregas a terceros
+  remitoInterno   String?        @map("remito_interno")
   /// FB-357: entrega a terceros: VENTA | CANJE | PESIFICACION
   tipoEntrega     String?        @map("tipo_entrega")
   observaciones   String?
@@ -1020,6 +1025,7 @@ model MovimientoStock {
   @@index([articuloId, depositoId])
   @@index([laborId])
   @@index([recepcionId])
+  @@index([remitoInterno])
   @@map("movimientos_stock")
 }
 
@@ -1040,6 +1046,8 @@ model Labor {
   equipoId          Int?       @map("equipo_id")
   equipo            Equipo?    @relation(fields: [equipoId], references: [id])
   operador          String?
+  /// FB-471: N° del remito del tercero (contratista / proveedor) de la labor
+  remitoTercero     String?    @map("remito_tercero")
   contratistaId     Int?       @map("contratista_id")
   contratista       Proveedor? @relation(fields: [contratistaId], references: [id])
   hectareas         Decimal    @db.Decimal(12, 2)
