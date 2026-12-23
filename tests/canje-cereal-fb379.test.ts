@@ -26,7 +26,7 @@ describe("FB-379: canje de cereal", () => {
   });
 
   it("canje, cargas a cuenta, recibo que las cubre, cobro del 10 % y saldos", async () => {
-    const a = await crearAcopio({ nombre: "LEVEAL" }, u);
+    const a = await crearAcopio({ nombre: "Tanque FB379" }, u); // FB-473: con el nombre del proveedor, se tomaría solo
     if (!a.ok) throw new Error(a.error);
     const prov = await prisma.proveedor.create({ data: { razonSocial: "Leveal FB379" } });
     const soja = await prisma.cultivo.upsert({ where: { nombre: "Soja" }, update: {}, create: { nombre: "Soja" } });

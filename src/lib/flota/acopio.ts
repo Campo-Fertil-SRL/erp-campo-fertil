@@ -20,8 +20,10 @@ const fechaDe = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`
 /** FB-431: si el acopio es de un proveedor, los movimientos sin proveedor elegido llevan el suyo. */
 async function conProveedor<T extends { proveedorId?: string }>(acopioId: number, x: T): Promise<T> {
   if (x.proveedorId?.trim()) return x;
-  const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId }, select: { proveedorId: true } });
-  return a?.proveedorId ? { ...x, proveedorId: String(a.proveedorId) } : x;
+  const a = await prisma.acopioCombustible.findUnique({ where: { id: acopioId }, select: { id: true, nombre: true, proveedorId: true } });
+  // FB-473: también el que se deduce (por el nombre del acopio o sus ingresos)
+  const p = a ? await proveedorDelAcopio(a) : null;
+  return p?.id ? { ...x, proveedorId: String(p.id) } : x;
 }
 
 /** FB-431: el proveedor del acopio (vacío: no es de un proveedor). */
@@ -33,6 +35,26 @@ export async function proveedorAcopio(acopioId: number, proveedorId: string, usu
   await prisma.acopioCombustible.update({ where: { id: acopioId }, data: { proveedorId: pid } });
   await auditar({ usuarioId, operacion: "EDITAR", modulo: "combustible", registroId: `acopio-${acopioId}`, antes: { proveedorId: antes.proveedorId }, despues: { proveedorId: pid } });
   return { ok: true };
+}
+
+const normNombre = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/**
+ * FB-473: el proveedor del acopio aunque no esté guardado: el que se llama como el acopio (LEVEAL → LEVEAL S A) o, si no
+ * hay uno solo, el de todos sus ingresos. Así no se pide el proveedor en cada movimiento que informa el proveedor.
+ */
+export async function proveedorDelAcopio(a: { id: number; nombre: string; proveedorId: number | null }): Promise<{ id: number | null; deducido: boolean }> {
+  if (a.proveedorId) return { id: a.proveedorId, deducido: false };
+  const n = normNombre(a.nombre);
+  if (n.length >= 4) {
+    const provs = await prisma.proveedor.findMany({ where: { activo: true }, select: { id: true, razonSocial: true } });
+    const iguales = provs.filter((p) => normNombre(p.razonSocial).startsWith(n));
+    if (iguales.length === 1) return { id: iguales[0].id, deducido: true };
+  }
+  const ing = await prisma.movimientoAcopio.groupBy({ by: ["proveedorId"], where: { acopioId: a.id, tipo: "INGRESO", anulado: false, vinculadoId: null }, _count: { _all: true } });
+  const con = ing.filter((g) => g.proveedorId !== null);
+  if (con.length === 1 && !ing.some((g) => g.proveedorId === null)) return { id: con[0].proveedorId, deducido: true };
+  return { id: null, deducido: false };
 }
 
 export async function crearAcopio(x: { nombre?: string; ubicacion?: string; tipo?: string; proveedorId?: string }, usuarioId: number): Promise<R<{ id: number }>> {
