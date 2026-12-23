@@ -5,7 +5,7 @@ import type { EstadoArca } from "./acciones";
 type Accion = (p: EstadoArca, f: FormData) => Promise<EstadoArca>;
 
 /** Botones de una razón social: generar pedido, subir certificado y probar conexión (FB-285). */
-export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCpe, amb = "produccion", cg }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean; sucursalCpe?: number | null; amb?: "produccion" | "homologacion"; cg?: { iibb: string | null; pto: number | null; actividad: number | null } }) {
+export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCpe, sucursalCpeCampo, amb = "produccion", cg }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean; sucursalCpe?: number | null; sucursalCpeCampo?: number | null; amb?: "produccion" | "homologacion"; cg?: { iibb: string | null; pto: number | null; actividad: number | null } }) {
   const [estado, enviar, pend] = useActionState(accion, undefined);
   // FB-466: el mismo circuito para el certificado del ambiente de pruebas de ARCA
   const ambiente = <input type="hidden" name="amb" value={amb} />;
@@ -33,7 +33,8 @@ export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCp
       {tieneCertificado && amb === "produccion" && (
         <form action={enviar} className="flex flex-wrap items-center gap-2 text-sm">
           <input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="sucursal" />
-          <label>Sucursal para emitir cartas de porte: <input name="sucursalCpe" defaultValue={sucursalCpe ?? 1} inputMode="numeric" className="input ml-1 inline-block w-24" /></label>
+          <label>Sucursal de las cartas de porte desde la planta (acopio): <input name="sucursalCpe" defaultValue={sucursalCpe ?? 1} inputMode="numeric" className="input ml-1 inline-block w-24" /></label>
+          <label>desde el campo (productor): <input name="sucursalCpeCampo" defaultValue={sucursalCpeCampo ?? ""} placeholder="ej. 0" inputMode="numeric" className="input ml-1 inline-block w-24" /></label>
           <button className="btn-secundario" disabled={pend}>Guardar sucursal</button>
         </form>
       )}

@@ -166,7 +166,23 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     await prisma.egresoPlanta.update({ where: { id: egreso }, data: { cartaPorte: "00003-77" } });
     const ult: Record<string, number> = { "1": 0, "3": 77 };
     respuestas.consultarUltNroOrden = () => { const suc = /<sucursal>(\d+)<\/sucursal>/.exec(pedidos.at(-1)!.cuerpo)![1]; return `<respuesta><nroOrden>${ult[suc] ?? 0}</nroOrden></respuesta>`; };
-    expect(await sucursalesUsadas(rs)).toEqual({ ok: true, cuit: CF, usadas: [{ sucursal: 3, ultimo: 77 }], revisadas: [1, 3] });
+    expect(await sucursalesUsadas(rs)).toEqual({ ok: true, cuit: CF, usadas: [{ sucursal: 3, ultimo: 77 }], revisadas: [0, 1, 3] });
+    // FB-472: la 0 (cartas de porte del campo como productor) también se revisa; si ARCA la rechaza, no corta
+    ult["0"] = 7376;
+    expect(await sucursalesUsadas(rs)).toMatchObject({ ok: true, usadas: [{ sucursal: 0, ultimo: 7376 }, { sucursal: 3, ultimo: 77 }] });
+    respuestas.consultarUltNroOrden = () => { const suc = /<sucursal>(\d+)<\/sucursal>/.exec(pedidos.at(-1)!.cuerpo)![1]; return suc === "0" ? `<respuesta><errores><error><codigo>962</codigo><descripcion>El número de sucursal no es válido.</descripcion></error></errores></respuesta>` : `<respuesta><nroOrden>${ult[suc] ?? 0}</nroOrden></respuesta>`; };
+    expect(await sucursalesUsadas(rs)).toMatchObject({ ok: true, usadas: [{ sucursal: 3, ultimo: 77 }] });
+  });
+
+  it("FB-472: la que sale del campo va con la sucursal del campo; la de la planta, con la otra", async () => {
+    await prisma.razonSocial.update({ where: { id: rs }, data: { sucursalCpe: 1, sucursalCpeCampo: 0 } });
+    respuestas.consultarUltNroOrden = () => `<respuesta><nroOrden>7376</nroOrden></respuesta>`;
+    expect(await emitirCartaPorte({ ...form({ origenTipo: "CAMPO", origenPlanta: "" }), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: true });
+    expect(pedidos.find((p) => p.accion === "consultarUltNroOrden")!.cuerpo).toContain("<sucursal>0</sucursal>");
+    expect(pedidos.find((p) => p.accion === "autorizarCPEAutomotor")!.cuerpo).toContain("<sucursal>0</sucursal><nroOrden>7377</nroOrden>");
+    expect(await prisma.cartaPorteEmitida.findFirstOrThrow()).toMatchObject({ sucursal: 0, nroOrden: 7377 });
+    const r = await revisarCartaPorte({ ...form(), razonSocialId: String(rs) });
+    expect(r.ok && r.resumen[0]).toMatch(/con la sucursal 1 · sale de la planta 1234/);
   });
 
   it("FB-466: la de prueba va al ambiente de pruebas con su certificado, no se carga en el egreso ni impide la real", async () => {

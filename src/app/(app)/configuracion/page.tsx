@@ -22,7 +22,7 @@ export default async function Configuracion() {
     { href: "/cultivos", titulo: "Cultivos", desc: "Soja, maíz, trigo… y su producto de transporte equivalente." },
     { href: "/tipos-labor", titulo: "Tipos de labor", desc: "Siembra, pulverización, fertilización…" },
     { href: "/categorias-gasto", titulo: "Categorías de gasto agrícola", desc: "Alquiler, seguros, asesoramiento…" },
-    { href: "/depositos", titulo: "Depósitos", desc: "Lugares donde se guarda el stock." },
+    { href: "/depositos", titulo: "Depósitos", desc: "Lugares donde se guarda el stock, con su talonario de remito interno." },
     { href: "/centros-costo", titulo: "Centros de costo", desc: "Para imputar compras, facturas de proveedores y gastos de caja." },
     { href: "/cuentas-tesoreria", titulo: "Cajas y bancos", desc: "Cuentas donde entran las cobranzas y salen los pagos." },
     { href: "/reglas-comision-agricola", titulo: "Reglas de comisión agrícola", desc: "Escalas por rendimiento." },
