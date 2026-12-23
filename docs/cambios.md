@@ -6,6 +6,7 @@
   - **Retiro / transferencia**: trae los certificados de depósito del dueño con saldo y desde cada uno se emite un retiro (se lleva el grano) o una transferencia (a otro dueño), con los kilos.
   - **Preexistente**: pasa a electrónico un certificado de depósito en papel (F.1116/A) con su número, CAC, fecha y kilos.
   - **Emitidos**: la lista con su COE, estado y kilos; **Ver PDF**, **Informar la calidad** (análisis, boletín, grado, factor, proteína) y **Anular** (ARCA lo pide en dos pasos: solicitar y confirmar).
+- **«Revisar sin emitir»** (FB-470) en los certificados y en la carta de porte: hace todos los controles del sistema y muestra lo que se mandaría a ARCA (kilos, mermas, CUIT, patentes…), sin mandar nada. Sirve para practicar sin el ambiente de pruebas de ARCA.
 - **Configuración → ARCA**: para certificar, cada razón social carga su N° de ingresos brutos, el punto de emisión y la actividad de depositario (con **«Ver mis actividades en ARCA»**). En ARCA hay que agregar al certificado del sistema el servicio **«Liquidación Primaria de Granos»** (wslpg).
 - Si ARCA rechaza una carta de porte o un certificado, el próximo intento reusa ese número (antes daba un error de número repetido).
 

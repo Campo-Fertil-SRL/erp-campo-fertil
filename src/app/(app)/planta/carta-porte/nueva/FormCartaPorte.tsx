@@ -1,8 +1,8 @@
 "use client";
 // FB-465: formulario de la carta de porte automotor, en los pasos de la página de ARCA: origen e intervinientes, carga,
 // destino y transporte. Las plantas, localidades y granos se traen de ARCA en el momento.
-import { useActionState, useCallback, useEffect, useState } from "react";
-import { emitirCartaPorteAccion, type EstadoEmision } from "../acciones";
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { emitirCartaPorteAccion, revisarCartaPorteAccion, type EstadoEmision, type EstadoRevisionCpe } from "../acciones";
 import type { PrefillCpe } from "@/lib/arca/prefillCpe";
 import "./FormCartaPorte.css";
 
@@ -23,6 +23,10 @@ function useArca(rep: string, amb: string) {
 
 export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervinientes: { clave: string; nombre: string }[] }) {
   const [estado, emitir, emitiendo] = useActionState<EstadoEmision, FormData>(emitirCartaPorteAccion, undefined);
+  // FB-470: revisar sin emitir
+  const [revision, revisar, revisando] = useActionState<EstadoRevisionCpe, FormData>(revisarCartaPorteAccion, undefined);
+  const [, empezar] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
   const [razon, setRazon] = useState(p.razonSocialId);
   const rep = p.razones.find((r) => String(r.id) === razon)?.cuit ?? "";
   const prueba = p.ambiente === "homologacion";
@@ -100,7 +104,7 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
   const etiquetaPlanta = (pl: Planta) => `Planta ${pl.nroPlanta} · ${nombreLoc(pl.codProvincia, pl.codLocalidad)} (${nombreProv(pl.codProvincia)})`;
 
   return (
-    <form action={emitir} className="carta-porte" onSubmit={(e) => { if (!window.confirm(prueba ? "Se emite una carta de porte DE PRUEBA en el ambiente de pruebas de ARCA (sin validez). ¿Emitir?" : "Se emite la carta de porte en ARCA. Después solo se puede anular. ¿Emitir?")) e.preventDefault(); }}>
+    <form ref={formRef} action={emitir} className="carta-porte" onSubmit={(e) => { if (!window.confirm(prueba ? "Se emite una carta de porte DE PRUEBA en el ambiente de pruebas de ARCA (sin validez). ¿Emitir?" : "Se emite la carta de porte en ARCA. Después solo se puede anular. ¿Emitir?")) e.preventDefault(); }}>
       <input type="hidden" name="volver" value={p.volver} />
       <input type="hidden" name="ambiente" value={p.ambiente} />
       {p.egresoId && <input type="hidden" name="egresoId" value={p.egresoId} />}
@@ -204,7 +208,10 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
         <label className="carta-porte__campo"><span className="etiqueta">Observaciones (opcional)</span><input name="observaciones" defaultValue={p.observaciones} className="input" /></label>
       </section>
 
+      {revision?.error && <p className="carta-porte__error">{revision.error}</p>}
+      {revision?.resumen && <div className="carta-porte__revision"><b>Así se mandaría a ARCA (todavía no se emitió nada):</b><ul>{revision.resumen.map((l, i) => <li key={i}>{l}</li>)}</ul></div>}
       <div className="carta-porte__acciones">
+        <button type="button" className="btn-secundario" disabled={revisando || emitiendo} onClick={() => { if (formRef.current) { const fd = new FormData(formRef.current); empezar(() => revisar(fd)); } }}>{revisando ? "Revisando…" : "Revisar sin emitir"}</button>
         <button className="btn-primario" disabled={emitiendo}>{emitiendo ? "Emitiendo en ARCA…" : prueba ? "Emitir carta de porte DE PRUEBA" : "Emitir carta de porte en ARCA"}</button>
         <a href={p.volver} className="btn-secundario">Cancelar</a>
       </div>

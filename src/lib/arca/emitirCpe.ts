@@ -283,3 +283,28 @@ export async function sucursalesUsadas(razonSocialId: number): Promise<R<{ cuit:
     return { ok: false, error: (e as Error).message };
   }
 }
+
+/**
+ * FB-470: «Revisar sin emitir»: los mismos controles que la emisión y, en castellano, lo que se mandaría a ARCA.
+ * No manda nada ni pide número de orden.
+ */
+export async function revisarCartaPorte(x: Record<string, string | undefined>): Promise<R<{ resumen: string[] }>> {
+  const amb: Ambiente = x.ambiente === "homologacion" ? "homologacion" : ambienteArca();
+  const sol = await solicitante(Number(x.razonSocialId), amb);
+  if (!sol) return { ok: false, error: "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
+  const l = leerSolicitud(x, sol.cuit);
+  if (!l.ok) return l;
+  const s = l.s, kg = (n: number) => `${n.toLocaleString("es-AR")} kg`;
+  const o = s.origen.tipo === "PLANTA" ? `la planta ${(s.origen as { planta: number }).planta}` : `el campo (provincia ${s.origen.codProvincia}, localidad ${s.origen.codLocalidad})`;
+  return {
+    ok: true,
+    resumen: [
+      `La emite ${sol.rs.nombre} (CUIT ${sol.cuit}) con la sucursal ${sol.sucursal} · sale de ${o}${s.correspondeRetiroProductor ? " · retiro del productor" : ""}`,
+      `Grano ${s.carga.codGrano}, cosecha ${s.carga.cosecha} · bruto ${kg(s.carga.pesoBruto)} − tara ${kg(s.carga.pesoTara)} = neto ${kg(s.carga.pesoBruto - s.carga.pesoTara)}`,
+      `Destino CUIT ${s.destino.cuit}${s.destino.esDestinoCampo ? " (campo)" : ` · planta ${s.destino.planta}`} · destinatario CUIT ${s.cuitDestinatario}`,
+      `Transporte: CUIT ${s.transporte.cuitTransportista} · chofer CUIT ${s.transporte.cuitChofer} · patentes ${s.transporte.dominios.join(" / ")} · sale ${s.transporte.fechaHoraPartida.replace("T", " ")} · ${s.transporte.km} km · paga el flete CUIT ${s.transporte.cuitPagadorFlete}`,
+      ...(Object.keys(s.intervinientes).length ? [`Intervinientes: ${Object.entries(s.intervinientes).map(([k, v]) => `${k.replace(/^cuit/, "")} ${v}`).join(" · ")}`] : []),
+      s.transporte.noFumigada ? "Declara que la carga no fue fumigada" : "NO declara que la carga no fue fumigada",
+    ],
+  };
+}

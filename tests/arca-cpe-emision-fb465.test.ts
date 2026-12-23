@@ -8,7 +8,7 @@ import { limpiar, adminId } from "./helpers";
 import { archivos, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
 import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
 import { xmlSolicitud, type SolicitudCpe } from "@/lib/arca/wscpeEmision";
-import { anularCartaPorte, cartasRecibidas, sucursalesUsadas, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaIngreso, emitirCartaPorte, leerSolicitud } from "@/lib/arca/emitirCpe";
+import { anularCartaPorte, revisarCartaPorte, cartasRecibidas, sucursalesUsadas, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaIngreso, emitirCartaPorte, leerSolicitud } from "@/lib/arca/emitirCpe";
 
 function conDv(base: string) {
   const p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -83,6 +83,16 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     expect(await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).toMatchObject({ ctg: "10200000042", cartaPorte: "1-42" });
     expect(await prisma.cartaPorteEmitida.findFirstOrThrow()).toMatchObject({ estado: "AC", nroOrden: 42, origen: "PLANTA", ambiente: "homologacion" });
     expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /Ya tiene la carta de porte 1-42/ });
+  });
+
+  it("FB-470: revisar sin emitir hace los controles y no manda nada a ARCA", async () => {
+    const r = await revisarCartaPorte({ ...form(), razonSocialId: String(rs) });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.resumen.join("\n")).toMatch(/bruto 45\.000 kg − tara 15\.000 kg = neto 30\.000 kg/);
+    expect(r.resumen.join("\n")).toMatch(/patentes AB123CD \/ AA111BB/);
+    expect(await revisarCartaPorte({ ...form({ dominio1: "X" }), razonSocialId: String(rs) })).toMatchObject({ ok: false, error: /patente/ });
+    expect(pedidos).toEqual([]);
+    expect(await prisma.cartaPorteEmitida.count()).toBe(0);
   });
 
   it("si ARCA la rechaza no se toca el egreso; si se corta, se averigua si salió", async () => {

@@ -3,9 +3,10 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularCertificadoGrano, emitirCertificado, informarCalidadCertificado, TIPOS_CERTIFICADO } from "@/lib/arca/certificacion";
+import { anularCertificadoGrano, emitirCertificado, informarCalidadCertificado, revisarCertificado, TIPOS_CERTIFICADO } from "@/lib/arca/certificacion";
 
 export type EstadoCertificado = { error?: string } | undefined;
+export type EstadoRevision = { error?: string; resumen?: string[] } | undefined;
 const datos = (f: FormData) => Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)]));
 const ir = (r: { ok: boolean; error?: string }, ok: string) => redirect(`/certificados-granos?${r.ok ? `aviso=${encodeURIComponent(ok)}` : `error=${encodeURIComponent(r.error ?? "Error")}`}`);
 
@@ -16,6 +17,13 @@ export async function emitirCertificadoAccion(_p: EstadoCertificado, f: FormData
   if (!r.ok) return { error: r.error };
   revalidatePath("/certificados-granos");
   redirect(`/certificados-granos?aviso=${encodeURIComponent(`Certificado de ${TIPOS_CERTIFICADO[x.tipo ?? "P"]?.toLowerCase() ?? "granos"} emitido en ARCA: COE ${r.coe}`)}`);
+}
+
+/** FB-470: los mismos controles que al emitir, sin mandar nada a ARCA. */
+export async function revisarCertificadoAccion(_p: EstadoRevision, f: FormData): Promise<EstadoRevision> {
+  await requerirPermiso("planta.editar");
+  const r = await revisarCertificado(datos(f));
+  return r.ok ? { resumen: r.resumen } : { error: r.error };
 }
 
 export async function calidadAccion(id: number, f: FormData) {

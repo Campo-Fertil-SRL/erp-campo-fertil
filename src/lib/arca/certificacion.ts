@@ -234,3 +234,31 @@ export async function ctgsParaCertificar(cuitDepositario: string, x: { cuitDepos
     };
   });
 }
+
+const n2 = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+
+/**
+ * FB-470: «Revisar sin emitir»: hace los mismos controles que la emisión y devuelve, en castellano, lo que se mandaría
+ * a ARCA. No manda nada.
+ */
+export async function revisarCertificado(x: Record<string, string | undefined>): Promise<R<{ resumen: string[] }>> {
+  const d = await depositario(Number(x.razonSocialId));
+  if (!d.ok) return d;
+  const l = leerSolicitudCertificado(x, d);
+  if (!l.ok) return l;
+  const s = l.s;
+  const r: string[] = [
+    `Certificado de ${TIPOS_CERTIFICADO[s.tipo].toLowerCase()} · lo emite ${d.rs.nombre} (CUIT ${d.cuit}, IIBB ${d.iibb}, punto de emisión ${d.ptoEmision}, actividad ${d.actividad})`,
+    `Dueño del grano: CUIT ${s.cuitDepositante}${s.titularGrano === "P" ? " (grano propio)" : ""} · grano ${s.codGrano} · campaña ${s.campania}${s.cuitCorredor ? ` · corredor ${s.cuitCorredor}` : ""}`,
+  ];
+  if (s.primaria) {
+    for (const c of s.primaria.ctgs) r.push(`CTG ${c.ctg}: ${n2(c.pesoNeto)} kg − merma secado ${n2(c.mermaSecado)} kg (humedad ${n2(c.humedad)} %) − merma zarandeo ${n2(c.mermaZarandeo)} kg`);
+    const p = s.primaria;
+    const serv = p.montoAlmacenaje + p.montoAcarreo + p.montoGastosGenerales + p.montoZarandeo + p.montoSecado + p.montoOtros;
+    r.push(`Merma volátil: ${n2(p.mermaVolatil)} kg · servicios: $ ${n2(serv)}${p.calidad ? ` · calidad: grado ${p.calidad.codGrado ?? "—"}, factor ${p.calidad.valorFactor ?? "—"}` : " · calidad: se informa después"}`);
+  }
+  if (s.retiroTransferencia) { const t = s.retiroTransferencia; r.push(`Desde el certificado COE ${t.coeDeposito}${t.cuitReceptor ? ` · lo recibe CUIT ${t.cuitReceptor}` : ""}${t.ctg ? ` · CTG ${t.ctg}` : ""}`); }
+  if (s.preexistente) { const e = s.preexistente; r.push(`Papel: tipo ${e.tipo}, N° ${e.nro}, CAC ${e.cac}, del ${e.fecha} · planta ${e.nroPlanta}`); }
+  r.push(`Kilos a certificar: ${n2(l.kg)} kg`);
+  return { ok: true, resumen: r };
+}

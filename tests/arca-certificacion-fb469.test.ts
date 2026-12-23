@@ -8,7 +8,7 @@ import { limpiar, adminId } from "./helpers";
 import { archivos, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
 import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
 import { xmlCertificado } from "@/lib/arca/wslpg";
-import { anularCertificadoGrano, ctgsParaCertificar, emitirCertificado, informarCalidadCertificado, leerSolicitudCertificado } from "@/lib/arca/certificacion";
+import { anularCertificadoGrano, ctgsParaCertificar, emitirCertificado, informarCalidadCertificado, leerSolicitudCertificado, revisarCertificado } from "@/lib/arca/certificacion";
 
 function conDv(base: string) {
   const p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -92,6 +92,16 @@ describe("FB-469: certificación electrónica de granos", () => {
     // sin los datos de certificación de la razón social no se puede
     await prisma.razonSocial.update({ where: { id: rs }, data: { iibbCg: null } });
     expect(await emitirCertificado({ ...formP(), razonSocialId: String(rs) }, u)).toMatchObject({ ok: false, error: /ingresos brutos/ });
+  });
+
+  it("FB-470: revisar sin emitir hace los controles y no manda nada a ARCA", async () => {
+    const r = await revisarCertificado({ ...formP(), razonSocialId: String(rs) });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.resumen.join("\n")).toMatch(/CTG 10200000042: 30\.000 kg − merma secado 500 kg \(humedad 14,5 %\)/);
+    expect(r.resumen.at(-1)).toBe("Kilos a certificar: 29.500 kg");
+    expect(await revisarCertificado({ ...formP({ ctg_0_peso: "x" }), razonSocialId: String(rs) })).toMatchObject({ ok: false });
+    expect(pedidos).toEqual([]);
+    expect(await prisma.certificadoGrano.count()).toBe(0);
   });
 
   it("si ARCA lo rechaza queda como no emitido; si se corta, se averigua si salió", async () => {
