@@ -10,10 +10,11 @@ import { numeroIngreso } from "@/lib/planta/servicio";
 import { numeroViaje } from "@/lib/viajes/calculos";
 import { FormIngreso } from "../FormIngreso";
 import { anularIngresoAccion, cerrarIngresoAccion, guardarIngresoAccion } from "../acciones";
+import { SeccionCartaPorte } from "../carta-porte/SeccionCartaPorte";
 
 const MSJ: Record<string, string> = { creado: "Ingreso guardado.", editado: "Cambios guardados.", anulado: "Ingreso anulado.", cerrado: "Ingreso cerrado: ya no se modifica ni se recalcula su merma.", reabierto: "Ingreso reabierto: se puede modificar." };
 
-export default async function FichaIngreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function FichaIngreso({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; error?: string; aviso?: string }> }) {
   const u = await requerirPermisoPagina("planta.ver");
   const id = Number((await params).id);
   const sp = await searchParams;
@@ -43,6 +44,7 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
+      {sp.aviso && <Aviso>{sp.aviso}</Aviso>}
       {i.anulado && <Aviso tipo="info">Anulado: {i.motivoAnulacion}. No suma stock ni servicios.</Aviso>}
       {/* FB-201: la cosecha que generó este ingreso propio */}
       {i.cosecha?.activo ? <p className="mb-3 text-sm">Cosecha: <Link className="text-marca-700 hover:underline" href={`/cosechas/${i.cosecha.id}`}>{i.cosecha.siembra.nombre}</Link> (el precio se completa en la cosecha)</p>
@@ -51,6 +53,7 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
       {i.cerrado && <Aviso tipo="info">Ingreso cerrado{i.cerradoEn ? ` el ${fecha(i.cerradoEn)}` : ""}: no se puede modificar ni anular y su merma no se recalcula. Para corregirlo, «Reabrir ingreso».</Aviso>}
       {puedeEditar && i.cerrado ? <fieldset disabled className="contents"><FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /></fieldset>
         : puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {!i.anulado && <SeccionCartaPorte ingreso={i} puedeEditar={tienePermiso(u, "planta.editar")} puedeAnular={tienePermiso(u, "planta.anular")} />}
       {!i.anulado && !i.cerrado && tienePermiso(u, "planta.anular") && (
         <form action={anularIngresoAccion.bind(null, i.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el ingreso (deja de sumar stock y servicios)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>

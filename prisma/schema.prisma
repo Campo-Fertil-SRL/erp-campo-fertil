@@ -2331,6 +2331,11 @@ model IngresoPlanta {
   // FB-230: ingreso cerrado: no se edita ni entra en el recálculo de mermas (se puede reabrir)
   cerrado             Boolean             @default(false)
   cerradoEn           DateTime?           @map("cerrado_en")
+  /// FB-465: confirmaciones de la carta de porte en ARCA (cuando la planta es el destinatario)
+  cpeArriboEn         DateTime?           @map("cpe_arribo_en")
+  cpeDefinitivaEn     DateTime?           @map("cpe_definitiva_en")
+  cpeBrutoDescarga    Int?                @map("cpe_bruto_descarga")
+  cpeTaraDescarga     Int?                @map("cpe_tara_descarga")
   cosecha             Cosecha? // FB-201
   usuarioId           Int?                @map("usuario_id")
   creadoEn            DateTime            @default(now()) @map("creado_en")
@@ -2520,6 +2525,8 @@ model RazonSocial {
   periodosSueldo  PeriodoSueldo[] // FB-350
 
   @@map("razones_sociales")
+  /// FB-465: número de sucursal con el que esta razón social emite las cartas de porte en ARCA (vacío = 1)
+  sucursalCpe Int? @map("sucursal_cpe")
 }
 
 /// FB-184: egreso de cereal de la planta (camión que sale hacia el puerto o el comprador). Sale del stock de un dueño
@@ -3288,4 +3295,33 @@ model AdelantoSueldo {
 
   @@index([empleadoId, periodo])
   @@map("adelantos_sueldo")
+}
+
+/// FB-465: carta de porte automotor emitida desde el ERP en ARCA (WSCPE). Se guarda antes de mandarla (estado ENVIANDO),
+/// así si se corta la comunicación se puede averiguar si ARCA la autorizó con ese número de orden, sin emitir otra.
+model CartaPorteEmitida {
+  id              Int      @id @default(autoincrement())
+  razonSocialId   Int      @map("razon_social_id")
+  cuitSolicitante String   @map("cuit_solicitante")
+  ambiente        String // produccion | homologacion
+  tipoCpe         Int      @default(74) @map("tipo_cpe") // 74 = automotor
+  sucursal        Int
+  nroOrden        Int      @map("nro_orden")
+  ctg             String?
+  estado          String   @default("ENVIANDO") // ENVIANDO | ERROR | los de ARCA (AC, CF, CN, AN…)
+  origen          String // PLANTA | CAMPO
+  egresoId        Int?     @map("egreso_id")
+  ingresoId       Int?     @map("ingreso_id")
+  datos           Json // lo que se mandó a ARCA
+  error           String?
+  motivoAnulacion String?  @map("motivo_anulacion")
+  usuarioId       Int?     @map("usuario_id")
+  creadoEn        DateTime @default(now()) @map("creado_en")
+  actualizadoEn   DateTime @updatedAt @map("actualizado_en")
+
+  @@unique([cuitSolicitante, ambiente, tipoCpe, sucursal, nroOrden])
+  @@index([egresoId])
+  @@index([ingresoId])
+  @@index([ctg])
+  @@map("cartas_porte")
 }

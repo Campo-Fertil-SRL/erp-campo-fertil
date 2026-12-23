@@ -5,7 +5,7 @@ import type { EstadoArca } from "./acciones";
 type Accion = (p: EstadoArca, f: FormData) => Promise<EstadoArca>;
 
 /** Botones de una razón social: generar pedido, subir certificado y probar conexión (FB-285). */
-export function FormArca({ id, accion, tienePedido, tieneCertificado }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean }) {
+export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCpe }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean; sucursalCpe?: number | null }) {
   const [estado, enviar, pend] = useActionState(accion, undefined);
   return (
     <div className="space-y-3">
@@ -25,6 +25,14 @@ export function FormArca({ id, accion, tienePedido, tieneCertificado }: { id: nu
       {tieneCertificado && (
         <form action={enviar}><input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="probar" />
           <button className="btn-primario" disabled={pend}>{pend ? "Consultando ARCA…" : "5. Probar conexión"}</button>
+        </form>
+      )}
+      {/* FB-465: sucursal con la que esta razón social emite las cartas de porte */}
+      {tieneCertificado && (
+        <form action={enviar} className="flex flex-wrap items-center gap-2 text-sm">
+          <input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="sucursal" />
+          <label>Sucursal para emitir cartas de porte: <input name="sucursalCpe" defaultValue={sucursalCpe ?? 1} inputMode="numeric" className="input ml-1 inline-block w-24" /></label>
+          <button className="btn-secundario" disabled={pend}>Guardar sucursal</button>
         </form>
       )}
       {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
