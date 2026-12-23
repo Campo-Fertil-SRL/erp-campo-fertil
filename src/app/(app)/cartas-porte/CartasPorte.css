@@ -1,0 +1,136 @@
+/* FB-467: pestaña «Cartas de porte» (emitir y emitidas, confirmar recibidas). CSS nativo, Mobile First. */
+.cartas-porte-pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.cartas-porte-pestanas__item {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-bottom: 3px solid transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cartas-porte-pestanas__item--activa {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary-dark);
+}
+
+.cartas-porte-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.cartas-porte-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  list-style: none;
+}
+
+.cartas-porte-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background-light);
+  font-size: var(--font-size-sm);
+}
+
+.cartas-porte-item--inactiva {
+  color: var(--color-text-muted);
+}
+
+.cartas-porte-item__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.cartas-porte-item__ctg {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cartas-porte-item__detalle {
+  color: var(--color-text-secondary);
+}
+
+.cartas-porte-item__marca {
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-light);
+  color: var(--color-warning);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cartas-porte-item__estado {
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.cartas-porte-item__estado--pendiente {
+  background: var(--color-info-light);
+  color: var(--color-info);
+}
+
+.cartas-porte-item__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+}
+
+.cartas-porte-item__enlace {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.cartas-porte-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.cartas-porte-filtro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+  padding: var(--spacing-md);
+}
+
+.cartas-porte-ayuda {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.cartas-porte-vacio {
+  padding: var(--spacing-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+@media (min-width: 768px) {
+  .cartas-porte-form,
+  .cartas-porte-filtro {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .cartas-porte-item__cabecera {
+    justify-content: space-between;
+  }
+}

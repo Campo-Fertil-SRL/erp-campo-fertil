@@ -58,6 +58,15 @@ export async function prefillCartaPorte(o: { egresoId?: number | null; ingresoId
   const rs = await prisma.razonSocial.findMany({ where: { activo: true } });
   const razones = conArca.map((c) => ({ id: rs.find((r) => soloDigitos(r.cuit) === c.cuit)!.id, nombre: c.nombre, cuit: c.cuit }));
   const razonDe = (cuit: string) => String(razones.find((r) => r.cuit === cuit)?.id ?? razones[0]?.id ?? "");
+  // FB-467: carta de porte suelta (desde la pestaña «Cartas de porte»), sin egreso ni ingreso
+  if (!o.egresoId && !o.ingresoId) {
+    const sol = razones[0]?.cuit ?? "";
+    return {
+      ambiente, titulo: "Carta de porte nueva", volver: "/cartas-porte", egresoId: null, ingresoId: null, razones, razonSocialId: razonDe(sol),
+      origenTipo: "PLANTA", producto: "", cosecha: cosechaDe(null, new Date(), ""), kgNetos: 0, destinoCuit: "", destinoCampo: false, destinatarioCuit: "",
+      cuitTransportista: "", dominios: [], cuitChofer: "", km: "", cuitPagadorFlete: sol, fechaPartida: ahoraAr(), intervinientes: {}, observaciones: "",
+    };
+  }
   if (o.egresoId) {
     const e = await prisma.egresoPlanta.findUnique({ where: { id: o.egresoId }, include: { producto: true, titular: true, comprador: true, campania: true } });
     if (!e) return null;

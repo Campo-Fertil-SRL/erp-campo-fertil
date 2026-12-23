@@ -59,7 +59,7 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
     if (!rep) return;
     setError("");
     arca<Item[]>("provincias").then(setProvincias).catch((e) => setError(e.message));
-    arca<Item[]>("granos").then((g) => { setGranos(g); const m = g.find((x) => norm(x.descripcion) === norm(p.producto)) ?? g.find((x) => norm(x.descripcion).includes(norm(p.producto))); if (m) setCodGrano(String(m.codigo)); }).catch((e) => { setError(e.message); setGranos([]); setSinGranos(true); });
+    arca<Item[]>("granos").then((g) => { setGranos(g); if (!p.producto) return; const m = g.find((x) => norm(x.descripcion) === norm(p.producto)) ?? g.find((x) => norm(x.descripcion).includes(norm(p.producto))); if (m) setCodGrano(String(m.codigo)); }).catch((e) => { setError(e.message); setGranos([]); setSinGranos(true); });
   }, [rep, arca, p.producto]);
 
   useEffect(() => {

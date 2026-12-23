@@ -37,6 +37,12 @@ export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCp
           <button className="btn-secundario" disabled={pend}>Guardar sucursal</button>
         </form>
       )}
+      {/* FB-468: las sucursales que ya usó en ARCA */}
+      {tieneCertificado && amb === "produccion" && (
+        <form action={enviar}><input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="sucursales" />
+          <button className="btn-secundario" disabled={pend}>{pend ? "Consultando ARCA…" : "Ver mis sucursales en ARCA"}</button>
+        </form>
+      )}
       {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
     </div>
   );

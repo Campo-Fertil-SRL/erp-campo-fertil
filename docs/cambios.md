@@ -1,6 +1,10 @@
 # Registro de cambios
 
-## v0.88.1 — Carta de porte: emitir de prueba y botón a la vista (2026-12-23)
+## v0.88.1 — Pestaña «Cartas de porte», emitir de prueba y botón a la vista (2026-12-23)
+- **Pestaña propia «Cartas de porte»** en el menú, arriba de todo (FB-467), con dos partes:
+  - **Emitir y emitidas**: **«+ Nueva carta de porte»** (en blanco, sin egreso ni ingreso) y la lista de todas las emitidas desde el sistema, con su estado, Ver PDF, Anular y el egreso o ingreso del que salieron.
+  - **Confirmar las que nos emiten**: trae de ARCA las cartas de porte que llegan a nuestras plantas (por fecha de partida, hasta 3 días por búsqueda), con quién la manda, el grano, los kilos y el ingreso que tenga ese CTG; ahí mismo **«Confirmar arribo en ARCA»** y la **confirmación definitiva**.
+- **«Ver mis sucursales en ARCA»** en Configuración → ARCA (FB-468): muestra con qué sucursales ya emitió cartas de porte cada razón social y cuál fue la última de cada una, para elegir la sucursal correcta.
 - **Carta de porte de prueba** (FB-466): en **Configuración → ARCA**, cada razón social tiene **«Certificado de pruebas»** con los pasos para sacarlo en ARCA (servicio WSASS). Con ese certificado, en la ficha del egreso o del ingreso aparece **«Emitir una de prueba»**: se emite en el ambiente de pruebas de ARCA, **sin validez**, queda marcada «DE PRUEBA» y no se carga en la ficha ni impide emitir la real.
 - **Botón «Carta de porte en ARCA»** arriba de todo en la ficha del egreso y del ingreso: lleva directo a la sección (antes estaba solo al final).
 - Si el egreso o el ingreso **ya tiene CTG** (cargado a mano o traído de ARCA), la sección explica que por eso no se ofrece emitir otra.

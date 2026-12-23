@@ -6,7 +6,7 @@ import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { ambienteArca, cuitValido, estadoCertificado, soloDigitos, type Ambiente } from "./config";
 import { consultarCtg, ErrorArca, type CartaPorteArca } from "./wscpe";
-import { anularCpe, autorizarCpeAutomotor, confirmacionDefinitiva, confirmarArribo, consultarPorOrden, INTERVINIENTES, MOTIVOS_ANULACION, ultimoNroOrden, type SolicitudCpe } from "./wscpeEmision";
+import { anularCpe, autorizarCpeAutomotor, confirmacionDefinitiva, confirmarArribo, consultarPorOrden, cpePorDestino, INTERVINIENTES, MOTIVOS_ANULACION, plantas, ultimoNroOrden, type SolicitudCpe } from "./wscpeEmision";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const ent = (t: string | undefined) => { const v = (t ?? "").trim().replace(/\./g, ""); return /^\d+$/.test(v) ? Number(v) : null; };
@@ -148,48 +148,131 @@ export async function anularCartaPorte(id: number, motivo: string, observaciones
   }
 }
 
-/** Para confirmar una carta de porte recibida: la razón social que es destinataria (con certificado) y sus números. */
-async function cartaRecibida(ingresoId: number) {
-  const i = await prisma.ingresoPlanta.findFirst({ where: { id: ingresoId, anulado: false } });
-  if (!i?.ctg) throw new Error("El ingreso no tiene CTG cargado");
+/** Las razones sociales con el certificado de ARCA cargado (CUIT, solo dígitos). */
+async function cuitsConCertificado() {
   const rs = await prisma.razonSocial.findMany({ where: { activo: true, cuit: { not: null } }, orderBy: [{ predeterminada: "desc" }, { nombre: "asc" }] });
-  const conCert: string[] = [];
-  for (const r of rs) if (cuitValido(r.cuit ?? "") && (await estadoCertificado(r.cuit!).catch(() => null))?.certificado?.coincide) conCert.push(soloDigitos(r.cuit));
+  const conCert: { cuit: string; nombre: string }[] = [];
+  for (const r of rs) if (cuitValido(r.cuit ?? "") && (await estadoCertificado(r.cuit!).catch(() => null))?.certificado?.coincide) conCert.push({ cuit: soloDigitos(r.cuit), nombre: r.nombre });
+  return conCert;
+}
+
+/** Para confirmar una carta de porte recibida: la razón social que es destinataria (con certificado) y sus números. */
+async function cartaRecibida(ctg: string) {
+  const nro = soloDigitos(ctg);
+  if (!nro) throw new Error("Falta el CTG");
+  const conCert = (await cuitsConCertificado()).map((x) => x.cuit);
   if (!conCert.length) throw new Error("Ninguna razón social está conectada con ARCA (Configuración → ARCA)");
   let c: CartaPorteArca | null = null, rep = conCert[0];
-  for (const cu of conCert) { try { c = await consultarCtg(cu, i.ctg); rep = cu; break; } catch (e) { if (!(e instanceof ErrorArca)) throw e; } }
-  if (!c || c.sucursal === null || c.nroOrden === null) throw new Error(`ARCA no encontró la carta de porte con CTG ${i.ctg}`);
+  for (const cu of conCert) { try { c = await consultarCtg(cu, nro); rep = cu; break; } catch (e) { if (!(e instanceof ErrorArca)) throw e; } }
+  if (!c || c.sucursal === null || c.nroOrden === null) throw new Error(`ARCA no encontró la carta de porte con CTG ${nro}`);
   const dest = c.cuitDestinatario ?? c.destino.cuit;
   const solicitanteCuit = conCert.find((x) => x === dest) ?? rep;
   if (dest && !conCert.includes(dest)) throw new Error(`El destinatario de esa carta de porte (CUIT ${dest}) no es una razón social conectada con ARCA: la confirma el destinatario`);
-  return { i, c, rep: solicitanteCuit };
+  return { c, rep: solicitanteCuit, nro };
 }
 
-export async function confirmarArriboIngreso(ingresoId: number, usuarioId: number): Promise<R<{ estado: string }>> {
+/** FB-467: confirma el arribo de una carta de porte recibida, por su CTG (si hay un ingreso con ese CTG, queda anotado). */
+export async function confirmarArriboCtg(ctg: string, usuarioId: number): Promise<R<{ estado: string }>> {
   try {
-    const { i, c, rep } = await cartaRecibida(ingresoId);
+    const { c, rep, nro } = await cartaRecibida(ctg);
     if (c.estado !== "AC") return { ok: false, error: `La carta de porte está «${c.estadoNombre}»: el arribo se confirma cuando está activa` };
     const estado = await confirmarArribo(rep, rep, c.sucursal!, c.nroOrden!);
-    await prisma.ingresoPlanta.update({ where: { id: i.id }, data: { cpeArriboEn: new Date() } });
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, despues: { ctg: i.ctg, arcaArribo: estado } });
+    const ings = await prisma.ingresoPlanta.findMany({ where: { ctg: nro, anulado: false }, select: { id: true } });
+    if (ings.length) await prisma.ingresoPlanta.updateMany({ where: { id: { in: ings.map((x) => x.id) } }, data: { cpeArriboEn: new Date() } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: ings[0]?.id ?? Number(nro.slice(-9)), despues: { ctg: nro, arcaArribo: estado } });
     return { ok: true, estado };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
 }
 
-export async function confirmarDefinitivaIngreso(ingresoId: number, x: { pesoBruto?: string; pesoTara?: string; cuitRecibidor?: string }, usuarioId: number): Promise<R<{ estado: string }>> {
+/** FB-467: confirmación definitiva de una carta de porte recibida, por su CTG, con el bruto y la tara de la descarga. */
+export async function confirmarDefinitivaCtg(ctg: string, x: { pesoBruto?: string; pesoTara?: string; cuitRecibidor?: string }, usuarioId: number): Promise<R<{ estado: string }>> {
   const bruto = ent(x.pesoBruto), tara = ent(x.pesoTara);
   if (!bruto || !tara || bruto <= tara) return { ok: false, error: "Revisá el peso bruto y la tara de la descarga (en kg; el bruto tiene que ser mayor que la tara)" };
   const rec = soloDigitos(x.cuitRecibidor);
   if (rec && !cuitValido(rec)) return { ok: false, error: "El CUIT del representante recibidor no es válido" };
   try {
-    const { i, c, rep } = await cartaRecibida(ingresoId);
+    const { c, rep, nro } = await cartaRecibida(ctg);
     if (c.estado !== "CF") return { ok: false, error: `La carta de porte está «${c.estadoNombre}»: primero hay que confirmar el arribo` };
     const estado = await confirmacionDefinitiva(rep, rep, c.sucursal!, c.nroOrden!, bruto, tara, rec || null);
-    await prisma.ingresoPlanta.update({ where: { id: i.id }, data: { cpeDefinitivaEn: new Date(), cpeBrutoDescarga: bruto, cpeTaraDescarga: tara } });
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: i.id, despues: { ctg: i.ctg, arcaConfirmacionDefinitiva: estado, bruto, tara } });
+    const ings = await prisma.ingresoPlanta.findMany({ where: { ctg: nro, anulado: false }, select: { id: true } });
+    if (ings.length) await prisma.ingresoPlanta.updateMany({ where: { id: { in: ings.map((x) => x.id) } }, data: { cpeDefinitivaEn: new Date(), cpeBrutoDescarga: bruto, cpeTaraDescarga: tara } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: ings[0]?.id ?? Number(nro.slice(-9)), despues: { ctg: nro, arcaConfirmacionDefinitiva: estado, bruto, tara } });
     return { ok: true, estado };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+async function ctgDelIngreso(ingresoId: number) {
+  const i = await prisma.ingresoPlanta.findFirst({ where: { id: ingresoId, anulado: false } });
+  return i?.ctg ?? null;
+}
+
+export async function confirmarArriboIngreso(ingresoId: number, usuarioId: number): Promise<R<{ estado: string }>> {
+  const ctg = await ctgDelIngreso(ingresoId);
+  return ctg ? confirmarArriboCtg(ctg, usuarioId) : { ok: false, error: "El ingreso no tiene CTG cargado" };
+}
+
+export async function confirmarDefinitivaIngreso(ingresoId: number, x: { pesoBruto?: string; pesoTara?: string; cuitRecibidor?: string }, usuarioId: number): Promise<R<{ estado: string }>> {
+  const ctg = await ctgDelIngreso(ingresoId);
+  return ctg ? confirmarDefinitivaCtg(ctg, x, usuarioId) : { ok: false, error: "El ingreso no tiene CTG cargado" };
+}
+
+export interface Recibida { ctg: string; fechaPartida: string | null; estado: string; planta: number; razonSocial: string; cuitRep: string; ingreso: { id: number; numero: number; productor: string; kg: number } | null }
+
+/**
+ * FB-467: las cartas de porte que llegan a las plantas de las razones sociales conectadas con ARCA, por fecha de
+ * partida (ARCA acepta hasta 3 días por consulta), con el ingreso del ERP que tenga ese CTG.
+ */
+export async function cartasRecibidas(desde: string, hasta: string): Promise<{ lista: Recibida[]; avisos: string[] }> {
+  const avisos: string[] = [];
+  const porCtg = new Map<string, Recibida>();
+  const razones = await cuitsConCertificado();
+  if (!razones.length) avisos.push("Ninguna razón social está conectada con ARCA: cargá el certificado en Configuración → ARCA.");
+  for (const r of razones) {
+    let pls: { nroPlanta: number }[] = [];
+    try { pls = await plantas(r.cuit, r.cuit); } catch (e) { avisos.push(`${r.nombre}: no se pudieron traer sus plantas (${(e as Error).message})`); continue; }
+    if (!pls.length) avisos.push(`${r.nombre}: ARCA no tiene plantas a su nombre`);
+    for (const pl of pls) {
+      try {
+        for (const c of await cpePorDestino(r.cuit, pl.nroPlanta, desde, hasta)) porCtg.set(c.ctg, { ...c, planta: pl.nroPlanta, razonSocial: r.nombre, cuitRep: r.cuit, ingreso: null });
+      } catch (e) {
+        // sin cartas de porte en esas fechas ARCA contesta con un error: no es un problema
+        if (!(e instanceof ErrorArca) || !/no (se )?(encontr|exist)|sin (resultados|datos)/i.test(e.message)) avisos.push(`${r.nombre}, planta ${pl.nroPlanta}: ${(e as Error).message}`);
+      }
+    }
+  }
+  const ings = porCtg.size ? await prisma.ingresoPlanta.findMany({ where: { ctg: { in: [...porCtg.keys()] }, anulado: false }, include: { productor: { select: { razonSocial: true } } } }) : [];
+  for (const i of ings) { const x = porCtg.get(i.ctg!); if (x) x.ingreso = { id: i.id, numero: i.numero, productor: i.productor.razonSocial, kg: i.kgSinMerma }; }
+  return { lista: [...porCtg.values()].sort((a, b) => (b.fechaPartida ?? "").localeCompare(a.fechaPartida ?? "")), avisos };
+}
+
+/**
+ * FB-468: las sucursales con las que esta razón social ya emitió cartas de porte automotor en ARCA. ARCA no da la
+ * lista: se pregunta el último número de orden de las sucursales que aparecen en sus cartas de porte cargadas en el
+ * sistema (egresos e ingresos donde es titular o productor, y las emitidas desde acá), además de la configurada y la 1.
+ */
+export async function sucursalesUsadas(razonSocialId: number): Promise<R<{ cuit: string; usadas: { sucursal: number; ultimo: number }[]; revisadas: number[] }>> {
+  const rs = await prisma.razonSocial.findUnique({ where: { id: razonSocialId } });
+  if (!rs || !cuitValido(rs.cuit ?? "")) return { ok: false, error: "La razón social no tiene un CUIT válido" };
+  const cuit = soloDigitos(rs.cuit);
+  const clientes = (await prisma.cliente.findMany({ where: { cuit: { not: null } }, select: { id: true, cuit: true } })).filter((c) => soloDigitos(c.cuit) === cuit).map((c) => c.id);
+  const [egr, ing, emi] = await Promise.all([
+    prisma.egresoPlanta.findMany({ where: { titularId: { in: clientes }, cartaPorte: { not: null } }, select: { cartaPorte: true } }),
+    prisma.ingresoPlanta.findMany({ where: { productorId: { in: clientes }, cartaPorte: { not: null } }, select: { cartaPorte: true } }),
+    prisma.cartaPorteEmitida.findMany({ where: { cuitSolicitante: cuit, ambiente: ambienteArca() }, select: { sucursal: true } }),
+  ]);
+  const cuenta = new Map<number, number>();
+  const sumar = (n: number) => { if (Number.isInteger(n) && n >= 1 && n <= 99999) cuenta.set(n, (cuenta.get(n) ?? 0) + 1); };
+  for (const x of [...egr, ...ing]) { const m = /^\s*0*(\d{1,5})\s*-\s*\d+/.exec(x.cartaPorte ?? ""); if (m) sumar(Number(m[1])); }
+  for (const x of emi) sumar(x.sucursal);
+  const revisadas = [...new Set([1, rs.sucursalCpe ?? 1, ...[...cuenta.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s)])].slice(0, 15).sort((a, b) => a - b);
+  try {
+    const usadas: { sucursal: number; ultimo: number }[] = [];
+    for (const s of revisadas) { const u = await ultimoNroOrden(cuit, s); if (u > 0) usadas.push({ sucursal: s, ultimo: u }); }
+    return { ok: true, cuit, usadas, revisadas };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
