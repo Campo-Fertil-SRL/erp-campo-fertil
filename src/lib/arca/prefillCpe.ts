@@ -1,6 +1,6 @@
 // FB-465: lo que ya se sabe del egreso o del ingreso para proponer la carta de porte (todo se puede cambiar).
 import { prisma } from "../db";
-import { soloDigitos } from "./config";
+import { ambienteArca, soloDigitos, type Ambiente } from "./config";
 import { cuitsConArca } from "./cartaPorte";
 
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -25,6 +25,7 @@ export function cosechaDe(campania: string | null | undefined, fecha: Date, prod
 export const patentes = (t: string | null | undefined) => (t ?? "").toUpperCase().split(/[\/,;\-]|\s{2,}|\s+y\s+/).map((x) => x.replace(/[^A-Z0-9]/g, "")).filter((x) => x.length >= 6 && x.length <= 7).slice(0, 3);
 
 export interface PrefillCpe {
+  /** FB-466: «homologacion» = de prueba, sin validez */ ambiente: Ambiente;
   titulo: string; volver: string; egresoId: number | null; ingresoId: number | null;
   razones: { id: number; nombre: string; cuit: string }[]; razonSocialId: string;
   origenTipo: "PLANTA" | "CAMPO"; producto: string; cosecha: string; kgNetos: number;
@@ -51,8 +52,9 @@ async function cuitDeRazon(nombre: string | null | undefined) {
 /** Fecha y hora de ahora en Argentina, para el campo «partida» (aaaa-mm-ddThh:mm). */
 const ahoraAr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 16);
 
-export async function prefillCartaPorte(o: { egresoId?: number | null; ingresoId?: number | null }): Promise<PrefillCpe | null> {
-  const conArca = await cuitsConArca();
+export async function prefillCartaPorte(o: { egresoId?: number | null; ingresoId?: number | null; ambiente?: Ambiente }): Promise<PrefillCpe | null> {
+  const ambiente = o.ambiente ?? ambienteArca();
+  const conArca = await cuitsConArca(ambiente);
   const rs = await prisma.razonSocial.findMany({ where: { activo: true } });
   const razones = conArca.map((c) => ({ id: rs.find((r) => soloDigitos(r.cuit) === c.cuit)!.id, nombre: c.nombre, cuit: c.cuit }));
   const razonDe = (cuit: string) => String(razones.find((r) => r.cuit === cuit)?.id ?? razones[0]?.id ?? "");
@@ -62,7 +64,7 @@ export async function prefillCartaPorte(o: { egresoId?: number | null; ingresoId
     const titular = soloDigitos(e.titular.cuit), comprador = soloDigitos(e.comprador?.cuit);
     const solicitante = razones.find((r) => r.cuit === titular)?.cuit ?? razones[0]?.cuit ?? "";
     return {
-      titulo: `Egreso ${e.numero}`, volver: `/planta/egresos/${e.id}`, egresoId: e.id, ingresoId: null, razones, razonSocialId: razonDe(solicitante),
+      ambiente, titulo: `Egreso ${e.numero}`, volver: `/planta/egresos/${e.id}`, egresoId: e.id, ingresoId: null, razones, razonSocialId: razonDe(solicitante),
       // el egreso directo sale del campo; los demás, de la planta
       origenTipo: e.directo && e.campoId ? "CAMPO" : "PLANTA", producto: e.producto.nombre, cosecha: cosechaDe(e.campania?.ciclo ?? e.campania?.nombre, e.fecha, e.producto.nombre), kgNetos: e.kgNetos,
       destinoCuit: comprador, destinoCampo: false, destinatarioCuit: comprador,
@@ -78,7 +80,7 @@ export async function prefillCartaPorte(o: { egresoId?: number | null; ingresoId
     const solicitante = razones.find((r) => r.cuit === productor)?.cuit ?? razones[0]?.cuit ?? "";
     const planta = razones[0]?.cuit ?? "";
     return {
-      titulo: `Ingreso ${i.numero}`, volver: `/planta/${i.id}`, egresoId: null, ingresoId: i.id, razones, razonSocialId: razonDe(solicitante),
+      ambiente, titulo: `Ingreso ${i.numero}`, volver: `/planta/${i.id}`, egresoId: null, ingresoId: i.id, razones, razonSocialId: razonDe(solicitante),
       origenTipo: "CAMPO", producto: i.producto.nombre, cosecha: cosechaDe(i.campania?.ciclo ?? i.campania?.nombre, i.fecha, i.producto.nombre), kgNetos: i.kgDeclarado ?? i.kgSinMerma,
       destinoCuit: planta, destinoCampo: false, destinatarioCuit: planta,
       cuitTransportista: (i.viaje?.camion ? solicitante : await cuitDeRazon(i.transporte)) || solicitante,

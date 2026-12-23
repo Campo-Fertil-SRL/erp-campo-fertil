@@ -4,7 +4,7 @@
 // nunca se emite otra carta de porte por la misma carga sin saberlo.
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
-import { ambienteArca, cuitValido, estadoCertificado, soloDigitos } from "./config";
+import { ambienteArca, cuitValido, estadoCertificado, soloDigitos, type Ambiente } from "./config";
 import { consultarCtg, ErrorArca, type CartaPorteArca } from "./wscpe";
 import { anularCpe, autorizarCpeAutomotor, confirmacionDefinitiva, confirmarArribo, consultarPorOrden, INTERVINIENTES, MOTIVOS_ANULACION, ultimoNroOrden, type SolicitudCpe } from "./wscpeEmision";
 
@@ -14,10 +14,10 @@ const dec = (t: string | undefined) => { const v = (t ?? "").trim().replace(/\./
 const DOMINIO = /^([A-Z]{3}\d{3}|[A-Z]{2}\d{3}[A-Z]{2})$/;
 
 /** La razón social que emite, con el certificado de ARCA cargado y su sucursal (vacía = 1). */
-async function solicitante(razonSocialId: number) {
+async function solicitante(razonSocialId: number, amb: Ambiente) {
   const rs = await prisma.razonSocial.findFirst({ where: { id: razonSocialId, activo: true } });
   if (!rs || !cuitValido(rs.cuit ?? "")) return null;
-  const e = await estadoCertificado(rs.cuit!).catch(() => null);
+  const e = await estadoCertificado(rs.cuit!, amb).catch(() => null);
   return e?.certificado?.coincide ? { rs, cuit: soloDigitos(rs.cuit), sucursal: rs.sucursalCpe ?? 1 } : null;
 }
 
@@ -74,8 +74,7 @@ export function leerSolicitud(x: Record<string, string | undefined>, cuitSolicit
 }
 
 /** Si quedó alguna emisión a medias (se cortó la comunicación), se averigua en ARCA si salió. */
-async function resolverPendientes(cuitRep: string, sucursal: number) {
-  const amb = ambienteArca();
+async function resolverPendientes(cuitRep: string, sucursal: number, amb: Ambiente) {
   for (const p of await prisma.cartaPorteEmitida.findMany({ where: { cuitSolicitante: cuitRep, ambiente: amb, sucursal, estado: "ENVIANDO" } })) {
     const c = await consultarPorOrden(cuitRep, cuitRep, p.sucursal, p.nroOrden, amb);
     if (c) await registrarEmitida(p.id, c);
@@ -85,6 +84,8 @@ async function resolverPendientes(cuitRep: string, sucursal: number) {
 
 async function registrarEmitida(id: number, c: CartaPorteArca) {
   const p = await prisma.cartaPorteEmitida.update({ where: { id }, data: { ctg: c.ctg || null, estado: c.estado ?? "AC", error: null } });
+  // FB-466: la de prueba (homologación) no tiene validez: no se carga como CTG del egreso o del ingreso
+  if (p.ambiente !== ambienteArca()) return p;
   const cp = `${p.sucursal}-${p.nroOrden}`;
   if (p.egresoId) await prisma.egresoPlanta.update({ where: { id: p.egresoId }, data: { ctg: c.ctg || undefined, cartaPorte: cp } });
   if (p.ingresoId) await prisma.ingresoPlanta.update({ where: { id: p.ingresoId }, data: { ctg: c.ctg || undefined, cartaPorte: cp } });
@@ -92,27 +93,29 @@ async function registrarEmitida(id: number, c: CartaPorteArca) {
 }
 
 /** Emite la carta de porte en ARCA y la deja en el egreso o el ingreso del que sale. */
-export async function emitirCartaPorte(x: Record<string, string | undefined>, usuarioId: number): Promise<R<{ id: number; ctg: string }>> {
-  const sol = await solicitante(Number(x.razonSocialId));
-  if (!sol) return { ok: false, error: "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
+export async function emitirCartaPorte(x: Record<string, string | undefined>, usuarioId: number): Promise<R<{ id: number; ctg: string; prueba: boolean }>> {
+  // FB-466: «homologacion» = de prueba, en el ambiente de pruebas de ARCA (sin validez), con su propio certificado
+  const amb: Ambiente = x.ambiente === "homologacion" ? "homologacion" : ambienteArca();
+  const prueba = amb !== ambienteArca();
+  const sol = await solicitante(Number(x.razonSocialId), amb);
+  if (!sol) return { ok: false, error: prueba ? "Elegí una razón social con el certificado de pruebas cargado (Configuración → ARCA)" : "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
   const egresoId = Number(x.egresoId) || null, ingresoId = Number(x.ingresoId) || null;
   if (egresoId && !(await prisma.egresoPlanta.findFirst({ where: { id: egresoId, anulado: false } }))) return { ok: false, error: "El egreso no existe o está anulado" };
   if (ingresoId && !(await prisma.ingresoPlanta.findFirst({ where: { id: ingresoId, anulado: false } }))) return { ok: false, error: "El ingreso no existe o está anulado" };
   const leido = leerSolicitud(x, sol.cuit);
   if (!leido.ok) return leido;
-  const amb = ambienteArca();
   try {
-    await resolverPendientes(sol.cuit, sol.sucursal);
+    await resolverPendientes(sol.cuit, sol.sucursal, amb);
     // Ya tiene una carta de porte vigente emitida desde el ERP: no se emite otra
-    const ya = await prisma.cartaPorteEmitida.findFirst({ where: { OR: [egresoId ? { egresoId } : { id: -1 }, ingresoId ? { ingresoId } : { id: -1 }], estado: { notIn: ["ERROR", "AN", "ENVIANDO"] } } });
-    if (ya) return { ok: false, error: `Ya tiene la carta de porte ${ya.sucursal}-${ya.nroOrden} (CTG ${ya.ctg ?? "—"}): anulala primero si hay que hacer otra` };
+    const ya = await prisma.cartaPorteEmitida.findFirst({ where: { OR: [egresoId ? { egresoId } : { id: -1 }, ingresoId ? { ingresoId } : { id: -1 }], ambiente: amb, estado: { notIn: ["ERROR", "AN", "ENVIANDO"] } } });
+    if (ya && !prueba) return { ok: false, error: `Ya tiene la carta de porte ${ya.sucursal}-${ya.nroOrden} (CTG ${ya.ctg ?? "—"}): anulala primero si hay que hacer otra` };
     const nro = (await ultimoNroOrden(sol.cuit, sol.sucursal, amb)) + 1;
     const p = await prisma.cartaPorteEmitida.create({ data: { razonSocialId: sol.rs.id, cuitSolicitante: sol.cuit, ambiente: amb, sucursal: sol.sucursal, nroOrden: nro, origen: leido.s.origen.tipo, egresoId, ingresoId, datos: JSON.parse(JSON.stringify(leido.s)), usuarioId } });
     try {
       const c = await autorizarCpeAutomotor(sol.cuit, leido.s, sol.sucursal, nro, amb);
       const g = await registrarEmitida(p.id, c);
-      await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: egresoId ?? ingresoId ?? p.id, despues: { cartaPorte: `${g.sucursal}-${g.nroOrden}`, ctg: g.ctg, estado: g.estado, egresoId, ingresoId } });
-      return { ok: true, id: p.id, ctg: g.ctg ?? "" };
+      await auditar({ usuarioId, operacion: "CREAR", modulo: "planta", registroId: egresoId ?? ingresoId ?? p.id, despues: { cartaPorte: `${g.sucursal}-${g.nroOrden}`, ctg: g.ctg, estado: g.estado, egresoId, ingresoId, prueba } });
+      return { ok: true, id: p.id, ctg: g.ctg ?? "", prueba };
     } catch (e) {
       if (e instanceof ErrorArca) {
         // ARCA la rechazó: ese número de orden no se usó
@@ -121,7 +124,7 @@ export async function emitirCartaPorte(x: Record<string, string | undefined>, us
       }
       // Se cortó: puede que ARCA la haya emitido igual
       const c = await consultarPorOrden(sol.cuit, sol.cuit, sol.sucursal, nro, amb).catch(() => null);
-      if (c) { const g = await registrarEmitida(p.id, c); return { ok: true, id: p.id, ctg: g.ctg ?? "" }; }
+      if (c) { const g = await registrarEmitida(p.id, c); return { ok: true, id: p.id, ctg: g.ctg ?? "", prueba }; }
       await prisma.cartaPorteEmitida.update({ where: { id: p.id }, data: { error: (e as Error).message.slice(0, 1000) } });
       return { ok: false, error: `No hubo respuesta de ARCA (${(e as Error).message}). No se sabe si se emitió: la próxima vez que emitas se revisa sola, o volvé a abrir esta pantalla en unos minutos.` };
     }

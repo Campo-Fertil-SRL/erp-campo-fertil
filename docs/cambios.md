@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v0.88.1 — Carta de porte: emitir de prueba y botón a la vista (2026-12-23)
+- **Carta de porte de prueba** (FB-466): en **Configuración → ARCA**, cada razón social tiene **«Certificado de pruebas»** con los pasos para sacarlo en ARCA (servicio WSASS). Con ese certificado, en la ficha del egreso o del ingreso aparece **«Emitir una de prueba»**: se emite en el ambiente de pruebas de ARCA, **sin validez**, queda marcada «DE PRUEBA» y no se carga en la ficha ni impide emitir la real.
+- **Botón «Carta de porte en ARCA»** arriba de todo en la ficha del egreso y del ingreso: lleva directo a la sección (antes estaba solo al final).
+- Si el egreso o el ingreso **ya tiene CTG** (cargado a mano o traído de ARCA), la sección explica que por eso no se ofrece emitir otra.
+- Si ARCA no trae la lista de plantas, se cargan a mano el **N° de planta**, la provincia y la localidad.
+
 ## v0.88.0 — Carta de porte electrónica: emitir y confirmar desde el ERP (2026-12-23)
 - **Emitir la carta de porte automotor en ARCA** (FB-465): en la ficha de cada **egreso** (sale de la planta, o del campo si es un egreso directo) y de cada **ingreso** (sale del campo hacia la planta), la sección **«Carta de porte en ARCA» → «Emitir carta de porte en ARCA»**. El formulario sigue los pasos de la página de ARCA (origen e intervinientes, carga, destino y transporte) y viene completo con lo cargado: grano, cosecha, CUIT del comprador, patentes, chofer, transportista y km. Las plantas (propias y del comprador), las localidades del campo (SISA) y los granos se traen de ARCA en el momento.
 - Al emitir, ARCA devuelve el **CTG**: queda cargado en el egreso o el ingreso, con el N° de carta de porte (sucursal-orden). **«Ver PDF»** la muestra para imprimir. Si hace falta, **«Anular en ARCA»** (siniestro, pérdida de la carga u otro).

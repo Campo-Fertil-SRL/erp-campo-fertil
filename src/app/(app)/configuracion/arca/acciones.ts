@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { auditar } from "@/lib/auditoria";
-import { cuitValido, generarPedido, guardarCertificado, soloDigitos } from "@/lib/arca/config";
+import { ambienteArca, cuitValido, generarPedido, guardarCertificado, soloDigitos, type Ambiente } from "@/lib/arca/config";
 import { probarConexion } from "@/lib/arca/wscpe";
 
 export type EstadoArca = { ok?: boolean; mensaje?: string } | undefined;
@@ -21,15 +21,18 @@ export async function accionArca(_p: EstadoArca, f: FormData): Promise<EstadoArc
     const u = await requerirPermiso("configuracion.configurar");
     const r = await razon(Number(f.get("razonSocialId")));
     const op = String(f.get("op"));
+    // FB-466: certificado del ambiente de pruebas (homologación), para practicar la emisión sin validez
+    const amb: Ambiente = f.get("amb") === "homologacion" ? "homologacion" : ambienteArca();
+    const prueba = amb !== ambienteArca();
     let mensaje = "";
     if (op === "pedido") {
-      await generarPedido(r.cuit, r.nombre);
-      mensaje = "Pedido de certificado generado. Descargalo y subilo en ARCA (paso 2).";
+      await generarPedido(r.cuit, r.nombre, amb);
+      mensaje = prueba ? "Pedido de pruebas generado. Descargalo y pegalo en WSASS (paso 2)." : "Pedido de certificado generado. Descargalo y subilo en ARCA (paso 2).";
     } else if (op === "certificado") {
       const a = f.get("archivo");
       if (!(a instanceof File) || !a.size) throw new Error("Elegí el archivo .crt que te dio ARCA");
       if (a.size > 20000) throw new Error("El archivo es demasiado grande para ser un certificado");
-      await guardarCertificado(r.cuit, await a.text());
+      await guardarCertificado(r.cuit, await a.text(), amb);
       mensaje = "Certificado cargado. Ahora tocá «Probar conexión».";
     } else if (op === "sucursal") {
       // FB-465: el número de sucursal con el que emite las cartas de porte (1 a 99999)
@@ -38,10 +41,10 @@ export async function accionArca(_p: EstadoArca, f: FormData): Promise<EstadoArc
       await prisma.razonSocial.update({ where: { id: r.id }, data: { sucursalCpe: n } });
       mensaje = `Las cartas de porte de ${r.nombre} se emiten con la sucursal ${n}.`;
     } else if (op === "probar") {
-      const x = await probarConexion(r.cuit);
-      mensaje = `Conexión con ARCA correcta (${x.granos} tipos de grano recibidos). Ya podés traer, emitir y confirmar cartas de porte.`;
+      const x = await probarConexion(r.cuit, amb);
+      mensaje = prueba ? `Conexión con el ambiente de pruebas correcta (${x.granos} tipos de grano). Ya podés emitir cartas de porte de prueba desde la ficha del egreso o del ingreso.` : `Conexión con ARCA correcta (${x.granos} tipos de grano recibidos). Ya podés traer, emitir y confirmar cartas de porte.`;
     } else throw new Error("Operación desconocida");
-    await auditar({ usuarioId: u.id, operacion: `ARCA_${op.toUpperCase()}`, modulo: "configuracion", despues: { razonSocial: r.nombre, cuit: r.cuit } });
+    await auditar({ usuarioId: u.id, operacion: `ARCA_${op.toUpperCase()}`, modulo: "configuracion", despues: { razonSocial: r.nombre, cuit: r.cuit, ambiente: amb } });
     revalidatePath("/configuracion/arca");
     return { ok: true, mensaje };
   } catch (e) {

@@ -130,6 +130,32 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     expect(pedidos.at(-1)!.cuerpo).toContain("<pesoBrutoDescarga>44800</pesoBrutoDescarga><pesoTaraDescarga>15020</pesoTaraDescarga>");
     expect(await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).toMatchObject({ cpeBrutoDescarga: 44800, cpeTaraDescarga: 15020 });
   });
+
+  it("FB-466: la de prueba va al ambiente de pruebas con su certificado, no se carga en el egreso ni impide la real", async () => {
+    delete process.env.ARCA_AMBIENTE; // el sistema en producción
+    try {
+      // (el certificado de antes quedó en la carpeta de pruebas; el de producción todavía no está)
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /conectada con ARCA/ });
+      let ult = 41; // ARCA cuenta los números de orden de cada ambiente por separado
+      respuestas.consultarUltNroOrden = () => `<respuesta><nroOrden>${ult++}</nroOrden></respuesta>`;
+      const urls: string[] = [];
+      const enviar = transporte.enviar;
+      transporte.enviar = async (url, accion, cuerpo) => { urls.push(url); return enviar(url, accion, cuerpo); };
+      const r = await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso), ambiente: "homologacion" }, u);
+      expect(r).toMatchObject({ ok: true, ctg: "10200000042", prueba: true });
+      expect(urls.every((x) => /homo|qaext/.test(x))).toBe(true);
+      expect(await prisma.cartaPorteEmitida.findFirstOrThrow({ where: { egresoId: egreso } })).toMatchObject({ ambiente: "homologacion", estado: "AC" });
+      expect(await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).toMatchObject({ ctg: null, cartaPorte: null });
+      // otra de prueba se puede; y la real también (con el certificado de producción)
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso), ambiente: "homologacion" }, u)).toMatchObject({ ok: true });
+      await generarPedido(CF, "Campo Fértil SRL", "produccion");
+      await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", archivos(CF, "produccion").clave, "-subj", `/CN=erp${CF}`, "-days", "30"])).toString(), "produccion");
+      urls.length = 0;
+      expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: true, prueba: false });
+      expect(urls.some((x) => /homo|qaext/.test(x))).toBe(false);
+      expect(await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).toMatchObject({ ctg: "10200000042" });
+    } finally { process.env.ARCA_AMBIENTE = "homologacion"; }
+  });
 });
 
 describe("FB-465: datos propuestos para la carta de porte", () => {

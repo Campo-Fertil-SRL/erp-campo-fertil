@@ -17,7 +17,7 @@ export async function emitirCartaPorteAccion(_p: EstadoEmision, f: FormData): Pr
   const r = await emitirCartaPorte(x, u.id);
   if (!r.ok) return { error: r.error };
   revalidatePath("/planta");
-  redirect(`${volverSeguro(g(f, "volver"))}?aviso=${encodeURIComponent(`Carta de porte emitida en ARCA: CTG ${r.ctg}`)}`);
+  redirect(`${volverSeguro(g(f, "volver"))}?aviso=${encodeURIComponent(r.prueba ? `Carta de porte DE PRUEBA emitida en ARCA (sin validez): CTG ${r.ctg}` : `Carta de porte emitida en ARCA: CTG ${r.ctg}`)}`);
 }
 
 export async function anularCartaPorteAccion(id: number, volver: string, f: FormData) {

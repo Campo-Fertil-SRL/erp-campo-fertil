@@ -4,6 +4,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { fecha } from "@/lib/formato";
 import { ESTADOS_CPE } from "@/lib/arca/wscpe";
+import { ambienteArca } from "@/lib/arca/config";
+import { cuitsConArca } from "@/lib/arca/cartaPorte";
 import { MOTIVOS_ANULACION } from "@/lib/arca/wscpeEmision";
 import { anularCartaPorteAccion, confirmarArriboAccion, confirmarDefinitivaAccion } from "./acciones";
 import "./SeccionCartaPorte.css";
@@ -15,16 +17,20 @@ export async function SeccionCartaPorte({ egresoId, ctgEgreso, ingreso, puedeEdi
   puedeEditar: boolean; puedeAnular: boolean;
 }) {
   const lista = await prisma.cartaPorteEmitida.findMany({ where: egresoId ? { egresoId } : { ingresoId: ingreso?.id ?? -1 }, orderBy: { id: "desc" } });
-  const vigente = lista.find((p) => !["ERROR", "AN"].includes(p.estado));
+  // FB-466: las de prueba (ambiente de pruebas de ARCA) no cuentan como la carta de porte de la carga
+  const amb = ambienteArca();
+  const vigente = lista.find((p) => p.ambiente === amb && !["ERROR", "AN"].includes(p.estado));
+  const hayPrueba = puedeEditar && amb === "produccion" && (await cuitsConArca("homologacion")).length > 0;
   const volver = egresoId ? `/planta/egresos/${egresoId}` : `/planta/${ingreso!.id}`;
   return (
-    <section className="seccion-cpe tarjeta">
+    <section id="carta-porte" className="seccion-cpe tarjeta">
       <h2 className="seccion-cpe__titulo">Carta de porte en ARCA</h2>
       {lista.length > 0 && (
         <ul className="seccion-cpe__lista">
           {lista.map((p) => (
             <li key={p.id} className={`seccion-cpe__item${["ERROR", "AN"].includes(p.estado) ? " seccion-cpe__item--inactiva" : ""}`}>
-              <span><b>{p.sucursal}-{p.nroOrden}</b>{p.ctg && <> · CTG <b>{p.ctg}</b></>} · {ESTADO_PROPIO[p.estado] ?? ESTADOS_CPE[p.estado] ?? p.estado} · {fecha(p.creadoEn)}{p.ambiente === "homologacion" ? " · pruebas" : ""}</span>
+              <span><b>{p.sucursal}-{p.nroOrden}</b>{p.ctg && <> · CTG <b>{p.ctg}</b></>} · {ESTADO_PROPIO[p.estado] ?? ESTADOS_CPE[p.estado] ?? p.estado} · {fecha(p.creadoEn)}</span>
+              {p.ambiente !== amb && <span className="seccion-cpe__prueba">DE PRUEBA · sin validez</span>}
               {p.error && p.estado !== "AC" && <span className="seccion-cpe__detalle">{p.error}</span>}
               {p.motivoAnulacion && <span className="seccion-cpe__detalle">Anulada: {p.motivoAnulacion}</span>}
               {p.ctg && <a className="seccion-cpe__enlace" href={`/api/arca/cpe-pdf/${p.id}`} target="_blank" rel="noreferrer">Ver PDF</a>}
@@ -46,6 +52,16 @@ export async function SeccionCartaPorte({ egresoId, ctgEgreso, ingreso, puedeEdi
         <p className="seccion-cpe__accion">
           <Link className="btn-primario" href={`/planta/carta-porte/nueva?${egresoId ? `egreso=${egresoId}` : `ingreso=${ingreso!.id}`}`}>Emitir carta de porte en ARCA</Link>
           <span className="seccion-cpe__ayuda">{egresoId ? "Sale de la planta (o del campo, si es un egreso directo) hacia el comprador." : "Sale del campo hacia la planta."} Se completa con lo cargado acá; se puede cambiar antes de emitir.</span>
+        </p>
+      )}
+      {/* FB-466: por qué no aparece «Emitir» cuando ya tiene CTG */}
+      {!vigente && (egresoId ? ctgEgreso : ingreso?.ctg) && (
+        <p className="seccion-cpe__ayuda">Ya tiene el CTG {egresoId ? ctgEgreso : ingreso?.ctg} (cargado a mano o traído de ARCA), por eso no se ofrece emitir otra. Si hay que hacerla de nuevo, borrá el CTG de la ficha y guardá.</p>
+      )}
+      {hayPrueba && (
+        <p className="seccion-cpe__accion">
+          <Link className="btn-secundario" href={`/planta/carta-porte/nueva?prueba=1&${egresoId ? `egreso=${egresoId}` : `ingreso=${ingreso!.id}`}`}>Emitir una de prueba</Link>
+          <span className="seccion-cpe__ayuda">En el ambiente de pruebas de ARCA: sirve para practicar, no tiene validez y no se carga en esta ficha.</span>
         </p>
       )}
       {ingreso?.ctg && (
