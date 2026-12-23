@@ -38,6 +38,8 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
         {i.anulado && <Insignia color="red">Anulado</Insignia>}
         {/* FB-230: cerrar / reabrir */}
         {i.cerrado && <Insignia color="gray">🔒 Cerrado</Insignia>}
+        {/* FB-466: a la vista, para no tener que bajar hasta el final */}
+        {!i.anulado && <a href="#carta-porte" className="btn-secundario">Carta de porte en ARCA</a>}
         {!i.anulado && tienePermiso(u, "planta.editar") && (
           <form action={cerrarIngresoAccion.bind(null, i.id, !i.cerrado)}><button className={i.cerrado ? "btn-secundario" : "btn-primario"}>{i.cerrado ? "Reabrir ingreso" : "🔒 Cerrar ingreso"}</button></form>
         )}

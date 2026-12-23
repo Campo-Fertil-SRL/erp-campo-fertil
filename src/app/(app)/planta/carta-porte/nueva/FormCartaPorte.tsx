@@ -12,20 +12,21 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCa
 const kg = (n: number) => `${n.toLocaleString("es-AR")} kg`;
 const ent = (t: string) => Number(t.replace(/\./g, "")) || 0;
 
-function useArca(rep: string) {
+function useArca(rep: string, amb: string) {
   return useCallback(async <T,>(consulta: string, params: Record<string, string> = {}): Promise<T> => {
-    const r = await fetch(`/api/arca/cpe/${consulta}?${new URLSearchParams({ rep, ...params })}`);
+    const r = await fetch(`/api/arca/cpe/${consulta}?${new URLSearchParams({ rep, amb, ...params })}`);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error ?? "ARCA no respondió");
     return j as T;
-  }, [rep]);
+  }, [rep, amb]);
 }
 
 export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervinientes: { clave: string; nombre: string }[] }) {
   const [estado, emitir, emitiendo] = useActionState<EstadoEmision, FormData>(emitirCartaPorteAccion, undefined);
   const [razon, setRazon] = useState(p.razonSocialId);
   const rep = p.razones.find((r) => String(r.id) === razon)?.cuit ?? "";
-  const arca = useArca(rep);
+  const prueba = p.ambiente === "homologacion";
+  const arca = useArca(rep, p.ambiente);
   const [error, setError] = useState("");
   const [provincias, setProvincias] = useState<Item[]>([]);
   const [granos, setGranos] = useState<Item[]>([]), [sinGranos, setSinGranos] = useState(false);
@@ -58,7 +59,7 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
     if (!rep) return;
     setError("");
     arca<Item[]>("provincias").then(setProvincias).catch((e) => setError(e.message));
-    arca<Item[]>("granos").then((g) => { setGranos(g); const m = g.find((x) => norm(x.descripcion) === norm(p.producto)) ?? g.find((x) => norm(x.descripcion).includes(norm(p.producto))); if (m) setCodGrano(String(m.codigo)); }).catch((e) => { setError(e.message); setGranos([]); setSinGranos(true); });
+    arca<Item[]>("granos").then((g) => { setGranos(g); if (!p.producto) return; const m = g.find((x) => norm(x.descripcion) === norm(p.producto)) ?? g.find((x) => norm(x.descripcion).includes(norm(p.producto))); if (m) setCodGrano(String(m.codigo)); }).catch((e) => { setError(e.message); setGranos([]); setSinGranos(true); });
   }, [rep, arca, p.producto]);
 
   useEffect(() => {
@@ -87,11 +88,21 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
   useEffect(() => { if (rep && destinoCuit.replace(/\D/g, "").length === 11) buscarDestino(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [rep, destinoCampo]);
 
   const neto = ent(bruto) - ent(tara);
+  // FB-466: si ARCA no trae plantas (o no responde) se carga a mano el número, la provincia y la localidad
+  const elegirProv = (set: (v: string) => void, setLoc: (v: string) => void) => (v: string) => { set(v); setLoc(""); cargarLocs(Number(v)); };
+  const plantaManual = (nro: string, setNro: (v: string) => void, prov: string, setProv: (v: string) => void, loc: string, setLoc: (v: string) => void) => (<>
+    <label className="carta-porte__campo"><span className="etiqueta">N° de planta (ARCA no trajo la lista: cargala a mano)</span><input value={nro} onChange={(e) => setNro(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className="input carta-porte__numero" required /></label>
+    <label className="carta-porte__campo"><span className="etiqueta">Provincia</span>
+      <select value={prov} onChange={(e) => elegirProv(setProv, setLoc)(e.target.value)} className="input" required><option value="">Elegí</option>{provincias.map((x) => <option key={x.codigo} value={x.codigo}>{x.descripcion}</option>)}</select></label>
+    <label className="carta-porte__campo"><span className="etiqueta">Localidad</span>
+      <select value={loc} onChange={(e) => setLoc(e.target.value)} className="input" required><option value="">{prov && !locs[Number(prov)] ? "Buscando en ARCA…" : "Elegí"}</option>{(locs[Number(prov)] ?? []).map((l) => <option key={l.codigo} value={l.codigo}>{l.descripcion}</option>)}</select></label>
+  </>);
   const etiquetaPlanta = (pl: Planta) => `Planta ${pl.nroPlanta} · ${nombreLoc(pl.codProvincia, pl.codLocalidad)} (${nombreProv(pl.codProvincia)})`;
 
   return (
-    <form action={emitir} className="carta-porte" onSubmit={(e) => { if (!window.confirm("Se emite la carta de porte en ARCA. Después solo se puede anular. ¿Emitir?")) e.preventDefault(); }}>
+    <form action={emitir} className="carta-porte" onSubmit={(e) => { if (!window.confirm(prueba ? "Se emite una carta de porte DE PRUEBA en el ambiente de pruebas de ARCA (sin validez). ¿Emitir?" : "Se emite la carta de porte en ARCA. Después solo se puede anular. ¿Emitir?")) e.preventDefault(); }}>
       <input type="hidden" name="volver" value={p.volver} />
+      <input type="hidden" name="ambiente" value={p.ambiente} />
       {p.egresoId && <input type="hidden" name="egresoId" value={p.egresoId} />}
       {p.ingresoId && <input type="hidden" name="ingresoId" value={p.ingresoId} />}
       <input type="hidden" name="origenTipo" value={origenTipo} />
@@ -109,13 +120,15 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
               <label><input type="radio" checked={origenTipo === "PLANTA"} onChange={() => setOrigenTipo("PLANTA")} /> Una planta (Libro de Stock)</label>
               <label><input type="radio" checked={origenTipo === "CAMPO"} onChange={() => setOrigenTipo("CAMPO")} /> El campo, como productor (SISA)</label>
             </span></fieldset>
-          {origenTipo === "PLANTA" ? (
+          {origenTipo === "PLANTA" && plantasOrigen?.length !== 0 ? (
             <label className="carta-porte__campo carta-porte__campo--ancho"><span className="etiqueta">Planta de origen</span>
               <select value={plantaOrigen} onChange={(e) => elegirPlantaOrigen(plantasOrigen?.find((x) => String(x.nroPlanta) === e.target.value))} className="input" required>
                 <option value="">{plantasOrigen === null ? "Buscando en ARCA…" : plantasOrigen.length ? "Elegí la planta" : (error ? "No se pudieron traer de ARCA" : "ARCA no tiene plantas de este CUIT")}</option>
                 {plantasOrigen?.map((pl) => <option key={pl.nroPlanta} value={pl.nroPlanta}>{etiquetaPlanta(pl)}</option>)}
               </select></label>
-          ) : (<>
+          ) : null}
+          {origenTipo === "PLANTA" && plantasOrigen?.length === 0 && plantaManual(plantaOrigen, setPlantaOrigen, oProv, setOProv, oLoc, setOLoc)}
+          {origenTipo === "CAMPO" && (<>
             <label className="carta-porte__campo"><span className="etiqueta">Provincia</span>
               <select value={oProv} onChange={(e) => setOProv(e.target.value)} className="input" required><option value="">Elegí</option>{provincias.map((x) => <option key={x.codigo} value={x.codigo}>{x.descripcion}</option>)}</select></label>
             <label className="carta-porte__campo"><span className="etiqueta">Localidad del campo (SISA)</span>
@@ -153,13 +166,15 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
             <span className="carta-porte__fila"><input name="destinoCuit" value={destinoCuit} onChange={(e) => setDestinoCuit(e.target.value)} onBlur={() => destinoCuit.replace(/\D/g, "").length === 11 && buscarDestino()} inputMode="numeric" className="input" required />
               <button type="button" className="btn-secundario" onClick={buscarDestino}>Buscar</button></span></label>
           <label className="carta-porte__check"><input type="checkbox" name="destinoCampo" value="1" checked={destinoCampo} onChange={(e) => setDestinoCampo(e.target.checked)} /> El destino es un campo</label>
-          {!destinoCampo ? (
+          {!destinoCampo && plantasDestino?.length !== 0 ? (
             <label className="carta-porte__campo carta-porte__campo--ancho"><span className="etiqueta">Planta de destino</span>
               <select value={plantaDestino} onChange={(e) => elegirPlantaDestino(plantasDestino?.find((x) => String(x.nroPlanta) === e.target.value))} className="input" required>
                 <option value="">{plantasDestino === null ? "Escribí el CUIT y tocá «Buscar»" : plantasDestino.length ? "Elegí la planta" : error ? "No se pudieron traer de ARCA" : "ARCA no tiene plantas de este CUIT"}</option>
                 {plantasDestino?.map((pl) => <option key={pl.nroPlanta} value={pl.nroPlanta}>{etiquetaPlanta(pl)}</option>)}
               </select></label>
-          ) : (<>
+          ) : null}
+          {!destinoCampo && plantasDestino?.length === 0 && plantaManual(plantaDestino, setPlantaDestino, dProv, setDProv, dLoc, setDLoc)}
+          {destinoCampo && (<>
             <label className="carta-porte__campo"><span className="etiqueta">Provincia</span>
               <select value={dProv} onChange={(e) => setDProv(e.target.value)} className="input" required><option value="">Elegí</option>{provincias.map((x) => <option key={x.codigo} value={x.codigo}>{x.descripcion}</option>)}</select></label>
             <label className="carta-porte__campo"><span className="etiqueta">Localidad del campo (SISA)</span>
@@ -190,7 +205,7 @@ export function FormCartaPorte({ p, intervinientes }: { p: PrefillCpe; intervini
       </section>
 
       <div className="carta-porte__acciones">
-        <button className="btn-primario" disabled={emitiendo}>{emitiendo ? "Emitiendo en ARCA…" : "Emitir carta de porte en ARCA"}</button>
+        <button className="btn-primario" disabled={emitiendo}>{emitiendo ? "Emitiendo en ARCA…" : prueba ? "Emitir carta de porte DE PRUEBA" : "Emitir carta de porte en ARCA"}</button>
         <a href={p.volver} className="btn-secundario">Cancelar</a>
       </div>
     </form>

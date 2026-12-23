@@ -66,6 +66,12 @@ export async function plantas(cuitRep: string, cuit: string, amb: Ambiente = amb
   return hijos(r, "planta").map((x) => ({ nroPlanta: Number(texto(x, "nroPlanta")), codProvincia: Number(texto(x, "codProvincia")), codLocalidad: Number(texto(x, "codLocalidad")), ubicacion: texto(x, "ubicacionGeoreferencial") })).filter((x) => Number.isFinite(x.nroPlanta));
 }
 
+/** FB-467: las cartas de porte que llegan a una planta (como destino), por fecha de partida (hasta 3 días). */
+export async function cpePorDestino(cuitRep: string, planta: number, desde: string, hasta: string, amb: Ambiente = ambienteArca()) {
+  const r = await llamar(cuitRep, "consultarCPEPorDestino", "ConsultarCPEPorDestinoReq", `<solicitud><planta>${planta}</planta><fechaPartidaDesde>${desde}</fechaPartidaDesde><fechaPartidaHasta>${hasta}</fechaPartidaHasta><tipoCartaPorte>${TIPO_CPE_AUTOMOTOR}</tipoCartaPorte></solicitud>`, amb);
+  return hijos(r, "cartaPorte").map((x) => ({ ctg: texto(x, "nroCTG") ?? "", fechaPartida: texto(x, "fechaPartida"), estado: texto(x, "estado") ?? "" })).filter((x) => x.ctg);
+}
+
 export async function ultimoNroOrden(cuitRep: string, sucursal: number, amb: Ambiente = ambienteArca()) {
   const r = await llamar(cuitRep, "consultarUltNroOrden", "ConsultarUltNroOrdenReq", `<solicitud><sucursal>${sucursal}</sucursal><tipoCPE>${TIPO_CPE_AUTOMOTOR}</tipoCPE></solicitud>`, amb);
   return Number(texto(r, "nroOrden") ?? "0") || 0;
