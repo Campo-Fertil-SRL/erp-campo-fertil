@@ -12,6 +12,16 @@ export const NAVEGACION: GrupoNav[] = [
       { href: "/cartas-porte/recibidas", etiqueta: "Confirmar recibidas", permiso: "planta.ver" },
     ],
   },
+  // FB-469: certificación electrónica de granos (ARCA)
+  {
+    titulo: "Certificados de granos",
+    items: [
+      { href: "/certificados-granos", etiqueta: "Emitidos", permiso: "planta.ver" },
+      { href: "/certificados-granos/deposito", etiqueta: "Depósito", permiso: "planta.editar" },
+      { href: "/certificados-granos/retiro", etiqueta: "Retiro / transferencia", permiso: "planta.editar" },
+      { href: "/certificados-granos/preexistente", etiqueta: "Preexistente (papel)", permiso: "planta.editar" },
+    ],
+  },
   { titulo: "Mis viajes", items: [{ href: "/chofer", etiqueta: "Mis viajes", permiso: "chofer_app.ver" }] },
   { titulo: "Mi campo", items: [{ href: "/parte", etiqueta: "Parte de hacienda", permiso: "partes_hacienda.crear" }] },
   // FB-254: Costos arriba de todo (después del Dashboard)

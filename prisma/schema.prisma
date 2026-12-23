@@ -2523,10 +2523,14 @@ model RazonSocial {
   gastosAgroCiclo GastoAgroCiclo[]
   empleados       Empleado[] // FB-350
   periodosSueldo  PeriodoSueldo[] // FB-350
+  /// FB-465: número de sucursal con el que esta razón social emite las cartas de porte en ARCA (vacío = 1)
+  sucursalCpe     Int?                    @map("sucursal_cpe")
+  // FB-469: certificación de granos (WSLPG): ingresos brutos, punto de emisión y actividad de depositario (RUCA)
+  iibbCg          String?                 @map("iibb_cg")
+  ptoEmisionCg    Int?                    @map("pto_emision_cg")
+  actividadCg     Int?                    @map("actividad_cg")
 
   @@map("razones_sociales")
-  /// FB-465: número de sucursal con el que esta razón social emite las cartas de porte en ARCA (vacío = 1)
-  sucursalCpe Int? @map("sucursal_cpe")
 }
 
 /// FB-184: egreso de cereal de la planta (camión que sale hacia el puerto o el comprador). Sale del stock de un dueño
@@ -2734,54 +2738,54 @@ model MovimientoHacienda {
 /// FB-261: liquidación del comprador de un contrato de venta, con los gastos que cobra (secada, zarandeo, comisiones,
 /// laboratorio, flete…). No se borra: se anula.
 model LiquidacionContrato {
-  id                 Int                  @id @default(autoincrement())
-  contratoId         Int                  @map("contrato_id")
-  contrato           ContratoCereal       @relation(fields: [contratoId], references: [id])
-  fecha              DateTime             @db.Date
-  numero             String?
-  observaciones      String?
+  id                   Int                  @id @default(autoincrement())
+  contratoId           Int                  @map("contrato_id")
+  contrato             ContratoCereal       @relation(fields: [contratoId], references: [id])
+  fecha                DateTime             @db.Date
+  numero               String?
+  observaciones        String?
   /// FB-280: lo que liquida el comprador por el cereal: toneladas, precio por tonelada (US$ o $) y la cotización usada
-  toneladas          Decimal?             @db.Decimal(12, 3)
-  precioTn           Decimal?             @map("precio_tn") @db.Decimal(14, 2)
-  monedaPrecio       String?              @map("moneda_precio") // ARS | USD
-  cotizacion         Decimal?             @db.Decimal(14, 4) // dólar divisa venta usado
-  importeBruto       Decimal?             @map("importe_bruto") @db.Decimal(16, 2) // en pesos
-  importeBrutoUsd    Decimal?             @map("importe_bruto_usd") @db.Decimal(16, 2)
+  toneladas            Decimal?             @db.Decimal(12, 3)
+  precioTn             Decimal?             @map("precio_tn") @db.Decimal(14, 2)
+  monedaPrecio         String?              @map("moneda_precio") // ARS | USD
+  cotizacion           Decimal?             @db.Decimal(14, 4) // dólar divisa venta usado
+  importeBruto         Decimal?             @map("importe_bruto") @db.Decimal(16, 2) // en pesos
+  importeBrutoUsd      Decimal?             @map("importe_bruto_usd") @db.Decimal(16, 2)
   /// FB-424: como el papel del comprador: precio − factor − flete por t = precio de la operación; × t = bruto; + IVA;
   /// − deducciones (sellado, etc.) = neto a pagar (en pesos)
-  factorTn           Decimal?             @map("factor_tn") @db.Decimal(16, 4)
+  factorTn             Decimal?             @map("factor_tn") @db.Decimal(16, 4)
   /// FB-443: comisión del comprador (descuento comercial): % sobre un precio por t (vacío = el precio de la liquidación)
   /// y lo que descuenta por t, en la moneda del precio. El factor se aplica después de la comisión (como el papel).
-  comisionPct        Decimal?             @map("comision_pct") @db.Decimal(6, 3)
-  comisionBase       Decimal?             @map("comision_base") @db.Decimal(14, 4)
-  descComercialTn    Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
+  comisionPct          Decimal?             @map("comision_pct") @db.Decimal(6, 3)
+  comisionBase         Decimal?             @map("comision_base") @db.Decimal(14, 4)
+  descComercialTn      Decimal?             @map("desc_comercial_tn") @db.Decimal(16, 4)
   /// FB-446: paritaria por t liquidada (en la moneda del precio), que se resta del neto. Las paritarias de las CTG de la
   /// liquidación quedan «facturadas» por ella; si ninguna CTG la tenía cargada, cuenta como gasto (paritariaGasto).
   /// FB-457: la paritaria se resta del precio por t (precio − comisión − paritaria = subtotal; el factor va sobre el
   /// subtotal). Las liquidaciones anteriores la restaban al final, del neto: quedan como se calcularon.
-  paritariaEnPrecio Boolean @default(false) @map("paritaria_en_precio")
+  paritariaEnPrecio    Boolean              @default(false) @map("paritaria_en_precio")
   /// FB-459: ajuste por redondeo del total a cobrar (± pesos), después de las deducciones, como en el papel del comprador
-  ajusteRedondeo     Decimal?             @map("ajuste_redondeo") @db.Decimal(14, 2)
-  paritariaTn        Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
-  paritariaGasto     Boolean              @default(false) @map("paritaria_gasto")
-  fleteTn            Decimal?             @map("flete_tn") @db.Decimal(14, 2)
-  ivaPct             Decimal?             @map("iva_pct") @db.Decimal(5, 2)
-  iva                Decimal?             @db.Decimal(16, 2)
-  deducciones        Decimal?             @db.Decimal(16, 2)
-  detalleDeducciones String?              @map("detalle_deducciones")
+  ajusteRedondeo       Decimal?             @map("ajuste_redondeo") @db.Decimal(14, 2)
+  paritariaTn          Decimal?             @map("paritaria_tn") @db.Decimal(14, 4)
+  paritariaGasto       Boolean              @default(false) @map("paritaria_gasto")
+  fleteTn              Decimal?             @map("flete_tn") @db.Decimal(14, 2)
+  ivaPct               Decimal?             @map("iva_pct") @db.Decimal(5, 2)
+  iva                  Decimal?             @db.Decimal(16, 2)
+  deducciones          Decimal?             @db.Decimal(16, 2)
+  detalleDeducciones   String?              @map("detalle_deducciones")
   /// FB-463: las deducciones una por una ([{ concepto, importe }]); «deducciones» es el total y «detalleDeducciones» los conceptos
-  deduccionesDetalle Json?              @map("deducciones_detalle")
-  netoPagar          Decimal?             @map("neto_pagar") @db.Decimal(16, 2)
+  deduccionesDetalle   Json?                @map("deducciones_detalle")
+  netoPagar            Decimal?             @map("neto_pagar") @db.Decimal(16, 2)
   /// FB-440: servicios de las CTG que el comprador descuenta en esta liquidación (no se facturan aparte): total en pesos
   /// y el detalle [{ servicioId, concepto, ctg, importe, moneda, ars }]. Esos servicios quedan con «factura» = la liquidación.
-  serviciosDescontados Decimal?           @map("servicios_descontados") @db.Decimal(16, 2)
-  detalleServicios   Json?                @map("detalle_servicios")
-  anulada            Boolean              @default(false)
-  motivoAnulacion    String?              @map("motivo_anulacion")
-  usuarioId          Int?                 @map("usuario_id")
-  creadoEn           DateTime             @default(now()) @map("creado_en")
-  gastos             GastoLiquidacion[]
-  aplicaciones       AplicacionContrato[] // FB-397: las CTG que liquida
+  serviciosDescontados Decimal?             @map("servicios_descontados") @db.Decimal(16, 2)
+  detalleServicios     Json?                @map("detalle_servicios")
+  anulada              Boolean              @default(false)
+  motivoAnulacion      String?              @map("motivo_anulacion")
+  usuarioId            Int?                 @map("usuario_id")
+  creadoEn             DateTime             @default(now()) @map("creado_en")
+  gastos               GastoLiquidacion[]
+  aplicaciones         AplicacionContrato[] // FB-397: las CTG que liquida
 
   @@index([contratoId])
   @@map("liquidaciones_contrato")
@@ -3172,14 +3176,14 @@ model SectorSueldo {
 
 /// % de aumento de cada convenio del Plus en cada mes: Plus del mes = Plus del mes anterior × (1 + %).
 model PorcentajeConvenio {
-  id         Int          @id @default(autoincrement())
-  convenioId Int          @map("convenio_id")
-  convenio   ConvenioPlus @relation(fields: [convenioId], references: [id])
-  periodo    String // AAAA-MM
-  porcentaje Decimal      @db.Decimal(7, 3)
+  id               Int          @id @default(autoincrement())
+  convenioId       Int          @map("convenio_id")
+  convenio         ConvenioPlus @relation(fields: [convenioId], references: [id])
+  periodo          String // AAAA-MM
+  porcentaje       Decimal      @db.Decimal(7, 3)
   /// FB-449: si este mes la actualización también se aplica a los vendedores (si no, su Plus queda igual)
-  aplicaVendedores Boolean @default(true) @map("aplica_vendedores")
-  creadoEn   DateTime     @default(now()) @map("creado_en")
+  aplicaVendedores Boolean      @default(true) @map("aplica_vendedores")
+  creadoEn         DateTime     @default(now()) @map("creado_en")
 
   @@unique([convenioId, periodo])
   @@map("porcentajes_convenio")
@@ -3324,4 +3328,34 @@ model CartaPorteEmitida {
   @@index([ingresoId])
   @@index([ctg])
   @@map("cartas_porte")
+}
+
+// FB-469: certificados de granos emitidos en ARCA desde el ERP (depósito, retiro, transferencia, preexistente). Se
+// guarda antes de mandarlo: si se corta la comunicación, se consulta por número de orden.
+model CertificadoGrano {
+  id              Int       @id @default(autoincrement())
+  razonSocialId   Int       @map("razon_social_id")
+  cuitDepositario String    @map("cuit_depositario")
+  ambiente        String // produccion | homologacion
+  tipo            String // P depósito | R retiro | T transferencia | E preexistente
+  ptoEmision      Int       @map("pto_emision")
+  nroOrden        Int       @map("nro_orden")
+  coe             String?
+  estado          String    @default("ENVIANDO") // ENVIANDO | ERROR | los de ARCA (AC, AN…)
+  cuitDepositante String?   @map("cuit_depositante")
+  codGrano        Int       @map("cod_grano")
+  campania        Int
+  kg              Int?
+  coeOrigen       String?   @map("coe_origen") // retiro / transferencia: el certificado de depósito
+  datos           Json // lo que se mandó a ARCA
+  resultado       Json? // lo que devolvió (pesos, servicios, eventos)
+  error           String?
+  calidadEn       DateTime? @map("calidad_en")
+  usuarioId       Int?      @map("usuario_id")
+  creadoEn        DateTime  @default(now()) @map("creado_en")
+  actualizadoEn   DateTime  @updatedAt @map("actualizado_en")
+
+  @@unique([cuitDepositario, ambiente, ptoEmision, nroOrden])
+  @@index([coe])
+  @@map("certificados_granos")
 }

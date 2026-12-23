@@ -110,7 +110,13 @@ export async function emitirCartaPorte(x: Record<string, string | undefined>, us
     const ya = await prisma.cartaPorteEmitida.findFirst({ where: { OR: [egresoId ? { egresoId } : { id: -1 }, ingresoId ? { ingresoId } : { id: -1 }], ambiente: amb, estado: { notIn: ["ERROR", "AN", "ENVIANDO"] } } });
     if (ya && !prueba) return { ok: false, error: `Ya tiene la carta de porte ${ya.sucursal}-${ya.nroOrden} (CTG ${ya.ctg ?? "—"}): anulala primero si hay que hacer otra` };
     const nro = (await ultimoNroOrden(sol.cuit, sol.sucursal, amb)) + 1;
-    const p = await prisma.cartaPorteEmitida.create({ data: { razonSocialId: sol.rs.id, cuitSolicitante: sol.cuit, ambiente: amb, sucursal: sol.sucursal, nroOrden: nro, origen: leido.s.origen.tipo, egresoId, ingresoId, datos: JSON.parse(JSON.stringify(leido.s)), usuarioId } });
+    const data = { razonSocialId: sol.rs.id, cuitSolicitante: sol.cuit, ambiente: amb, sucursal: sol.sucursal, nroOrden: nro, origen: leido.s.origen.tipo, egresoId, ingresoId, datos: JSON.parse(JSON.stringify(leido.s)), usuarioId };
+    // FB-469: un intento que ARCA rechazó no usó el número: se reusa esa fila
+    const previo = await prisma.cartaPorteEmitida.findUnique({ where: { cuitSolicitante_ambiente_tipoCpe_sucursal_nroOrden: { cuitSolicitante: sol.cuit, ambiente: amb, tipoCpe: 74, sucursal: sol.sucursal, nroOrden: nro } } });
+    if (previo && previo.estado !== "ERROR") return { ok: false, error: `El número ${sol.sucursal}-${nro} ya está usado en el sistema (CTG ${previo.ctg ?? "—"}) y ARCA todavía no lo informa: probá de nuevo en unos minutos` };
+    const p = previo
+      ? await prisma.cartaPorteEmitida.update({ where: { id: previo.id }, data: { ...data, estado: "ENVIANDO", ctg: null, error: null, motivoAnulacion: null } })
+      : await prisma.cartaPorteEmitida.create({ data });
     try {
       const c = await autorizarCpeAutomotor(sol.cuit, leido.s, sol.sucursal, nro, amb);
       const g = await registrarEmitida(p.id, c);
@@ -240,7 +246,7 @@ export async function cartasRecibidas(desde: string, hasta: string): Promise<{ l
         for (const c of await cpePorDestino(r.cuit, pl.nroPlanta, desde, hasta)) porCtg.set(c.ctg, { ...c, planta: pl.nroPlanta, razonSocial: r.nombre, cuitRep: r.cuit, ingreso: null });
       } catch (e) {
         // sin cartas de porte en esas fechas ARCA contesta con un error: no es un problema
-        if (!(e instanceof ErrorArca) || !/no (se )?(encontr|exist)|sin (resultados|datos)/i.test(e.message)) avisos.push(`${r.nombre}, planta ${pl.nroPlanta}: ${(e as Error).message}`);
+        if (!(e instanceof ErrorArca) || !(e.codigos.includes("800") || /no (se )?(encontr|exist)|sin (resultados|datos)/i.test(e.message))) avisos.push(`${r.nombre}, planta ${pl.nroPlanta}: ${(e as Error).message}`);
       }
     }
   }
@@ -276,4 +282,29 @@ export async function sucursalesUsadas(razonSocialId: number): Promise<R<{ cuit:
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+}
+
+/**
+ * FB-470: «Revisar sin emitir»: los mismos controles que la emisión y, en castellano, lo que se mandaría a ARCA.
+ * No manda nada ni pide número de orden.
+ */
+export async function revisarCartaPorte(x: Record<string, string | undefined>): Promise<R<{ resumen: string[] }>> {
+  const amb: Ambiente = x.ambiente === "homologacion" ? "homologacion" : ambienteArca();
+  const sol = await solicitante(Number(x.razonSocialId), amb);
+  if (!sol) return { ok: false, error: "Elegí una razón social conectada con ARCA (Configuración → ARCA)" };
+  const l = leerSolicitud(x, sol.cuit);
+  if (!l.ok) return l;
+  const s = l.s, kg = (n: number) => `${n.toLocaleString("es-AR")} kg`;
+  const o = s.origen.tipo === "PLANTA" ? `la planta ${(s.origen as { planta: number }).planta}` : `el campo (provincia ${s.origen.codProvincia}, localidad ${s.origen.codLocalidad})`;
+  return {
+    ok: true,
+    resumen: [
+      `La emite ${sol.rs.nombre} (CUIT ${sol.cuit}) con la sucursal ${sol.sucursal} · sale de ${o}${s.correspondeRetiroProductor ? " · retiro del productor" : ""}`,
+      `Grano ${s.carga.codGrano}, cosecha ${s.carga.cosecha} · bruto ${kg(s.carga.pesoBruto)} − tara ${kg(s.carga.pesoTara)} = neto ${kg(s.carga.pesoBruto - s.carga.pesoTara)}`,
+      `Destino CUIT ${s.destino.cuit}${s.destino.esDestinoCampo ? " (campo)" : ` · planta ${s.destino.planta}`} · destinatario CUIT ${s.cuitDestinatario}`,
+      `Transporte: CUIT ${s.transporte.cuitTransportista} · chofer CUIT ${s.transporte.cuitChofer} · patentes ${s.transporte.dominios.join(" / ")} · sale ${s.transporte.fechaHoraPartida.replace("T", " ")} · ${s.transporte.km} km · paga el flete CUIT ${s.transporte.cuitPagadorFlete}`,
+      ...(Object.keys(s.intervinientes).length ? [`Intervinientes: ${Object.entries(s.intervinientes).map(([k, v]) => `${k.replace(/^cuit/, "")} ${v}`).join(" · ")}`] : []),
+      s.transporte.noFumigada ? "Declara que la carga no fue fumigada" : "NO declara que la carga no fue fumigada",
+    ],
+  };
 }

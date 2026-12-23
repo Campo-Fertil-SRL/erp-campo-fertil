@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
-import { anularCartaPorte, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaCtg, confirmarDefinitivaIngreso, emitirCartaPorte } from "@/lib/arca/emitirCpe";
+import { anularCartaPorte, revisarCartaPorte, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaCtg, confirmarDefinitivaIngreso, emitirCartaPorte } from "@/lib/arca/emitirCpe";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 // FB-467: también la pestaña «Cartas de porte» (con las fechas elegidas en «Confirmar recibidas»)
@@ -11,6 +11,14 @@ const volverSeguro = (v: string) => (/^\/planta\/(egresos\/)?\d+$/.test(v) || /^
 const ir = (url: string, r: { ok: boolean; error?: string }, ok: string) => redirect(`${url}${url.includes("?") ? "&" : "?"}${r.ok ? `aviso=${encodeURIComponent(ok)}` : `error=${encodeURIComponent(r.error ?? "Error")}`}`);
 
 export type EstadoEmision = { error?: string } | undefined;
+export type EstadoRevisionCpe = { error?: string; resumen?: string[] } | undefined;
+
+/** FB-470: los mismos controles que al emitir, sin mandar nada a ARCA. */
+export async function revisarCartaPorteAccion(_p: EstadoRevisionCpe, f: FormData): Promise<EstadoRevisionCpe> {
+  await requerirPermiso("planta.editar");
+  const r = await revisarCartaPorte(Object.fromEntries([...f.entries()].map(([k, v]) => [k, String(v)])));
+  return r.ok ? { resumen: r.resumen } : { error: r.error };
+}
 
 export async function emitirCartaPorteAccion(_p: EstadoEmision, f: FormData): Promise<EstadoEmision> {
   const u = await requerirPermiso("planta.editar");
