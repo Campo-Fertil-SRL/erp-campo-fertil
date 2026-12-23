@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v0.89.0 — Certificados de granos en ARCA (2026-12-23)
+- **Pestaña propia «Certificados de granos»** en el menú (FB-469), con todos los certificados de la certificación electrónica de ARCA:
+  - **Depósito** (formulario 1116/A electrónico): se elige quién certifica, el dueño del grano, el grano y la campaña, y el sistema trae de ARCA las cartas de porte con confirmación definitiva que se pueden certificar. Cada una muestra su ingreso de la planta (la humedad y la merma de secado vienen de ahí) y si ya está certificada. Se marcan las que van, se completan las mermas, los servicios (almacenaje, secado, zarandeo…) y, si se quiere, la calidad, y se emite.
+  - **Retiro / transferencia**: trae los certificados de depósito del dueño con saldo y desde cada uno se emite un retiro (se lleva el grano) o una transferencia (a otro dueño), con los kilos.
+  - **Preexistente**: pasa a electrónico un certificado de depósito en papel (F.1116/A) con su número, CAC, fecha y kilos.
+  - **Emitidos**: la lista con su COE, estado y kilos; **Ver PDF**, **Informar la calidad** (análisis, boletín, grado, factor, proteína) y **Anular** (ARCA lo pide en dos pasos: solicitar y confirmar).
+- **Configuración → ARCA**: para certificar, cada razón social carga su N° de ingresos brutos, el punto de emisión y la actividad de depositario (con **«Ver mis actividades en ARCA»**). En ARCA hay que agregar al certificado del sistema el servicio **«Liquidación Primaria de Granos»** (wslpg).
+- Si ARCA rechaza una carta de porte o un certificado, el próximo intento reusa ese número (antes daba un error de número repetido).
+
 ## v0.88.1 — Pestaña «Cartas de porte», emitir de prueba y botón a la vista (2026-12-23)
 - **Pestaña propia «Cartas de porte»** en el menú, arriba de todo (FB-467), con dos partes:
   - **Emitir y emitidas**: **«+ Nueva carta de porte»** (en blanco, sin egreso ni ingreso) y la lista de todas las emitidas desde el sistema, con su estado, Ver PDF, Anular y el egreso o ingreso del que salieron.

@@ -5,7 +5,7 @@ import type { EstadoArca } from "./acciones";
 type Accion = (p: EstadoArca, f: FormData) => Promise<EstadoArca>;
 
 /** Botones de una razón social: generar pedido, subir certificado y probar conexión (FB-285). */
-export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCpe, amb = "produccion" }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean; sucursalCpe?: number | null; amb?: "produccion" | "homologacion" }) {
+export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCpe, amb = "produccion", cg }: { id: number; accion: Accion; tienePedido: boolean; tieneCertificado: boolean; sucursalCpe?: number | null; amb?: "produccion" | "homologacion"; cg?: { iibb: string | null; pto: number | null; actividad: number | null } }) {
   const [estado, enviar, pend] = useActionState(accion, undefined);
   // FB-466: el mismo circuito para el certificado del ambiente de pruebas de ARCA
   const ambiente = <input type="hidden" name="amb" value={amb} />;
@@ -42,6 +42,22 @@ export function FormArca({ id, accion, tienePedido, tieneCertificado, sucursalCp
         <form action={enviar}><input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="sucursales" />
           <button className="btn-secundario" disabled={pend}>{pend ? "Consultando ARCA…" : "Ver mis sucursales en ARCA"}</button>
         </form>
+      )}
+      {/* FB-469: datos para la certificación de granos (servicio wslpg de ARCA) */}
+      {tieneCertificado && amb === "produccion" && (
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm font-medium">Certificación de granos (certificados de depósito, retiros y transferencias)</p>
+          <form action={enviar} className="flex flex-wrap items-end gap-2 text-sm">
+            <input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="certificacion" />
+            <label className="block"><span className="etiqueta">N° de ingresos brutos</span><input name="iibbCg" defaultValue={cg?.iibb ?? ""} inputMode="numeric" className="input w-44" /></label>
+            <label className="block"><span className="etiqueta">Punto de emisión</span><input name="ptoEmisionCg" defaultValue={cg?.pto ?? 1} inputMode="numeric" className="input w-24" /></label>
+            <label className="block"><span className="etiqueta">Actividad de depositario (código)</span><input name="actividadCg" defaultValue={cg?.actividad ?? ""} inputMode="numeric" className="input w-24" /></label>
+            <button className="btn-secundario" disabled={pend}>Guardar datos de certificación</button>
+          </form>
+          <form action={enviar}><input type="hidden" name="razonSocialId" value={id} /><input type="hidden" name="op" value="actividades" />
+            <button className="btn-secundario" disabled={pend}>{pend ? "Consultando ARCA…" : "Ver mis actividades en ARCA"}</button>
+          </form>
+        </div>
       )}
       {estado?.mensaje && <p className={`text-sm ${estado.ok ? "text-green-700" : "text-red-700"}`}>{estado.mensaje}</p>}
     </div>

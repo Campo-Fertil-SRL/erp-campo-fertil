@@ -90,12 +90,11 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /La planta de destino no existe/ });
     expect((await prisma.egresoPlanta.findUniqueOrThrow({ where: { id: egreso } })).ctg).toBeNull();
     expect((await prisma.cartaPorteEmitida.findFirstOrThrow()).estado).toBe("ERROR");
-    // Se corta la comunicación al emitir y la consulta tampoco responde: queda «enviando»
-    await prisma.cartaPorteEmitida.deleteMany();
+    // Se corta la comunicación al emitir y la consulta tampoco responde: queda «enviando» (FB-469: reusa el número que ARCA rechazó)
     respuestas.autorizarCPEAutomotor = () => { throw new Error("ARCA no respondió (tiempo agotado)"); };
     respuestas.consultarCPEAutomotor = () => { throw new Error("ARCA no respondió (tiempo agotado)"); };
     expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /No se sabe si se emitió/ });
-    expect((await prisma.cartaPorteEmitida.findFirstOrThrow()).estado).toBe("ENVIANDO");
+    expect(await prisma.cartaPorteEmitida.findMany()).toMatchObject([{ estado: "ENVIANDO", nroOrden: 42 }]);
     // La próxima vez: ARCA dice que sí la emitió → queda en el egreso y no se emite otra
     respuestas.consultarCPEAutomotor = () => cpe("AC");
     expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: false, error: /Ya tiene la carta de porte 1-42/ });

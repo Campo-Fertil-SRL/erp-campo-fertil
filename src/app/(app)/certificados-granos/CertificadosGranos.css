@@ -1,0 +1,168 @@
+/* FB-469: certificados de granos (ARCA). CSS nativo, Mobile First. */
+.certificados-pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-md);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.certificados-pestanas__item {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-bottom: 3px solid transparent;
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.certificados-pestanas__item--activa {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary-dark);
+}
+
+.certificados-bloque {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-md);
+  padding: var(--spacing-md);
+}
+
+.certificados-bloque__titulo {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.certificados-grilla {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--spacing-sm);
+}
+
+.certificados-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.certificados-error {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-light);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.certificados-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.certificados-ayuda {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.certificados-tabla-caja {
+  overflow-x: auto;
+}
+
+.certificados-tabla {
+  min-width: 60rem;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.certificados-tabla th,
+.certificados-tabla td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.certificados-tabla__numero {
+  width: 6.5rem;
+  text-align: right;
+}
+
+.certificados-tabla__fila--hecha {
+  color: var(--color-text-muted);
+}
+
+.certificados-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  list-style: none;
+}
+
+.certificados-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-background-light);
+  font-size: var(--font-size-sm);
+}
+
+.certificados-item--inactivo {
+  color: var(--color-text-muted);
+}
+
+.certificados-item__cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.certificados-item__coe {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.certificados-item__marca {
+  padding: 0 var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.certificados-item__enlaces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+}
+
+.certificados-item__enlace {
+  color: var(--color-primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.certificados-vacio {
+  padding: var(--spacing-md);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+@media (min-width: 768px) {
+  .certificados-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .certificados-item__cabecera {
+    justify-content: space-between;
+  }
+}
+
+@media (min-width: 1200px) {
+  .certificados-grilla {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
