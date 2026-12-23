@@ -14,7 +14,7 @@ import { cel, type ColumnaTV } from "@/lib/tabla";
 export const metadata = { title: "Labores" };
 const COLUMNAS: ColumnaTV[] = [
   { clave: "fecha", titulo: "Fecha", fija: true }, { clave: "labor", titulo: "Labor" }, { clave: "campania", titulo: "Campaña" }, { clave: "campo", titulo: "Campo", oculta: true }, { clave: "lote", titulo: "Lote" },
-  { clave: "cultivo", titulo: "Cultivo" }, { clave: "quien", titulo: "Quién" }, { clave: "operador", titulo: "Operador", oculta: true },
+  { clave: "cultivo", titulo: "Cultivo" }, { clave: "quien", titulo: "Quién" }, { clave: "operador", titulo: "Operador", oculta: true }, { clave: "remito", titulo: "Remito de terceros" },
   { clave: "horas", titulo: "Horas", numerica: true, oculta: true }, { clave: "litros", titulo: "Combustible (l)", numerica: true, oculta: true },
   { clave: "hectareas", titulo: "Ha", numerica: true }, { clave: "insumos", titulo: "Insumos", numerica: true }, { clave: "servicio", titulo: "Servicio", numerica: true },
   { clave: "total", titulo: "Total", numerica: true }, { clave: "porHa", titulo: "Costo/ha", numerica: true, oculta: true },
@@ -71,7 +71,7 @@ export default async function Labores({ searchParams }: { searchParams: Promise<
             labor: cel(l.tipoLabor.nombre), campania: cel(l.campania.nombre), campo: cel(campos), lote: cel(lotes),
             cultivo: cel(cultivos || "—", cultivos || null),
             quien: cel(l.contratista?.razonSocial ?? l.equipo?.interno ?? l.operador ?? "—", l.contratista?.razonSocial ?? l.equipo?.interno ?? l.operador ?? null),
-            operador: cel(l.operador ?? "—", l.operador), horas: cel(num(horas), horas), litros: cel(num(litros), litros),
+            operador: cel(l.operador ?? "—", l.operador), remito: cel(l.remitoTercero ?? "—", l.remitoTercero), horas: cel(num(horas), horas), litros: cel(num(litros), litros),
             hectareas: cel(num(ha), ha), insumos: cel(pesos(sum("costoInsumos")!), sum("costoInsumos")), servicio: cel(pesos(sum("costoServicio")!), sum("costoServicio")),
             total: cel(<span className="font-medium">{pesos(total)}</span>, total),
             porHa: cel(ha ? pesos(total / ha) : "—", ha ? total / ha : null),

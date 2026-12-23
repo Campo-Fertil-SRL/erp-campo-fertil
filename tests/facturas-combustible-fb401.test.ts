@@ -101,7 +101,7 @@ describe("FB-431: acopio de un proveedor", () => {
     const actor = await adminId();
     const { proveedorAcopio } = await import("@/lib/flota/acopio");
     const prov = await prisma.proveedor.create({ data: { razonSocial: "LEVEAL" } });
-    const r = await crearAcopio({ nombre: "LEVEAL" }, actor);
+    const r = await crearAcopio({ nombre: "Tanque del galpón" }, actor); // FB-473: con otro nombre, no se deduce
     if (!r.ok) throw new Error(r.error);
     expect(await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000", porCanje: "1" }, actor)).toMatchObject({ ok: false, error: expect.stringMatching(/proveedor/) });
     expect((await proveedorAcopio(r.id, String(prov.id), actor)).ok).toBe(true);
@@ -113,5 +113,28 @@ describe("FB-431: acopio de un proveedor", () => {
     expect((await insumoAcopio(r.id, { fecha: "2026-12-03", insumo: "UREA", cantidad: "1", precioUnitario: "45200", equipoId: String(eq.id) }, actor)).ok).toBe(true);
     const ms = await prisma.movimientoAcopio.findMany({ where: { acopioId: r.id }, orderBy: { id: "asc" } });
     expect(ms.map((m) => [m.tipo, m.proveedorId])).toEqual([["INGRESO", prov.id], ["SALIDA", prov.id], ["INSUMO", prov.id]]);
+  });
+
+  it("FB-473: sin el proveedor guardado, se toma el que se llama como el acopio o el de sus ingresos", async () => {
+    const actor = await adminId();
+    const { proveedorDelAcopio } = await import("@/lib/flota/acopio");
+    const leveal = await prisma.proveedor.create({ data: { razonSocial: "LEVEAL S A" } });
+    const r = await crearAcopio({ nombre: "LEVEAL" }, actor);
+    if (!r.ok) throw new Error(r.error);
+    const a = await prisma.acopioCombustible.findUniqueOrThrow({ where: { id: r.id } });
+    expect(await proveedorDelAcopio(a)).toEqual({ id: leveal.id, deducido: true });
+    // los movimientos lo llevan sin elegirlo (también a cuenta del canje)
+    expect((await ingresoAcopio(r.id, { fecha: "2026-12-01", litros: "1000", precioLitro: "2000", porCanje: "1" }, actor)).ok).toBe(true);
+    expect((await salidaAcopio(r.id, { fecha: "2026-12-02", litros: "10", destino: "OTRO" }, actor)).ok).toBe(true);
+    expect((await prisma.movimientoAcopio.findMany({ where: { acopioId: r.id } })).map((m) => m.proveedorId)).toEqual([leveal.id, leveal.id]);
+    // por los ingresos: un acopio con otro nombre cuyos ingresos son todos del mismo proveedor
+    const otro = await prisma.proveedor.create({ data: { razonSocial: "Combustibles del Sur" } });
+    const t = await crearAcopio({ nombre: "Tanque norte" }, actor);
+    if (!t.ok) throw new Error(t.error);
+    expect(await proveedorDelAcopio({ id: t.id, nombre: "Tanque norte", proveedorId: null })).toEqual({ id: null, deducido: false });
+    await ingresoAcopio(t.id, { fecha: "2026-12-01", litros: "100", precioLitro: "2000", proveedorId: String(otro.id) }, actor);
+    expect(await proveedorDelAcopio({ id: t.id, nombre: "Tanque norte", proveedorId: null })).toEqual({ id: otro.id, deducido: true });
+    // si está guardado, manda el guardado
+    expect(await proveedorDelAcopio({ ...a, proveedorId: otro.id })).toEqual({ id: otro.id, deducido: false });
   });
 });
