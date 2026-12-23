@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.88.0 — Carta de porte electrónica: emitir y confirmar desde el ERP (2026-12-23)
+- **Emitir la carta de porte automotor en ARCA** (FB-465): en la ficha de cada **egreso** (sale de la planta, o del campo si es un egreso directo) y de cada **ingreso** (sale del campo hacia la planta), la sección **«Carta de porte en ARCA» → «Emitir carta de porte en ARCA»**. El formulario sigue los pasos de la página de ARCA (origen e intervinientes, carga, destino y transporte) y viene completo con lo cargado: grano, cosecha, CUIT del comprador, patentes, chofer, transportista y km. Las plantas (propias y del comprador), las localidades del campo (SISA) y los granos se traen de ARCA en el momento.
+- Al emitir, ARCA devuelve el **CTG**: queda cargado en el egreso o el ingreso, con el N° de carta de porte (sucursal-orden). **«Ver PDF»** la muestra para imprimir. Si hace falta, **«Anular en ARCA»** (siniestro, pérdida de la carga u otro).
+- Si se corta la comunicación con ARCA al emitir, el sistema pregunta a ARCA si salió con ese número antes de emitir otra: nunca quedan dos cartas de porte por la misma carga sin saberlo.
+- **Confirmar lo que recibe la planta** (FB-465): en el ingreso con CTG, **«Confirmar arribo en ARCA»** y, después, la **confirmación definitiva** con el peso bruto y la tara de la descarga. Las hace la razón social destinataria (la de la planta).
+- **Configuración → ARCA**: cada razón social elige el **número de sucursal** con el que emite (por defecto, 1).
+
 ## v0.87.11 — Liquidaciones: modificar, lista con el cálculo y solo fijaciones pendientes; archivo del banco de cada pago (2026-12-21)
 - **Modificar una liquidación del comprador** (FB-460): en la ficha del contrato, cada liquidación tiene **«Modificar»**: se abre el formulario con todo lo cargado (CTG, precio, comisión, paritaria, factor, flete, dólar, IVA, deducciones, redondeo, servicios y gastos), se cambia lo que haga falta y se vuelve a calcular en la misma liquidación. Las CTG y los servicios se vuelven a aplicar según lo nuevo; lo anterior queda en la auditoría. Si algo no es válido, la liquidación queda como estaba.
 - **Planta → Liquidaciones del comprador** (FB-460): las columnas siguen el cálculo: t liquidadas, precio, comisión, paritaria, factor, flete, total de la operación, IVA, importe bruto, deducciones y **total a cobrar** (con su total abajo). Los gastos cargados aparte (secada, zarandeo…) quedan como columnas para agregar desde «Columnas».
