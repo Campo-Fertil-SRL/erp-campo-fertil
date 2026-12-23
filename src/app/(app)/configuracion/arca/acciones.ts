@@ -7,6 +7,7 @@ import { auditar } from "@/lib/auditoria";
 import { ambienteArca, cuitValido, generarPedido, guardarCertificado, soloDigitos, type Ambiente } from "@/lib/arca/config";
 import { probarConexion } from "@/lib/arca/wscpe";
 import { sucursalesUsadas } from "@/lib/arca/emitirCpe";
+import { actividades } from "@/lib/arca/wslpg";
 
 export type EstadoArca = { ok?: boolean; mensaje?: string } | undefined;
 
@@ -48,6 +49,17 @@ export async function accionArca(_p: EstadoArca, f: FormData): Promise<EstadoArc
       mensaje = x.usadas.length
         ? `En ARCA, ${r.nombre} emitió cartas de porte automotor con: ${x.usadas.map((s) => `sucursal ${s.sucursal} (la última es la N° ${s.sucursal}-${s.ultimo})`).join(", ")}. Escribí abajo la que quieras usar desde el sistema y tocá «Guardar sucursal».`
         : `ARCA no tiene cartas de porte automotor emitidas por ${r.nombre} con la${x.revisadas.length > 1 ? "s" : ""} sucursal${x.revisadas.length > 1 ? "es" : ""} ${x.revisadas.join(", ")}. Si nunca emitieron, usá la 1.`;
+    } else if (op === "certificacion") {
+      // FB-469: datos para la certificación de granos (WSLPG)
+      const iibb = String(f.get("iibbCg") ?? "").replace(/\D/g, ""), pto = Number(String(f.get("ptoEmisionCg") ?? "").trim() || "1"), act = Number(String(f.get("actividadCg") ?? "").trim());
+      if (!iibb || iibb.length > 15) throw new Error("Cargá el N° de ingresos brutos (solo números, hasta 15)");
+      if (!Number.isInteger(pto) || pto < 1 || pto > 9999) throw new Error("El punto de emisión es un número de 1 a 9999");
+      if (!Number.isInteger(act) || act < 1) throw new Error("Cargá el código de la actividad de depositario (tocá «Ver mis actividades en ARCA»)");
+      await prisma.razonSocial.update({ where: { id: r.id }, data: { iibbCg: iibb, ptoEmisionCg: pto, actividadCg: act } });
+      mensaje = `Datos de certificación de ${r.nombre} guardados.`;
+    } else if (op === "actividades") {
+      const l = await actividades(r.cuit);
+      mensaje = l.length ? `Actividades de ${r.nombre} en ARCA (RUCA): ${l.map((a) => `${a.codigo} = ${a.descripcion}`).join(" · ")}. Para certificar se usa la de depositario (acopiador, planta…).` : `ARCA no tiene actividades del RUCA para ${r.nombre}: sin una actividad de depositario no se pueden emitir certificados.`;
     } else if (op === "probar") {
       const x = await probarConexion(r.cuit, amb);
       mensaje = prueba ? `Conexión con el ambiente de pruebas correcta (${x.granos} tipos de grano). Ya podés emitir cartas de porte de prueba desde la ficha del egreso o del ingreso.` : `Conexión con ARCA correcta (${x.granos} tipos de grano recibidos). Ya podés traer, emitir y confirmar cartas de porte.`;

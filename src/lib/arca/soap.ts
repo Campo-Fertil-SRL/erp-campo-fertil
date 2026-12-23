@@ -8,7 +8,7 @@ export type EnviarSoap = (url: string, accion: string, cuerpo: string) => Promis
 export const enviarSoapHttps: EnviarSoap = (url, accion, cuerpo) => new Promise((ok, mal) => {
   const u = new URL(url);
   const req = https.request({
-    hostname: u.hostname, path: u.pathname + u.search, method: "POST", ciphers: "DEFAULT@SECLEVEL=1", timeout: 30000,
+    hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, method: "POST", ciphers: "DEFAULT@SECLEVEL=1", timeout: 30000,
     headers: { "Content-Type": "text/xml; charset=utf-8", SOAPAction: `"${accion}"`, "Content-Length": Buffer.byteLength(cuerpo) },
   }, (res) => {
     const partes: Buffer[] = [];
