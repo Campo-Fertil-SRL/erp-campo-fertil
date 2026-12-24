@@ -82,6 +82,19 @@ describe("FB-469: certificación electrónica de granos", () => {
     expect(leerSolicitudCertificado(formP({ ctg_0_incluir: "" }), d)).toMatchObject({ ok: false, error: /al menos una/ });
   });
 
+  it("FB-475: la calidad lleva los rubros del análisis (como el certificado de ejemplo: G2, proteína 11, factor 100)", () => {
+    const d = { cuit: CF, ptoEmision: 1, iibb: "9011234567", actividad: 29 };
+    const l = leerSolicitudCertificado(formP({ cal_analisis: "100000197", cal_boletin: "100000197", cal_grado: "G2", cal_proteina: "11", cal_factor: "100",
+      cal_rubro_0_desc: "Peso Hectolitrico", cal_rubro_0_pct: "76", cal_rubro_0_tipo: "B", cal_rubro_0_valor: "0", cal_rubro_1_desc: "Proteinas", cal_rubro_1_pct: "11", cal_rubro_2_desc: "" }), d);
+    if (!l.ok) throw new Error(l.error);
+    expect(xmlCertificado(l.s, 6)).toContain("<calidad><analisisMuestra>100000197</analisisMuestra><nroBoletin>100000197</nroBoletin><codGrado>G2</codGrado><valorContProteico>11.00</valorContProteico><valorFactor>100</valorFactor><detalleMuestraAnalisis><descripcionRubro>Peso Hectolitrico</descripcionRubro><tipoRubro>B</tipoRubro><porcentaje>76.00</porcentaje><valor>0.00</valor></detalleMuestraAnalisis><detalleMuestraAnalisis><descripcionRubro>Proteinas</descripcionRubro><tipoRubro>B</tipoRubro><porcentaje>11.00</porcentaje><valor>0.00</valor></detalleMuestraAnalisis></calidad>");
+    expect(leerSolicitudCertificado(formP({ cal_analisis: "1", cal_boletin: "1", cal_grado: "G2", cal_rubro_0_desc: "Peso Hectolitrico" }), d)).toMatchObject({ ok: false, error: /Peso Hectolitrico/ });
+    // números con punto decimal o con coma; el punto de miles sigue funcionando
+    const n = leerSolicitudCertificado(formP({ ctg_0_peso: "30.000", ctg_0_humedad: "14.5", ctg_0_mermaSecado: "500" }), d);
+    if (!n.ok) throw new Error(n.error);
+    expect(n.s.primaria!.ctgs[0]).toMatchObject({ pesoNeto: 30000, humedad: 14.5 });
+  });
+
   it("emite el certificado de depósito con el número siguiente y no certifica dos veces la misma carta de porte", async () => {
     expect(await emitirCertificado({ ...formP(), razonSocialId: String(rs) }, u)).toEqual({ ok: true, id: expect.any(Number), coe: "330100000123" });
     const a = pedidos.find((p) => p.accion === "cgAutorizar")!;

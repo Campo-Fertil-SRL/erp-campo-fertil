@@ -616,6 +616,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-23 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.90.0: FB-473 el acopio toma solo su proveedor (no se pide en cada movimiento) |
 | 2026-12-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.90.0 (merge PR #138 → dev, #139 → test, #140 → main) |
 | 2026-12-24 | — | — | 2 h 00 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-474 confirmación de arribo con bruto, tara, humedad y mermas del cereal (neto) |
+| 2026-12-24 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-475 certificado de depósito: rubros de calidad y tarifas cada 100 kg (según el certificado de ejemplo) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

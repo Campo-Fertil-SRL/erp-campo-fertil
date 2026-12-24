@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { requerirPermisoPagina } from "@/lib/auth";
 import { Aviso, Encabezado } from "@/components/ui";
-import { ctgsParaCertificar, GRADOS, type CtgParaCertificar } from "@/lib/arca/certificacion";
+import { ctgsParaCertificar, type CtgParaCertificar } from "@/lib/arca/certificacion";
 import { numeroIngreso } from "@/lib/planta/servicio";
 import { PestanasCertificados } from "../Pestanas";
 import { FiltroCertificado } from "../Filtro";
 import { FormEmitir } from "../FormEmitir";
 import { datosFiltro, nombreDe, type Filtro } from "../datos";
+import { CamposCalidad } from "../CamposCalidad";
 
 export const metadata = { title: "Certificado de depósito" };
 
@@ -66,9 +67,9 @@ export default async function CertificadoDeposito({ searchParams }: { searchPara
             <p className="certificados-ayuda">Total confirmado: {kg(lista.filter((c) => !c.certificado).reduce((a, c) => a + c.kilos, 0))} (sin las ya certificadas).</p>
           </section>
           <section className="certificados-bloque tarjeta">
-            <h2 className="certificados-bloque__titulo">Servicios y mermas del certificado</h2>
+            <h2 className="certificados-bloque__titulo">Tarifas cada 100 kg y mermas del certificado</h2>
             <div className="certificados-grilla">
-              {[["montoAlmacenaje", "Almacenaje $"], ["montoAcarreo", "Acarreo $"], ["montoGastosGenerales", "Gastos generales $"], ["montoZarandeo", "Zarandeo $"], ["secadoDe", "Secado: humedad de %"], ["secadoA", "Secado: humedad a %"], ["montoSecado", "Secado $"], ["montoPuntoExceso", "$ por cada punto de exceso"], ["montoOtros", "Otros $"], ["mermaVolatil", "Merma volátil kg"], ["formaDePago", "Forma de pago de los servicios"]].map(([n, t]) => (
+              {[["montoAlmacenaje", "Almacenaje $ (cada 100 kg)"], ["montoAcarreo", "Acarreo $ (cada 100 kg)"], ["montoGastosGenerales", "Gastos generales $ (cada 100 kg)"], ["montoZarandeo", "Zarandeo $ (cada 100 kg)"], ["secadoDe", "Secado: humedad de %"], ["secadoA", "Secado: humedad a %"], ["montoSecado", "Secado $ (cada 100 kg)"], ["montoPuntoExceso", "$ por cada punto de exceso"], ["montoOtros", "Otros $ (cada 100 kg)"], ["mermaVolatil", "Merma volátil kg"], ["formaDePago", "Forma de pago de los servicios"]].map(([n, t]) => (
                 <label key={n}><span className="etiqueta">{t}</span><input name={n} defaultValue={n === "mermaVolatil" && volatilArribo ? String(volatilArribo) : undefined} inputMode={n === "formaDePago" ? "text" : "decimal"} maxLength={n === "formaDePago" ? 20 : undefined} className="input" /></label>
               ))}
             </div>
@@ -81,14 +82,7 @@ export default async function CertificadoDeposito({ searchParams }: { searchPara
               <label><span className="etiqueta">Datos adicionales</span><input name="datosAdicionales" maxLength={400} className="input" /></label>
             </div>
             <details><summary className="certificados-item__enlace">Calidad (también se puede informar después)</summary>
-              <div className="certificados-grilla">
-                <label><span className="etiqueta">N° de análisis de la muestra</span><input name="cal_analisis" inputMode="numeric" className="input" /></label>
-                <label><span className="etiqueta">N° de boletín</span><input name="cal_boletin" inputMode="numeric" className="input" /></label>
-                <label><span className="etiqueta">Grado</span><select name="cal_grado" className="input" defaultValue=""><option value="">—</option>{GRADOS.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
-                <label><span className="etiqueta">Valor de grado (con FG, F1, F2, F3)</span><input name="cal_valorGrado" inputMode="decimal" className="input" /></label>
-                <label><span className="etiqueta">Factor</span><input name="cal_factor" inputMode="decimal" className="input" /></label>
-                <label><span className="etiqueta">Contenido proteico %</span><input name="cal_proteina" inputMode="decimal" className="input" /></label>
-              </div>
+              <CamposCalidad />
             </details>
           </section>
         </FormEmitir>
