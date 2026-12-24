@@ -5,7 +5,9 @@
 import { prisma } from "../db";
 import { auditar } from "../auditoria";
 import { ambienteArca, cuitValido, estadoCertificado, soloDigitos, type Ambiente } from "./config";
-import { consultarCtg, ErrorArca, type CartaPorteArca } from "./wscpe";
+import { consultarCtg, ErrorArca, tiposGrano, type CartaPorteArca } from "./wscpe";
+import { reglasMermaCereal } from "../planta/consultas";
+import { calcularArribo } from "../planta/mermaArribo";
 import { anularCpe, autorizarCpeAutomotor, confirmacionDefinitiva, confirmarArribo, consultarPorOrden, cpePorDestino, INTERVINIENTES, MOTIVOS_ANULACION, plantas, ultimoNroOrden, type SolicitudCpe } from "./wscpeEmision";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -179,16 +181,67 @@ async function cartaRecibida(ctg: string) {
   return { c, rep: solicitanteCuit, nro };
 }
 
-/** FB-467: confirma el arribo de una carta de porte recibida, por su CTG (si hay un ingreso con ese CTG, queda anotado). */
-export async function confirmarArriboCtg(ctg: string, usuarioId: number): Promise<R<{ estado: string }>> {
+export interface PesadaArribo { pesoBruto?: string; pesoTara?: string; humedad?: string; volatil?: string; manipuleo?: string; mermaHumedad?: string; zaranda?: string }
+
+/** FB-474: el bruto, la tara y la humedad que midió la planta (obligatorios para confirmar el arribo). */
+export function leerPesadaArribo(x: PesadaArribo): { ok: true; bruto: number; tara: number; humedad: number; volatil: number; manipuleo: number; mermaHumedad: number | null; zaranda: number | null } | { ok: false; error: string } {
+  const bruto = ent(x.pesoBruto), tara = ent(x.pesoTara);
+  // la humedad se escribe con coma o con punto decimal (14,5 o 14.5)
+  const h = (x.humedad ?? "").trim().replace(",", "."), humedad = /^\d+(\.\d+)?$/.test(h) ? Number(h) : null;
+  if (!bruto || !tara) return { ok: false, error: "Para confirmar el arribo, cargá el peso bruto y la tara (en kg)" };
+  if (bruto <= tara) return { ok: false, error: "El peso bruto tiene que ser mayor que la tara" };
+  if (humedad === null) return { ok: false, error: "Para confirmar el arribo, cargá la humedad (%)" };
+  if (humedad < 0 || humedad > 50) return { ok: false, error: "Revisá la humedad: es un porcentaje entre 0 y 50" };
+  // volátil y manipuleo: % (vacío = 0; el formulario propone los del cereal)
+  const pct = (t: string | undefined) => { const v = (t ?? "").trim().replace(",", "."); return v === "" ? 0 : /^\d+(\.\d+)?$/.test(v) ? Number(v) : null; };
+  const volatil = pct(x.volatil), manipuleo = pct(x.manipuleo);
+  if (volatil === null || volatil > 20) return { ok: false, error: "Revisá el % de volátil" };
+  if (manipuleo === null || manipuleo > 20) return { ok: false, error: "Revisá el % de manipuleo" };
+  // FB-474: la merma por humedad y la zaranda salen del cereal, pero se pueden cambiar (vacío = la del cereal)
+  const opcional = (t: string | undefined) => ((t ?? "").trim() === "" ? undefined : pct(t));
+  const mermaHumedad = opcional(x.mermaHumedad), zaranda = opcional(x.zaranda);
+  if (mermaHumedad === null || (mermaHumedad ?? 0) > 50) return { ok: false, error: "Revisá el % de merma por humedad" };
+  if (zaranda === null || (zaranda ?? 0) > 20) return { ok: false, error: "Revisá el % de zaranda" };
+  return { ok: true, bruto, tara, humedad, volatil, manipuleo, mermaHumedad: mermaHumedad ?? null, zaranda: zaranda ?? null };
+}
+
+/**
+ * FB-467: confirma el arribo de una carta de porte recibida, por su CTG (si hay un ingreso con ese CTG, queda anotado).
+ * FB-474: solo con el bruto, la tara y la humedad de la planta; quedan guardados y el bruto y la tara se proponen en la
+ * confirmación definitiva.
+ */
+/** FB-474: el cereal de la carta de porte: el del ingreso con ese CTG o, si no hay, el que se llama como el grano de ARCA. */
+export async function cerealDeCarta(ctg: string, c: Pick<CartaPorteArca, "carga">, rep: string): Promise<number | null> {
+  const i = await prisma.ingresoPlanta.findFirst({ where: { ctg, anulado: false }, select: { productoId: true } });
+  if (i) return i.productoId;
+  if (!c.carga.codGrano) return null;
+  const nombre = (await tiposGrano(rep).catch(() => ({} as Record<string, string>)))[String(c.carga.codGrano)];
+  const n = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
+  if (!nombre) return null;
+  const ps = (await prisma.productoCarga.findMany({ where: { activo: true }, select: { id: true, nombre: true } })).filter((x) => n(nombre).startsWith(n(x.nombre)) || n(x.nombre) === n(nombre));
+  return ps.length === 1 ? ps[0].id : null;
+}
+
+export async function confirmarArriboCtg(ctg: string, pesada: PesadaArribo, usuarioId: number): Promise<R<{ estado: string; neto?: number; mermaKg?: number }>> {
+  const p = leerPesadaArribo(pesada);
+  if (!p.ok) return p;
   try {
     const { c, rep, nro } = await cartaRecibida(ctg);
     if (c.estado !== "AC") return { ok: false, error: `La carta de porte está «${c.estadoNombre}»: el arribo se confirma cuando está activa` };
+    // FB-474: el neto con las mermas del cereal (tabla de humedad, volátil, manipuleo y zaranda)
+    const productoId = await cerealDeCarta(nro, c, rep);
+    const calc = calcularArribo(p, productoId ? await reglasMermaCereal(productoId) : null);
     const estado = await confirmarArribo(rep, rep, c.sucursal!, c.nroOrden!);
+    const datos = {
+      bruto: p.bruto, tara: p.tara, humedad: p.humedad.toString(), productoId,
+      pctHumedad: calc.pct.humedad.toString(), pctVolatil: calc.pct.volatil.toString(), pctManipuleo: calc.pct.manipuleo.toString(), pctZaranda: calc.pct.zaranda.toString(),
+      kgHumedad: calc.kg.humedad, kgVolatil: calc.kg.volatil, kgManipuleo: calc.kg.manipuleo, kgZaranda: calc.kg.zaranda, neto: calc.neto, arriboEn: new Date(), usuarioId,
+    };
+    await prisma.recepcionCpe.upsert({ where: { ctg: nro }, create: { ctg: nro, ...datos }, update: datos });
     const ings = await prisma.ingresoPlanta.findMany({ where: { ctg: nro, anulado: false }, select: { id: true } });
-    if (ings.length) await prisma.ingresoPlanta.updateMany({ where: { id: { in: ings.map((x) => x.id) } }, data: { cpeArriboEn: new Date() } });
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: ings[0]?.id ?? Number(nro.slice(-9)), despues: { ctg: nro, arcaArribo: estado } });
-    return { ok: true, estado };
+    if (ings.length) await prisma.ingresoPlanta.updateMany({ where: { id: { in: ings.map((x) => x.id) } }, data: { cpeArriboEn: new Date(), cpeBrutoDescarga: p.bruto, cpeTaraDescarga: p.tara } });
+    await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: ings[0]?.id ?? Number(nro.slice(-9)), despues: { ctg: nro, arcaArribo: estado, bruto: p.bruto, tara: p.tara, humedad: p.humedad, mermas: calc.kg, neto: calc.neto } });
+    return { ok: true, estado, neto: calc.neto, mermaKg: calc.mermaKg };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -206,6 +259,7 @@ export async function confirmarDefinitivaCtg(ctg: string, x: { pesoBruto?: strin
     const estado = await confirmacionDefinitiva(rep, rep, c.sucursal!, c.nroOrden!, bruto, tara, rec || null);
     const ings = await prisma.ingresoPlanta.findMany({ where: { ctg: nro, anulado: false }, select: { id: true } });
     if (ings.length) await prisma.ingresoPlanta.updateMany({ where: { id: { in: ings.map((x) => x.id) } }, data: { cpeDefinitivaEn: new Date(), cpeBrutoDescarga: bruto, cpeTaraDescarga: tara } });
+    await prisma.recepcionCpe.updateMany({ where: { ctg: nro }, data: { definitivaEn: new Date(), bruto, tara } });
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "planta", registroId: ings[0]?.id ?? Number(nro.slice(-9)), despues: { ctg: nro, arcaConfirmacionDefinitiva: estado, bruto, tara } });
     return { ok: true, estado };
   } catch (e) {
@@ -218,9 +272,9 @@ async function ctgDelIngreso(ingresoId: number) {
   return i?.ctg ?? null;
 }
 
-export async function confirmarArriboIngreso(ingresoId: number, usuarioId: number): Promise<R<{ estado: string }>> {
+export async function confirmarArriboIngreso(ingresoId: number, pesada: PesadaArribo, usuarioId: number): Promise<R<{ estado: string; neto?: number; mermaKg?: number }>> {
   const ctg = await ctgDelIngreso(ingresoId);
-  return ctg ? confirmarArriboCtg(ctg, usuarioId) : { ok: false, error: "El ingreso no tiene CTG cargado" };
+  return ctg ? confirmarArriboCtg(ctg, pesada, usuarioId) : { ok: false, error: "El ingreso no tiene CTG cargado" };
 }
 
 export async function confirmarDefinitivaIngreso(ingresoId: number, x: { pesoBruto?: string; pesoTara?: string; cuitRecibidor?: string }, usuarioId: number): Promise<R<{ estado: string }>> {

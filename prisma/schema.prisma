@@ -3369,3 +3369,32 @@ model CertificadoGrano {
   @@index([coe])
   @@map("certificados_granos")
 }
+
+// FB-474: lo que pesó y midió la planta al recibir una carta de porte (se pide para confirmar el arribo en ARCA; el bruto y
+// la tara se proponen en la confirmación definitiva). Por CTG: sirve aunque no haya un ingreso cargado.
+model RecepcionCpe {
+  id            Int       @id @default(autoincrement())
+  ctg           String    @unique
+  bruto         Int
+  tara          Int
+  humedad       Decimal   @db.Decimal(5, 2)
+  /// FB-474: cereal (para las mermas de su tabla) y los % de merma usados: humedad (por la tabla), volátil, manipuleo y zaranda
+  productoId    Int?      @map("producto_id")
+  pctHumedad    Decimal   @default(0) @map("pct_humedad") @db.Decimal(6, 3)
+  pctVolatil    Decimal   @default(0) @map("pct_volatil") @db.Decimal(6, 3)
+  pctManipuleo  Decimal   @default(0) @map("pct_manipuleo") @db.Decimal(6, 3)
+  pctZaranda    Decimal   @default(0) @map("pct_zaranda") @db.Decimal(6, 3)
+  /// kg de cada merma y el neto que queda (bruto − tara − mermas): va al certificado de depósito
+  kgHumedad     Int       @default(0) @map("kg_humedad")
+  kgVolatil     Int       @default(0) @map("kg_volatil")
+  kgManipuleo   Int       @default(0) @map("kg_manipuleo")
+  kgZaranda     Int       @default(0) @map("kg_zaranda")
+  neto          Int       @default(0)
+  arriboEn      DateTime? @map("arribo_en")
+  definitivaEn  DateTime? @map("definitiva_en")
+  usuarioId     Int?      @map("usuario_id")
+  creadoEn      DateTime  @default(now()) @map("creado_en")
+  actualizadoEn DateTime  @updatedAt @map("actualizado_en")
+
+  @@map("recepciones_cpe")
+}

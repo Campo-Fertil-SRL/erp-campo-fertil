@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.91.0 — Confirmación de arribo con la pesada y las mermas (2026-12-24)
+- **Confirmar arribo** (FB-474), en la ficha del ingreso y en Cartas de porte → Confirmar recibidas: ya no se confirma con un solo clic. Hay que cargar el **peso bruto**, la **tara** y la **humedad**; el sistema propone la **merma por humedad** (de la tabla del cereal), el **volátil**, el **manipuleo** y la **zaranda** de **Planta → Mermas por cereal**, y todos se pueden cambiar. Mientras se escribe se ve la cuenta: kg sin merma − cada merma = **neto**.
+- Lo cargado queda guardado. En la **confirmación definitiva** aparecen el bruto y la tara ya completos (ARCA en ese paso solo recibe el bruto y la tara), y en el **certificado de depósito** la humedad y las mermas de cada carta de porte (secado, zarandeo y volátil + manipuleo) vienen de esa confirmación.
+
 ## v0.90.0 — Remito interno de insumos, remito de terceros en las labores y sucursales de la carta de porte (2026-12-23)
 - **Remito interno por sucursal** (FB-471): cada depósito tiene su talonario (**Depósitos** → punto de venta y próximo número; Villaguay arranca en **2-10679**). En **Stock → Movimientos**, cada **transferencia** y cada **entrega a terceros** (venta, canje, pesificación) toma sola el número siguiente del depósito de donde sale; el formulario muestra qué número va a salir. Si el registro no se hace, el número no se gasta, y nunca se repite.
 - En la tabla de movimientos, columna **«Remito int.»**; el filtro «Cliente / tercero» también busca por N° de remito.
