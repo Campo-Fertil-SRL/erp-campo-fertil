@@ -238,7 +238,7 @@ async function armarPrevia(origen: "EXCEL" | "PDF", registros: Registro[], o: { 
 
 /**
  * Confirma la importación: crea los empleados nuevos (FB-455: a los que ya están cargados no se les cambia nada de la
- * ficha) y el mes de esa empresa (FB-456: el SAC aparte queda como otra liquidación del mes, sin Plus ni sueldos fijos). Si el mes ya estaba importado se actualizan los importes; los empleados que ya no
+ * ficha) y el mes de esa empresa (FB-456: el SAC aparte queda como otra liquidación del mes, sin sueldos fijos; FB-478: con la mitad del Plus del mes). Si el mes ya estaba importado se actualizan los importes; los empleados que ya no
  * vienen se quitan del mes, salvo que tengan pagos (entonces no se confirma). Después: el Plus (los que no lo tienen
  * a mano) y las cargas sociales de los choferes a sus camiones.
  */
@@ -287,7 +287,8 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
       // FB-362: los sueldos fijos (sin recibo) de la empresa se agregan solos con el monto de la ficha
       if (!sac) ids.push(...(await agregarSueldosFijos(tx, per.id, ids)));
       // Los que ya no vienen en el archivo (los que tienen pagos, aunque estén anulados, no se quitan: quedan en el historial)
-      const sobran = await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id, empleadoId: { notIn: ids } }, include: { empleado: true, pagos: { include: { pago: true } } } });
+      // FB-478: en el SAC, los renglones de solo Plus (sin recibo) los arma el SAC del Plus: no se quitan acá
+      const sobran = await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id, empleadoId: { notIn: ids }, ...(sac ? { sinRecibo: false } : {}) }, include: { empleado: true, pagos: { include: { pago: true } } } });
       const conPago = sobran.filter((l) => l.pagos.some((p) => !p.pago.anulado));
       if (conPago.length) throw new Error(`No vienen en el archivo pero ya tienen pagos en ese mes: ${conPago.map((l) => l.empleado.nombre).join(", ")}. Anulá esos pagos primero.`);
       const quitar = sobran.filter((l) => !l.pagos.length);
@@ -295,10 +296,8 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
         await tx.gastoFlota.deleteMany({ where: { sueldoEmpleadoId: { in: quitar.map((l) => l.id) } } });
         await tx.sueldoEmpleado.deleteMany({ where: { id: { in: quitar.map((l) => l.id) } } });
       }
-      if (!sac) {
-        await actualizarEquivalentes(tx, x.periodo); // FB-380
-        await calcularPlusLineas(tx, per.id, false);
-      }
+      if (!sac) await actualizarEquivalentes(tx, x.periodo); // FB-380
+      await calcularPlusLineas(tx, per.id, false); // FB-478: en el SAC, la mitad del Plus del mes
       const avisosCargas = await generarCargasChoferes(tx, per.id);
       await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", registroId: per.id, despues: { empresa: rs.nombre, periodo: x.periodo, tipo, archivo: x.archivo, empleados: x.filas.length, nuevos, actualizados, quitados: quitar.map((l) => l.empleado.nombre), avisosCargas } }, tx);
       return { ok: true as const, periodoId: per.id, nuevos, actualizados, avisosCargas };

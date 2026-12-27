@@ -9,3 +9,9 @@
   width: 7rem;
   text-align: right;
 }
+
+/* FB-479: importe cambiado que todavía no se guardó (se guarda al salir del casillero) */
+.tabla input[data-cambio="true"] {
+  border-color: var(--color-warning);
+  background: var(--color-warning-light);
+}

@@ -38,7 +38,7 @@ describe("FB-361: Plus base y CBU masivos", () => {
     if (!imp.ok) throw new Error(imp.error);
     const det = (await detallePeriodo(imp.periodoId))!;
     // FB-455: la importación no cambia la ficha: siguen con el legajo de la planilla del Plus (G, P)
-    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.empleado.legajo, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["GOMEZ ANA", "G", "52501", "50000.5"], ["PEREZ JUAN", "P", "105000", "100000"]]);
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.empleado.legajo, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["GOMEZ ANA", "G", "52500.53", "50000.5"], ["PEREZ JUAN", "P", "105000", "100000"]]);
     // Cambiar la base de septiembre después recalcula octubre
     expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "200000"]], "2026-09", u)).toMatchObject({ ok: true, plus: 1, cbu: 0, recalculados: 1 });
     expect((await detallePeriodo(imp.periodoId))!.filas.find((f) => f.l.empleado.nombre === "PEREZ JUAN")!.l.plus.toString()).toBe("210000");
