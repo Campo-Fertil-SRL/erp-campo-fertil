@@ -9,6 +9,8 @@ const $ = (v: number | string) => `$ ${n(String(v)).toLocaleString("es-AR", { mi
 const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
 // FB-458: importe escrito a mano: «100.000» es cien mil (puntos de miles), «1.500,50» también se entiende
 const importeEscrito = (t: string) => (/^\d{1,3}(\.\d{3})+$/.test(t.trim()) ? Number(t.trim().replace(/\./g, "")) : num(t));
+/** FB-476: lo que cobra un chofer en el archivo del banco (como importeArchivo): el importe cargado a mano o, si no, el neto menos los adelantos, en pesos enteros. */
+const aPagarChofer = (f: FilaTabla) => Math.round(Math.max(0, f.montoBanco ? n(f.montoBanco) : n(f.neto) - n(f.adelantos)));
 const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"] };
 
 export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; banco: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
@@ -76,7 +78,8 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                   ) : n(f.ajustePlus) ? $(f.ajustePlus) : "—"}
                 </td>
                 <td className="whitespace-nowrap text-right">{n(f.adelantos) ? `− ${$(f.adelantos)}` : "—"}</td>
-                <td className="whitespace-nowrap text-right font-medium">{f.soloBanco ? "—" : $(f.aPagar)}</td>
+                {/* FB-476: el chofer cobra lo que va al banco (el neto, o el importe cargado a mano) */}
+                <td className="whitespace-nowrap text-right font-medium">{f.soloBanco ? <>{$(aPagarChofer(f))}<span className="block text-xs font-normal text-gray-500">al banco</span></> : $(f.aPagar)}</td>
                 <td className="whitespace-nowrap text-right">{f.soloBanco ? "—" : $(f.pagado)}</td>
                 <td className="whitespace-nowrap text-right font-medium">{f.soloBanco ? "—" : $(f.saldo)}{!f.soloBanco && n(f.saldo) > 0 && n(f.saldoPlus) > 0 && <span className="block text-xs font-normal text-gray-500">recibo {$(f.saldoRecibo)} · plus {$(f.saldoPlus)}</span>}</td>
                 <td className="whitespace-nowrap"><span className={`rounded px-1.5 py-0.5 text-xs ${ESTADO[f.estado][1]}`}>{ESTADO[f.estado][0]}</span></td>
@@ -94,6 +97,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
             {(() => {
               const sum = (fs: FilaTabla[], k: "neto" | "plus" | "ajustePlus" | "adelantos" | "aPagar" | "pagado" | "saldo") => fs.reduce((a, f) => a + n(f[k]), 0);
               const p = filas.filter((f) => !f.soloBanco), ch = filas.filter((f) => f.soloBanco);
+              const aPagarChoferes = ch.reduce((a, f) => a + aPagarChofer(f), 0); // FB-476
               return (<>
                 <tr>
                   {puedePagar && <td />}<td colSpan={2}>{ch.length > 0 ? "Subtotal sin choferes" : "Total"} ({p.length} empleados)</td>
@@ -105,7 +109,8 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                 {ch.length > 0 && (
                   <tr className="font-normal text-gray-500">
                     {puedePagar && <td />}<td colSpan={2}>Choferes ({ch.length}, van por su liquidación)</td>
-                    <td className="whitespace-nowrap text-right">{$(sum(ch, "neto"))}</td><td colSpan={puedePagar ? 8 : 7} />
+                    <td className="whitespace-nowrap text-right">{$(sum(ch, "neto"))}</td><td /><td /><td />
+                    <td className="whitespace-nowrap text-right">{$(aPagarChoferes)}</td><td colSpan={puedePagar ? 4 : 3} />
                   </tr>
                 )}
                 {/* FB-418: total general (resto de las áreas + choferes), para controlar contra el total de los recibos */}
@@ -114,7 +119,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                     {puedePagar && <td />}<td colSpan={2}>Total general ({filas.length} empleados, con los choferes)</td>
                     <td className="whitespace-nowrap text-right">{$(sum(filas, "neto"))}</td><td className="whitespace-nowrap text-right">{$(sum(filas, "plus"))}</td><td className="whitespace-nowrap text-right">{sum(filas, "ajustePlus") ? $(sum(filas, "ajustePlus")) : "—"}</td>
                     <td className="whitespace-nowrap text-right">{sum(filas, "adelantos") ? `− ${$(sum(filas, "adelantos"))}` : "—"}</td>
-                    <td colSpan={puedePagar ? 5 : 4} />
+                    <td className="whitespace-nowrap text-right">{$(sum(p, "aPagar") + aPagarChoferes)}</td><td colSpan={puedePagar ? 4 : 3} />
                   </tr>
                 )}
               </>);

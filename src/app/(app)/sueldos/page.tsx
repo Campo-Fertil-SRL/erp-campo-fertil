@@ -6,6 +6,8 @@ import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { listadoPeriodos } from "@/lib/sueldos/sueldos";
 import { etiquetaLiquidacion, periodoLargo } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "./Pestanas";
+import { BotonConfirmar } from "@/components/BotonConfirmar";
+import { borrarPeriodoAccion } from "./acciones";
 
 export const metadata = { title: "Sueldos" };
 
@@ -32,7 +34,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
       {!meses.length ? <Vacio>Todavía no hay sueldos importados. Importá los recibos en PDF (por ejemplo «Recibos_CF_11-2026.pdf») o el resumen en Excel.</Vacio> : (
         <div className="tarjeta overflow-x-auto">
           <table className="tabla text-sm">
-            <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th /></tr></thead>
+            <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th />{tienePermiso(u, "sueldos.anular") && <th />}</tr></thead>
             <tbody>{meses.map((m) => (
               <tr key={m.per.id}>
                 <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={`${m.per.tipo === "SAC" ? "SAC (aguinaldo) de " : ""}${periodoLargo(m.per.periodo)}`}>{etiquetaLiquidacion(m.per)}</Link></td>
@@ -42,6 +44,12 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
                 <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.aPagar)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.pagado)}</td>
                 <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.saldo)}</td>
                 <td className="whitespace-nowrap">{m.totales.saldo.lte(0) ? <Insignia color="green">Pagado</Insignia> : m.totales.pagado.gt(0) ? <Insignia color="amber">Parcial</Insignia> : <Insignia>Pendiente</Insignia>}</td>
+                {/* FB-477: borrar el mes (solo sin pagos hechos) */}
+                {tienePermiso(u, "sueldos.anular") && <td>{m.totales.pagado.lte(0) && (
+                  <form action={borrarPeriodoAccion.bind(null, m.per.id)}>
+                    <BotonConfirmar texto="Borrar" className="text-xs text-red-700 hover:underline" pregunta={`¿Borrar ${etiquetaLiquidacion(m.per)} de ${m.per.razonSocial.nombre}? Se borran sus ${m.filas.length} recibos y las cargas sociales de los choferes. Los adelantos quedan y se vuelven a descontar si importás de nuevo el mes.`} />
+                  </form>
+                )}</td>}
               </tr>
             ))}</tbody>
           </table>

@@ -9,7 +9,7 @@ import { cargarPlusCbu } from "@/lib/sueldos/plusCbu";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarMontoBanco, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, borrarPeriodoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarMontoBanco, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -252,4 +252,12 @@ export async function cargarNetoAccion(lineaId: number, periodoId: number, f: Fo
   const r = await cargarNetoLinea(lineaId, g(f, "neto"), u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, "Neto guardado");
+}
+
+/** FB-477: borrar un mes de sueldos (sin pagos hechos). */
+export async function borrarPeriodoAccion(id: number) {
+  const u = await requerirPermiso("sueldos.anular");
+  const r = await borrarPeriodoSueldo(id, u.id);
+  revalidatePath("/sueldos");
+  ir("/sueldos", r, r.ok ? `Se borró ${r.etiqueta}. Si hace falta, volvé a importar los recibos de ese mes.` : "");
 }

@@ -104,7 +104,9 @@ export interface CtgCertificado {
   ctg: string; nroCartaPorte: string; pesoNeto: number;
   humedad: number; importeSecado: number; mermaSecado: number; tarifaSecado: number; importeZarandeo: number; mermaZarandeo: number; tarifaZarandeo: number;
 }
-export interface CalidadCg { analisisMuestra: number; nroBoletin: number; codGrado: string | null; valorGrado: number | null; valorContProteico: number; valorFactor: number | null }
+/** FB-475: rubro del análisis (peso hectolítrico, proteínas…): bonificación (B) o rebaja (R), con su % y su importe. */
+export interface RubroCalidad { descripcion: string; tipo: "B" | "R"; porcentaje: number; valor: number }
+export interface CalidadCg { analisisMuestra: number; nroBoletin: number; codGrado: string | null; valorGrado: number | null; valorContProteico: number; valorFactor: number | null; rubros?: RubroCalidad[] }
 
 export interface SolicitudCertificado {
   tipo: "P" | "R" | "T" | "E";
@@ -122,7 +124,7 @@ export interface SolicitudCertificado {
 }
 
 export const xmlCalidad = (c: CalidadCg) =>
-  `<calidad>${tag("analisisMuestra", c.analisisMuestra)}${tag("nroBoletin", c.nroBoletin)}${tag("codGrado", c.codGrado)}${tag("valorGrado", c.valorGrado)}${tag("valorContProteico", i2(c.valorContProteico))}${tag("valorFactor", c.valorFactor)}</calidad>`;
+  `<calidad>${tag("analisisMuestra", c.analisisMuestra)}${tag("nroBoletin", c.nroBoletin)}${tag("codGrado", c.codGrado)}${tag("valorGrado", c.valorGrado)}${tag("valorContProteico", i2(c.valorContProteico))}${tag("valorFactor", c.valorFactor)}${(c.rubros ?? []).map((r) => `<detalleMuestraAnalisis>${tag("descripcionRubro", r.descripcion.slice(0, 400))}${tag("tipoRubro", r.tipo)}${tag("porcentaje", i2(r.porcentaje))}${tag("valor", i2(r.valor))}</detalleMuestraAnalisis>`).join("")}</calidad>`;
 
 /** El cuerpo de cgAutorizar, con el bloque del tipo de certificado. */
 export function xmlCertificado(s: SolicitudCertificado, nroOrden: number) {

@@ -11,6 +11,10 @@ import { numeroIngreso } from "@/lib/planta/servicio";
 import { prisma } from "@/lib/db";
 import { confirmarArriboCtgAccion, confirmarDefinitivaCtgAccion } from "../../planta/carta-porte/acciones";
 import { PestanasCartasPorte } from "../Pestanas";
+import { FormArribo } from "../../planta/carta-porte/FormArribo";
+import { cerealDeCarta } from "@/lib/arca/emitirCpe";
+import { reglasMermaCereal } from "@/lib/planta/consultas";
+import type { ReglasMerma } from "@/lib/planta/calculos";
 
 export const metadata = { title: "Confirmar cartas de porte" };
 
@@ -40,6 +44,17 @@ export default async function CartasRecibidas({ searchParams }: { searchParams: 
   const granos = lista[0] ? await tiposGrano(lista[0].cuitRep).catch(() => ({} as Record<string, string>)) : {};
   const cuits = [...new Set([...detalle.values()].flatMap((c) => [c.origen.cuit, c.intervinientes.cuitRemitenteComercialVentaPrimaria].filter((x): x is string => !!x)))];
   const clientes = cuits.length ? await prisma.cliente.findMany({ where: { cuit: { not: null } }, select: { cuit: true, razonSocial: true } }) : [];
+  // FB-474: el cereal de cada una que falta confirmar el arribo, para proponer sus mermas
+  const cereales = new Map<string, { nombre: string; reglas: ReglasMerma | null }>();
+  await Promise.all(pendientes.filter((x) => x.estado === "AC").map(async (x) => {
+    const c = detalle.get(x.ctg);
+    const id = c ? await cerealDeCarta(x.ctg, c, x.cuitRep).catch(() => null) : null;
+    if (!id) return;
+    const p = await prisma.productoCarga.findUnique({ where: { id }, select: { nombre: true } });
+    cereales.set(x.ctg, { nombre: p?.nombre ?? "", reglas: await reglasMermaCereal(id) });
+  }));
+  // FB-474: lo que se cargó al confirmar el arribo (se propone en la definitiva)
+  const recep = new Map((lista.length ? await prisma.recepcionCpe.findMany({ where: { ctg: { in: lista.map((x) => x.ctg) } } }) : []).map((r) => [r.ctg, r]));
   const nombre = (c: string | null | undefined) => (c ? clientes.find((x) => soloDigitos(x.cuit) === c)?.razonSocial ?? c : "—");
 
   return (
@@ -78,12 +93,14 @@ export default async function CartasRecibidas({ searchParams }: { searchParams: 
                     : <span className="cartas-porte-ayuda">Sin ingreso cargado con este CTG</span>}
                 </span>
                 {puedeEditar && x.estado === "AC" && (
-                  <form action={confirmarArriboCtgAccion.bind(null, x.ctg, volver)}><button className="btn-secundario">Confirmar arribo en ARCA</button></form>
+                  // FB-474: el arribo se confirma con lo que pesó y midió la planta (las mermas, del cereal, se pueden cambiar)
+                  <FormArribo accion={confirmarArriboCtgAccion.bind(null, x.ctg, volver)} reglas={cereales.get(x.ctg)?.reglas ?? null} cereal={cereales.get(x.ctg)?.nombre ?? null} />
                 )}
                 {puedeEditar && x.estado === "CF" && (
                   <form action={confirmarDefinitivaCtgAccion.bind(null, x.ctg, volver)} className="cartas-porte-form">
-                    <label><span className="etiqueta">Peso bruto descarga (kg)</span><input name="pesoBruto" inputMode="numeric" className="input" required /></label>
-                    <label><span className="etiqueta">Tara descarga (kg)</span><input name="pesoTara" inputMode="numeric" className="input" required /></label>
+                    <label><span className="etiqueta">Peso bruto descarga (kg)</span><input name="pesoBruto" defaultValue={recep.get(x.ctg)?.bruto ?? ""} inputMode="numeric" className="input" required /></label>
+                    <label><span className="etiqueta">Tara descarga (kg)</span><input name="pesoTara" defaultValue={recep.get(x.ctg)?.tara ?? ""} inputMode="numeric" className="input" required /></label>
+                    {recep.get(x.ctg) && <span className="cartas-porte-ayuda">Al arribo: humedad {String(recep.get(x.ctg)!.humedad).replace(".", ",")} % · mermas {(recep.get(x.ctg)!.kgHumedad + recep.get(x.ctg)!.kgVolatil + recep.get(x.ctg)!.kgManipuleo + recep.get(x.ctg)!.kgZaranda).toLocaleString("es-AR")} kg · neto {recep.get(x.ctg)!.neto.toLocaleString("es-AR")} kg (va al certificado; a ARCA van el bruto y la tara)</span>}
                     <label><span className="etiqueta">CUIT representante recibidor (opcional)</span><input name="cuitRecibidor" inputMode="numeric" className="input" /></label>
                     <button className="btn-primario">Confirmación definitiva en ARCA</button>
                   </form>

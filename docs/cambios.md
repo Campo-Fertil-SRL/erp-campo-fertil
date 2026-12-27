@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.91.0 — Confirmación de arribo con la pesada y las mermas (2026-12-24)
+- **Confirmar arribo** (FB-474), en la ficha del ingreso y en Cartas de porte → Confirmar recibidas: ya no se confirma con un solo clic. Hay que cargar el **peso bruto**, la **tara** y la **humedad**; el sistema propone la **merma por humedad** (de la tabla del cereal), el **volátil**, el **manipuleo** y la **zaranda** de **Planta → Mermas por cereal**, y todos se pueden cambiar. Mientras se escribe se ve la cuenta: kg sin merma − cada merma = **neto**.
+- **Sueldos: borrar un mes** (FB-477): en la lista de meses, **«Borrar»** en los meses sin pagos (pide confirmación). Se borran los recibos del mes y las cargas sociales de los choferes en los camiones; los adelantos y los empleados quedan, así se puede volver a importar. Si el mes tiene pagos, primero hay que anularlos.
+- **Sueldos** (FB-476): los choferes muestran su **«A pagar»** (lo que va al banco: el importe cargado a mano o el neto menos los adelantos), con su subtotal, y el **total general** suma el a pagar del resto de los empleados más el de los choferes.
+- **Certificado de depósito** (FB-475), según un certificado real: la calidad lleva también los **rubros del análisis** (peso hectolítrico, proteínas…, con su %, bonificación o rebaja e importe), y las tarifas de servicios dicen **cada 100 kg**, como en el certificado. Los números aceptan coma o punto decimal.
+- Lo cargado queda guardado. En la **confirmación definitiva** aparecen el bruto y la tara ya completos (ARCA en ese paso solo recibe el bruto y la tara), y en el **certificado de depósito** la humedad y las mermas de cada carta de porte (secado, zarandeo y volátil + manipuleo) vienen de esa confirmación.
+
 ## v0.90.0 — Remito interno de insumos, remito de terceros en las labores y sucursales de la carta de porte (2026-12-23)
 - **Remito interno por sucursal** (FB-471): cada depósito tiene su talonario (**Depósitos** → punto de venta y próximo número; Villaguay arranca en **2-10679**). En **Stock → Movimientos**, cada **transferencia** y cada **entrega a terceros** (venta, canje, pesificación) toma sola el número siguiente del depósito de donde sale; el formulario muestra qué número va a salir. Si el registro no se hace, el número no se gasta, y nunca se repite.
 - En la tabla de movimientos, columna **«Remito int.»**; el filtro «Cliente / tercero» también busca por N° de remito.
