@@ -8,17 +8,22 @@ import { ambienteArca } from "@/lib/arca/config";
 import { cuitsConArca } from "@/lib/arca/cartaPorte";
 import { MOTIVOS_ANULACION } from "@/lib/arca/wscpeEmision";
 import { anularCartaPorteAccion, confirmarArriboAccion, confirmarDefinitivaAccion } from "./acciones";
+import { reglasMermaCereal } from "@/lib/planta/consultas";
+import { FormArribo } from "./FormArribo";
 import "./SeccionCartaPorte.css";
 
 const ESTADO_PROPIO: Record<string, string> = { ENVIANDO: "Sin respuesta de ARCA (se revisa sola)", ERROR: "No se emitió" };
 
 export async function SeccionCartaPorte({ egresoId, ctgEgreso, ingreso, puedeEditar, puedeAnular }: {
-  egresoId?: number; ctgEgreso?: string | null; ingreso?: { id: number; ctg: string | null; kgSinMerma: number; cpeArriboEn: Date | null; cpeDefinitivaEn: Date | null; cpeBrutoDescarga: number | null; cpeTaraDescarga: number | null };
+  egresoId?: number; ctgEgreso?: string | null; ingreso?: { id: number; ctg: string | null; kgSinMerma: number; humedad?: string | number | null; productoId?: number; producto?: { nombre: string }; cpeArriboEn: Date | null; cpeDefinitivaEn: Date | null; cpeBrutoDescarga: number | null; cpeTaraDescarga: number | null };
   puedeEditar: boolean; puedeAnular: boolean;
 }) {
   const lista = await prisma.cartaPorteEmitida.findMany({ where: egresoId ? { egresoId } : { ingresoId: ingreso?.id ?? -1 }, orderBy: { id: "desc" } });
   // FB-466: las de prueba (ambiente de pruebas de ARCA) no cuentan como la carta de porte de la carga
   const amb = ambienteArca();
+  // FB-474: las mermas del cereal del ingreso y lo que se cargó al confirmar el arribo
+  const reglas = ingreso?.productoId && ingreso.ctg && !ingreso.cpeArriboEn ? await reglasMermaCereal(ingreso.productoId) : null;
+  const recep = ingreso?.ctg ? await prisma.recepcionCpe.findUnique({ where: { ctg: ingreso.ctg } }) : null;
   const vigente = lista.find((p) => p.ambiente === amb && !["ERROR", "AN"].includes(p.estado));
   const hayPrueba = puedeEditar && amb === "produccion" && (await cuitsConArca("homologacion")).length > 0;
   const volver = egresoId ? `/planta/egresos/${egresoId}` : `/planta/${ingreso!.id}`;
@@ -68,13 +73,16 @@ export async function SeccionCartaPorte({ egresoId, ctgEgreso, ingreso, puedeEdi
         <div className="seccion-cpe__recibida">
           <h3 className="seccion-cpe__subtitulo">Lo que recibe la planta (CTG {ingreso.ctg})</h3>
           <p className="seccion-cpe__ayuda">Las confirma el destinatario de la carta de porte (la razón social de la planta, conectada con ARCA).</p>
-          {ingreso.cpeArriboEn ? <p>✓ Arribo confirmado el {fecha(ingreso.cpeArriboEn)}</p>
-            : puedeEditar && <form action={confirmarArriboAccion.bind(null, ingreso.id)}><button className="btn-secundario">Confirmar arribo en ARCA</button></form>}
+          {ingreso.cpeArriboEn ? <p>✓ Arribo confirmado el {fecha(ingreso.cpeArriboEn)}{recep && <> · bruto {recep.bruto.toLocaleString("es-AR")} − tara {recep.tara.toLocaleString("es-AR")} kg · humedad {String(recep.humedad).replace(".", ",")} % · mermas {(recep.kgHumedad + recep.kgVolatil + recep.kgManipuleo + recep.kgZaranda).toLocaleString("es-AR")} kg · <b>neto {recep.neto.toLocaleString("es-AR")} kg</b></>}</p>
+            : puedeEditar && (
+              // FB-474: el arribo se confirma con lo que pesó y midió la planta (bruto, tara, humedad, volátil y manipuleo)
+              <FormArribo accion={confirmarArriboAccion.bind(null, ingreso.id)} reglas={reglas} cereal={ingreso.producto?.nombre ?? null} humedad={ingreso.humedad ? String(ingreso.humedad) : ""} />
+            )}
           {ingreso.cpeDefinitivaEn ? <p>✓ Confirmación definitiva el {fecha(ingreso.cpeDefinitivaEn)}: bruto {ingreso.cpeBrutoDescarga?.toLocaleString("es-AR")} kg − tara {ingreso.cpeTaraDescarga?.toLocaleString("es-AR")} kg</p>
             : puedeEditar && ingreso.cpeArriboEn && (
               <form action={confirmarDefinitivaAccion.bind(null, ingreso.id)} className="seccion-cpe__form">
-                <label className="seccion-cpe__campo"><span className="etiqueta">Peso bruto descarga (kg)</span><input name="pesoBruto" inputMode="numeric" className="input" required /></label>
-                <label className="seccion-cpe__campo"><span className="etiqueta">Tara descarga (kg)</span><input name="pesoTara" inputMode="numeric" className="input" required /></label>
+                <label className="seccion-cpe__campo"><span className="etiqueta">Peso bruto descarga (kg)</span><input name="pesoBruto" defaultValue={ingreso.cpeBrutoDescarga ?? ""} inputMode="numeric" className="input" required /></label>
+                <label className="seccion-cpe__campo"><span className="etiqueta">Tara descarga (kg)</span><input name="pesoTara" defaultValue={ingreso.cpeTaraDescarga ?? ""} inputMode="numeric" className="input" required /></label>
                 <label className="seccion-cpe__campo"><span className="etiqueta">CUIT representante recibidor (opcional)</span><input name="cuitRecibidor" inputMode="numeric" className="input" /></label>
                 <button className="btn-primario">Confirmación definitiva en ARCA</button>
                 <span className="seccion-cpe__ayuda">Neto pesado en la planta: {ingreso.kgSinMerma.toLocaleString("es-AR")} kg.</span>

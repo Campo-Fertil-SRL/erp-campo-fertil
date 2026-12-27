@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { Aviso, Encabezado } from "@/components/ui";
 import { fecha } from "@/lib/formato";
 import { ambienteArca, soloDigitos } from "@/lib/arca/config";
-import { ESTADOS_CERTIFICADO, GRADOS, TIPOS_CERTIFICADO } from "@/lib/arca/certificacion";
+import { ESTADOS_CERTIFICADO, TIPOS_CERTIFICADO } from "@/lib/arca/certificacion";
+import { CamposCalidad } from "./CamposCalidad";
 import { granosLpg } from "@/lib/arca/wslpg";
 import { anularAccion, calidadAccion } from "./acciones";
 import { PestanasCertificados } from "./Pestanas";
@@ -51,14 +52,7 @@ export default async function CertificadosGranos({ searchParams }: { searchParam
                 {puedeEditar && activo && p.tipo === "P" && (
                   <details><summary className="certificados-item__enlace">{p.calidadEn ? "Corregir la calidad" : "Informar la calidad"}</summary>
                     <form action={calidadAccion.bind(null, p.id)} className="certificados-form">
-                      <div className="certificados-grilla">
-                        <label><span className="etiqueta">N° de análisis de la muestra</span><input name="cal_analisis" inputMode="numeric" className="input" required /></label>
-                        <label><span className="etiqueta">N° de boletín</span><input name="cal_boletin" inputMode="numeric" className="input" required /></label>
-                        <label><span className="etiqueta">Grado</span><select name="cal_grado" className="input" defaultValue=""><option value="">—</option>{GRADOS.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
-                        <label><span className="etiqueta">Valor de grado (con FG, F1, F2, F3)</span><input name="cal_valorGrado" inputMode="decimal" className="input" /></label>
-                        <label><span className="etiqueta">Factor</span><input name="cal_factor" inputMode="decimal" className="input" /></label>
-                        <label><span className="etiqueta">Contenido proteico %</span><input name="cal_proteina" inputMode="decimal" className="input" /></label>
-                      </div>
+                      <CamposCalidad requerido />
                       <div className="certificados-acciones"><button className="btn-secundario">Informar en ARCA</button></div>
                     </form>
                   </details>

@@ -38,6 +38,7 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
   beforeEach(async () => {
     await limpiar(); u = await adminId();
     await prisma.cartaPorteEmitida.deleteMany();
+    await prisma.recepcionCpe.deleteMany();
     await prisma.razonSocial.deleteMany({ where: { nombre: "Prueba CPE SRL" } });
     rs = (await prisma.razonSocial.create({ data: { nombre: "Prueba CPE SRL", cuit: CF } })).id;
     await generarPedido(CF, "Campo Fértil SRL");
@@ -127,7 +128,21 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     const ing = await prisma.ingresoPlanta.create({ data: { fecha: new Date("2026-12-23"), productoId: soja.id, productorId: prod.id, operacion: "ACOPIO", kgSinMerma: 30000, kgConMerma: 30000, ctg: "10200000042" } });
     respuestas.consultarCPEAutomotor = () => cpe("AC");
     respuestas.confirmarArriboCPE = () => `<respuesta><cabecera><estado>CF</estado></cabecera></respuesta>`;
-    expect(await confirmarArriboIngreso(ing.id, u)).toEqual({ ok: true, estado: "CF" });
+    // FB-474: sin bruto, tara y humedad no se confirma (y no se le pregunta nada a ARCA)
+    const antes = pedidos.length;
+    expect(await confirmarArriboIngreso(ing.id, {}, u)).toMatchObject({ ok: false, error: /peso bruto y la tara/ });
+    expect(await confirmarArriboIngreso(ing.id, { pesoBruto: "15000", pesoTara: "45000", humedad: "14" }, u)).toMatchObject({ ok: false, error: /mayor que la tara/ });
+    expect(await confirmarArriboIngreso(ing.id, { pesoBruto: "45.000", pesoTara: "15.000" }, u)).toMatchObject({ ok: false, error: /humedad/ });
+    expect(await confirmarArriboIngreso(ing.id, { pesoBruto: "45.000", pesoTara: "15.000", humedad: "80" }, u)).toMatchObject({ ok: false, error: /humedad/ });
+    expect(pedidos.length).toBe(antes);
+    // FB-474: con las mermas del cereal del ingreso (la de humedad, escrita a mano)
+    await prisma.productoCarga.update({ where: { id: soja.id }, data: { mermaVolatil: "0.25", mermaManipuleo: "0.1" } });
+    expect(await confirmarArriboIngreso(ing.id, { pesoBruto: "45.000", pesoTara: "15.000", humedad: "14,5", mermaHumedad: "1,38", volatil: "0,25", manipuleo: "0,1" }, u)).toEqual({ ok: true, estado: "CF", neto: 29481, mermaKg: 519 });
+    expect(await prisma.recepcionCpe.findUniqueOrThrow({ where: { ctg: "10200000042" } })).toMatchObject({ productoId: soja.id, kgHumedad: 414, kgVolatil: 75, kgManipuleo: 30, neto: 29481 });
+    await prisma.productoCarga.update({ where: { id: soja.id }, data: { mermaVolatil: null, mermaManipuleo: null } });
+    expect(await prisma.recepcionCpe.findUniqueOrThrow({ where: { ctg: "10200000042" } })).toMatchObject({ bruto: 45000, tara: 15000 });
+    expect(Number((await prisma.recepcionCpe.findUniqueOrThrow({ where: { ctg: "10200000042" } })).humedad)).toBe(14.5);
+    expect(await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).toMatchObject({ cpeBrutoDescarga: 45000, cpeTaraDescarga: 15000 });
     expect(pedidos.at(-1)!.cuerpo).toContain(`<cuitSolicitante>${CF}</cuitSolicitante><cartaPorte><tipoCPE>74</tipoCPE><sucursal>1</sucursal><nroOrden>42</nroOrden></cartaPorte>`);
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).cpeArriboEn).not.toBeNull();
     // Definitiva: con la carta de porte en arribo confirmado
@@ -156,10 +171,10 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     // confirmar el arribo por CTG: queda anotado en el ingreso que tiene ese CTG
     respuestas.consultarCPEAutomotor = () => cpe("AC");
     respuestas.confirmarArriboCPE = () => `<respuesta><cabecera><estado>CF</estado></cabecera></respuesta>`;
-    expect(await confirmarArriboCtg("10200000042", u)).toEqual({ ok: true, estado: "CF" });
+    expect(await confirmarArriboCtg("10200000042", { pesoBruto: "45000", pesoTara: "15000", humedad: "13.8" }, u)).toEqual({ ok: true, estado: "CF", neto: 30000, mermaKg: 0 });
     expect((await prisma.ingresoPlanta.findUniqueOrThrow({ where: { id: ing.id } })).cpeArriboEn).not.toBeNull();
     respuestas.consultarCPEAutomotor = () => cpe("CF");
-    expect(await confirmarArriboCtg("10200000042", u)).toMatchObject({ ok: false, error: /cuando está activa/ });
+    expect(await confirmarArriboCtg("10200000042", { pesoBruto: "45000", pesoTara: "15000", humedad: "13.8" }, u)).toMatchObject({ ok: false, error: /cuando está activa/ });
   });
 
   it("FB-468: muestra las sucursales que ya usó en ARCA, con su última carta de porte", async () => {
