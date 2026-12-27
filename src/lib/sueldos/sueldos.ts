@@ -170,7 +170,8 @@ export async function detallePeriodo(periodoId: number) {
     const ds = desgloseLinea(l, adelantosEmp, l.pagos);
     const aPagar = l.soloBanco ? new Decimal(0) : ds.aPagar;
     const saldo = l.soloBanco ? new Decimal(0).sub(pagado) : ds.saldo;
-    const estado = l.soloBanco ? "SOLO_BANCO" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
+    // FB-479: sin nada que pagar ni pagado (ej. el Plus todavía en 0) no es «Pagado»
+    const estado = l.soloBanco ? "SOLO_BANCO" : aPagar.lte(0) && pagado.lte(0) ? "SIN_IMPORTE" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
     const pendiente = { recibo: l.soloBanco ? new Decimal(0) : ds.recibo.saldo, plus: l.soloBanco ? new Decimal(0) : ds.plus.saldo };
     return { l, adelantos, pagado, aPagar, saldo, estado, pendiente };
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || Number(a.l.sinRecibo) - Number(b.l.sinRecibo) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));

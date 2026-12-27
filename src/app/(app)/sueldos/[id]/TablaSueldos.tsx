@@ -11,7 +11,15 @@ const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ?
 const importeEscrito = (t: string) => (/^\d{1,3}(\.\d{3})+$/.test(t.trim()) ? Number(t.trim().replace(/\./g, "")) : num(t));
 /** FB-476: lo que cobra un chofer en el archivo del banco (como importeArchivo): el importe cargado a mano o, si no, el neto menos los adelantos, en pesos enteros. */
 const aPagarChofer = (f: FilaTabla) => Math.round(Math.max(0, f.montoBanco ? n(f.montoBanco) : n(f.neto) - n(f.adelantos)));
-const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"] };
+const ESTADO: Record<string, [string, string]> = { PAGADO: ["Pagado", "bg-green-50 text-green-800"], PARCIAL: ["Parcial", "bg-amber-50 text-amber-800"], PENDIENTE: ["Pendiente", "bg-gray-100 text-gray-700"], SOLO_BANCO: ["Chofer (liquidación)", "bg-gray-50 text-gray-500"], SIN_IMPORTE: ["Sin importe", "bg-gray-50 text-gray-500"] };
+/**
+ * FB-479: los importes (neto, Plus, ajuste) se guardan solos al salir del casillero (o con Enter o ✓); mientras están
+ * cambiados y sin guardar, el casillero se marca.
+ */
+const guardarAlSalir = {
+  onInput: (e: React.FormEvent<HTMLInputElement>) => { const i = e.currentTarget; i.dataset.cambio = String(i.value !== i.defaultValue); },
+  onBlur: (e: React.FocusEvent<HTMLInputElement>) => { const i = e.currentTarget; if (i.value !== i.defaultValue) i.form?.requestSubmit(); },
+};
 
 export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; banco: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
   // FB-419: se paga sobre el recibo, el Plus o los dos
@@ -64,17 +72,17 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                 <td>{f.legajo}</td>
                 <td className="min-w-56">{f.nombre}<span className="block text-xs text-gray-500">{f.gremio} · {f.area}</span></td>
                 <td className="whitespace-nowrap text-right">{puedePlus && f.sinRecibo && neto[f.id] ? (
-                  <form action={neto[f.id]} className="flex items-center justify-end gap-1"><input name="neto" defaultValue={f.neto.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Neto de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar neto">✓</button></form>
+                  <form action={neto[f.id]} className="flex items-center justify-end gap-1"><input {...guardarAlSalir} name="neto" defaultValue={f.neto.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Neto de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar neto">✓</button></form>
                 ) : $(f.neto)}</td>
                 <td className="text-right">
                   {puedePlus && !f.soloBanco && plus[f.id] ? (
-                    <form action={plus[f.id]} className="flex items-center justify-end gap-1"><input name="plus" defaultValue={f.plus.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar Plus">✓</button></form>
+                    <form action={plus[f.id]} className="flex items-center justify-end gap-1"><input {...guardarAlSalir} name="plus" defaultValue={f.plus.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar Plus">✓</button></form>
                   ) : $(f.plus)}
                   {f.plusInfo && <span className="block text-xs text-gray-500">{f.plusInfo}</span>}
                 </td>
                 <td className="text-right">
                   {puedePlus && !f.soloBanco && f.cobraPlus && ajuste[f.id] ? (
-                    <form action={ajuste[f.id]} className="flex items-center justify-end gap-1"><input name="ajuste" defaultValue={n(f.ajustePlus) ? f.ajustePlus.replace(".", ",") : ""} placeholder="0" className="input w-24 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Ajuste del Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar ajuste">✓</button></form>
+                    <form action={ajuste[f.id]} className="flex items-center justify-end gap-1"><input {...guardarAlSalir} name="ajuste" defaultValue={n(f.ajustePlus) ? f.ajustePlus.replace(".", ",") : ""} placeholder="0" className="input w-24 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Ajuste del Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar ajuste">✓</button></form>
                   ) : n(f.ajustePlus) ? $(f.ajustePlus) : "—"}
                 </td>
                 <td className="whitespace-nowrap text-right">{n(f.adelantos) ? `− ${$(f.adelantos)}` : "—"}</td>
@@ -85,7 +93,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                 <td className="whitespace-nowrap"><span className={`rounded px-1.5 py-0.5 text-xs ${ESTADO[f.estado][1]}`}>{ESTADO[f.estado][0]}</span></td>
                 {puedePagar && f.soloBanco && banco[f.id] && <td className="text-right">
                   {/* FB-390: cuánto se carga en el archivo del banco (vacío = el neto del recibo) */}
-                  <form action={banco[f.id]} className="flex items-center justify-end gap-1"><input name="banco" defaultValue={f.montoBanco ? f.montoBanco.replace(".", ",") : ""} placeholder={String(Math.round(n(f.neto)))} className="input w-32 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Al banco para ${f.nombre}`} title="Cuánto se carga en el archivo del banco (vacío = el neto)" /><button className="text-xs text-marca-700 hover:underline" title="Guardar">✓</button></form>
+                  <form action={banco[f.id]} className="flex items-center justify-end gap-1"><input {...guardarAlSalir} name="banco" defaultValue={f.montoBanco ? f.montoBanco.replace(".", ",") : ""} placeholder={String(Math.round(n(f.neto)))} className="input w-32 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Al banco para ${f.nombre}`} title="Cuánto se carga en el archivo del banco (vacío = el neto)" /><button className="text-xs text-marca-700 hover:underline" title="Guardar">✓</button></form>
                   <span className="block text-xs text-gray-500">{f.montoBanco ? "al banco (a mano)" : "al banco: el neto"}</span>
                 </td>}
                 {puedePagar && !(f.soloBanco && banco[f.id]) && <td className="text-right">{pg && <input form="pago" name={`pagar_${f.id}`} value={imp[f.id] ?? ""} onChange={(e) => setImp({ ...imp, [f.id]: e.target.value })} onFocus={() => !sel[f.id] && setSel({ ...sel, [f.id]: true })} className="input w-32 !py-1 text-right text-sm" inputMode="decimal" placeholder={saldoTxt(f)} aria-label={`Importe para ${f.nombre}`} />}</td>}
