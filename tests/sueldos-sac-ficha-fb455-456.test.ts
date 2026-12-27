@@ -48,7 +48,7 @@ describe("FB-455 / FB-456: ficha del empleado y SAC aparte", () => {
     expect(await prisma.empleado.findUniqueOrThrow({ where: { id: e.id } })).toMatchObject({ area: "PLANTA", gremio: "ETA", observaciones: "Ojo con el CBU", banco: "Santander" });
   });
 
-  it("FB-456: el SAC aparte queda como «DIC26 SAC» junto a «DIC26», sin tocarlo, sin Plus ni adelantos", async () => {
+  it("FB-456: el SAC aparte queda como «DIC26 SAC» junto a «DIC26», sin tocarlo, sin adelantos; FB-478: con la mitad del Plus del mes", async () => {
     expect(pareceSac("Recibos_CF_12-2026_SAC.pdf")).toBe(true);
     expect(pareceSac("Aguinaldo CF 12-2026.xlsx")).toBe(true);
     expect(pareceSac("Recibos_CF_12-2026.pdf")).toBe(false);
@@ -67,14 +67,13 @@ describe("FB-455 / FB-456: ficha del empleado y SAC aparte", () => {
     expect(sac.periodoId).not.toBe(mes.periodoId);
     const dm = (await detallePeriodo(mes.periodoId))!, ds = (await detallePeriodo(sac.periodoId))!;
     expect([etiquetaLiquidacion(dm.per), etiquetaLiquidacion(ds.per)]).toEqual(["DIC26", "DIC26 SAC"]);
-    // El mes sigue igual (los dos empleados, Plus y adelanto); el SAC solo tiene su neto, sin Plus ni adelantos
+    // El mes sigue igual (los dos empleados, Plus y adelanto); el SAC tiene su neto y la mitad del Plus del mes (FB-478), sin adelantos
     expect(dm.filas.map((f) => [f.l.empleado.nombre, f.l.neto.toString(), f.l.plus.toString(), f.adelantos.toString()])).toEqual([["PEREZ JUAN", "900", "50000", "300"], ["GOMEZ ANA", "1600", "0", "0"]]);
-    expect(ds.filas.map((f) => [f.l.empleado.nombre, f.l.neto.toString(), f.l.plus.toString(), f.adelantos.toString(), f.aPagar.toString()])).toEqual([["PEREZ JUAN", "450", "0", "0", "450"]]);
-    expect((await cargarPlus(ds.filas[0].l.id, "1000", u))).toMatchObject({ ok: false, error: expect.stringMatching(/SAC/) });
+    expect(ds.filas.map((f) => [f.l.empleado.nombre, f.l.neto.toString(), f.l.plus.toString(), f.adelantos.toString(), f.aPagar.toString()])).toEqual([["PEREZ JUAN", "450", "25000", "0", "25450"]]);
     // En el listado aparecen los dos, el SAC debajo del mes
     expect((await listadoPeriodos(rs)).map((p) => etiquetaLiquidacion(p.per))).toEqual(["DIC26", "DIC26 SAC"]);
     // Se paga aparte y tiene su propio archivo del banco
-    const p = await pagarSueldos({ fecha: "2026-12-20", cuentaId: String(caja), items: [{ lineaId: ds.filas[0].l.id, importe: "450" }] }, u);
+    const p = await pagarSueldos({ fecha: "2026-12-20", cuentaId: String(caja), items: [{ lineaId: ds.filas[0].l.id, importe: "25450" }] }, u);
     if (!p.ok) throw new Error(p.error);
     expect((await detallePeriodo(sac.periodoId))!.totales.saldo.toString()).toBe("0");
     expect((await detallePeriodo(mes.periodoId))!.totales.pagado.toString()).toBe("0");
