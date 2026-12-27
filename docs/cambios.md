@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.92.0 — SAC del Plus (2026-12-27)
+- **SAC del Plus** (FB-478): en el SAC aparte («DIC26 SAC», «JUN26 SAC»), el **Plus** de cada empleado es **la mitad del Plus del mismo mes** (con su ajuste), en pesos enteros. Los que cobran Plus en el mes pero no vienen en los recibos del SAC entran igual, con neto 0, para cobrar su SAC del Plus.
+- Se recalcula solo si cambia el Plus del mes (o su ajuste), y se puede cambiar a mano en el SAC («Recalcular el SAC del Plus» vuelve a la mitad). Se paga con el SAC y va en su archivo del banco (Plus).
+- El Plus del **mes siguiente** sigue partiendo del Plus del recibo mensual (más su ajuste): el SAC del Plus no entra en esa cuenta.
+
 ## v0.91.0 — Confirmación de arribo con la pesada y las mermas (2026-12-24)
 - **Confirmar arribo** (FB-474), en la ficha del ingreso y en Cartas de porte → Confirmar recibidas: ya no se confirma con un solo clic. Hay que cargar el **peso bruto**, la **tara** y la **humedad**; el sistema propone la **merma por humedad** (de la tabla del cereal), el **volátil**, el **manipuleo** y la **zaranda** de **Planta → Mermas por cereal**, y todos se pueden cambiar. Mientras se escribe se ve la cuenta: kg sin merma − cada merma = **neto**.
 - **Sueldos: borrar un mes** (FB-477): en la lista de meses, **«Borrar»** en los meses sin pagos (pide confirmación). Se borran los recibos del mes y las cargas sociales de los choferes en los camiones; los adelantos y los empleados quedan, así se puede volver a importar. Si el mes tiene pagos, primero hay que anularlos.

@@ -67,13 +67,13 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                   <form action={neto[f.id]} className="flex items-center justify-end gap-1"><input name="neto" defaultValue={f.neto.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Neto de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar neto">✓</button></form>
                 ) : $(f.neto)}</td>
                 <td className="text-right">
-                  {puedePlus && !f.soloBanco ? (
+                  {puedePlus && !f.soloBanco && plus[f.id] ? (
                     <form action={plus[f.id]} className="flex items-center justify-end gap-1"><input name="plus" defaultValue={f.plus.replace(".", ",")} className="input w-28 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar Plus">✓</button></form>
                   ) : $(f.plus)}
                   {f.plusInfo && <span className="block text-xs text-gray-500">{f.plusInfo}</span>}
                 </td>
                 <td className="text-right">
-                  {puedePlus && !f.soloBanco && f.cobraPlus ? (
+                  {puedePlus && !f.soloBanco && f.cobraPlus && ajuste[f.id] ? (
                     <form action={ajuste[f.id]} className="flex items-center justify-end gap-1"><input name="ajuste" defaultValue={n(f.ajustePlus) ? f.ajustePlus.replace(".", ",") : ""} placeholder="0" className="input w-24 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Ajuste del Plus de ${f.nombre}`} /><button className="text-xs text-marca-700 hover:underline" title="Guardar ajuste">✓</button></form>
                   ) : n(f.ajustePlus) ? $(f.ajustePlus) : "—"}
                 </td>
