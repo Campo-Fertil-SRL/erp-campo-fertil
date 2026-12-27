@@ -638,3 +638,31 @@ export async function asignarCentroCosto(empleadoIds: number[], centro: string |
   });
   return { ok: true };
 }
+
+/**
+ * FB-477: borrar un mes de sueldos (por ejemplo, para volver a importarlo). No se puede si tiene pagos hechos (hay que
+ * anularlos primero) ni si las cargas sociales de los choferes ya se pagaron desde una caja. Se borran sus renglones,
+ * las cargas sociales que generó en los camiones y el detalle de los pagos anulados; los adelantos quedan (son del
+ * empleado y se vuelven a descontar si se importa de nuevo el mes). Queda en la auditoría.
+ */
+export async function borrarPeriodoSueldo(id: number, usuarioId: number): Promise<R<{ etiqueta: string }>> {
+  const per = await prisma.periodoSueldo.findUnique({ where: { id }, include: { razonSocial: { select: { nombre: true } }, lineas: { select: { id: true, neto: true, empleado: { select: { nombre: true } }, pagos: { select: { id: true, importe: true, pago: { select: { id: true, anulado: true, fecha: true } } } } } } } });
+  if (!per) return { ok: false, error: "Ese mes no existe" };
+  const etiqueta = etiquetaLiquidacion(per);
+  const activos = per.lineas.flatMap((l) => l.pagos).filter((p) => !p.pago.anulado);
+  if (activos.length) {
+    const pagos = [...new Set(activos.map((p) => p.pago.id))].length;
+    return { ok: false, error: `${etiqueta} tiene ${pagos} pago${pagos === 1 ? "" : "s"} registrado${pagos === 1 ? "" : "s"}: anulalo${pagos === 1 ? "" : "s"} primero (en la ficha del mes) y después borrá el mes` };
+  }
+  const lineas = per.lineas.map((l) => l.id);
+  const gastos = await prisma.gastoFlota.findMany({ where: { sueldoEmpleadoId: { in: lineas } }, select: { id: true, movimientoTesoreria: { select: { id: true, anulado: true } } } });
+  if (gastos.some((g) => g.movimientoTesoreria && !g.movimientoTesoreria.anulado)) return { ok: false, error: `Las cargas sociales de los choferes de ${etiqueta} ya se pagaron desde una caja: anulá ese pago en Gastos de flota y después borrá el mes` };
+  await prisma.$transaction(async (tx) => {
+    await tx.pagoSueldoItem.deleteMany({ where: { sueldoEmpleadoId: { in: lineas } } });
+    await tx.gastoFlota.deleteMany({ where: { id: { in: gastos.map((g) => g.id) } } });
+    await tx.sueldoEmpleado.deleteMany({ where: { periodoId: id } });
+    await tx.periodoSueldo.delete({ where: { id } });
+    await auditar({ usuarioId, operacion: "BORRAR", modulo: "sueldos", registroId: id, antes: { mes: etiqueta, empresa: per.razonSocial.nombre, empleados: per.lineas.length, neto: per.lineas.reduce((a, l) => a.add(l.neto.toString()), new Decimal(0)).toString(), cargasSocialesChoferes: gastos.length, pagosAnulados: [...new Set(per.lineas.flatMap((l) => l.pagos.map((p) => p.pago.id)))] } }, tx);
+  });
+  return { ok: true, etiqueta };
+}
