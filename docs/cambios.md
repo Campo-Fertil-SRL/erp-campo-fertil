@@ -3,6 +3,7 @@
 ## v0.92.0 — SAC del Plus (2026-12-27)
 - **SAC del Plus** (FB-478): en el SAC aparte («DIC26 SAC», «JUN26 SAC»), el **Plus** de cada empleado es **la mitad del Plus del mismo mes** (con su ajuste), en pesos enteros. Los que cobran Plus en el mes pero no vienen en los recibos del SAC entran igual, con neto 0, para cobrar su SAC del Plus.
 - Se recalcula solo si cambia el Plus del mes (o su ajuste), y se puede cambiar a mano en el SAC («Recalcular el SAC del Plus» vuelve a la mitad). Se paga con el SAC y va en su archivo del banco (Plus).
+- **Sueldos: redondeo del total** (FB-480): el Plus se calcula con sus centavos y el **total a pagar** de cada empleado (recibo + Plus, menos adelantos) se redondea **una sola vez, al final**. Se sigue pagando en pesos enteros: el recibo redondeado y el Plus lo que falta para el total. Ej.: 1.069.161,37 + 1.099.254,32 = **2.168.416** (recibo 1.069.161 y Plus 1.099.255). Los meses ya cargados toman los centavos al tocar «Recalcular el Plus».
 - **Sueldos: guardar los importes** (FB-479): el neto, el Plus, el ajuste y el importe al banco se guardan solos al salir del casillero (también con Enter o ✓); mientras están cambiados sin guardar, el casillero queda marcado. Un empleado sin nada que pagar (por ejemplo, Solo Plus con el Plus todavía en 0) dice **«Sin importe»** en vez de «Pagado».
 - El Plus del **mes siguiente** sigue partiendo del Plus del recibo mensual (más su ajuste): el SAC del Plus no entra en esa cuenta.
 

@@ -5,13 +5,18 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { LOCK_TESORERIA, bloquear, d, fechaDe, numero } from "../finanzas/comun";
 import { cuitValido, normalizarCuit } from "../validaciones";
+import { partesEnPesos } from "./redondeo";
+export { partesEnPesos };
 import { etiquetaLiquidacion, AREAS_SUELDO, etiquetaPeriodo, periodoAnterior, periodoValido } from "./tipos";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-/** Plus del mes = Plus del mes anterior × (1 + % del convenio del mes), redondeado a centavos. */
-// FB-383: los sueldos van en pesos enteros (sin centavos)
-export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) => new Decimal(anterior).mul(new Decimal(1).add(new Decimal(porcentaje).div(100))).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+/**
+ * Plus del mes = Plus del mes anterior × (1 + % del convenio del mes), con centavos. FB-480: se redondea el total a
+ * pagar (recibo + Plus), no cada parte: lo que se paga sigue en pesos enteros (FB-383).
+ */
+export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) => new Decimal(anterior).mul(new Decimal(1).add(new Decimal(porcentaje).div(100))).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
 
 /**
  * Calcula el Plus de las líneas de un mes (las que no se cargaron a mano, o todas con `forzar`): toma el Plus del mismo
@@ -66,7 +71,7 @@ async function calcularSacDelPlus(tx: Tx, sacId: number, forzar: boolean) {
     if (l.plusManual && !forzar) continue;
     const m = delMes.get(l.empleadoId);
     const base = m ? d(m.plus).add(d(m.ajustePlus)) : null;
-    const plus = base ? base.div(2).toDecimalPlaces(0, Decimal.ROUND_HALF_UP) : new Decimal(0);
+    const plus = base ? base.div(2).toDecimalPlaces(2, Decimal.ROUND_HALF_UP) : new Decimal(0); // FB-480: con centavos (se redondea el total)
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plus.toString(), plusAnterior: base ? base.toString() : null, porcentajePlus: base ? 50 : null, plusManual: false } });
   }
 }
@@ -121,7 +126,6 @@ type Parte = { aPagar: Decimal; adelantos: Decimal; pagado: Decimal; saldo: Deci
  * y lo que sobra al Plus.
  */
 export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
-  const r0 = (x: Decimal) => x.toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   const suma = <T extends { importe: { toString(): string } }>(xs: T[]) => xs.reduce((a, x) => a.add(d(x.importe)), new Decimal(0));
   const baseR = d(l.neto), baseP = l.soloBanco ? new Decimal(0) : plusTotal(l);
   let adR = suma(adelantos.filter((a) => a.sobre === "RECIBO")), adP = suma(adelantos.filter((a) => a.sobre === "PLUS"));
@@ -130,7 +134,9 @@ export function desgloseLinea(l: { neto: { toString(): string }; plus: { toStrin
   if (adT.gt(0)) { const aR = baseR.add(baseP).gt(0) ? adT.mul(baseR).div(baseR.add(baseP)) : adT; adR = adR.add(aR); adP = adP.add(adT.sub(aR)); }
   if (adR.gt(baseR)) { adP = adP.add(adR.sub(baseR)); adR = baseR; }
   if (adP.gt(baseP)) { adR = adR.add(adP.sub(baseP)); adP = baseP; }
-  const netR = r0(baseR.sub(adR)), netP = r0(baseP.sub(adP));
+  // FB-480: el total se redondea una sola vez; el Plus es lo que falta para el total
+  const partes = partesEnPesos(baseR.sub(adR), baseP.sub(adP));
+  const netR = partes.recibo, netP = partes.plus;
   let pagR = suma(pagos.filter((p) => p.concepto === "RECIBO")), pagP = suma(pagos.filter((p) => p.concepto === "PLUS"));
   const viejos = suma(pagos.filter((p) => p.concepto !== "RECIBO" && p.concepto !== "PLUS"));
   const alRecibo = Decimal.min(viejos, Decimal.max(0, netR.sub(pagR)));

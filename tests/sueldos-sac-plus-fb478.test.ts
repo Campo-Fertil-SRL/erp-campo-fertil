@@ -30,7 +30,7 @@ describe("FB-478: SAC del Plus", () => {
     expect((await cargarPlus((await lin(dic, "GOMEZ ANA")).id, "30000", u)).ok).toBe(true);
     // El SAC solo trae el recibo de Juan; Ana cobra Plus en el mes: entra con neto 0 y la mitad de su Plus
     const sac = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 500, 0, -50)], "Resumen_CF_12-2026 SAC.xlsx");
-    expect(await plusDe(sac)).toEqual({ "PEREZ JUAN": "25001", "GOMEZ ANA": "15000" }); // 50001 / 2 = 25000,5 → 25001
+    expect(await plusDe(sac)).toEqual({ "PEREZ JUAN": "25000.5", "GOMEZ ANA": "15000" }); // 50001 / 2, con centavos (FB-480: se redondea el total)
     expect((await lin(sac, "GOMEZ ANA"))).toMatchObject({ sinRecibo: true });
     expect((await detallePeriodo(sac))!.filas.find((f) => f.l.empleado.nombre === "GOMEZ ANA")!.aPagar.toString()).toBe("15000");
     // Si cambia el Plus del mes (o su ajuste), el SAC lo sigue
