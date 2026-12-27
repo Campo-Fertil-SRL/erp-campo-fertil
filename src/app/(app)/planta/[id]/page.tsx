@@ -55,7 +55,7 @@ export default async function FichaIngreso({ params, searchParams }: { params: P
       {i.cerrado && <Aviso tipo="info">Ingreso cerrado{i.cerradoEn ? ` el ${fecha(i.cerradoEn)}` : ""}: no se puede modificar ni anular y su merma no se recalcula. Para corregirlo, «Reabrir ingreso».</Aviso>}
       {puedeEditar && i.cerrado ? <fieldset disabled className="contents"><FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /></fieldset>
         : puedeEditar ? <FormIngreso opciones={o} valores={valores} accion={guardarIngresoAccion.bind(null, i.id)} cancelar="/planta" /> : <Aviso tipo="info">{i.anulado ? "Un ingreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
-      {!i.anulado && <SeccionCartaPorte ingreso={i} puedeEditar={tienePermiso(u, "planta.editar")} puedeAnular={tienePermiso(u, "planta.anular")} />}
+      {!i.anulado && <SeccionCartaPorte ingreso={{ ...i, humedad: i.humedad === null ? null : i.humedad.toString().replace(".", ",") }} puedeEditar={tienePermiso(u, "planta.editar")} puedeAnular={tienePermiso(u, "planta.anular")} />}
       {!i.anulado && !i.cerrado && tienePermiso(u, "planta.anular") && (
         <form action={anularIngresoAccion.bind(null, i.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el ingreso (deja de sumar stock y servicios)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>

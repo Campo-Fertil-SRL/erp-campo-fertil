@@ -10,6 +10,9 @@ const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const volverSeguro = (v: string) => (/^\/planta\/(egresos\/)?\d+$/.test(v) || /^\/cartas-porte(\/recibidas(\?desde=\d{4}-\d{2}-\d{2}&hasta=\d{4}-\d{2}-\d{2})?)?$/.test(v) ? v : "/planta");
 const ir = (url: string, r: { ok: boolean; error?: string }, ok: string) => redirect(`${url}${url.includes("?") ? "&" : "?"}${r.ok ? `aviso=${encodeURIComponent(ok)}` : `error=${encodeURIComponent(r.error ?? "Error")}`}`);
 
+// FB-474: lo que pesó y midió la planta (y los % de merma, que se proponen del cereal y se pueden cambiar)
+const pesadaDe = (f: FormData) => ({ pesoBruto: g(f, "pesoBruto"), pesoTara: g(f, "pesoTara"), humedad: g(f, "humedad"), mermaHumedad: g(f, "mermaHumedad"), volatil: g(f, "volatil"), manipuleo: g(f, "manipuleo"), zaranda: g(f, "zaranda") });
+
 export type EstadoEmision = { error?: string } | undefined;
 export type EstadoRevisionCpe = { error?: string; resumen?: string[] } | undefined;
 
@@ -37,11 +40,11 @@ export async function anularCartaPorteAccion(id: number, volver: string, f: Form
 }
 
 /** FB-467: confirmar por CTG desde «Cartas de porte → Confirmar recibidas». */
-export async function confirmarArriboCtgAccion(ctg: string, volver: string) {
+export async function confirmarArriboCtgAccion(ctg: string, volver: string, f: FormData) {
   const u = await requerirPermiso("planta.editar");
-  const r = await confirmarArriboCtg(ctg, u.id);
+  const r = await confirmarArriboCtg(ctg, pesadaDe(f), u.id);
   revalidatePath("/cartas-porte");
-  ir(volverSeguro(volver), r, `Arribo confirmado en ARCA (CTG ${ctg})`);
+  ir(volverSeguro(volver), r, `Arribo confirmado en ARCA (CTG ${ctg})${r.ok && r.neto !== undefined ? `: neto con mermas ${r.neto.toLocaleString("es-AR")} kg` : ""}`);
 }
 
 export async function confirmarDefinitivaCtgAccion(ctg: string, volver: string, f: FormData) {
@@ -51,11 +54,11 @@ export async function confirmarDefinitivaCtgAccion(ctg: string, volver: string, 
   ir(volverSeguro(volver), r, `Confirmación definitiva hecha en ARCA (CTG ${ctg})`);
 }
 
-export async function confirmarArriboAccion(ingresoId: number) {
+export async function confirmarArriboAccion(ingresoId: number, f: FormData) {
   const u = await requerirPermiso("planta.editar");
-  const r = await confirmarArriboIngreso(ingresoId, u.id);
+  const r = await confirmarArriboIngreso(ingresoId, pesadaDe(f), u.id);
   revalidatePath("/planta");
-  ir(`/planta/${ingresoId}`, r, "Arribo confirmado en ARCA");
+  ir(`/planta/${ingresoId}`, r, `Arribo confirmado en ARCA${r.ok && r.neto !== undefined ? `: neto con mermas ${r.neto.toLocaleString("es-AR")} kg` : ""}`);
 }
 
 export async function confirmarDefinitivaAccion(ingresoId: number, f: FormData) {

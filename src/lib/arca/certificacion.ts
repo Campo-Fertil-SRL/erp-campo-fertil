@@ -8,12 +8,19 @@ import { ambienteArca, cuitValido, estadoCertificado, soloDigitos } from "./conf
 import { ErrorArca } from "./wscpe";
 import {
   anularCertificado, autorizarCertificado, buscarCtg, consultarCertificadoPorOrden, informarCalidad, ultimoNroOrdenCg,
-  type CalidadCg, type CertificacionArca, type CtgCertificado, type SolicitudCertificado,
+  type CalidadCg, type CertificacionArca, type CtgCertificado, type RubroCalidad, type SolicitudCertificado,
 } from "./wslpg";
 
 type R<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const ent = (t: string | undefined) => { const v = (t ?? "").trim().replace(/\./g, ""); return /^\d+$/.test(v) ? Number(v) : null; };
-const dec = (t: string | undefined) => { const v = (t ?? "").trim().replace(/\./g, "").replace(",", "."); return v && Number.isFinite(Number(v)) ? Number(v) : null; };
+// FB-475: con coma decimal (14,5) o con punto (14.5); el punto con grupos de 3 cifras es de miles (30.000)
+const dec = (t: string | undefined) => {
+  let v = (t ?? "").trim();
+  if (!v) return null;
+  if (v.includes(",")) v = v.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, "");
+  return Number.isFinite(Number(v)) ? Number(v) : null;
+};
 const dec0 = (t: string | undefined) => dec(t) ?? 0;
 
 export const TIPOS_CERTIFICADO: Record<string, string> = { P: "Depósito (primaria)", R: "Retiro", T: "Transferencia", E: "Preexistente (F.1116/A)" };
@@ -51,7 +58,17 @@ function leerCalidad(x: Record<string, string | undefined>, pre = "cal_"): { ok:
   if (!grado && factor === null) return { ok: false, error: "Para la calidad, cargá el grado o el factor" };
   if (grado && ["G1", "G2", "G3"].includes(grado) && valorGrado !== null) return { ok: false, error: `Con el grado ${grado} no va valor de grado` };
   if (grado && ["FG", "F1", "F2", "F3"].includes(grado) && valorGrado === null) return { ok: false, error: `Con el grado ${grado} hay que cargar el valor de grado` };
-  return { ok: true, c: { analisisMuestra: analisis, nroBoletin: boletin, codGrado: grado, valorGrado, valorContProteico: proteina ?? 0, valorFactor: factor } };
+  // FB-475: rubros del análisis (peso hectolítrico, proteínas…), cada uno con bonificación o rebaja
+  const rubros: RubroCalidad[] = [];
+  for (let i = 0; i < 8; i++) {
+    const d = (x[`${pre}rubro_${i}_desc`] ?? "").trim();
+    if (!d) continue;
+    const p = dec(x[`${pre}rubro_${i}_pct`]), v = dec(x[`${pre}rubro_${i}_valor`]);
+    if (p === null || p < 0 || p > 100) return { ok: false, error: `Revisá el % del rubro «${d}»` };
+    if ((x[`${pre}rubro_${i}_valor`] ?? "").trim() && v === null) return { ok: false, error: `Revisá el importe del rubro «${d}»` };
+    rubros.push({ descripcion: d, tipo: x[`${pre}rubro_${i}_tipo`] === "R" ? "R" : "B", porcentaje: p, valor: v ?? 0 });
+  }
+  return { ok: true, c: { analisisMuestra: analisis, nroBoletin: boletin, codGrado: grado, valorGrado, valorContProteico: proteina ?? 0, valorFactor: factor, rubros } };
 }
 
 /** Lee el formulario de cada tipo de certificado. */
@@ -216,13 +233,14 @@ export async function anularCertificadoGrano(id: number, paso: "solicitar" | "co
   }
 }
 
-export interface CtgParaCertificar { ctg: string; nroCartaPorte: string; kilos: number; fecha: string | null; nroPlanta: number | null; ingreso: { id: number; numero: number; humedad: number | null; mermaKg: number; kgSinMerma: number } | null; certificado: string | null }
+export interface CtgParaCertificar { ctg: string; nroCartaPorte: string; kilos: number; fecha: string | null; nroPlanta: number | null; ingreso: { id: number; numero: number; humedad: number | null; mermaKg: number; kgSinMerma: number } | null; certificado: string | null; /** FB-474: lo medido al confirmar el arribo */ arribo: { humedad: number; kgHumedad: number; kgZaranda: number; kgVolatil: number } | null }
 
 /** Las cartas de porte confirmadas que ARCA deja certificar, con lo cargado en el ingreso del ERP y si ya se certificaron. */
 export async function ctgsParaCertificar(cuitDepositario: string, x: { cuitDepositante: string; codGrano: number; campania: number; desde?: string | null; hasta?: string | null }): Promise<CtgParaCertificar[]> {
   const lista = await buscarCtg(cuitDepositario, x);
   const ings = lista.length ? await prisma.ingresoPlanta.findMany({ where: { ctg: { in: lista.map((c) => c.ctg) }, anulado: false } }) : [];
   const certs = await prisma.certificadoGrano.findMany({ where: { tipo: "P", ambiente: ambienteArca(), estado: { notIn: ["ERROR", "AN"] } } });
+  const recs = lista.length ? await prisma.recepcionCpe.findMany({ where: { ctg: { in: lista.map((c) => c.ctg) } } }) : [];
   const certDe = (ctg: string) => certs.find((p) => ((p.datos as unknown as SolicitudCertificado).primaria?.ctgs ?? []).some((c) => c.ctg === ctg));
   return lista.map((c) => {
     const i = ings.find((z) => z.ctg === c.ctg);
@@ -231,6 +249,7 @@ export async function ctgsParaCertificar(cuitDepositario: string, x: { cuitDepos
       ctg: c.ctg, nroCartaPorte: c.nroCartaPorte ?? c.ctg, kilos: c.kilos, fecha: c.fechaConfirmacion, nroPlanta: c.nroPlanta,
       ingreso: i ? { id: i.id, numero: i.numero, humedad: i.humedad === null ? null : Number(i.humedad), mermaKg: i.mermaKg, kgSinMerma: i.kgSinMerma } : null,
       certificado: cert ? cert.coe ?? `${cert.ptoEmision}-${cert.nroOrden}` : null,
+      arribo: (() => { const r = recs.find((z) => z.ctg === c.ctg); return r ? { humedad: Number(r.humedad), kgHumedad: r.kgHumedad, kgZaranda: r.kgZaranda, kgVolatil: r.kgVolatil + r.kgManipuleo } : null; })(),
     };
   });
 }
