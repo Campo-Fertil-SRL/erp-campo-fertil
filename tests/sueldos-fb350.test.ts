@@ -52,23 +52,23 @@ describe("FB-350: sueldos", () => {
     const r2 = await confirmarImportacionSueldos({ razonSocialId: rs, periodo: "2026-11", archivo: pv2.archivo, filas: pv2.filas }, u);
     if (!r2.ok) throw new Error(r2.error);
     det = (await detallePeriodo(r2.periodoId))!;
-    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.estado])).toEqual([["PEREZ JUAN", "105000", "PENDIENTE"], ["GOMEZ ANA", "55000", "PENDIENTE"], ["SOSA LUIS", "0", "SOLO_BANCO"]]);
-    // A pagar = neto + Plus − adelantos (el chofer no suma)
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.estado])).toEqual([["PEREZ JUAN", "105000", "PENDIENTE"], ["GOMEZ ANA", "55000", "PENDIENTE"], ["SOSA LUIS", "0", "PENDIENTE"]]); // FB-481: el chofer también se paga
+    // A pagar = neto + Plus − adelantos (FB-481: el chofer suma su recibo)
     const juan = lin("PEREZ JUAN");
     expect(await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "200000", cuentaId: String(caja) }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/supera/i) });
     const ad = await crearAdelantoSueldo({ empleadoId: String(juan.l.empleadoId), fecha: "2026-11-15", periodo: "2026-11", importe: "5000", cuentaId: String(caja), sobre: "PLUS" }, u); // FB-419: el recibo es de 900, va sobre el Plus
     if (!ad.ok) throw new Error(ad.error);
     det = (await detallePeriodo(r2.periodoId))!;
-    expect([lin("PEREZ JUAN").aPagar.toString(), det.totales.aPagar.toString()]).toEqual(["100900", "157500"]); // 900 + 105000 − 5000 ; + 1600 + 55000
-    // Pago parcial a todos, después el resto; no se puede pagar de más ni al chofer
-    expect(await pagarSueldos({ fecha: "2026-12-05", cuentaId: String(caja), items: [{ lineaId: lin("SOSA LUIS").l.id, importe: "10" }] }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/chofer/) });
+    expect([lin("PEREZ JUAN").aPagar.toString(), det.totales.aPagar.toString()]).toEqual(["100900", "160400"]); // 900 + 105000 − 5000 ; + 1600 + 55000 + 2900 del chofer
+    // Pago parcial a todos, después el resto; no se puede pagar de más (tampoco al chofer: su recibo)
+    expect(await pagarSueldos({ fecha: "2026-12-05", cuentaId: String(caja), items: [{ lineaId: lin("SOSA LUIS").l.id, importe: "2901" }] }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/falta pagar \$ 2900/) });
     const p1 = await pagarSueldos({ fecha: "2026-12-05", cuentaId: String(caja), items: [{ lineaId: lin("PEREZ JUAN").l.id, importe: "50000" }, { lineaId: lin("GOMEZ ANA").l.id, importe: "30000" }] }, u);
     if (!p1.ok) throw new Error(p1.error);
     expect(await pagarSueldos({ fecha: "2026-12-06", cuentaId: String(caja), items: [{ lineaId: lin("PEREZ JUAN").l.id, importe: "50901" }] }, u)).toMatchObject({ ok: false, error: expect.stringMatching(/falta pagar \$ 50900/) });
     expect((await pagarSueldos({ fecha: "2026-12-06", cuentaId: String(caja), items: [{ lineaId: lin("PEREZ JUAN").l.id, importe: "50900" }] }, u)).ok).toBe(true);
     det = (await detallePeriodo(r2.periodoId))!;
-    expect(det.filas.map((f) => f.estado)).toEqual(["PAGADO", "PARCIAL", "SOLO_BANCO"]);
-    expect(det.totales.saldo.toString()).toBe("26600");
+    expect(det.filas.map((f) => f.estado)).toEqual(["PAGADO", "PARCIAL", "PENDIENTE"]);
+    expect(det.totales.saldo.toString()).toBe("29500");
     // Caja: adelanto + dos pagos; se anulan desde Sueldos, no desde la caja
     const movs = await prisma.movimientoTesoreria.findMany({ where: { cuentaId: caja }, orderBy: { id: "asc" } });
     expect(movs.map((m) => [m.tipo, Number(m.importe)])).toEqual([["ADELANTO_SUELDO", -5000], ["PAGO_SUELDO", -80000], ["PAGO_SUELDO", -50900]]);
@@ -76,7 +76,7 @@ describe("FB-350: sueldos", () => {
     expect((await anularPagoSueldo(p1.id, "error", u)).ok).toBe(true);
     expect((await anularAdelantoSueldo(ad.id, "error", u)).ok).toBe(true);
     det = (await detallePeriodo(r2.periodoId))!;
-    expect(det.filas.map((f) => f.saldo.toString())).toEqual(["55000", "56600", "0"]);
+    expect(det.filas.map((f) => f.saldo.toString())).toEqual(["55000", "56600", "2900"]);
     expect((await prisma.movimientoTesoreria.findMany({ where: { anulado: true } })).length).toBe(2);
     // Costo por área (sin choferes): oct + nov
     const costo = await costoSueldosPorArea(new Date("2026-10-01T00:00:00Z"), new Date("2026-11-30T00:00:00Z"));
