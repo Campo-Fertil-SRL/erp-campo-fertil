@@ -3327,6 +3327,16 @@ model AdelantoSueldo {
   @@map("adelantos_sueldo")
 }
 
+/// FB-453: archivos de configuración del servidor (certificado y clave de ARCA, tickets de acceso, cuenta de mail) cuando
+/// el ERP corre en la nube (Vercel), sin disco propio. El contenido va cifrado con ERP_CLAVE_ARCHIVOS (AES-256-GCM).
+model ArchivoServidor {
+  clave         String   @id
+  contenido     Bytes
+  actualizadoEn DateTime @default(now()) @map("actualizado_en")
+
+  @@map("archivos_servidor")
+}
+
 /// FB-465: carta de porte automotor emitida desde el ERP en ARCA (WSCPE). Se guarda antes de mandarla (estado ENVIANDO),
 /// así si se corta la comunicación se puede averiguar si ARCA la autorizó con ese número de orden, sin emitir otra.
 model CartaPorteEmitida {

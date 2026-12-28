@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## v0.100.0 — Preparación para pasar el sistema a Vercel + Neon (2026-12-28)
+- **Listo para la nube** (FB-453): el sistema queda preparado para funcionar también en Vercel con la base en Neon, sin cambiar nada de lo que se usa todos los días. En el servidor actual (Hostinger) sigue todo igual.
+- Los certificados de ARCA y la cuenta de mail, en la nube, se guardan en la base y **cifrados** (en el servidor actual siguen en su carpeta, como siempre). La firma para ARCA ya no depende de un programa externo.
+- En la nube, el dólar y los recordatorios los dispara Vercel en horario fijo, y la base se copia todas las noches a Google Drive.
+- Incluye un cambio en la base de datos (una tabla nueva y vacía para esos archivos cifrados). No toca ningún dato.
+- Instructivo paso a paso de la mudanza: `docs/instructivo-vercel.md`.
+
 ## v0.99.1 — Arreglo del arranque de la v0.99.0 (2026-12-28)
 - **El sistema no arrancaba después de actualizar a la v0.99.0** (FB-499, la página daba «HTTP ERROR 502»): uno de los cambios en la base de datos intentaba crear una columna que ya había creado otro, fallaba y el sistema quedaba esperando. Ya está corregido: al actualizar, se vuelve a aplicar bien y el sistema arranca. No se perdió ni se tocó ningún dato.
 

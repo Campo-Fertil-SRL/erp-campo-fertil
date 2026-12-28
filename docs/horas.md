@@ -591,6 +591,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-18 | — | — | 0 h 30 m | Interactivo | Despliegue/configuración | 10 | FB-454: ramas `dev`/`test` y reglas de los requerimientos de la Asociación de Cooperativas |
 | 2026-12-18 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-455 ficha del empleado simplificada; la importación no cambia las fichas existentes |
 | 2026-12-18 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-456 SAC liquidado aparte como «DIC26 SAC» |
+| 2026-12-18 | — | — | 1 h 30 m | Interactivo | Despliegue/configuración | 10 | FB-453: rama `chore/migracion-vercel-neon` (Vercel + Neon sin reestructurar el código) |
 | 2026-12-21 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-457 nuevo orden del cálculo de las liquidaciones de compradores |
 | 2026-12-21 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-458 pagar sueldos con el mismo importe a cada uno |
 | 2026-12-21 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.87.9 (merge PR #120 → dev, #121 → test, #122 → main) |
@@ -647,6 +648,8 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-28 | — | — | 0 h 20 m | Interactivo | Sueldos | 10 | FB-497 y FB-498: el mes de sueldos en Excel y filtros por mes y por pendientes |
 | 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.99.0 (merge PR #162 → dev, #163 → test, #164 → main) |
 | 2026-12-28 | — | — | 0 h 25 m | Interactivo | Instalación | 10 | FB-499: el servidor no arrancaba con la v0.99.0 (migración de FB-496 repetida); migración idempotente y arreglo automático en el arranque |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.99.1 (merge PR #165 → dev, #166 → test, #167 → main) |
+| 2026-12-28 | — | — | 1 h 00 m | Interactivo | Despliegue/configuración | 10 | FB-453: preparación de Vercel + Neon puesta al día con la v0.99.1 (ARCA de carta de porte y granos en el almacenamiento del servidor) e instructivo para quien administra Vercel, sin ejecutar nada |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

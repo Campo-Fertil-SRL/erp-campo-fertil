@@ -1,8 +1,9 @@
 // FB-285: autenticación en ARCA (WSAA). Se firma un pedido de acceso con el certificado del CUIT y ARCA devuelve un
 // ticket (token + sign) que dura ~12 h. El ticket se guarda en el servidor y se reusa: ARCA rechaza pedir otro mientras
-// el anterior siga vigente.
-import { promises as fs } from "node:fs";
-import { ambienteArca, archivos, existe, openssl, URLS, type Ambiente } from "./config";
+// el anterior siga vigente. FB-453: en la nube el ticket queda en la base, compartido por todas las instancias.
+import { guardarArchivo, leerTexto } from "@/lib/archivosServidor";
+import { ambienteArca, archivos, URLS, type Ambiente } from "./config";
+import { firmarCms } from "./cripto";
 import { respuestaSoap, sobre, transporte } from "./soap";
 import { leerXml, texto, buscar } from "./xml";
 
@@ -16,10 +17,11 @@ export function pedidoAcceso(servicio: string, ahora = new Date()) {
 
 export async function obtenerTicket(cuit: string, servicio = "wscpe", amb: Ambiente = ambienteArca(), ahora = new Date()): Promise<Ticket> {
   const a = archivos(cuit, amb);
-  const guardado = await fs.readFile(a.ticket(servicio), "utf8").then((x) => JSON.parse(x) as Ticket, () => null);
+  const guardado = await leerTexto(a.ticket(servicio)).then((x) => (x ? (JSON.parse(x) as Ticket) : null), () => null);
   if (guardado && new Date(guardado.vence).getTime() - ahora.getTime() > 5 * 60000) return guardado;
-  if (!(await existe(a.certificado)) || !(await existe(a.clave))) throw new Error(`El CUIT ${cuit} no tiene el certificado de ARCA cargado (Configuración → ARCA)`);
-  const cms = (await openssl(["cms", "-sign", "-signer", a.certificado, "-inkey", a.clave, "-nodetach", "-outform", "DER", "-binary"], pedidoAcceso(servicio, ahora))).toString("base64");
+  const [crt, clave] = await Promise.all([leerTexto(a.certificado), leerTexto(a.clave)]);
+  if (!crt || !clave) throw new Error(`El CUIT ${cuit} no tiene el certificado de ARCA cargado (Configuración → ARCA)`);
+  const cms = firmarCms(crt, clave, pedidoAcceso(servicio, ahora), ahora).toString("base64");
   let xml: string;
   try {
     xml = await transporte.enviar(URLS[amb].wsaa, "", sobre("http://wsaa.view.sua.dvadac.desein.afip.gov", `<ns:loginCms><ns:in0>${cms}</ns:in0></ns:loginCms>`));
@@ -29,7 +31,7 @@ export async function obtenerTicket(cuit: string, servicio = "wscpe", amb: Ambie
     const t = leerXml(ret);
     const ticket = { token: texto(t, "token") ?? "", sign: texto(t, "sign") ?? "", vence: texto(buscar(t, "header"), "expirationTime") ?? "" };
     if (!ticket.token || !ticket.sign) throw new Error("ARCA no devolvió el ticket de acceso");
-    await fs.writeFile(a.ticket(servicio), JSON.stringify(ticket), { mode: 0o600 });
+    await guardarArchivo(a.ticket(servicio), JSON.stringify(ticket));
     return ticket;
   } catch (e) {
     const m = (e as Error).message;
