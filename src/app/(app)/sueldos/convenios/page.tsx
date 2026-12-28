@@ -52,7 +52,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
         <section className="tarjeta p-4">
           <MesConvenios key={mes} mes={mes} />
           {!activos.length ? <p className="text-sm text-gray-500">Creá los convenios para cargar su % de cada mes.</p> : (
-            <form action={guardarPorcentajesAccion}>
+            <form key={mes} action={guardarPorcentajesAccion}>{/* FB-489: al cambiar de mes, el formulario muestra lo guardado de ese mes (antes quedaba la casilla del mes anterior) */}
               <input type="hidden" name="periodo" value={mes} />
               <h2 className="mb-3 font-semibold">% de {periodoLargo(mes)}</h2>
               <div className="grid gap-3 sm:grid-cols-2">{activos.map((c) => (
@@ -67,7 +67,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
                 </div>
               ))}</div>
               {puede && <button className="btn-primario mt-4">Guardar los % de {periodoLargo(mes)}</button>}
-              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, al guardar se recalcula solo su Plus (y el de los meses siguientes). Lo cargado a mano no se toca.</p>
+              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, al guardar se recalcula solo su Plus (y el de los meses siguientes). Lo cargado a mano y los meses ya pagados por completo no se tocan.</p>
             </form>
           )}
         </section>
