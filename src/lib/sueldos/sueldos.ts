@@ -357,7 +357,7 @@ export async function anularAdelantoSueldo(id: number, motivo: string, usuarioId
 }
 
 /** % de aumento de cada convenio del Plus en un mes (clave: id del convenio; vacío = borrar). */
-export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number, /** FB-449: convenioId → si también se aplica a los vendedores (sin dato: sí) */ vendedores: Record<string, boolean> = {}): Promise<R> {
+export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number, /** FB-449: convenioId → si también se aplica a los vendedores (sin dato: sí) */ vendedores: Record<string, boolean> = {}): Promise<{ ok: true; recalculados: number; manuales: number } | { ok: false; error: string }> {
   if (!periodoValido(periodo)) return { ok: false, error: "Mes inválido" };
   const convenios = await prisma.convenioPlus.findMany();
   const leidos: [number, string | null][] = [];
@@ -369,14 +369,19 @@ export async function guardarPorcentajes(periodo: string, valores: Record<string
     if (n === null || d(n).lt(-100) || d(n).gt(1000) || d(n).decimalPlaces() > 3) return { ok: false, error: `% inválido para ${c.nombre}` };
     leidos.push([c.id, n]);
   }
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     for (const [convenioId, n] of leidos) {
       if (n === null) await tx.porcentajeConvenio.deleteMany({ where: { convenioId, periodo } });
       else { const aplicaVendedores = vendedores[String(convenioId)] ?? true; await tx.porcentajeConvenio.upsert({ where: { convenioId_periodo: { convenioId, periodo } }, create: { convenioId, periodo, porcentaje: n, aplicaVendedores }, update: { porcentaje: n, aplicaVendedores } }); }
     }
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: null, despues: { porcentajesConvenio: periodo, valores: Object.fromEntries(leidos.map(([id, n]) => [convenios.find((c) => c.id === id)!.nombre, n])), vendedores } }, tx);
-  });
-  return { ok: true };
+    // FB-488: el Plus de los meses ya importados (ese mes y los siguientes, que parten de él) se recalcula solo;
+    // lo cargado a mano se respeta
+    const meses = await tx.periodoSueldo.findMany({ where: { tipo: "MENSUAL", periodo: { gte: periodo } }, orderBy: { periodo: "asc" }, select: { id: true } });
+    for (const m of meses) await calcularPlusLineas(tx, m.id, false);
+    const manuales = await tx.sueldoEmpleado.count({ where: { plusManual: true, periodoSueldo: { tipo: "MENSUAL", periodo } } });
+    return { ok: true as const, recalculados: meses.length, manuales };
+  }, { timeout: 120000 });
 }
 
 /** Convenios del Plus: crear uno, cambiarle el nombre o activarlo / desactivarlo. */

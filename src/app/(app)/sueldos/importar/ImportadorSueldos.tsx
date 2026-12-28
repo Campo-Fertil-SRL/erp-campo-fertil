@@ -1,6 +1,6 @@
 "use client";
 // FB-350: importar el resumen de sueldos del contador (vista previa y confirmación).
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import { Desvinculaciones } from "./Desvinculaciones";
 import { confirmarResumenAccion, revisarResumenAccion, type EstadoImportacion } from "../acciones";
 import { AREAS_SUELDO, TIPOS_LIQUIDACION, etiquetaLiquidacion, nombreGremio, periodoLargo } from "@/lib/sueldos/tipos";
@@ -13,7 +13,6 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
   const [rev, revisar, revisando] = useActionState<EstadoImportacion, FormData>(revisarResumenAccion, undefined);
   const [conf, confirmar, confirmando] = useActionState<EstadoImportacion, FormData>(confirmarResumenAccion, undefined);
   const p = rev?.previa;
-  const [nDesv, setNDesv] = useState(0); // FB-486
   const conErrores = p?.filas.filter((f) => f.errores.length).length ?? 0;
   const bloqueantes = p?.erroresArchivo.filter((e) => !e.endsWith("(se ignora)")) ?? [];
   const puede = p && !p.faltantes.length && p.filas.length && !conErrores && !bloqueantes.length && p.razonSocialId && p.periodo;
@@ -68,13 +67,13 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
               <input type="hidden" name="archivo" value={p.archivo} />
               <input type="hidden" name="cuitEmpresa" value={p.cuitEmpresa ?? ""} />
               {/* FB-485: la liquidación final da de baja a los empleados del archivo */}
-              {/* FB-486: antes de subir el mensual, las desvinculaciones del mes */}
-              {p.tipo === "MENSUAL" && p.periodo && (
-                <Desvinculaciones key={`${p.archivo}-${p.periodo}`} etiquetaLf={etiquetaLiquidacion({ periodo: p.periodo, tipo: "FINAL" })} alCambiar={setNDesv}
-                  candidatos={[...p.filas.filter((f) => !p.enLf.includes(f.cuil)).map((f) => ({ clave: `c${f.cuil}`, nombre: f.nombre, legajo: f.legajo, cuil: f.cuil, enArchivo: true })), ...p.otrosActivos.map((e) => ({ clave: `e${e.id}`, nombre: e.nombre, legajo: e.legajo ?? "", empleadoId: e.id, enArchivo: false }))]} />
-              )}
               {p.tipo === "FINAL" && <p className="importador-sueldos__baja-aviso">Quedan <b>dados de baja</b> (inactivos): {p.filas.map((f) => f.nombre).join(", ")}.</p>}
-              <button className="btn-primario" disabled={confirmando}>{confirmando ? "Importando…" : `Importar ${p.filas.length - p.enLf.length} empleados${p.tipo === "SAC" ? " (SAC)" : p.tipo === "FINAL" ? " (liquidación final)" : ""}${nDesv ? ` · ${nDesv} desvinculado${nDesv === 1 ? "" : "s"} a la LF` : ""}`}</button>
+              {/* FB-487: en el mensual, el botón abre el popup de desvinculaciones */}
+              {p.tipo === "MENSUAL" && p.periodo ? (
+                <Desvinculaciones key={`${p.archivo}-${p.periodo}`} etiquetaLf={etiquetaLiquidacion({ periodo: p.periodo, tipo: "FINAL" })} enArchivo={p.filas.length - p.enLf.length} deshabilitado={confirmando}
+                  etiquetaBoton={confirmando ? "Importando…" : `Importar ${p.filas.length - p.enLf.length} empleados`}
+                  candidatos={[...p.filas.filter((f) => !p.enLf.includes(f.cuil)).map((f) => ({ clave: `c${f.cuil}`, nombre: f.nombre, legajo: f.legajo, cuil: f.cuil, enArchivo: true })), ...p.otrosActivos.map((e) => ({ clave: `e${e.id}`, nombre: e.nombre, legajo: e.legajo ?? "", empleadoId: e.id, enArchivo: false }))].sort((a, b) => a.nombre.localeCompare(b.nombre))} />
+              ) : <button className="btn-primario" disabled={confirmando}>{confirmando ? "Importando…" : `Importar ${p.filas.length - p.enLf.length} empleados${p.tipo === "SAC" ? " (SAC)" : p.tipo === "FINAL" ? " (liquidación final)" : ""}`}</button>}
               <span className="text-xs text-gray-500">El área se propone según el gremio (ETA → campo, ACOP → planta, COM y otros → administración, TRA → choferes) y se cambia en la ficha del empleado. Los choferes se pagan como los demás; sus cargas sociales van a los camiones que manejaron en el mes.{p.tipo === "FINAL" ? " En la liquidación final el Plus se carga a mano." : ""}</span>
             </form>
           )}
