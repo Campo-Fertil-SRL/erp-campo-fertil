@@ -7,7 +7,7 @@ import type { EstadoOC } from "@/lib/compras/calculos";
 
 export type EstadoCompra = { errores?: Record<string, string>; mensaje?: string; ok?: boolean } | undefined;
 
-const CAMPOS = ["fecha", "proveedorId", "depositoId", "centroCosto", "equipoId", "campoId", "fechaEntrega", "condicionPago", "observaciones"] as const;
+const CAMPOS = ["fecha", "proveedorId", "depositoId", "centroCosto", "equipoId", "campoId", "fechaEntrega", "condicionPago", "moneda", "observaciones"] as const;
 
 function leerOrden(f: FormData): EntradaOrden {
   const g = (k: string) => String(f.get(k) ?? "").trim();

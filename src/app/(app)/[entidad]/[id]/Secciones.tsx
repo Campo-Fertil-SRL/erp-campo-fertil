@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { tn, num, fecha, pesos } from "@/lib/formato";
+import { tn, num, fecha, importeEn, pesos } from "@/lib/formato";
 import { infoEstadoOC, numeroOrden } from "@/lib/compras/calculos";
 import { CATEGORIA_A_SLUG } from "@/lib/flota/estados";
 import { Insignia } from "@/components/ui";
@@ -56,7 +56,7 @@ export async function SeccionProveedor({ proveedorId, puedeVer, verCuenta = fals
       </div>
       {ordenes.length === 0 ? <p className="text-gray-500">Sin órdenes de compra.</p> : (
         <ul className="space-y-1">
-          {ordenes.map((o) => { const e = infoEstadoOC(o.estado); return <li key={o.id}><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link> · {fecha(o.fecha)} · {pesos(o.total)} <Insignia color={e.color}>{e.nombre}</Insignia></li>; })}
+          {ordenes.map((o) => { const e = infoEstadoOC(o.estado); return <li key={o.id}><Link className="text-marca-700 hover:underline" href={`/compras/${o.id}`}>{numeroOrden(o.numero)}</Link> · {fecha(o.fecha)} · {importeEn(o.total, o.moneda)} <Insignia color={e.color}>{e.nombre}</Insignia></li>; })}
         </ul>
       )}
     </section>

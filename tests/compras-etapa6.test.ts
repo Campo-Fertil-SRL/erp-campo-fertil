@@ -30,7 +30,7 @@ describe("órdenes de compra, recepción y stock", () => {
   const todos = todosLosPermisos();
   const ctx = {} as Record<string, number>;
   const orden = (o: Partial<EntradaOrden> = {}): EntradaOrden => ({
-    fecha: "2026-09-20", proveedorId: String(ctx.prov), depositoId: String(ctx.dep), centroCosto: "FLOTA", equipoId: "", campoId: "", fechaEntrega: "", condicionPago: "30 días", observaciones: "",
+    fecha: "2026-09-20", proveedorId: String(ctx.prov), depositoId: String(ctx.dep), centroCosto: "FLOTA", equipoId: "", campoId: "", fechaEntrega: "", condicionPago: "30 días", moneda: "ARS", observaciones: "",
     lineas: [
       { articuloId: String(ctx.filtro), cantidad: "10", precioUnitario: "15.000,50", alicuotaIva: "21" },
       { articuloId: String(ctx.cub), cantidad: "8", precioUnitario: "850000", alicuotaIva: "21" },
@@ -173,6 +173,25 @@ describe("órdenes de compra, recepción y stock", () => {
     await expect(darDeBajaStock({ articuloId: ctx.filtro, depositoId: ctx.dep2, cantidad: "2", motivo: " ", fecha: d("2026-09-03") }, actor)).rejects.toThrow("motivo");
     const b = await darDeBajaStock({ articuloId: ctx.filtro, depositoId: ctx.dep2, cantidad: "2", motivo: "Rotos", fecha: d("2026-09-03") }, actor);
     expect([b.tipo, b.cantidad.toString(), b.costoTotal.toString()]).toEqual(["BAJA", "-2", "300"]);
+  });
+
+  it("FB-495: la moneda se elige siempre; en dólares, al recibir el costo del stock va en pesos con el dólar divisa del día", async () => {
+    const sin = await crearOrden(orden({ moneda: "" }), actor);
+    expect(sin.ok ? null : sin.errores.moneda).toBe("Elegí si los precios están en pesos o en dólares");
+    const r = await crearOrden(orden({ moneda: "USD", lineas: [{ articuloId: String(ctx.filtro), cantidad: "10", precioUnitario: "12,50", alicuotaIva: "21" }] }), actor);
+    if (!r.ok) throw new Error(JSON.stringify(r.errores));
+    const oc = await prisma.ordenCompra.findUniqueOrThrow({ where: { id: r.id }, include: { items: true } });
+    expect([oc.moneda, oc.total.toString()]).toEqual(["USD", "151.25"]);
+    await hasta(r.id, ["SOLICITADA", "APROBADA", "EMITIDA"]);
+    const recibir = () => recibirOrden(r.id, { fecha: "2026-09-22", depositoId: String(ctx.dep), remito: "", observaciones: "", lineas: [{ itemId: String(oc.items[0].id), cantidad: "4" }] }, actor);
+    const sinDolar = await recibir();
+    expect(sinDolar.ok ? null : sinDolar.errores.general).toMatch(/no hay dólar divisa/);
+    await prisma.cotizacion.create({ data: { tipo: "DOLAR_DIVISA", fecha: d("2026-09-21"), valor: "1450", fuente: "MANUAL" } });
+    const ok = await recibir(); // el 22 no hay dólar: toma el del 21
+    if (!ok.ok) throw new Error(JSON.stringify(ok.errores));
+    const saldo = await prisma.stockArticulo.findUniqueOrThrow({ where: { articuloId_depositoId: { articuloId: ctx.filtro, depositoId: ctx.dep } } });
+    expect([saldo.cantidad.toString(), saldo.costoPromedio.toString()]).toEqual(["4", "18125"]);
+    expect((await prisma.recepcion.findUniqueOrThrow({ where: { id: ok.id } })).cotizacion?.toString()).toBe("1450");
   });
 
   it("artículos: la cubierta exige medida y va por unidad; el tipo no cambia si ya tiene compras", async () => {

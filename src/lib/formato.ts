@@ -32,6 +32,14 @@ export function dolaresEnteros(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? `US$ ${usdEntero.format(n)}` : String(v);
 }
+const usd2 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** FB-495: importe con centavos en su moneda: "$ 1.234,56" o "US$ 1.234,56". */
+export function importeEn(v: unknown, moneda: string | null | undefined): string {
+  if (moneda !== "USD") return pesos(v);
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? `US$ ${usd2.format(n)}` : String(v);
+}
 /** Importe en la moneda elegida para ver (pesos o dólares), sin centavos. */
 export function enMonedaTxt(v: unknown, moneda: "ARS" | "USD"): string {
   return moneda === "USD" ? dolaresEnteros(v) : pesosEnteros(v);

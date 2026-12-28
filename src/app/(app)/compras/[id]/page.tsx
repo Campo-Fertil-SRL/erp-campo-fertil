@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Decimal } from "decimal.js";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fecha, num, pesos } from "@/lib/formato";
+import { fecha, importeEn, num, pesos } from "@/lib/formato";
 import { ACCION_TRANSICION, ESTADOS_RECIBIBLES, TRANSICIONES_OC, infoEstadoOC, numeroOrden, numeroRecepcion, permisoTransicion, type EstadoOC } from "@/lib/compras/calculos";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { AccionesOrden } from "./AccionesOrden";
@@ -62,6 +62,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
         <div><span className="text-gray-500">Depósito de destino</span><br />{oc.deposito.nombre}</div>
         <div><span className="text-gray-500">Centro de costo</span><br />{await nombreCentro(oc.centroCosto)}{oc.equipo && <> · {oc.equipo.patente ?? oc.equipo.interno}</>}{oc.campo && <> · {oc.campo.nombre}</>}</div>
         <div><span className="text-gray-500">Entrega prevista · pago</span><br />{fecha(oc.fechaEntrega)} · {oc.condicionPago ?? "—"}</div>
+        <div><span className="text-gray-500">Moneda de los precios</span><br />{oc.moneda === "USD" ? "Dólares (US$)" : "Pesos ($)"}</div>
         <div><span className="text-gray-500">Creada por</span><br />{quien(oc.creadoPorId)}</div>
         <div><span className="text-gray-500">Aprobada por</span><br />{oc.aprobadoPorId ? `${quien(oc.aprobadoPorId)} (${fecha(oc.aprobadoEn)})` : "—"}</div>
         {oc.observaciones && <div className="sm:col-span-2"><span className="text-gray-500">Observaciones</span><br />{oc.observaciones}</div>}
@@ -76,16 +77,16 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
                 <td>{i.articulo.nombre}{i.detalle && <div className="text-xs text-gray-500">{i.detalle}</div>}</td>
                 <td className="text-right">{num(i.cantidad)} {i.articulo.unidad.toLowerCase()}</td>
                 <td className="text-right">{new Decimal(i.cantidadRecibida.toString()).gte(new Decimal(i.cantidad.toString())) ? <span className="text-green-700">{num(i.cantidadRecibida)} ✓</span> : num(i.cantidadRecibida)}</td>
-                <td className="text-right">{pesos(i.precioUnitario)}</td>
+                <td className="text-right">{importeEn(i.precioUnitario, oc.moneda)}</td>
                 <td className="text-right">{num(i.alicuotaIva)} %</td>
-                <td className="text-right">{pesos(i.subtotal)}</td>
+                <td className="text-right">{importeEn(i.subtotal, oc.moneda)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot className="text-sm">
-            <tr><td colSpan={5} className="text-right text-gray-500">Subtotal</td><td className="text-right">{pesos(oc.subtotal)}</td></tr>
-            <tr><td colSpan={5} className="text-right text-gray-500">IVA</td><td className="text-right">{pesos(oc.iva)}</td></tr>
-            <tr><td colSpan={5} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{pesos(oc.total)}</td></tr>
+            <tr><td colSpan={5} className="text-right text-gray-500">Subtotal</td><td className="text-right">{importeEn(oc.subtotal, oc.moneda)}</td></tr>
+            <tr><td colSpan={5} className="text-right text-gray-500">IVA</td><td className="text-right">{importeEn(oc.iva, oc.moneda)}</td></tr>
+            <tr><td colSpan={5} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{importeEn(oc.total, oc.moneda)}</td></tr>
           </tfoot>
         </table>
       </section>
@@ -105,7 +106,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
             {oc.recepciones.map((r) => (
               <li key={r.id} className="rounded-md border border-gray-100 p-2">
                 <span className="font-medium">{numeroRecepcion(r.numero)}</span> · {fecha(r.fecha)} · {r.deposito.nombre}{r.remito && <> · remito {r.remito}</>} · {quien(r.usuarioId)}
-                <div className="text-xs text-gray-600">{r.items.map((x) => `${x.itemOrden.articulo.nombre}: ${num(x.cantidad)} a ${pesos(x.costoUnitario)}`).join(" · ")}</div>
+                <div className="text-xs text-gray-600">{r.items.map((x) => `${x.itemOrden.articulo.nombre}: ${num(x.cantidad)} a ${pesos(x.costoUnitario)}`).join(" · ")}{r.cotizacion && ` (costo en pesos con el dólar divisa a ${pesos(r.cotizacion)})`}</div>
                 {r.cubiertas.length > 0 && <div className="text-xs">Cubiertas: {r.cubiertas.map((c, k) => <span key={c.id}>{k > 0 && ", "}<Link className="text-marca-700 hover:underline" href={`/flota/cubiertas?cubierta=${c.id}`}>{c.codigo}</Link></span>)}</div>}
                 {r.observaciones && <div className="text-xs text-gray-500">{r.observaciones}</div>}
               </li>

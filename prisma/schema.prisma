@@ -1592,6 +1592,9 @@ model OrdenCompra {
   campo         Campo?     @relation(fields: [campoId], references: [id])
   fechaEntrega  DateTime?  @map("fecha_entrega") @db.Date
   condicionPago String?    @map("condicion_pago")
+  /// FB-495: moneda de los precios de la orden (ARS | USD). En dólares, al recibir el costo del stock se pasa a pesos
+  /// con el dólar divisa venta del día de la recepción (o el último anterior).
+  moneda        String     @default("ARS")
   observaciones String?
   subtotal      Decimal    @default(0) @db.Decimal(14, 2)
   iva           Decimal    @default(0) @db.Decimal(14, 2)
@@ -1640,6 +1643,8 @@ model Recepcion {
   depositoId    Int         @map("deposito_id")
   deposito      Deposito    @relation(fields: [depositoId], references: [id])
   remito        String?
+  /// FB-495: si la orden es en dólares, el dólar divisa venta usado para pasar el costo a pesos
+  cotizacion    Decimal?    @db.Decimal(14, 4)
   observaciones String?
   usuarioId     Int?        @map("usuario_id")
   esDemo        Boolean     @default(false) @map("es_demo")

@@ -14,10 +14,10 @@ export async function GET() {
   const centros = new Map((await prisma.centroCosto.findMany()).map((c) => [c.codigo, c.nombre]));
   const f = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
   const csv = aCsv(
-    ["Orden", "Fecha", "Estado", "Proveedor", "CUIT", "Depósito", "Centro de costo", "Artículo", "Cantidad", "Recibido", "Precio unitario", "IVA %", "Subtotal", "Total orden"],
+    ["Orden", "Fecha", "Estado", "Proveedor", "CUIT", "Depósito", "Centro de costo", "Artículo", "Cantidad", "Recibido", "Moneda", "Precio unitario", "IVA %", "Subtotal", "Total orden"],
     ordenes.flatMap((o) => o.items.map((i) => [
       numeroOrden(o.numero), f(o.fecha), infoEstadoOC(o.estado).nombre, o.proveedor?.razonSocial ?? "", o.proveedor?.cuit ?? "", o.deposito.nombre, centros.get(o.centroCosto ?? "") ?? o.centroCosto ?? "",
-      i.articulo.nombre, i.cantidad.toString(), i.cantidadRecibida.toString(), i.precioUnitario.toString(), i.alicuotaIva.toString(), i.subtotal.toString(), o.total.toString(),
+      i.articulo.nombre, i.cantidad.toString(), i.cantidadRecibida.toString(), o.moneda, i.precioUnitario.toString(), i.alicuotaIva.toString(), i.subtotal.toString(), o.total.toString(),
     ])),
   );
   await auditar({ usuarioId: u.id, operacion: "EXPORTAR", modulo: "compras", despues: { ordenes: ordenes.length } });

@@ -20,9 +20,9 @@ export default async function EditarOrden({ params }: { params: Promise<{ id: st
   const t = (v: { toString(): string }) => String(Number(v.toString())).replace(".", ",");
   const valores = {
     fecha: f(oc.fecha), proveedorId: oc.proveedorId ? String(oc.proveedorId) : "", depositoId: String(oc.depositoId), centroCosto: oc.centroCosto ?? "",
-    equipoId: oc.equipoId ? String(oc.equipoId) : "", campoId: oc.campoId ? String(oc.campoId) : "", fechaEntrega: f(oc.fechaEntrega), condicionPago: oc.condicionPago ?? "", observaciones: oc.observaciones ?? "",
+    equipoId: oc.equipoId ? String(oc.equipoId) : "", campoId: oc.campoId ? String(oc.campoId) : "", fechaEntrega: f(oc.fechaEntrega), condicionPago: oc.condicionPago ?? "", moneda: oc.moneda, observaciones: oc.observaciones ?? "",
   };
-  const lineas = oc.items.map((i) => ({ articuloId: String(i.articuloId), cantidad: t(i.cantidad), precioUnitario: t(i.precioUnitario), alicuotaIva: String(Number(i.alicuotaIva.toString())), detalle: i.detalle ?? "" }));
+  const lineas = oc.items.map((i) => ({ articuloId: String(i.articuloId), cantidad: t(i.cantidad), precioUnitario: t(i.precioUnitario), alicuotaIva: String(Number(i.alicuotaIva.toString())), detalle: i.detalle ?? "", precioMoneda: oc.moneda }));
   return (
     <>
       <Encabezado titulo={`Editar ${numeroOrden(oc.numero)}`} volver={`/compras/${id}`} />
