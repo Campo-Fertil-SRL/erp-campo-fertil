@@ -29,10 +29,14 @@ describe("FB-359: archivos de Cresium", () => {
     ]);
     expect(r.sinCbu).toEqual(["Sin CBU"]);
     expect(r.total.toString()).toBe("2100000");
+    // FB-483: Nota interna = solo el nombre (sin el legajo)
+    expect(r.renglones.every((x) => !String(x[6]).includes("Leg."))).toBe(true);
   });
   it("plus: el Plus del mes, sin choferes ni Plus en cero", () => {
     const r = armarArchivoBanco(filas, "2026-11", "plus");
     expect(r.renglones.map((x) => [x[0], x[1], x[2]])).toEqual([["0".repeat(22), "105.000,00", "Varios"], ["3".repeat(22), "20.000,00", "Varios"]]);
+    // FB-483: en el del Plus, la Referencia es el nombre del mes
+    expect(r.renglones.map((x) => x[5])).toEqual(["Noviembre 2026", "Noviembre 2026"]);
     expect(r.sinCbu).toEqual(["Sin CBU"]);
   });
   it("el Excel tiene las columnas de la plantilla y el CBU como texto", async () => {

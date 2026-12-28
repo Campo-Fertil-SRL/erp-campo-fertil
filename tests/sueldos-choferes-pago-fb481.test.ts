@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { adminId, limpiar } from "./helpers";
 import { confirmarImportacionSueldos, prepararImportacionSueldos } from "@/lib/sueldos/importar";
-import { cargarMontoBanco, detallePeriodo, pagarSueldos } from "@/lib/sueldos/sueldos";
+import { detallePeriodo, pagarSueldos } from "@/lib/sueldos/sueldos";
 import { importeArchivo } from "@/lib/sueldos/archivoBanco";
 
 const ENC = ["Legajo", "Nombre", "Fcha ing", "CUIL", "Gremio", "Categ", "Remunerativo", "No Remun", "Retenciones", "Neto"];
@@ -25,10 +25,7 @@ it("FB-481: el chofer se paga con los demás y no queda para el próximo archivo
   expect(Number((await prisma.pagoSueldo.findUniqueOrThrow({ where: { id: p.id } })).total)).toBe(1900);
   let c = (await det()).filas.find((f) => f.l.empleado.nombre === "SOSA LUIS")!;
   expect([c.pagado.toString(), c.saldo.toString(), c.estado, importeArchivo(c, "recibo").toString()]).toEqual(["1000", "1500", "PARCIAL", "1500"]);
-  // El importe al banco a mano: no puede quedar menos de lo pagado
-  expect(await cargarMontoBanco(ch.l.id, "800", u)).toMatchObject({ ok: false, error: expect.stringMatching(/supera/) });
-  expect((await cargarMontoBanco(ch.l.id, "2000", u)).ok).toBe(true);
-  expect((await pagarSueldos({ fecha: "2026-12-06", cuentaId: "", items: [{ lineaId: ch.l.id, importe: "1000" }] }, u)).ok).toBe(true);
+  expect((await pagarSueldos({ fecha: "2026-12-06", cuentaId: "", items: [{ lineaId: ch.l.id, importe: "1500" }] }, u)).ok).toBe(true);
   c = (await det()).filas.find((f) => f.l.empleado.nombre === "SOSA LUIS")!;
   expect([c.saldo.toString(), c.estado, importeArchivo(c, "recibo").toString(), (await det()).totales.saldo.toString()]).toEqual(["0", "PAGADO", "0", "0"]);
 });

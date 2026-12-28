@@ -9,7 +9,7 @@ import { cargarPlusCbu } from "@/lib/sueldos/plusCbu";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, borrarPeriodoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarMontoBanco, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, borrarPeriodoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -33,16 +33,25 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
   }
 }
 
+/** FB-486: las desvinculaciones marcadas al subir el mensual (JSON del formulario). */
+function leerDesvinculados(t: string) {
+  try {
+    const v: unknown = JSON.parse(t || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x === "object").map((x) => ({ cuil: typeof x.cuil === "string" ? x.cuil : undefined, empleadoId: Number(x.empleadoId) || undefined })) : [];
+  } catch { return []; }
+}
+
 export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData): Promise<EstadoImportacion> {
   const u = await requerirPermiso("sueldos.importar");
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
+  const desv = leerDesvinculados(g(f, "desvinculados")); // FB-486
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, desvinculados: desv }, u.id);
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");
-  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${filas.length} empleados (${r.nuevos} nuevos)${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
+  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${r.importados ?? filas.length} empleados (${r.nuevos} nuevos)${r.desvinculados ? `. ${r.desvinculados} desvinculado(s): quedan en la liquidación final (LF) del mes, pendiente del archivo del contador` : ""}${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
 }
 
 export async function cargarPlusAccion(lineaId: number, periodoId: number, f: FormData) {
@@ -58,14 +67,6 @@ export async function cargarAjustePlusAccion(lineaId: number, periodoId: number,
   const r = await cargarAjustePlus(lineaId, g(f, "ajuste"), u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, "Ajuste del Plus guardado");
-}
-
-/** FB-390: importe del chofer en el archivo del banco. */
-export async function cargarMontoBancoAccion(lineaId: number, periodoId: number, f: FormData) {
-  const u = await requerirPermiso("sueldos.liquidar");
-  const r = await cargarMontoBanco(lineaId, g(f, "banco"), u.id);
-  refrescar();
-  ir(`/sueldos/${periodoId}`, r, "Importe para el banco guardado");
 }
 
 export async function recalcularPlusAccion(periodoId: number, f: FormData) {
