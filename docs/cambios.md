@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.99.0 — Buscar empleados escribiendo en el cartel de importación (2026-12-28)
+- **Se escribe y aparecen los empleados** (FB-494): en el cartel de importación del mes (desvinculaciones y «sin la variación del Plus»), en vez del desplegable hay un buscador: se escribe parte del nombre o el legajo y aparecen los que coinciden; con un clic (o Enter) se agregan a la lista.
+
 ## v0.98.0 — Quiénes reciben la variación del Plus (2026-12-28)
 - **El motivo del % en cada empleado** (FB-491): en el mes, debajo del Plus («$ … + 0 %»), ahora dice por qué: «vendedor: el 1,9 % de COM no se aplica a vendedores este mes», «sin convenio del Plus en la ficha» o «COM sin % cargado este mes». Si el % guardado ya no es el que corresponde (por ejemplo, se cambió la casilla de vendedores y el mes no se recalculó), dice «falta recalcular (corresponde 1,9 %)».
 - **Vendedores: dos opciones en vez de la casilla** (FB-492): en «Convenios del Plus», debajo del % de cada convenio con vendedores, se elige **«Sí, también a los vendedores»** o **«No, sin los vendedores»** (la casilla se dejaba sin tildar sin querer y el mes quedaba «sin vendedores»).
