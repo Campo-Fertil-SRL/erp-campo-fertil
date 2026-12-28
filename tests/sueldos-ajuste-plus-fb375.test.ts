@@ -64,6 +64,21 @@ describe("FB-375: ajuste del Plus", () => {
     expect((await detallePeriodo(dic))!.filas[0].l.plus.toString()).toBe("110000");
   });
 
+  it("FB-488: al cambiar el % de un mes ya importado, el Plus de ese mes y de los siguientes se recalcula solo", async () => {
+    await guardarConvenioPlus({ nombre: "COM" }, u);
+    const com = await prisma.convenioPlus.findFirstOrThrow();
+    const oct = await importar("2026-10");
+    await prisma.empleado.updateMany({ data: { convenioPlusId: com.id, esVendedor: true } });
+    expect((await cargarPlus((await detallePeriodo(oct))!.filas[0].l.id, "100000", u)).ok).toBe(true);
+    await guardarPorcentajes("2026-11", { [com.id]: "10" }, u, { [com.id]: true });
+    const nov = await importar("2026-11");
+    const dic = await importar("2026-12");
+    expect([(await detallePeriodo(nov))!.filas[0].l.plus.toString(), (await detallePeriodo(dic))!.filas[0].l.plus.toString()]).toEqual(["110000", "110000"]);
+    // Se vuelve a cargar noviembre sin el tilde de vendedores: noviembre y diciembre se actualizan solos
+    expect(await guardarPorcentajes("2026-11", { [com.id]: "10" }, u, { [com.id]: false })).toEqual({ ok: true, recalculados: 2, manuales: 0 });
+    expect([(await detallePeriodo(nov))!.filas[0].l.plus.toString(), (await detallePeriodo(dic))!.filas[0].l.plus.toString()]).toEqual(["100000", "100000"]);
+  });
+
   it("FB-450: el Plus de un mes a mano, sin planilla (base si el mes no está importado; si está, en su renglón)", async () => {
     await guardarConvenioPlus({ nombre: "ETA" }, u);
     const eta = await prisma.convenioPlus.findFirstOrThrow();

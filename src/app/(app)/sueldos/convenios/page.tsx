@@ -67,7 +67,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
                 </div>
               ))}</div>
               {puede && <button className="btn-primario mt-4">Guardar los % de {periodoLargo(mes)}</button>}
-              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, después de cargar los % entrá a ese mes y tocá «Recalcular el Plus».</p>
+              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, al guardar se recalcula solo su Plus (y el de los meses siguientes). Lo cargado a mano no se toca.</p>
             </form>
           )}
         </section>
