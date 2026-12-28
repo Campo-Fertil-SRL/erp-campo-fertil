@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import "./TablaSueldos.css";
 
-export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; sinRecibo: boolean; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; saldoRecibo: string; saldoPlus: string; estado: string; soloBanco: boolean; montoBanco: string }
+export interface FilaTabla { id: number; legajo: string; nombre: string; gremio: string; area: string; neto: string; sinRecibo: boolean; plus: string; ajustePlus: string; cobraPlus: boolean; plusInfo: string; plusManual: boolean; adelantos: string; aPagar: string; pagado: string; saldo: string; saldoRecibo: string; saldoPlus: string; estado: string; soloBanco: boolean }
 const n = (v: string) => Number(v) || 0;
 const $ = (v: number | string) => `$ ${n(String(v)).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const num = (t: string) => { const x = t.trim(); return Number(x.includes(",") ? x.replace(/\./g, "").replace(",", ".") : x) || 0; };
@@ -20,7 +20,7 @@ const guardarAlSalir = {
   onBlur: (e: React.FocusEvent<HTMLInputElement>) => { const i = e.currentTarget; if (i.value !== i.defaultValue) i.form?.requestSubmit(); },
 };
 
-export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; banco: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
+export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, puedePagar, puedePlus, hoy }: { filas: FilaTabla[]; cuentas: { valor: string; etiqueta: string }[]; pagar: (f: FormData) => void; plus: Record<number, (f: FormData) => void>; ajuste: Record<number, (f: FormData) => void>; neto: Record<number, (f: FormData) => void>; puedePagar: boolean; puedePlus: boolean; hoy: string }) {
   // FB-419: se paga sobre el recibo, el Plus o los dos
   const [sobre, setSobre] = useState<"AMBOS" | "RECIBO" | "PLUS">("AMBOS");
   const saldoDe = (f: FilaTabla) => (sobre === "RECIBO" ? f.saldoRecibo : sobre === "PLUS" ? f.saldoPlus : f.saldo);
@@ -36,8 +36,8 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
   const poner = (modo: "saldo" | "pct" | "importe") => {
     const s: Record<number, boolean> = {}, i: Record<number, string> = {};
     const base = elegidos.length ? elegidos : pagables;
-    // FB-458: «importe»: el mismo a cada uno (al que le falta menos, solo lo que le falta); FB-481: el chofer, su recibo entero
-    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" || (f.soloBanco && modo === "pct") ? saldoTxt(f) : modo === "importe" ? String(Math.min(n(saldoDe(f)), importeEscrito(igual))).replace(".", ",") : String(Math.min(n(saldoDe(f)), Math.round((n(saldoDe(f)) * num(pct)) / 100))); }
+    // FB-458: «importe»: el mismo a cada uno (al que le falta menos, solo lo que le falta); FB-484: el chofer, igual que los demás
+    for (const f of base) { s[f.id] = true; i[f.id] = modo === "saldo" ? saldoTxt(f) : modo === "importe" ? String(Math.min(n(saldoDe(f)), importeEscrito(igual))).replace(".", ",") : String(Math.min(n(saldoDe(f)), Math.round((n(saldoDe(f)) * num(pct)) / 100))); }
     setSel(s); setImp({ ...imp, ...i });
   };
   return (
@@ -92,11 +92,7 @@ export function TablaSueldos({ filas, cuentas, pagar, plus, ajuste, neto, banco,
                 <td className="whitespace-nowrap text-right font-medium">{$(f.saldo)}{!f.soloBanco && n(f.saldo) > 0 && n(f.saldoPlus) > 0 && <span className="block text-xs font-normal text-gray-500">recibo {$(f.saldoRecibo)} · plus {$(f.saldoPlus)}</span>}</td>
                 <td className="whitespace-nowrap"><span className={`rounded px-1.5 py-0.5 text-xs ${ESTADO[f.estado][1]}`}>{ESTADO[f.estado][0]}</span></td>
                 {puedePagar && <td className="text-right">{pg && <input form="pago" name={`pagar_${f.id}`} value={imp[f.id] ?? ""} onChange={(e) => setImp({ ...imp, [f.id]: e.target.value })} onFocus={() => !sel[f.id] && setSel({ ...sel, [f.id]: true })} className="input w-32 !py-1 text-right text-sm" inputMode="decimal" placeholder={saldoTxt(f)} aria-label={`Importe para ${f.nombre}`} />}
-                  {f.soloBanco && banco[f.id] && <>
-                  {/* FB-390: cuánto se carga en el archivo del banco (vacío = el neto del recibo) */}
-                  <form action={banco[f.id]} className="mt-1 flex items-center justify-end gap-1"><input {...guardarAlSalir} name="banco" defaultValue={f.montoBanco ? f.montoBanco.replace(".", ",") : ""} placeholder={String(Math.round(n(f.neto)))} className="input w-32 !py-1 text-right text-sm" inputMode="decimal" aria-label={`Al banco para ${f.nombre}`} title="Cuánto se carga en el archivo del banco (vacío = el neto)" /><button className="text-xs text-marca-700 hover:underline" title="Guardar">✓</button></form>
-                  <span className="block text-xs text-gray-500">{f.montoBanco ? "al banco (a mano)" : "al banco: el neto"}</span>
-                  </>}
+
                 </td>}
               </tr>
             );

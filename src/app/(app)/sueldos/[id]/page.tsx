@@ -5,13 +5,14 @@ import { fecha, pesos, pesosEnteros } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
 import { detallePeriodo } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
+import { resumenPago } from "@/lib/sueldos/resumenPago";
 import { ElegirArchivo } from "./ElegirArchivo";
 import { ArchivoYPago, BajarArchivo } from "./ArchivoYPago";
 import { AREAS_SUELDO, etiquetaLiquidacion, periodoLargo } from "@/lib/sueldos/tipos";
 import { opcionesCuentas } from "@/lib/finanzas/consultas";
 import { PestanasSueldos } from "../Pestanas";
 import { TablaSueldos } from "./TablaSueldos";
-import { actualizarSueldosFijosAccion, anularPagoAccion, pagoArchivoAccion, cargarAjustePlusAccion, cargarMontoBancoAccion, cargarNetoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
+import { actualizarSueldosFijosAccion, anularPagoAccion, pagoArchivoAccion, cargarAjustePlusAccion, cargarNetoAccion, cargarPlusAccion, pagarAccion, recalcularPlusAccion, rehacerCargasAccion } from "../acciones";
 
 export const metadata = { title: "Sueldos del mes" };
 
@@ -40,7 +41,6 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     const adel = n(f.adelantos);
     const motivo = !f.l.empleado.cbu && arch > 0 ? "Sin CBU: no va en el archivo"
       : neto <= 0 ? "Neto en cero o negativo"
-      : f.l.soloBanco && f.l.montoBanco !== null && f.l.montoBanco !== undefined ? "Chofer: va el «monto para el banco» que se le cargó"
       : f.l.soloBanco ? "Chofer" : adel > 0 && Math.abs(neto - adel - arch) < 1 ? "Adelantos del mes" : neto - adel - arch >= 1 ? "Ya pagado (pagos registrados sobre el recibo)" : "";
     return { nombre: f.l.empleado.nombre, neto, arch: f.l.empleado.cbu ? arch : 0, chofer: f.l.soloBanco, motivo };
   }).filter((x) => Math.abs(x.neto - x.arch) >= 1);
@@ -51,6 +51,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
                       etiqueta={<>Archivo banco · {t === "plus" ? "Plus" : "Recibo"} {pesos(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).reduce((a, i) => a + Number(i.importe), 0))}</>}
                       filas={[...new Map(p.items.filter((i) => i.concepto === (t === "plus" ? "PLUS" : "RECIBO")).map((i) => [i.sueldoEmpleadoId, i])).values()].map((i) => ({ linea: i.sueldoEmpleadoId, nombre: i.sueldoEmpleado.empleado.nombre, legajo: i.sueldoEmpleado.empleado.legajo ?? "", cbu: !!i.sueldoEmpleado.empleado.cbu, importe: p.items.filter((x) => x.sueldoEmpleadoId === i.sueldoEmpleadoId && x.concepto === i.concepto).reduce((a, x) => a + Number(x.importe), 0) }))} /></span>
                   ));
+  const partesLinea = new Map(filas.map((f) => [f.l.id, { ...f.partes, chofer: f.l.soloBanco }])), conImporte = filas.filter((f) => f.aPagar.gt(0)).map((f) => f.l.id); // FB-482
   const recienPagado = sp.pago ? pagos.find((p) => p.id === Number(sp.pago) && !p.anulado) : undefined;
   return (
     <>
@@ -122,13 +123,12 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
         ajuste={sac ? {} : Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}
-        banco={Object.fromEntries(filas.filter((f) => f.l.soloBanco).map((f) => [f.l.id, cargarMontoBancoAccion.bind(null, f.l.id, id)]))}
         neto={sac ? {} : Object.fromEntries(filas.filter((f) => f.l.sinRecibo).map((f) => [f.l.id, cargarNetoAccion.bind(null, f.l.id, id)]))}
         filas={filas.map((f) => ({
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: sac && f.l.sinRecibo ? "Sin recibo de SAC · solo el SAC del Plus" : f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
           plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin el Plus del mes" : "sin mes anterior",
-          adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco, montoBanco: f.l.montoBanco?.toString() ?? "",
+          adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}
       />
       <section className="tarjeta mt-5 p-4">
@@ -139,7 +139,10 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
             <tbody>{pagos.map((p) => (
               <tr key={p.id} className={p.anulado ? "text-gray-400 line-through" : ""}>
                 <td className="whitespace-nowrap">{fecha(p.fecha)}</td><td>{p.cuentaId ? nombresCuenta[p.cuentaId] ?? "—" : "Sin caja"}</td><td>{p.descripcion}</td>
-                <td className="text-xs">{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}${i.concepto ? ` (${i.concepto === "PLUS" ? "Plus" : "recibo"})` : ""}`).join(" · ")}
+                <td className="text-xs">
+                  {/* FB-482: resumen breve; el detalle por empleado, desplegable */}
+                  <span className="block text-sm">{resumenPago(p.items.map((i) => ({ sueldoEmpleadoId: i.sueldoEmpleadoId, importe: i.importe, concepto: i.concepto, nombre: i.sueldoEmpleado.empleado.nombre })), partesLinea, conImporte)}</span>
+                  <details><summary className="cursor-pointer text-marca-700">Ver el detalle por empleado</summary>{p.items.map((i) => `${i.sueldoEmpleado.empleado.nombre} ${pesos(i.importe)}${i.concepto ? ` (${i.concepto === "PLUS" ? "Plus" : "recibo"})` : ""}`).join(" · ")}</details>
                   {/* FB-419: el archivo del banco de este pago, con lo que se pagó */}
                   {!p.anulado && tienePermiso(u, "sueldos.liquidar") && archivosDelPago(p)}
                 </td>

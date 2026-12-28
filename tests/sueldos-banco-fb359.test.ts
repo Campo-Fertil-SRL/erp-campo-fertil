@@ -23,12 +23,14 @@ describe("FB-359: archivos de Cresium", () => {
   it("recibo: neto menos adelantos, con choferes; sin CBU queda afuera", () => {
     const r = armarArchivoBanco(filas, "2026-11", "recibo");
     expect(r.renglones.map((x) => [x[0], x[1], x[2], x[5]])).toEqual([
-      ["0".repeat(22), "700.000,00", "Haberes", "Recibo NOV26"],
-      ["1".repeat(22), "500.000,00", "Haberes", "Recibo NOV26"],
-      ["2".repeat(22), "900.000,00", "Haberes", "Recibo NOV26"],
+      ["0".repeat(22), "700.000,00", "Haberes", "Noviembre 2026"],
+      ["1".repeat(22), "500.000,00", "Haberes", "Noviembre 2026"],
+      ["2".repeat(22), "900.000,00", "Haberes", "Noviembre 2026"],
     ]);
     expect(r.sinCbu).toEqual(["Sin CBU"]);
     expect(r.total.toString()).toBe("2100000");
+    // FB-483: Nota interna = solo el nombre (sin el legajo)
+    expect(r.renglones.every((x) => !String(x[6]).includes("Leg."))).toBe(true);
   });
   it("plus: el Plus del mes, sin choferes ni Plus en cero", () => {
     const r = armarArchivoBanco(filas, "2026-11", "plus");

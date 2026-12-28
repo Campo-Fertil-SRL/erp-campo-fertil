@@ -4,7 +4,7 @@
 import { partesEnPesos } from "./redondeo";
 import Decimal from "decimal.js";
 import { crearXlsx, type ValorCelda } from "../xlsx";
-import { etiquetaLiquidacion, etiquetaPeriodo } from "./tipos";
+import { periodoLargo } from "./tipos";
 
 export type TipoArchivoBanco = "recibo" | "plus";
 export const TIPOS_ARCHIVO_BANCO: Record<TipoArchivoBanco, string> = { recibo: "Recibo", plus: "Plus" };
@@ -17,7 +17,7 @@ export function montoCresium(v: Decimal.Value) {
   return `${ent.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${dec}`;
 }
 
-type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; ajustePlus?: Decimal.Value | { toString(): string } | null; montoBanco?: Decimal.Value | { toString(): string } | null; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
+type Linea = { neto: Decimal.Value | { toString(): string }; plus: Decimal.Value | { toString(): string }; ajustePlus?: Decimal.Value | { toString(): string } | null; soloBanco: boolean; empleado: { nombre: string; legajo: string | null; cbu: string | null } };
 /** FB-419: si viene `pendiente`, el archivo del mes lleva lo que falta pagar del recibo / del Plus (no el total). */
 type Fila = { l: Linea; adelantos: Decimal; pendiente?: { recibo: Decimal; plus: Decimal } };
 
@@ -27,8 +27,6 @@ export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
   if (f.pendiente) return Decimal.max(0, tipo === "plus" ? f.pendiente.plus : f.pendiente.recibo).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   // FB-375: con el ajuste; FB-480: lo que falta del total redondeado (recibo + Plus) después del recibo
   if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : Decimal.max(0, partesEnPesos(Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos)), new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0)).plus);
-  // FB-390: si se indicó cuánto cargar en el banco (ej. un chofer), va ese importe
-  if (f.l.montoBanco !== null && f.l.montoBanco !== undefined) return Decimal.max(0, new Decimal(f.l.montoBanco.toString())).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   return Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos)).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
 }
 
@@ -41,7 +39,10 @@ export function armarArchivoBanco(filas: Fila[], periodo: Periodo, tipo: TipoArc
 type Periodo = string | { periodo: string; tipo?: string | null };
 type Empleado = { nombre: string; legajo: string | null; cbu: string | null };
 function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], periodo: Periodo, tipo: TipoArchivoBanco) {
-  const ref = `${TIPOS_ARCHIVO_BANCO[tipo]} ${typeof periodo === "string" ? etiquetaPeriodo(periodo) : etiquetaLiquidacion(periodo)}`;
+  // FB-483: Referencia = el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026»); Nota interna = solo el nombre
+  const per = typeof periodo === "string" ? { periodo, tipo: null } : periodo;
+  const largo = periodoLargo(per.periodo);
+  const ref = `${per.tipo === "SAC" ? "SAC " : ""}${largo.charAt(0).toUpperCase()}${largo.slice(1)}`;
   const renglones: ValorCelda[][] = [];
   const sinCbu: string[] = [];
   let total = new Decimal(0);
@@ -49,7 +50,7 @@ function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], perio
     if (imp.lte(0)) continue;
     if (!empleado.cbu) { sinCbu.push(empleado.nombre); continue; }
     total = total.add(imp);
-    renglones.push([empleado.cbu, montoCresium(imp), /* FB-382: el Plus (L2) va como «Varios» */ tipo === "plus" ? "Varios" : "Haberes", "", "", ref, `${empleado.legajo ? `Leg. ${empleado.legajo} · ` : ""}${empleado.nombre}`]);
+    renglones.push([empleado.cbu, montoCresium(imp), /* FB-382: el Plus (L2) va como «Varios» */ tipo === "plus" ? "Varios" : "Haberes", "", "", ref, empleado.nombre]);
   }
   return { renglones, sinCbu, total };
 }

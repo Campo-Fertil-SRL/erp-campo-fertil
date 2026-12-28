@@ -125,10 +125,8 @@ type Parte = { aPagar: Decimal; adelantos: Decimal; pagado: Decimal; saldo: Deci
  * que falta. Un adelanto que supera su parte pasa a la otra. Los pagos anteriores (sin concepto) van primero al recibo
  * y lo que sobra al Plus.
  */
-export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean; montoBanco?: { toString(): string } | null }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
-  // FB-481: el chofer cobra por recibo lo que va al banco: el importe cargado a mano (ya final) o el neto − adelantos
-  const aMano = l.soloBanco && l.montoBanco !== null && l.montoBanco !== undefined;
-  if (aMano) { l = { ...l, neto: Decimal.max(0, d(l.montoBanco!)) }; adelantos = []; }
+export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
+  // FB-481/484: el chofer cobra por recibo el neto − adelantos (lo que se paga de eso se elige en «Pagar ahora»)
   const suma = <T extends { importe: { toString(): string } }>(xs: T[]) => xs.reduce((a, x) => a.add(d(x.importe)), new Decimal(0));
   const baseR = Decimal.max(0, d(l.neto)), baseP = l.soloBanco ? new Decimal(0) : plusTotal(l);
   let adR = suma(adelantos.filter((a) => a.sobre === "RECIBO")), adP = suma(adelantos.filter((a) => a.sobre === "PLUS"));
@@ -153,7 +151,7 @@ export function desgloseLinea(l: { neto: { toString(): string }; plus: { toStrin
 
 /** El desglose de una línea leyendo sus adelantos y pagos (dentro de la transacción que la va a usar). */
 /** `periodo` null: liquidación sin adelantos (FB-456: el SAC; los adelantos van contra el recibo mensual). */
-async function desgloseDe(db: Tx | typeof prisma, l: { id: number; empleadoId: number; neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean; montoBanco?: { toString(): string } | null }, periodo: string | null) {
+async function desgloseDe(db: Tx | typeof prisma, l: { id: number; empleadoId: number; neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, periodo: string | null) {
   const [adelantos, pagos] = await Promise.all([
     periodo === null ? Promise.resolve([]) : db.adelantoSueldo.findMany({ where: { empleadoId: l.empleadoId, periodo, anulado: false }, select: { importe: true, sobre: true } }),
     db.pagoSueldoItem.findMany({ where: { sueldoEmpleadoId: l.id, pago: { anulado: false } }, select: { importe: true, concepto: true } }),
@@ -182,7 +180,8 @@ export async function detallePeriodo(periodoId: number) {
     // FB-479: sin nada que pagar ni pagado (ej. el Plus todavía en 0) no es «Pagado»
     const estado = aPagar.lte(0) && pagado.lte(0) ? "SIN_IMPORTE" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
     const pendiente = { recibo: ds.recibo.saldo, plus: ds.plus.saldo };
-    return { l, adelantos, pagado, aPagar, saldo, estado, pendiente };
+    const partes = { recibo: ds.recibo.aPagar, plus: ds.plus.aPagar }; // FB-482
+    return { l, adelantos, pagado, aPagar, saldo, estado, pendiente, partes };
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || Number(a.l.sinRecibo) - Number(b.l.sinRecibo) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));
   const pagables = filas; // FB-481: con los choferes
   const sum = (k: "adelantos" | "pagado" | "aPagar" | "saldo") => pagables.reduce((s, f) => s.add(f[k]), new Decimal(0));
@@ -651,25 +650,6 @@ export async function cargarAjustePlus(lineaId: number, valor: string, usuarioId
     if (sig) await calcularPlusLineas(tx, sig.id, false);
     await recalcularSacDelMes(tx, l.periodoSueldo.razonSocialId, l.periodoSueldo.periodo); // FB-478
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, ajustePlus: l.ajustePlus.toString() }, despues: { lineaId, ajustePlus: v } }, tx);
-  });
-  return { ok: true };
-}
-
-/** FB-390: cuánto se carga en el archivo del banco (Recibo) para un chofer (vacío = el neto del recibo). */
-export async function cargarMontoBanco(lineaId: number, valor: string, usuarioId: number): Promise<R> {
-  const v = valor.trim() ? numero(valor) : null;
-  if (v === null && valor.trim()) return { ok: false, error: "Importe inválido" };
-  if (v !== null && (d(v).lt(0) || d(v).decimalPlaces() > 2)) return { ok: false, error: "Importe inválido" };
-  const l = await prisma.sueldoEmpleado.findUnique({ where: { id: lineaId } });
-  if (!l) return { ok: false, error: "No existe" };
-  if (!l.soloBanco) return { ok: false, error: "Solo para los choferes (los demás van por lo que se paga)" };
-  // FB-481: el chofer ya se paga en sueldos: no puede quedar menos de lo pagado
-  const perL = await prisma.periodoSueldo.findUniqueOrThrow({ where: { id: l.periodoId } });
-  const ds = await desgloseDe(prisma, { ...l, montoBanco: v }, perL.tipo === "SAC" ? null : perL.periodo);
-  if (ds.saldo.lt(0)) return { ok: false, error: "Con ese importe lo pagado supera lo que corresponde pagar" };
-  await prisma.$transaction(async (tx) => {
-    await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { montoBanco: v } });
-    await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, montoBanco: l.montoBanco?.toString() ?? null }, despues: { lineaId, montoBanco: v } }, tx);
   });
   return { ok: true };
 }
