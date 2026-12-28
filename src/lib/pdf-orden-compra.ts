@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "./db";
-import { fecha, num, pesos } from "./formato";
+import { fecha, importeEn, num } from "./formato";
 import { infoEstadoOC, numeroOrden } from "./compras/calculos";
 import { nombreCentro } from "./costos/centros";
 
@@ -46,12 +46,18 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   doc.x = 40;
   fila(["Artículo", "Cantidad", "Precio unit.", "IVA", "Subtotal"], true);
   doc.moveTo(40, doc.y - 2).lineTo(555, doc.y - 2).strokeColor("#ccc").lineWidth(0.5).stroke();
-  for (const i of oc.items) fila([`${i.articulo.nombre}${i.detalle ? ` - ${i.detalle}` : ""}`, `${num(i.cantidad)} ${i.articulo.unidad.toLowerCase()}`, pesos(i.precioUnitario), `${num(i.alicuotaIva)}%`, pesos(i.subtotal)]);
+  for (const i of oc.items) fila([`${i.articulo.nombre}${i.detalle ? ` - ${i.detalle}` : ""}`, `${num(i.cantidad)} ${i.articulo.unidad.toLowerCase()}`, importeEn(i.precioUnitario, i.moneda), `${num(i.alicuotaIva)}%`, importeEn(i.subtotal, i.moneda)]);
   doc.moveDown(0.5);
-  for (const [txt, v, b] of [["Subtotal", oc.subtotal, false], ["IVA", oc.iva, false], ["TOTAL", oc.total, true]] as const) {
-    const y = doc.y;
-    doc.font(b ? "Helvetica-Bold" : "Helvetica").fontSize(b ? 12 : 10).text(txt, 380, y, { width: 80 });
-    doc.text(pesos(v), 460, y, { width: 95, align: "right" });
+  // FB-495: los renglones en pesos y en dólares se suman aparte
+  const monedas = (["ARS", "USD"] as const).filter((m) => oc.items.some((i) => i.moneda === m));
+  for (const m of monedas.length ? monedas : (["ARS"] as const)) {
+    const [s, iv, tt] = m === "USD" ? [oc.subtotalUsd, oc.ivaUsd, oc.totalUsd] : [oc.subtotal, oc.iva, oc.total];
+    for (const [txt, v, b] of [[`Subtotal${monedas.length > 1 ? (m === "USD" ? " US$" : " $") : ""}`, s, false], ["IVA", iv, false], [`TOTAL${monedas.length > 1 ? (m === "USD" ? " US$" : " $") : ""}`, tt, true]] as const) {
+      const y = doc.y;
+      doc.font(b ? "Helvetica-Bold" : "Helvetica").fontSize(b ? 12 : 10).text(txt, 380, y, { width: 80 });
+      doc.text(importeEn(v, m), 460, y, { width: 95, align: "right" });
+    }
+    doc.moveDown(0.3);
   }
   if (oc.observaciones) doc.moveDown().font("Helvetica").fontSize(9).text(t(`Observaciones: ${oc.observaciones}`), 40, doc.y, { width: 515 });
   doc.moveDown(3).fontSize(9).font("Helvetica");

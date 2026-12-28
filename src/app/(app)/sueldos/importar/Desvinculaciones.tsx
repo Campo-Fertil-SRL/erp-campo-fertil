@@ -11,18 +11,29 @@ type Paso = "desv" | "lista" | "variacion";
 
 const nombre = (c: Candidato) => `${c.legajo ? `${c.legajo} · ` : ""}${c.nombre}`;
 
-/** Lista con «Agregar» (de un desplegable) y «Quitar». */
+const normalizar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** FB-494: lista con buscador (se escribe y aparecen los que coinciden; clic o Enter agrega) y «Quitar». */
 function Lista({ todos, elegidos, poner, vacio, etiqueta }: { todos: Candidato[]; elegidos: string[]; poner: (l: string[]) => void; vacio: string; etiqueta: string }) {
-  const [elegido, setElegido] = useState("");
+  const [texto, setTexto] = useState("");
   const lista = elegidos.map((k) => todos.find((c) => c.clave === k)).filter((c): c is Candidato => !!c);
+  const palabras = normalizar(texto).split(/\s+/).filter(Boolean);
+  const coinciden = palabras.length ? todos.filter((c) => !elegidos.includes(c.clave) && palabras.every((p) => normalizar(nombre(c)).includes(p))).slice(0, 8) : [];
+  const agregar = (c: Candidato) => { poner([...elegidos, c.clave]); setTexto(""); };
   return (
     <>
-      <div className="desvinculaciones__agregar">
-        <select className="input desvinculaciones__select" value={elegido} onChange={(e) => setElegido(e.target.value)} aria-label={etiqueta}>
-          <option value="">Elegí el empleado…</option>
-          {todos.filter((c) => !elegidos.includes(c.clave)).map((c) => <option key={c.clave} value={c.clave}>{nombre(c)}{c.enArchivo ? "" : " (no viene en el archivo)"}</option>)}
-        </select>
-        <button type="button" className="btn-secundario" disabled={!elegido} onClick={() => { poner([...elegidos, elegido]); setElegido(""); }}>Agregar</button>
+      <div className="desvinculaciones__buscar">
+        <input className="input" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribí el nombre o el legajo…" aria-label={etiqueta} autoComplete="off"
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (coinciden[0]) agregar(coinciden[0]); } else if (e.key === "Escape" && texto) { e.preventDefault(); setTexto(""); } }} />
+        {palabras.length > 0 && (
+          <ul className="desvinculaciones__opciones-buscar" role="listbox" aria-label={etiqueta}>
+            {coinciden.length ? coinciden.map((c) => (
+              <li key={c.clave} role="option" aria-selected={false}>
+                <button type="button" className="desvinculaciones__opcion" onClick={() => agregar(c)}>{nombre(c)}{!c.enArchivo && <span className="desvinculaciones__nota"> (no viene en el archivo)</span>}</button>
+              </li>
+            )) : <li className="desvinculaciones__sin-resultados">Nadie con «{texto.trim()}».</li>}
+          </ul>
+        )}
       </div>
       {lista.length ? (
         <ul className="desvinculaciones__lista">

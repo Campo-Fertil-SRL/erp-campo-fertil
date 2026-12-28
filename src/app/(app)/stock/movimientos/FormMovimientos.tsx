@@ -1,5 +1,6 @@
 "use client";
 // FB-356: ajuste, transferencia, baja o entrega a terceros de varios productos a la vez (un renglón por producto).
+// FB-496: movimiento interno: consumo para la campaña sin un campo en especial (el costo se reparte por hectáreas).
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { movimientosAccion, type EstadoStock } from "../acciones";
 import { SelectorLote } from "@/components/SelectorLote";
@@ -7,10 +8,10 @@ import type { LotesPorArticulo } from "@/lib/agro/lotesTipos";
 import { TIPOS_ENTREGA } from "@/lib/agro/tiposEntrega";
 
 type Op = { valor: string; etiqueta: string };
-export type TipoMov = "ajuste" | "transferencia" | "baja" | "entrega";
+export type TipoMov = "ajuste" | "transferencia" | "baja" | "entrega" | "interno";
 type Renglon = { id: number; art: string; dep: string };
 
-export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, stock, remitos = {} }: { tipo: TipoMov; articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo; terceros: string[]; stock: Record<string, string>; remitos?: Record<string, string> }) {
+export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, stock, remitos = {}, ciclos = [], cicloInicial = "" }: { tipo: TipoMov; articulos: Op[]; depositos: Op[]; lotes: LotesPorArticulo; terceros: string[]; stock: Record<string, string>; remitos?: Record<string, string>; ciclos?: string[]; cicloInicial?: string }) {
   const [e, enviar, pend] = useActionState(movimientosAccion.bind(null, tipo), undefined as EstadoStock);
   const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
   const dep0 = depositos[0]?.valor ?? "";
@@ -22,7 +23,7 @@ export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, s
   const cambiar = (id: number, k: "art" | "dep", v: string) => setFilas((fs) => fs.map((f) => (f.id === id ? { ...f, [k]: v } : f)));
   const depFila = (f: Renglon) => (tipo === "transferencia" ? desde : f.dep);
   const unidad = (art: string) => articulos.find((a) => a.valor === art)?.etiqueta.match(/\(([^)]+)\)$/)?.[1] ?? "";
-  const boton = { ajuste: "Registrar ajuste", transferencia: "Transferir", baja: "Dar de baja", entrega: "Registrar entrega" }[tipo];
+  const boton = { ajuste: "Registrar ajuste", transferencia: "Transferir", baja: "Dar de baja", entrega: "Registrar entrega", interno: "Registrar movimiento interno" }[tipo];
   return (
     <form key={vuelta} onSubmit={(ev) => { ev.preventDefault(); const datos = new FormData(ev.currentTarget); startTransition(() => enviar(datos)); }} className="space-y-4">
       {/* Lo común a todos los productos */}
@@ -32,6 +33,8 @@ export function FormMovimientos({ tipo, articulos, depositos, lotes, terceros, s
           <label className="block"><span className="etiqueta">Desde el depósito</span><select name="desdeId" className="input" value={desde} onChange={(ev) => setDesde(ev.target.value)}>{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
           <label className="block"><span className="etiqueta">Hacia el depósito</span><select name="haciaId" className="input" defaultValue={depositos.find((d) => d.valor !== desde)?.valor}>{depositos.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}</select></label>
         </>)}
+        {tipo === "interno" && <label className="block"><span className="etiqueta">Campaña *</span><select name="ciclo" required defaultValue={ciclos.includes(cicloInicial) ? cicloInicial : ciclos[0] ?? ""} className="input">{ciclos.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>}
+        {tipo === "interno" && <label className="block lg:col-span-2"><span className="etiqueta">Motivo *</span><input name="motivo" required className="input" placeholder="Ej. combustible de la casilla, insumos generales" /></label>}
         {(tipo === "ajuste" || tipo === "baja") && <label className="block lg:col-span-2"><span className="etiqueta">Motivo *</span><input name="motivo" required className="input" placeholder={tipo === "ajuste" ? "Ej. conteo de fin de mes" : "Rotura, vencido, pérdida…"} /></label>}
         {tipo === "entrega" && (<>
           <label className="block"><span className="etiqueta">Tipo *</span><select name="tipoEntrega" required defaultValue="" className="input"><option value="">Elegí…</option>{Object.entries(TIPOS_ENTREGA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label>

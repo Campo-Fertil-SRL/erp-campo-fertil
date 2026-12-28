@@ -549,7 +549,7 @@ async function cargarDemoCompras(adminId: number, camiones: { id: number }[]): P
   const prov = async (n: string) => String((await prisma.proveedor.findFirstOrThrow({ where: { razonSocial: n } })).id);
   const art = async (n: string) => String((await prisma.articulo.findFirstOrThrow({ where: { nombre: n } })).id);
   const cubierta = await prisma.articulo.create({ data: { nombre: "[DEMO] Cubierta 295/80 R22.5 Bridgestone R268", tipo: "CUBIERTA", categoria: "Tracción", unidad: "UNIDAD", medida: "295/80 R22.5", stockMinimo: "16", esDemo } });
-  const base = (o: Partial<EntradaOrden>): EntradaOrden => ({ fecha: iso(dias(-20)), proveedorId: "", depositoId: String(dep.id), centroCosto: "FLOTA", equipoId: "", campoId: "", fechaEntrega: "", condicionPago: "30 días", observaciones: "", lineas: [], ...o });
+  const base = (o: Partial<EntradaOrden>): EntradaOrden => ({ fecha: iso(dias(-20)), proveedorId: "", depositoId: String(dep.id), centroCosto: "FLOTA", equipoId: "", campoId: "", fechaEntrega: "", condicionPago: "30 días", observaciones: "", ...o, lineas: (o.lineas ?? []).map((l) => ({ moneda: "ARS", ...l })) });
   const crear = async (o: EntradaOrden, estados: string[]) => {
     const r = await crearOrden(o, adminId, esDemo);
     if (!r.ok) throw new Error(`Demo compras: ${JSON.stringify(r.errores)}`);
