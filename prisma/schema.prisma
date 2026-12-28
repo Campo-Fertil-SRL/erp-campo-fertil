@@ -992,7 +992,7 @@ model StockLote {
 model MovimientoStock {
   id              Int            @id @default(autoincrement())
   fecha           DateTime       @db.Date
-  tipo            String // INGRESO | CONSUMO | DEVOLUCION | AJUSTE | TRANSFERENCIA | BAJA
+  tipo            String // INGRESO | CONSUMO | DEVOLUCION | AJUSTE | TRANSFERENCIA | BAJA | ENTREGA | INTERNO (FB-496)
   articuloId      Int            @map("articulo_id")
   articulo        Articulo       @relation(fields: [articuloId], references: [id])
   depositoId      Int            @map("deposito_id")
@@ -1006,6 +1006,9 @@ model MovimientoStock {
   labor           Labor?         @relation(fields: [laborId], references: [id])
   mantenimientoId Int?           @map("mantenimiento_id")
   mantenimiento   Mantenimiento? @relation(fields: [mantenimientoId], references: [id])
+  /// FB-496: movimiento interno (consumo para la campaña sin un campo en especial): el gasto de la campaña que se generó
+  gastoAgricolaId Int?           @map("gasto_agricola_id")
+  gastoAgricola   GastoAgricola? @relation(fields: [gastoAgricolaId], references: [id])
   recepcionId     Int?           @map("recepcion_id")
   recepcion       Recepcion?     @relation(fields: [recepcionId], references: [id])
   transferenciaId String?        @map("transferencia_id") // mismo valor en la salida y la entrada de una transferencia
@@ -1179,6 +1182,8 @@ model GastoAgricola {
   creadoEn        DateTime       @default(now()) @map("creado_en")
 
   distribucion GastoDistribucion[]
+  /// FB-496: los movimientos internos de stock que generaron este gasto
+  movimientosStock MovimientoStock[]
 
   @@index([campaniaId])
   @@index([fecha])

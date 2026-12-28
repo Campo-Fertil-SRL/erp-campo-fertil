@@ -642,6 +642,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.98.0 (merge PR #159 → dev, #160 → test, #161 → main) |
 | 2026-12-28 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-494 sueldos: buscador al escribir en el cartel de importación (desvinculaciones y sin variación del Plus) |
 | 2026-12-28 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-495 compras: orden de compra en pesos o dólares; costo del stock en pesos al recibir; migración aditiva |
+| 2026-12-28 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-496 stock: movimiento interno (consumo de la campaña repartido por hectáreas como gasto agrícola), migración aditiva |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { requerirPermiso } from "@/lib/auth";
+import { registrarMovimientoInterno } from "@/lib/agro/movimientoInterno";
 import { ingresarStock, ajustarStock, transferirStock, darDeBajaStock, entregarATercero, loteDeFormulario, normalizarLote, movimientosEnLote, remitosPorDeposito } from "@/lib/agro/stock";
 import { parsearNumero } from "@/lib/validaciones";
 
@@ -34,7 +35,7 @@ export async function ingresoAccion(_p: EstadoStock, f: FormData): Promise<Estad
  * Cada renglón trae artículo, depósito, lote y cantidad (art_N, dep_N, lote_N, cant_N); lo común va una vez.
  * Todo o nada.
  */
-export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja" | "entrega", _p: EstadoStock, f: FormData): Promise<EstadoStock> {
+export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja" | "entrega" | "interno", _p: EstadoStock, f: FormData): Promise<EstadoStock> {
   try {
     const u = await requerirPermiso(tipo === "ajuste" || tipo === "baja" ? "stock.editar" : "stock.crear");
     const g = (k: string) => String(f.get(k) ?? "").trim();
@@ -59,6 +60,9 @@ export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja
     } else if (tipo === "baja") {
       if (!g("motivo")) return { mensaje: "El motivo es obligatorio" };
       r = await movimientosEnLote(renglones, (x, tx) => darDeBajaStock({ articuloId: x.articuloId, depositoId: x.depositoId, cantidad: x.cantidad, motivo: g("motivo"), fecha, lote: x.lote }, u.id, tx));
+    } else if (tipo === "interno") {
+      // FB-496: sale del stock y el costo entra a la campaña como gasto repartido por hectáreas
+      r = await registrarMovimientoInterno({ ciclo: g("ciclo"), motivo: g("motivo"), fecha, renglones }, u.id);
     } else {
       if (!g("destinatario")) return { mensaje: "Indicá a quién se entregó" };
       if (!g("tipoEntrega")) return { mensaje: "Elegí si es venta, canje o pesificación" };
@@ -67,9 +71,9 @@ export async function movimientosAccion(tipo: "ajuste" | "transferencia" | "baja
     if (!r.ok) return { mensaje: `No se registró nada. ${r.error}` };
     revalidatePath("/stock");
     revalidatePath("/stock/movimientos");
-    const nombre = { ajuste: "Ajuste", transferencia: "Transferencia", baja: "Baja", entrega: "Entrega" }[tipo];
+    const nombre = { ajuste: "Ajuste", transferencia: "Transferencia", baja: "Baja", entrega: "Entrega", interno: "Movimiento interno" }[tipo];
     const nros = remitos.numeros();
-    return { ok: true, mensaje: `${nombre} registrada: ${r.cantidad} producto${r.cantidad === 1 ? "" : "s"}.${nros.length ? ` Remito interno N° ${nros.join(", ")}.` : ""}` };
+    return { ok: true, mensaje: `${nombre} ${tipo === "interno" ? "registrado" : "registrada"}: ${r.cantidad} producto${r.cantidad === 1 ? "" : "s"}.${nros.length ? ` Remito interno N° ${nros.join(", ")}.` : ""}${tipo === "interno" ? " El costo se cargó como gasto de la campaña, repartido por hectáreas." : ""}` };
   } catch (e) {
     return { mensaje: (e as Error).message };
   }

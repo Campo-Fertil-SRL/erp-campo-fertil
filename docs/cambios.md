@@ -1,9 +1,10 @@
 # Registro de cambios
 
-## v0.99.0 — Órdenes de compra en pesos o dólares y buscador de empleados (2026-12-28)
+## v0.99.0 — Órdenes de compra en pesos o dólares, movimientos internos y buscador de empleados (2026-12-28)
 - **Se escribe y aparecen los empleados** (FB-494): en el cartel de importación del mes (desvinculaciones y «sin la variación del Plus»), en vez del desplegable hay un buscador: se escribe parte del nombre o el legajo y aparecen los que coinciden; con un clic (o Enter) se agregan a la lista.
 - **Órdenes de compra en pesos o en dólares** (FB-495): al cargar la orden se elige siempre **«¿Los precios son en pesos o en dólares?»**. Los precios, subtotales y el total se muestran en esa moneda (pantalla, listado, PDF, reporte y exportación). Al **recibir** una orden en dólares, el costo del stock se pasa a pesos con el **dólar divisa del día de la recepción** (o el último anterior) y queda anotado en la recepción. El «Comprometido» muestra aparte lo de las órdenes en dólares.
-- Incluye un cambio en la base de datos (se agrega la moneda a las órdenes, en pesos para las que ya existen, y el dólar usado en cada recepción; no se borra ni cambia nada): se aplica solo al actualizar.
+- Incluye cambios en la base de datos (la moneda de las órdenes, en pesos para las que ya existen; el dólar usado en cada recepción; y el gasto que genera cada movimiento interno; no se borra ni cambia nada): se aplican solos al actualizar.
+- **Movimiento interno de stock** (FB-496): en «Movimientos de stock», el botón nuevo **«Movimiento interno»** registra lo que se consume para la campaña pero no se puede imputar a un campo en especial. Se elige la campaña, el motivo y los productos: salen del stock al costo promedio y ese costo entra a la campaña como gasto (categoría «Consumos internos de stock»), **repartido por hectáreas** entre todas sus siembras. Si la campaña no tiene siembras o no alcanza el stock, no se registra nada.
 
 ## v0.98.0 — Quiénes reciben la variación del Plus (2026-12-28)
 - **El motivo del % en cada empleado** (FB-491): en el mes, debajo del Plus («$ … + 0 %»), ahora dice por qué: «vendedor: el 1,9 % de COM no se aplica a vendedores este mes», «sin convenio del Plus en la ficha» o «COM sin % cargado este mes». Si el % guardado ya no es el que corresponde (por ejemplo, se cambió la casilla de vendedores y el mes no se recalculó), dice «falta recalcular (corresponde 1,9 %)».
