@@ -7,6 +7,8 @@ import { FormMovimientos, type TipoMov } from "./FormMovimientos";
 import { Vacio } from "@/components/ui";
 import { TablaMovimientosStock, TIPO_MOV_STOCK, INCLUIR_MOV_STOCK } from "../TablaMovimientos";
 import type { Prisma } from "@/generated/prisma/client";
+import { ciclosDisponibles } from "@/lib/agro/arrendamiento";
+import { cicloActual } from "@/lib/agro/importarCampos";
 
 export const metadata = { title: "Movimientos de stock" };
 
@@ -15,6 +17,7 @@ const TIPOS: { k: TipoMov; titulo: string; ayuda: string; permiso: string }[] = 
   { k: "transferencia", titulo: "Transferencia entre depósitos", ayuda: "Sale de un depósito y entra al otro al costo promedio del depósito de origen.", permiso: "stock.crear" },
   { k: "baja", titulo: "Baja", ayuda: "Rotura, vencimiento o pérdida: sale del stock al costo promedio.", permiso: "stock.editar" },
   { k: "entrega", titulo: "Entrega a terceros", ayuda: "Venta, canje o pesificación: sale del stock al costo promedio; en los movimientos queda «Entrega a tercero» con el tipo, a quién y el remito interno.", permiso: "stock.crear" },
+  { k: "interno", titulo: "Movimiento interno", ayuda: "Lo que se consume para la campaña pero no se puede imputar a un campo en especial: sale del stock al costo promedio y ese costo entra a la campaña como gasto, repartido por hectáreas entre todas sus siembras.", permiso: "stock.crear" },
 ];
 
 /** FB-356: los movimientos manuales del stock (ajuste, transferencia, baja y entrega), de varios productos a la vez. */
@@ -49,7 +52,7 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
   const terceros = [...new Set([...clientes, ...proveedores].map((x) => x.razonSocial))].sort((a, b) => a.localeCompare(b));
   return (
     <>
-      <Encabezado titulo="Movimientos de stock" subtitulo="Ajustes, transferencias, bajas y entregas a terceros, de uno o varios productos a la vez" volver="/stock" />
+      <Encabezado titulo="Movimientos de stock" subtitulo="Ajustes, transferencias, bajas, entregas a terceros y movimientos internos, de uno o varios productos a la vez" volver="/stock" />
       <div className="mb-5 flex flex-wrap gap-2">
         {disponibles.map((t) => (
           <Link key={t.k} href={`/stock/movimientos?tipo=${t.k}`} className={actual?.k === t.k ? "btn-primario" : "btn-secundario"} aria-current={actual?.k === t.k ? "page" : undefined}>{t.titulo}</Link>
@@ -63,6 +66,7 @@ export default async function MovimientosStock({ searchParams }: { searchParams:
             articulos={articulos.map((a) => ({ valor: String(a.id), etiqueta: `${a.nombre} (${a.unidad.toLowerCase()})` }))}
             depositos={depositos.map((d) => ({ valor: String(d.id), etiqueta: d.nombre }))}
             lotes={await lotesPorArticulo()} terceros={terceros}
+            ciclos={actual.k === "interno" ? [...new Set([cicloActual(), ...(await ciclosDisponibles())])].sort().reverse() : []} cicloInicial={cicloActual()}
             stock={Object.fromEntries(saldos.map((s) => [`${s.articuloId}-${s.depositoId}`, s.cantidad.toString()]))}
             remitos={Object.fromEntries(depositos.filter((d) => d.remitoPtoVenta !== null && d.remitoProximo !== null).map((d) => [String(d.id), `${d.remitoPtoVenta}-${d.remitoProximo}`]))} />
         </section>

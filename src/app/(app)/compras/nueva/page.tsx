@@ -13,15 +13,15 @@ export default async function NuevaOrden({ searchParams }: { searchParams: Promi
   const opciones = await opcionesOrden();
   const precio = (id: number) => opciones.articulos.find((a) => a.valor === String(id));
   const aTexto = (v?: string) => (v ? String(Number(v)).replace(".", ",") : "");
-  let lineas: { articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle: string }[] = [];
+  let lineas: { articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle: string; moneda?: string }[] = [];
   if (sp.reponer) {
     const ids = sp.reponer === "todos" ? null : sp.reponer.split(",").map(Number);
     lineas = (await reposicion()).filter((r) => !ids || ids.includes(r.articulo.id)).map((r) => ({
-      articuloId: String(r.articulo.id), cantidad: r.sugerido.toString().replace(".", ","), precioUnitario: aTexto(precio(r.articulo.id)?.precio), alicuotaIva: precio(r.articulo.id)?.alicuota ? String(Number(precio(r.articulo.id)!.alicuota)) : "21", detalle: "",
+      articuloId: String(r.articulo.id), cantidad: r.sugerido.toString().replace(".", ","), precioUnitario: aTexto(precio(r.articulo.id)?.precio), alicuotaIva: precio(r.articulo.id)?.alicuota ? String(Number(precio(r.articulo.id)!.alicuota)) : "21", detalle: "", moneda: precio(r.articulo.id)?.precio ? precio(r.articulo.id)?.moneda : "",
     }));
   } else if (sp.articulo) {
     const a = precio(Number(sp.articulo));
-    if (a) lineas = [{ articuloId: a.valor, cantidad: "", precioUnitario: aTexto(a.precio), alicuotaIva: a.alicuota ? String(Number(a.alicuota)) : "21", detalle: "" }];
+    if (a) lineas = [{ articuloId: a.valor, cantidad: "", precioUnitario: aTexto(a.precio), alicuotaIva: a.alicuota ? String(Number(a.alicuota)) : "21", detalle: "", moneda: a.precio ? a.moneda : "" }];
   }
   return (
     <>

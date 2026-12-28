@@ -8,6 +8,7 @@ import { ingresarStockTx } from "../agro/stock";
 import { altaCubiertasTx } from "../flota/cubiertas";
 import { parsearNumero } from "../validaciones";
 import { existeCentroCosto } from "../costos/centros";
+import { cargarTabla } from "../cotizaciones";
 import {
   ESTADOS_PENDIENTES, ESTADOS_RECIBIBLES, TRANSICIONES_OC, estadoPorRecepcion, infoEstadoOC, numeroOrden, numeroRecepcion,
   permisoTransicion, sugerenciaReposicion, totalesOrden, type EstadoOC,
@@ -16,7 +17,8 @@ import {
 type Errores = Record<string, string>;
 export type Resultado<T = { id: number }> = ({ ok: true } & T) | { ok: false; errores: Errores };
 
-export interface LineaEntrada { articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle?: string }
+/** moneda (FB-495): del precio del renglón (ARS | USD): se elige siempre */
+export interface LineaEntrada { articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle?: string; moneda?: string }
 export interface EntradaOrden {
   fecha: string;
   proveedorId: string;
@@ -64,15 +66,20 @@ async function validarOrden(e: EntradaOrden) {
     else if (art.tipo === "CUBIERTA" && !new Decimal(cantidad).isInteger()) errores[`linea${i}`] = `${art.nombre}: las cubiertas se piden por unidad entera`;
     else if (precio === null || new Decimal(precio).isNegative()) errores[`linea${i}`] = `${art.nombre}: precio inválido`;
     else if (alic === null || new Decimal(alic).isNegative() || new Decimal(alic).gt(100)) errores[`linea${i}`] = `${art.nombre}: IVA inválido`;
-    return { articuloId: Number(l.articuloId), cantidad: cantidad ?? "0", precioUnitario: precio ?? "0", alicuotaIva: alic ?? "21", detalle: l.detalle?.trim() || null };
+    else if (l.moneda !== "ARS" && l.moneda !== "USD") errores[`linea${i}`] = `${art.nombre}: elegí si el precio es en pesos o en dólares`; // FB-495
+    return { articuloId: Number(l.articuloId), cantidad: cantidad ?? "0", precioUnitario: precio ?? "0", alicuotaIva: alic ?? "21", detalle: l.detalle?.trim() || null, moneda: l.moneda === "USD" ? "USD" : "ARS" };
   });
+  // FB-495: los totales de la orden van por moneda (los renglones en dólares, aparte)
   const t = totalesOrden(items);
+  const deMoneda = (m: string) => totalesOrden(items.filter((x) => x.moneda === m));
+  const ars = deMoneda("ARS"), usd = deMoneda("USD");
   return {
     errores,
     datos: {
       fecha: fecha!, proveedorId, depositoId, centroCosto, equipoId, campoId, fechaEntrega,
       condicionPago: e.condicionPago.trim() || null, observaciones: e.observaciones.trim() || null,
-      subtotal: t.subtotal.toString(), iva: t.iva.toString(), total: t.total.toString(),
+      subtotal: ars.subtotal.toString(), iva: ars.iva.toString(), total: ars.total.toString(),
+      subtotalUsd: usd.subtotal.toString(), ivaUsd: usd.iva.toString(), totalUsd: usd.total.toString(),
     },
     items: items.map((it, i) => ({ ...it, subtotal: t.porLinea[i].subtotal.toString() })),
   };
@@ -167,12 +174,16 @@ export async function recibirOrden(id: number, r: EntradaRecepcion, usuarioId: n
         else if (item.articulo.tipo === "CUBIERTA" && !new Decimal(l.cant!).isInteger()) e[`item${l.itemId}`] = `${item.articulo.nombre}: las cubiertas se reciben por unidad entera`;
       }
       if (Object.keys(e).length) throw new ErrorRecepcion(e);
+      // FB-495: renglones en dólares: el costo del stock va en pesos, con el dólar divisa venta del día de la recepción (o el último anterior)
+      const hayUsd = aRecibir.some((l) => oc.items.find((i) => i.id === Number(l.itemId))?.moneda === "USD");
+      const cotizacion = hayUsd ? (await cargarTabla(["DOLAR_DIVISA"])).al("DOLAR_DIVISA", fecha!)?.valor ?? null : null;
+      if (hayUsd && !cotizacion) throw new ErrorRecepcion({ general: "Hay artículos en dólares y no hay dólar divisa cargado a la fecha de la recepción: cargalo en Cotizaciones" });
 
-      const rec = await tx.recepcion.create({ data: { numero: await siguienteNumero(tx, "RECEPCION"), ordenId: id, fecha: fecha!, depositoId, remito: r.remito.trim() || null, observaciones: r.observaciones.trim() || null, usuarioId, esDemo } });
+      const rec = await tx.recepcion.create({ data: { numero: await siguienteNumero(tx, "RECEPCION"), ordenId: id, fecha: fecha!, depositoId, remito: r.remito.trim() || null, observaciones: r.observaciones.trim() || null, cotizacion: cotizacion?.toString() ?? null, usuarioId, esDemo } });
       const codigosCubiertas: string[] = [];
       for (const l of aRecibir) {
         const item = oc.items.find((i) => i.id === Number(l.itemId))!;
-        const costo = item.precioUnitario.toString();
+        const costo = item.moneda === "USD" && cotizacion ? new Decimal(item.precioUnitario.toString()).mul(cotizacion).toDecimalPlaces(4).toString() : item.precioUnitario.toString();
         await tx.recepcionItem.create({ data: { recepcionId: rec.id, itemOrdenId: item.id, cantidad: l.cant!, costoUnitario: costo } });
         await tx.itemOrdenCompra.update({ where: { id: item.id }, data: { cantidadRecibida: { increment: l.cant! } } });
         if (item.articulo.tipo === "CUBIERTA") {
@@ -248,9 +259,9 @@ export async function reposicion() {
 }
 
 /** Último precio pagado por artículo (de la orden más reciente no cancelada), para sugerir al cargar una orden nueva. */
-export async function ultimosPrecios(): Promise<Map<number, { precio: string; alicuota: string }>> {
-  const items = await prisma.itemOrdenCompra.findMany({ where: { orden: { estado: { not: "CANCELADA" } } }, orderBy: [{ orden: { fecha: "desc" } }, { id: "desc" }], select: { articuloId: true, precioUnitario: true, alicuotaIva: true } });
-  const m = new Map<number, { precio: string; alicuota: string }>();
-  for (const i of items) if (!m.has(i.articuloId)) m.set(i.articuloId, { precio: i.precioUnitario.toString(), alicuota: i.alicuotaIva.toString() });
+export async function ultimosPrecios(): Promise<Map<number, { precio: string; alicuota: string; moneda: string }>> {
+  const items = await prisma.itemOrdenCompra.findMany({ where: { orden: { estado: { not: "CANCELADA" } } }, orderBy: [{ orden: { fecha: "desc" } }, { id: "desc" }], select: { articuloId: true, precioUnitario: true, alicuotaIva: true, moneda: true } });
+  const m = new Map<number, { precio: string; alicuota: string; moneda: string }>();
+  for (const i of items) if (!m.has(i.articuloId)) m.set(i.articuloId, { precio: i.precioUnitario.toString(), alicuota: i.alicuotaIva.toString(), moneda: i.moneda });
   return m;
 }

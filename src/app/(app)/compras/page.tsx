@@ -3,7 +3,7 @@ import { BarraFiltros } from "@/components/BarraFiltros";
 import { prepararFiltros } from "@/lib/filtros";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fecha, num, pesos } from "@/lib/formato";
+import { fecha, importeEn, num, pesos, totalDosMonedas } from "@/lib/formato";
 import { ESTADOS_OC, ESTADOS_PENDIENTES, infoEstadoOC, numeroOrden } from "@/lib/compras/calculos";
 import { reposicion } from "@/lib/compras/ordenes";
 import { Encabezado, Insignia, Kpi, Vacio } from "@/components/ui";
@@ -34,7 +34,7 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
     prisma.ordenCompra.findMany({ where, include: { proveedor: true, deposito: true, items: { select: { cantidad: true, cantidadRecibida: true } } }, orderBy: [{ fecha: "desc" }, { numero: "desc" }], take: 200 }),
     prisma.proveedor.findMany({ where: { activo: true }, orderBy: { razonSocial: "asc" }, select: { id: true, razonSocial: true } }),
     prisma.ordenCompra.groupBy({ by: ["estado"], _count: true }),
-    prisma.ordenCompra.aggregate({ where: { estado: { in: ["APROBADA", "EMITIDA", "PARCIAL"] } }, _sum: { total: true } }),
+    prisma.ordenCompra.aggregate({ where: { estado: { in: ["APROBADA", "EMITIDA", "PARCIAL"] } }, _sum: { total: true, totalUsd: true } }), // FB-495: pesos y dólares aparte
     reposicion(),
   ]);
   const cuenta = (e: string) => porEstado.find((p) => p.estado === e)?._count ?? 0;
@@ -50,7 +50,7 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
         <Kpi titulo="Para aprobar" valor={cuenta("SOLICITADA")} href="/compras?estado=SOLICITADA" />
         <Kpi titulo="Por emitir" valor={cuenta("APROBADA")} href="/compras?estado=APROBADA" />
         <Kpi titulo="Por recibir" valor={cuenta("EMITIDA") + cuenta("PARCIAL")} detalle={cuenta("PARCIAL") ? `${cuenta("PARCIAL")} con entregas parciales` : undefined} href="/compras?estado=PENDIENTES" />
-        <Kpi titulo="Comprometido (aprobado sin recibir)" valor={pesos(comprometido._sum.total ?? 0)} />
+        <Kpi titulo="Comprometido (aprobado sin recibir)" valor={pesos(comprometido._sum.total ?? 0)} detalle={Number(comprometido._sum.totalUsd ?? 0) ? `y ${importeEn(comprometido._sum.totalUsd, "USD")} en artículos en dólares` : undefined} />
       </div>
 
       {sugerencias.length > 0 && (
@@ -104,7 +104,7 @@ export default async function Compras({ searchParams }: { searchParams: Promise<
               estado: cel(<Insignia color={info.color}>{info.nombre}</Insignia>, info.nombre),
               items: cel(o.items.length),
               recibido: cel(pct === null ? "—" : `${pct} %`, pct),
-              total: cel(pesos(o.total), o.total),
+              total: cel(totalDosMonedas(o.total, o.totalUsd), o.total),
             },
           };
         })}

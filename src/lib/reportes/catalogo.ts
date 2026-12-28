@@ -237,9 +237,11 @@ export const REPORTES: ReporteDef[] = [
     filtros: ["periodo", "proveedor", "camion", "campo"],
     async generar(f) {
       const ocs = await prisma.ordenCompra.findMany({ where: { fecha: { gte: f.desde, lte: f.hasta }, ...(f.proveedor ? { proveedorId: f.proveedor } : {}), ...(f.camion ? { equipoId: f.camion } : {}), ...(f.campo ? { campoId: f.campo } : {}) }, include: { proveedor: true, deposito: true, equipo: true, campo: true }, orderBy: { numero: "asc" } });
-      const columnas: Columna[] = [{ titulo: "Orden" }, { titulo: "Fecha", tipo: "fecha" }, { titulo: "Estado" }, { titulo: "Proveedor" }, { titulo: "Depósito" }, { titulo: "Imputación" }, { titulo: "Subtotal", tipo: "pesos" }, { titulo: "IVA", tipo: "pesos" }, { titulo: "Total", tipo: "pesos" }];
-      const filas: Celda[][] = ocs.map((o) => [numeroOrden(o.numero), o.fecha, infoEstadoOC(o.estado).nombre, o.proveedor?.razonSocial ?? null, o.deposito.nombre, [o.centroCosto, patente(o.equipo), o.campo?.nombre].filter(Boolean).join(" · ") || null, o.estado === "CANCELADA" ? 0 : n(o.subtotal), o.estado === "CANCELADA" ? 0 : n(o.iva), o.estado === "CANCELADA" ? 0 : n(o.total)]);
-      return { columnas, filas, totales: totales(columnas, filas, [6, 7, 8]), notas: ["Las órdenes canceladas figuran con importe 0."] };
+      const columnas: Columna[] = [{ titulo: "Orden" }, { titulo: "Fecha", tipo: "fecha" }, { titulo: "Estado" }, { titulo: "Proveedor" }, { titulo: "Depósito" }, { titulo: "Imputación" }, { titulo: "Subtotal", tipo: "pesos" }, { titulo: "IVA", tipo: "pesos" }, { titulo: "Total", tipo: "pesos" }, { titulo: "Total US$", tipo: "numero" }];
+      // FB-495: lo de los artículos en dólares va en su propia columna (no se suma con los pesos)
+      const imp = (o: (typeof ocs)[number], v: { toString(): string }) => (o.estado === "CANCELADA" ? 0 : n(v));
+      const filas: Celda[][] = ocs.map((o) => [numeroOrden(o.numero), o.fecha, infoEstadoOC(o.estado).nombre, o.proveedor?.razonSocial ?? null, o.deposito.nombre, [o.centroCosto, patente(o.equipo), o.campo?.nombre].filter(Boolean).join(" · ") || null, imp(o, o.subtotal), imp(o, o.iva), imp(o, o.total), imp(o, o.totalUsd)]);
+      return { columnas, filas, totales: totales(columnas, filas, [6, 7, 8, 9]), notas: ["Las órdenes canceladas figuran con importe 0.", "Subtotal, IVA y Total son de los artículos en pesos; lo de los artículos en dólares va en «Total US$» (con IVA)."] };
     },
   },
   {

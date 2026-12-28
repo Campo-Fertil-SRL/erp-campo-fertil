@@ -265,7 +265,7 @@ export async function transferirStock(t: { articuloId: number; desdeId: number; 
 }
 
 /** Baja (rotura, vencimiento, pérdida): sale al costo promedio vigente; el motivo es obligatorio. */
-export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA"; comprobante?: string | null; tipoEntrega?: string | null; remitoInterno?: string | null }, usuarioId: number, txExterna?: Tx) {
+export async function darDeBajaStock(b: { articuloId: number; depositoId: number; cantidad: string; motivo: string; fecha: Date; esDemo?: boolean; lote?: string | null; tipo?: "BAJA" | "ENTREGA" | "INTERNO"; comprobante?: string | null; tipoEntrega?: string | null; remitoInterno?: string | null }, usuarioId: number, txExterna?: Tx) {
   if (!b.motivo.trim()) throw new Error("El motivo es obligatorio");
   if (d(b.cantidad).lte(0)) throw new Error("La cantidad debe ser mayor a cero");
   return enTx(txExterna, async (tx) => {
@@ -281,7 +281,7 @@ export async function darDeBajaStock(b: { articuloId: number; depositoId: number
     const mov = await tx.movimientoStock.create({
       data: { fecha: b.fecha, tipo: b.tipo ?? "BAJA", tipoEntrega: b.tipo === "ENTREGA" ? b.tipoEntrega ?? null : null, comprobante: b.comprobante?.trim().slice(0, 60) || null, remitoInterno: b.remitoInterno ?? null, articuloId: b.articuloId, depositoId: b.depositoId, cantidad: d(b.cantidad).neg().toString(), costoUnitario: costo.toString(), costoTotal: d(b.cantidad).mul(costo).toDecimalPlaces(2).toString(), loteProveedor: lote?.lote || null, vencimiento: lote?.vencimiento ?? null, observaciones: b.motivo.trim(), usuarioId, esDemo: b.esDemo ?? false },
     });
-    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null, tipoEntrega: b.tipoEntrega ?? null, remitoInterno: b.remitoInterno ?? null } }, tx);
+    await auditar({ usuarioId, operacion: b.tipo === "ENTREGA" ? "ENTREGA_STOCK" : b.tipo === "INTERNO" ? "MOVIMIENTO_INTERNO" : "BAJA_STOCK", modulo: "stock", registroId: mov.id, despues: { articulo: art.nombre, cantidad: b.cantidad, motivo: b.motivo, comprobante: b.comprobante ?? null, tipoEntrega: b.tipoEntrega ?? null, remitoInterno: b.remitoInterno ?? null } }, tx);
     return mov;
   });
 }
@@ -335,13 +335,15 @@ export async function entregarATercero(e: { articuloId: number; depositoId: numb
  * todos en una sola transacción; si uno falla (por ejemplo, stock insuficiente), no se registra ninguno y el error
  * dice en qué renglón.
  */
-export async function movimientosEnLote<T>(renglones: T[], hacer: (r: T, tx: Tx) => Promise<unknown>): Promise<{ ok: true; cantidad: number } | { ok: false; error: string }> {
+export async function movimientosEnLote<T, R = unknown>(renglones: T[], hacer: (r: T, tx: Tx) => Promise<R>, despues?: (tx: Tx, hechos: R[]) => Promise<unknown>): Promise<{ ok: true; cantidad: number } | { ok: false; error: string }> {
   if (!renglones.length) return { ok: false, error: "Cargá al menos un producto" };
   try {
     await prisma.$transaction(async (tx) => {
+      const hechos: R[] = [];
       for (const [i, r] of renglones.entries()) {
-        try { await hacer(r, tx); } catch (e) { throw new Error(`Renglón ${i + 1}: ${(e as Error).message}`); }
+        try { hechos.push(await hacer(r, tx)); } catch (e) { throw new Error(`Renglón ${i + 1}: ${(e as Error).message}`); }
       }
+      if (despues) await despues(tx, hechos); // FB-496: lo que va después de todos los renglones, en la misma transacción
     }, { timeout: 120000 });
     return { ok: true, cantidad: renglones.length };
   } catch (e) {
