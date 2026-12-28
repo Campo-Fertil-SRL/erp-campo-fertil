@@ -43,7 +43,7 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
     const convenioId = l.empleado.convenioPlusId ?? null;
     // FB-449: a los vendedores, solo si ese mes se marcó que la actualización también les llega
     const fila = pcts.find((p) => p.convenioId === convenioId);
-    const pct = fila && (!l.empleado.esVendedor || fila.aplicaVendedores) ? fila.porcentaje : new Decimal(0);
+    const pct = fila && !sinVariacionDe(l, l.empleado, fila) ? fila.porcentaje : new Decimal(0); // FB-493
     // FB-375: parte del Plus del mes anterior más su ajuste
     const desde = d(previa.plus).add(d((previa as { ajustePlus?: Decimal.Value | { toString(): string } }).ajustePlus ?? 0));
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(desde.toString(), pct.toString()).toString(), plusAnterior: desde.toString(), porcentajePlus: pct, plusManual: false } });
@@ -51,6 +51,11 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
   await recalcularSacDelMes(tx, per.razonSocialId, per.periodo); // FB-478: el SAC del mismo mes toma la mitad del Plus nuevo
   return true;
 }
+
+/** FB-449: la regla: al vendedor no se le aplica la variación del Plus si ese mes el convenio se cargó «sin los vendedores». */
+export const sinVariacionPorRegla = (e: { esVendedor: boolean }, fila: { aplicaVendedores: boolean } | undefined) => e.esVendedor && !!fila && !fila.aplicaVendedores;
+/** FB-493: lo elegido al importar el mes (sacado o agregado a la lista «sin variación») o, si no, la regla. */
+export const sinVariacionDe = (l: { sinVariacion: boolean | null }, e: { esVendedor: boolean }, fila: { aplicaVendedores: boolean } | undefined) => l.sinVariacion ?? sinVariacionPorRegla(e, fila);
 
 /**
  * FB-489: una liquidación está cerrada cuando ya se pagó por completo (nadie tiene saldo y hubo algún pago): los cambios
