@@ -323,7 +323,8 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
         // FB-485: si tiene liquidación final ese mes, el adelanto va contra la final
         const lineas = await tx.sueldoEmpleado.findMany({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo, tipo: { in: ["MENSUAL", "FINAL"] } } }, include: { periodoSueldo: { select: { tipo: true } } } });
         const linea = lineas.find((x) => x.periodoSueldo.tipo === "FINAL") ?? lineas[0];
-        if (linea) {
+        // FB-486: con la LF todavía pendiente del contador (sin recibo) no hay con qué comparar
+        if (linea && !(linea.periodoSueldo.tipo === "FINAL" && linea.sinRecibo)) {
           const ds = await desgloseDe(tx, linea, e.periodo);
           const saldo = sobre === "PLUS" ? ds.plus.saldo : sobre === "AMBOS" ? ds.saldo : ds.recibo.saldo;
           if (d(imp).gt(saldo)) throw new Error(`${emp.nombre}: supera lo que falta pagar ${sobre === "PLUS" ? "del Plus" : sobre === "AMBOS" ? "(recibo + Plus)" : "del recibo"} de ese mes ($ ${Decimal.max(0, saldo).toFixed(2)})`);
@@ -429,7 +430,7 @@ export async function editarEmpleado(id: number, x: { area: string; esChofer: bo
   const antes = await prisma.empleado.findUnique({ where: { id } });
   if (!antes) return { ok: false, error: "No existe" };
   await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, ...(x.esVendedor === undefined ? {} : { esVendedor: x.esVendedor }), convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, ...(x.observaciones === undefined ? {} : { observaciones: x.observaciones.trim().slice(0, 300) || null }), activo: x.activo, ...(x.activo ? { fechaBaja: null, motivoBaja: null } : {}), ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
+    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, ...(x.esVendedor === undefined ? {} : { esVendedor: x.esVendedor }), convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, ...(x.observaciones === undefined ? {} : { observaciones: x.observaciones.trim().slice(0, 300) || null }), activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
     // Si cambia «es chofer», sus meses sin pagos pasan a ser (o dejar de ser) solo banco
     if (antes.esChofer !== x.esChofer) {
       await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });
@@ -707,7 +708,7 @@ export async function borrarPeriodoSueldo(id: number, usuarioId: number): Promis
     await tx.sueldoEmpleado.deleteMany({ where: { periodoId: id } });
     await tx.periodoSueldo.delete({ where: { id } });
     // FB-485: borrar la liquidación final vuelve a dar de alta a sus empleados
-    if (per.tipo === "FINAL") await tx.empleado.updateMany({ where: { id: { in: per.lineas.map((l) => l.empleadoId) }, activo: false }, data: { activo: true, fechaBaja: null, motivoBaja: null } });
+    if (per.tipo === "FINAL") await tx.empleado.updateMany({ where: { id: { in: per.lineas.map((l) => l.empleadoId) }, activo: false }, data: { activo: true } });
     await auditar({ usuarioId, operacion: "BORRAR", modulo: "sueldos", registroId: id, antes: { mes: etiqueta, empresa: per.razonSocial.nombre, empleados: per.lineas.length, neto: per.lineas.reduce((a, l) => a.add(l.neto.toString()), new Decimal(0)).toString(), cargasSocialesChoferes: gastos.length, pagosAnulados: [...new Set(per.lineas.flatMap((l) => l.pagos.map((p) => p.pago.id)))] } }, tx);
   });
   return { ok: true, etiqueta };

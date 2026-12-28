@@ -37,17 +37,16 @@ const MESES = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "O
 export const etiquetaPeriodo = (p: string) => { const [a, m] = p.split("-"); return `${MESES[Number(m) - 1] ?? m}${a.slice(2)}`; };
 /** "2026-11" → "noviembre 2026" */
 /** FB-456: tipos de liquidación de un mes: el recibo mensual y el SAC (aguinaldo) liquidado aparte. */
-/** FB-485: FINAL: la liquidación final (baja) de uno o más empleados, aparte del mes («NOV26 Final»). */
-export const TIPOS_LIQUIDACION: Record<string, string> = { MENSUAL: "Mensual", SAC: "SAC (aguinaldo)", FINAL: "Liquidación final" };
+/** FB-485: FINAL: la liquidación final (baja) de uno o más empleados, aparte del mes («NOV26 LF», FB-486). */
+export const TIPOS_LIQUIDACION: Record<string, string> = { MENSUAL: "Mensual", SAC: "SAC (aguinaldo)", FINAL: "Liquidación final (LF)" };
 export type TipoLiquidacion = "MENSUAL" | "SAC" | "FINAL";
 export const tipoLiquidacionValido = (t: unknown): t is TipoLiquidacion => t === "MENSUAL" || t === "SAC" || t === "FINAL";
-/** FB-485: motivos de la baja (liquidación final). */
-export const MOTIVOS_BAJA = ["Renuncia", "Despido", "Fin de contrato", "Acuerdo", "Jubilación", "Fallecimiento", "Otro"] as const;
+
 /** «DIC26» o «DIC26 SAC». */
-export const etiquetaLiquidacion = (p: { periodo: string; tipo?: string | null }) => `${etiquetaPeriodo(p.periodo)}${p.tipo === "SAC" ? " SAC" : p.tipo === "FINAL" ? " Final" : ""}`;
+export const etiquetaLiquidacion = (p: { periodo: string; tipo?: string | null }) => `${etiquetaPeriodo(p.periodo)}${p.tipo === "SAC" ? " SAC" : p.tipo === "FINAL" ? " LF" : ""}`; // FB-486: «NOV26 LF»
 /** El nombre del archivo dice SAC o aguinaldo. */
 /** FB-485: el nombre del archivo dice «final» (liquidación final). */
-export const pareceFinal = (archivo: string) => /(^|[^a-z])(final|finales)([^a-z]|$)/i.test(archivo);
+export const pareceFinal = (archivo: string) => /(^|[^a-z])(final|finales|lf)([^a-z]|$)/i.test(archivo);
 export const pareceSac = (archivo: string) => /(^|[^a-z])(sac|aguinaldo)([^a-z]|$)|s\.a\.c/i.test(archivo);
 export const periodoLargo = (p: string) => { const [a, m] = p.split("-"); return `${["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"][Number(m) - 1] ?? m} ${a}`; };
 export const periodoValido = (p: string | null | undefined): p is string => !!p && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);

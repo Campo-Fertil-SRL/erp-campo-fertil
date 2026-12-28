@@ -33,16 +33,25 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
   }
 }
 
+/** FB-486: las desvinculaciones marcadas al subir el mensual (JSON del formulario). */
+function leerDesvinculados(t: string) {
+  try {
+    const v: unknown = JSON.parse(t || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x === "object").map((x) => ({ cuil: typeof x.cuil === "string" ? x.cuil : undefined, empleadoId: Number(x.empleadoId) || undefined })) : [];
+  } catch { return []; }
+}
+
 export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData): Promise<EstadoImportacion> {
   const u = await requerirPermiso("sueldos.importar");
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, fechaBaja: g(f, "fechaBaja"), motivoBaja: g(f, "motivoBaja") }, u.id);
+  const desv = leerDesvinculados(g(f, "desvinculados")); // FB-486
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, desvinculados: desv }, u.id);
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");
-  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${filas.length} empleados (${r.nuevos} nuevos)${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
+  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${r.importados ?? filas.length} empleados (${r.nuevos} nuevos)${r.desvinculados ? `. ${r.desvinculados} desvinculado(s): quedan en la liquidación final (LF) del mes, pendiente del archivo del contador` : ""}${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
 }
 
 export async function cargarPlusAccion(lineaId: number, periodoId: number, f: FormData) {

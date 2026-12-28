@@ -47,7 +47,6 @@ export default async function Empleado({ params, searchParams }: { params: Promi
         <label className="block"><span className="etiqueta">CBU</span><input name="cbu" defaultValue={e.cbu ?? ""} className="input" inputMode="numeric" placeholder="22 dígitos" disabled={!puede} /></label>
                 <label className="flex items-center gap-2 pt-6 text-sm"><input type="checkbox" name="activo" value="1" defaultChecked={e.activo} disabled={!puede} /> Activo</label>
                 {/* FB-485: baja por liquidación final (al volver a tildar «Activo», se borra) */}
-                {!e.activo && e.fechaBaja && <p className="empleado-baja">Dado de baja el {fecha(e.fechaBaja)}{e.motivoBaja ? ` · ${e.motivoBaja}` : ""}</p>}
         {puede && <div className="flex gap-2 sm:col-span-2 lg:col-span-3 xl:col-span-4"><button className="btn-primario">Guardar</button><Link href="/sueldos/empleados" className="btn-secundario">Cancelar</Link></div>}
       </form>
       {/* FB-450: el Plus de un mes a mano (sin planilla): el del mes anterior para arrancar el cálculo, o corregir uno */}

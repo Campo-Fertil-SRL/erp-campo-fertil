@@ -1,13 +1,12 @@
 # Registro de cambios
 
-## v0.95.0 — Liquidaciones finales (2026-12-28)
-- **Liquidación final aparte** (FB-485): al importar el resumen del contador se puede elegir **«Liquidación final»** (o se elige sola si el nombre del archivo dice «final»). Queda como otra liquidación del mes, **«NOV26 Final»**, al lado del mensual y del SAC.
-- Al importarla se pide la **fecha y el motivo de la baja** (renuncia, despido, fin de contrato, acuerdo, jubilación, fallecimiento u otro) y esos empleados quedan **inactivos**: ya no aparecen en los meses siguientes. En la ficha se ve «Dado de baja el … · motivo»; si se lo vuelve a activar, la baja se borra. Si se borra la liquidación final, vuelven a quedar activos.
-- Si hay más de una baja en el mismo mes, cada archivo se suma a la misma «Final» sin quitar a los anteriores.
-- El **Plus** de la final se carga **a mano** (lo que corresponda de los días trabajados); no lleva ajuste ni el % del mes.
-- Los **adelantos** del mes del empleado se descuentan de la final (y no del mensual, si también aparece ahí).
-- Se paga y se baja al banco igual que el mensual.
-
+## v0.95.0 — Desvinculaciones y liquidaciones finales (2026-12-28)
+- **Desvinculaciones del mes** (FB-486): antes de subir el archivo del mes, el sistema pregunta **«¿Hubo desvinculaciones en el mes?»**. Si la respuesta es **No**, se importa como siempre. Si es **Sí**, se tilda quiénes se desvincularon (los del archivo y también los sueldos fijos que no vienen en él): **no entran en el mes**, quedan **inactivos** y pasan a la liquidación final del mes, **«NOV26 LF»**, que queda pendiente («Falta el archivo del contador») hasta que se importe la liquidación final.
+- Si se vuelve a subir el archivo del mes, los que ya están en la LF no vuelven a entrar en el mes.
+- **Liquidación final aparte** (FB-485): al importar el archivo del contador se elige **«Liquidación final (LF)»** (o se elige sola si el nombre del archivo dice «final» o «LF»). Completa la «NOV26 LF» del mes; si hay más de un archivo, se suman sin quitar a los anteriores. Los empleados que vienen en ella quedan inactivos; si se borra la LF, vuelven a quedar activos.
+- El **Plus** de la LF se carga **a mano** (lo que corresponda de los días trabajados); no lleva ajuste ni el % del mes.
+- Los **adelantos** del mes del empleado se descuentan de la LF (y no del mensual).
+- Se paga y se baja al banco igual que el mensual (en el archivo del Plus, la referencia dice «LF Noviembre 2026»).
 ## v0.94.0 — Resumen de los pagos de sueldos (2026-12-28)
 - **Sueldos: pagos de este mes más breves** (FB-482): cada pago muestra un resumen, por ejemplo «Pago a todos los empleados (42) · recibo + Plus · monto total» o «Pago a todos los empleados (42) · recibo · importe igual $ 500.000 a cada uno». La lista de cada empleado con su importe queda en **«Ver el detalle por empleado»**.
 - **Archivo del banco** (FB-483): en el archivo del **Plus**, «Referencia» lleva el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026»); el del recibo sigue con «Recibo NOV26». En los dos, «Nota interna» lleva solo el nombre de la persona, sin el legajo.

@@ -43,7 +43,7 @@ function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], perio
   // el del recibo sigue con «Recibo NOV26». Nota interna (los dos) = solo el nombre
   const per = typeof periodo === "string" ? { periodo, tipo: null } : periodo;
   const largo = periodoLargo(per.periodo);
-  const ref = tipo === "plus" ? `${per.tipo === "SAC" ? "SAC " : ""}${largo.charAt(0).toUpperCase()}${largo.slice(1)}` : `${TIPOS_ARCHIVO_BANCO[tipo]} ${etiquetaLiquidacion(per)}`;
+  const ref = tipo === "plus" ? `${per.tipo === "SAC" ? "SAC " : per.tipo === "FINAL" ? "LF " : ""}${largo.charAt(0).toUpperCase()}${largo.slice(1)}` : `${TIPOS_ARCHIVO_BANCO[tipo]} ${etiquetaLiquidacion(per)}`;
   const renglones: ValorCelda[][] = [];
   const sinCbu: string[] = [];
   let total = new Decimal(0);
