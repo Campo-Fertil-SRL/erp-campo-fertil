@@ -26,6 +26,7 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
 export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
   const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true, soloPlus: true, equivalenteAId: true, esVendedor: true, sector: { select: { convenioPlusId: true } } } } } } } });
   if (per.tipo === "SAC") return calcularSacDelPlus(tx, per.id, forzar); // FB-478: el SAC lleva la mitad del Plus del mes
+  if (per.tipo === "FINAL") return; // FB-485: en la liquidación final el Plus se carga a mano
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo_tipo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo), tipo: "MENSUAL" } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
@@ -99,7 +100,7 @@ export async function cargarPlus(lineaId: number, valor: string, usuarioId: numb
   if (!l.empleado.cobraPlus && d(v).gt(0)) return { ok: false, error: "Este empleado no cobra Plus (se cambia en su ficha)" };
   const perL = await prisma.periodoSueldo.findUniqueOrThrow({ where: { id: l.periodoId } });
   const pagado = await pagadoLinea(prisma, lineaId);
-  const adel = await adelantosLinea(prisma, l.empleadoId, perL.periodo);
+  const adel = (await llevaAdelantos(prisma, { empleadoId: l.empleadoId, periodoSueldo: perL })) ? await adelantosLinea(prisma, l.empleadoId, perL.periodo) : new Decimal(0); // FB-485
   if (d(l.neto).add(v).add(d(l.ajustePlus)).sub(adel).lt(pagado)) return { ok: false, error: "Con ese Plus lo pagado supera lo que corresponde pagar" };
   await prisma.$transaction(async (tx) => {
     await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { plus: v, plusManual: true, ...(l.sinRecibo ? { netoManual: true } : {}) } }); // FB-380: el de un equivalente por L2 ya no se pisa
@@ -110,6 +111,15 @@ export async function cargarPlus(lineaId: number, valor: string, usuarioId: numb
 }
 
 const pagadoLinea = async (db: Tx | typeof prisma, lineaId: number) => d((await db.pagoSueldoItem.aggregate({ where: { sueldoEmpleadoId: lineaId, pago: { anulado: false } }, _sum: { importe: true } }))._sum.importe);
+/**
+ * FB-485: si una liquidación lleva los adelantos del mes del empleado: el SAC nunca; la final sí; la mensual, salvo que
+ * el empleado tenga liquidación final ese mes (los adelantos se descuentan de la final).
+ */
+async function llevaAdelantos(db: Tx | typeof prisma, l: { empleadoId: number; periodoSueldo: { periodo: string; tipo: string } }) {
+  if (l.periodoSueldo.tipo === "SAC") return false;
+  if (l.periodoSueldo.tipo === "FINAL") return true;
+  return !(await db.sueldoEmpleado.findFirst({ where: { empleadoId: l.empleadoId, periodoSueldo: { periodo: l.periodoSueldo.periodo, tipo: "FINAL" } }, select: { id: true } }));
+}
 const adelantosLinea = async (db: Tx | typeof prisma, empleadoId: number, periodo: string) => d((await db.adelantoSueldo.aggregate({ where: { empleadoId, periodo, anulado: false }, _sum: { importe: true } }))._sum.importe);
 
 /** FB-375: lo que se paga de Plus en el mes = Plus + ajuste del Plus. */
@@ -168,7 +178,9 @@ export async function detallePeriodo(periodoId: number) {
   const per = await prisma.periodoSueldo.findUnique({ where: { id: periodoId }, include: { razonSocial: true, lineas: { include: { empleado: true, pagos: { where: { pago: { anulado: false } }, include: { pago: true } } } } } });
   if (!per) return null;
   // FB-456: el SAC no descuenta adelantos (van contra el recibo mensual)
-  const adel = per.tipo === "SAC" ? [] : await prisma.adelantoSueldo.findMany({ where: { periodo: per.periodo, anulado: false, empleado: { razonSocialId: per.razonSocialId } } });
+  // FB-485: en el mensual, los adelantos de quien tiene liquidación final ese mes van contra la final
+  const conFinal = per.tipo === "MENSUAL" ? (await prisma.sueldoEmpleado.findMany({ where: { periodoSueldo: { razonSocialId: per.razonSocialId, periodo: per.periodo, tipo: "FINAL" } }, select: { empleadoId: true } })).map((x) => x.empleadoId) : [];
+  const adel = per.tipo === "SAC" ? [] : await prisma.adelantoSueldo.findMany({ where: { periodo: per.periodo, anulado: false, empleado: { razonSocialId: per.razonSocialId }, empleadoId: { notIn: conFinal } } });
   const filas = per.lineas.map((l) => {
     const adelantosEmp = adel.filter((a) => a.empleadoId === l.empleadoId);
     const adelantos = adelantosEmp.reduce((s, a) => s.add(d(a.importe)), new Decimal(0));
@@ -236,7 +248,7 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       const partes: { sueldoEmpleadoId: number; importe: string; concepto: ConceptoSueldo }[] = [];
       for (const i of items) {
         const l = lineas.find((x) => x.id === i.lineaId)!;
-        const ds = await desgloseDe(tx, l, l.periodoSueldo.tipo === "SAC" ? null : l.periodoSueldo.periodo);
+        const ds = await desgloseDe(tx, l, (await llevaAdelantos(tx, l)) ? l.periodoSueldo.periodo : null); // FB-485
         const imp = d(i.importe);
         const saldo = sobre === "RECIBO" ? ds.recibo.saldo : sobre === "PLUS" ? ds.plus.saldo : ds.saldo;
         if (imp.gt(saldo)) throw new Error(`${l.empleado.nombre}: se paga $ ${imp.toFixed(2)} y falta pagar $ ${Decimal.max(0, saldo).toFixed(2)}${sobre === "RECIBO" ? " del recibo" : sobre === "PLUS" ? " del Plus" : ""}`);
@@ -308,7 +320,9 @@ export async function crearAdelantosSueldo(e: DatosAdelanto, items: { empleadoId
         if (emp.esChofer) throw new Error(`${emp.nombre}: los adelantos de los choferes se cargan en su cuenta corriente`);
         // Si el mes ya está importado, el adelanto no puede superar lo que falta pagar
         if (sobre === "PLUS" && !emp.cobraPlus) throw new Error(`${emp.nombre}: no cobra Plus`);
-        const linea = await tx.sueldoEmpleado.findFirst({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo, tipo: "MENSUAL" } } });
+        // FB-485: si tiene liquidación final ese mes, el adelanto va contra la final
+        const lineas = await tx.sueldoEmpleado.findMany({ where: { empleadoId: emp.id, periodoSueldo: { periodo: e.periodo, tipo: { in: ["MENSUAL", "FINAL"] } } }, include: { periodoSueldo: { select: { tipo: true } } } });
+        const linea = lineas.find((x) => x.periodoSueldo.tipo === "FINAL") ?? lineas[0];
         if (linea) {
           const ds = await desgloseDe(tx, linea, e.periodo);
           const saldo = sobre === "PLUS" ? ds.plus.saldo : sobre === "AMBOS" ? ds.saldo : ds.recibo.saldo;
@@ -415,7 +429,7 @@ export async function editarEmpleado(id: number, x: { area: string; esChofer: bo
   const antes = await prisma.empleado.findUnique({ where: { id } });
   if (!antes) return { ok: false, error: "No existe" };
   await prisma.$transaction(async (tx) => {
-    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, ...(x.esVendedor === undefined ? {} : { esVendedor: x.esVendedor }), convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, ...(x.observaciones === undefined ? {} : { observaciones: x.observaciones.trim().slice(0, 300) || null }), activo: x.activo, ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
+    const e = await tx.empleado.update({ where: { id }, data: { area: x.area, esChofer: x.esChofer, ...(x.esVendedor === undefined ? {} : { esVendedor: x.esVendedor }), convenioPlusId, ...(gremio === undefined ? {} : { gremio }), banco: x.banco?.trim().slice(0, 60) || null, cbu: cbu || null, ...(x.observaciones === undefined ? {} : { observaciones: x.observaciones.trim().slice(0, 300) || null }), activo: x.activo, ...(x.activo ? { fechaBaja: null, motivoBaja: null } : {}), ...(fijo === undefined ? {} : { sueldoFijo: fijo }), ...(x.cobraPlus === undefined ? {} : { cobraPlus: x.cobraPlus }), ...(sectorId === undefined ? {} : { sectorId }), ...(centroCosto === undefined ? {} : { centroCosto }), ...(x.soloPlus === undefined ? {} : { soloPlus: x.soloPlus, ...(x.soloPlus ? { cobraPlus: true } : {}) }), ...(equivalenteAId === undefined ? {} : { equivalenteAId }) } });
     // Si cambia «es chofer», sus meses sin pagos pasan a ser (o dejar de ser) solo banco
     if (antes.esChofer !== x.esChofer) {
       await tx.sueldoEmpleado.updateMany({ where: { empleadoId: id, pagos: { none: { pago: { anulado: false } } } }, data: { soloBanco: x.esChofer } });
@@ -507,7 +521,7 @@ export async function rehacerCargasChoferes(periodoId: number, usuarioId: number
  */
 export async function agregarSueldosFijos(tx: Tx, periodoId: number, enRecibos: number[] = []) {
   const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId } });
-  if (per.tipo === "SAC") return []; // FB-456
+  if (per.tipo !== "MENSUAL") return []; // FB-456 / FB-485: el SAC y la final, solo los recibos importados
   // FB-377: también los que cobran solo el Plus (L2), con neto 0; FB-380: y los equivalentes a otro empleado
   const fijos = await tx.empleado.findMany({ where: { razonSocialId: per.razonSocialId, activo: true, esChofer: false, OR: [{ sueldoFijo: { not: null } }, { soloPlus: true }, { equivalenteAId: { not: null } }], id: { notIn: enRecibos } } });
   for (const e of fijos) {
@@ -546,7 +560,7 @@ export async function cargarNetoLinea(lineaId: number, valor: string, usuarioId:
   const l = await prisma.sueldoEmpleado.findUnique({ where: { id: lineaId }, include: { periodoSueldo: true } });
   if (!l) return { ok: false, error: "No existe" };
   if (!l.sinRecibo) return { ok: false, error: "El neto de los que cobran por recibo sale del recibo" };
-  const pagado = await pagadoLinea(prisma, lineaId), adel = await adelantosLinea(prisma, l.empleadoId, l.periodoSueldo.periodo);
+  const pagado = await pagadoLinea(prisma, lineaId), adel = (await llevaAdelantos(prisma, l)) ? await adelantosLinea(prisma, l.empleadoId, l.periodoSueldo.periodo) : new Decimal(0); // FB-485
   if (d(v).add(plusTotal(l)).sub(adel).lt(pagado)) return { ok: false, error: "Con ese neto lo pagado supera lo que corresponde pagar" };
   await prisma.$transaction(async (tx) => {
     await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { neto: v, remunerativo: v, netoManual: true } });
@@ -557,7 +571,8 @@ export async function cargarNetoLinea(lineaId: number, valor: string, usuarioId:
 
 /** FB-362: botón del mes: agrega los sueldos fijos que falten (o les pone el monto actual si no tienen pagos) y recalcula el Plus. */
 export async function actualizarSueldosFijos(periodoId: number, usuarioId: number): Promise<R<{ cantidad: number }>> {
-  if ((await prisma.periodoSueldo.findUnique({ where: { id: periodoId } }))?.tipo === "SAC") return { ok: false, error: "El SAC no lleva sueldos fijos: solo los recibos importados" };
+  const tipoPer = (await prisma.periodoSueldo.findUnique({ where: { id: periodoId } }))?.tipo;
+  if (tipoPer === "SAC" || tipoPer === "FINAL") return { ok: false, error: `${tipoPer === "SAC" ? "El SAC" : "La liquidación final"} no lleva sueldos fijos: solo los recibos importados` };
   const cantidad = await prisma.$transaction(async (tx) => {
     const enRecibos = (await tx.sueldoEmpleado.findMany({ where: { periodoId, sinRecibo: false }, select: { empleadoId: true } })).map((l) => l.empleadoId);
     const ids = await agregarSueldosFijos(tx, periodoId, enRecibos);
@@ -640,8 +655,9 @@ export async function cargarAjustePlus(lineaId: number, valor: string, usuarioId
   if (!l) return { ok: false, error: "No existe" };
   if (l.soloBanco || !l.empleado.cobraPlus) return { ok: false, error: "Este empleado no cobra Plus" };
   if (l.periodoSueldo.tipo === "SAC") return { ok: false, error: "El SAC no lleva Plus" };
+  if (l.periodoSueldo.tipo === "FINAL") return { ok: false, error: "En la liquidación final el Plus se carga a mano (sin ajuste)" };
   if (d(l.plus).add(v).lt(0)) return { ok: false, error: "El ajuste no puede dejar el Plus en negativo" };
-  const pagado = await pagadoLinea(prisma, lineaId), adel = await adelantosLinea(prisma, l.empleadoId, l.periodoSueldo.periodo);
+  const pagado = await pagadoLinea(prisma, lineaId), adel = (await llevaAdelantos(prisma, l)) ? await adelantosLinea(prisma, l.empleadoId, l.periodoSueldo.periodo) : new Decimal(0); // FB-485
   if (d(l.neto).add(l.plus.toString()).add(v).sub(adel).lt(pagado)) return { ok: false, error: "Con ese ajuste lo pagado supera lo que corresponde pagar" };
   await prisma.$transaction(async (tx) => {
     await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { ajustePlus: v } });
@@ -674,7 +690,7 @@ export async function asignarCentroCosto(empleadoIds: number[], centro: string |
  * empleado y se vuelven a descontar si se importa de nuevo el mes). Queda en la auditoría.
  */
 export async function borrarPeriodoSueldo(id: number, usuarioId: number): Promise<R<{ etiqueta: string }>> {
-  const per = await prisma.periodoSueldo.findUnique({ where: { id }, include: { razonSocial: { select: { nombre: true } }, lineas: { select: { id: true, neto: true, empleado: { select: { nombre: true } }, pagos: { select: { id: true, importe: true, pago: { select: { id: true, anulado: true, fecha: true } } } } } } } });
+  const per = await prisma.periodoSueldo.findUnique({ where: { id }, include: { razonSocial: { select: { nombre: true } }, lineas: { select: { id: true, neto: true, empleadoId: true, empleado: { select: { nombre: true } }, pagos: { select: { id: true, importe: true, pago: { select: { id: true, anulado: true, fecha: true } } } } } } } });
   if (!per) return { ok: false, error: "Ese mes no existe" };
   const etiqueta = etiquetaLiquidacion(per);
   const activos = per.lineas.flatMap((l) => l.pagos).filter((p) => !p.pago.anulado);
@@ -690,6 +706,8 @@ export async function borrarPeriodoSueldo(id: number, usuarioId: number): Promis
     await tx.gastoFlota.deleteMany({ where: { id: { in: gastos.map((g) => g.id) } } });
     await tx.sueldoEmpleado.deleteMany({ where: { periodoId: id } });
     await tx.periodoSueldo.delete({ where: { id } });
+    // FB-485: borrar la liquidación final vuelve a dar de alta a sus empleados
+    if (per.tipo === "FINAL") await tx.empleado.updateMany({ where: { id: { in: per.lineas.map((l) => l.empleadoId) }, activo: false }, data: { activo: true, fechaBaja: null, motivoBaja: null } });
     await auditar({ usuarioId, operacion: "BORRAR", modulo: "sueldos", registroId: id, antes: { mes: etiqueta, empresa: per.razonSocial.nombre, empleados: per.lineas.length, neto: per.lineas.reduce((a, l) => a.add(l.neto.toString()), new Decimal(0)).toString(), cargasSocialesChoferes: gastos.length, pagosAnulados: [...new Set(per.lineas.flatMap((l) => l.pagos.map((p) => p.pago.id)))] } }, tx);
   });
   return { ok: true, etiqueta };

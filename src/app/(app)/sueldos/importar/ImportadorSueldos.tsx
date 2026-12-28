@@ -2,9 +2,11 @@
 // FB-350: importar el resumen de sueldos del contador (vista previa y confirmación).
 import { useActionState } from "react";
 import { confirmarResumenAccion, revisarResumenAccion, type EstadoImportacion } from "../acciones";
-import { AREAS_SUELDO, TIPOS_LIQUIDACION, nombreGremio, periodoLargo } from "@/lib/sueldos/tipos";
+import { AREAS_SUELDO, MOTIVOS_BAJA, TIPOS_LIQUIDACION, nombreGremio, periodoLargo } from "@/lib/sueldos/tipos";
 import "./ImportadorSueldos.css";
 
+/** «2026-11» → «2026-11-30» */
+const ultimoDia = (p: string) => { const [a, m] = p.split("-").map(Number); return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10); };
 const $ = (v: string) => `$ ${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function ImportadorSueldos({ empresas }: { empresas: { valor: string; etiqueta: string }[] }) {
@@ -21,7 +23,7 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
         <label className="block"><span className="etiqueta">Empresa</span><select name="razonSocialId" className="input" defaultValue=""><option value="">Según el nombre del archivo</option>{empresas.map((e) => <option key={e.valor} value={e.valor}>{e.etiqueta}</option>)}</select></label>
         <label className="block"><span className="etiqueta">Mes</span><input type="month" name="periodo" className="input" /><span className="mt-1 block text-xs text-gray-500">Vacío: según el nombre del archivo</span></label>
         {/* FB-456: el SAC liquidado aparte queda como otra liquidación del mes («DIC26 SAC») */}
-        <label className="importador-sueldos__tipo"><span className="etiqueta">Recibo</span><select name="tipo" className="input" defaultValue=""><option value="">Según el nombre del archivo</option>{Object.entries(TIPOS_LIQUIDACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><span className="importador-sueldos__ayuda">Si el nombre dice «SAC» o «aguinaldo», va como SAC.</span></label>
+        <label className="importador-sueldos__tipo"><span className="etiqueta">Recibo</span><select name="tipo" className="input" defaultValue=""><option value="">Según el nombre del archivo</option>{Object.entries(TIPOS_LIQUIDACION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select><span className="importador-sueldos__ayuda">Si el nombre dice «SAC» o «aguinaldo», va como SAC; si dice «final», como liquidación final.</span></label>
         <div className="sm:col-span-2 lg:col-span-4"><button className="btn-primario" disabled={revisando}>{revisando ? "Revisando…" : "Revisar archivo"}</button></div>
       </form>
       {rev?.error && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{rev.error}</p>}
@@ -30,7 +32,7 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
           <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
             <span>Empresa: <b>{p.empresa ?? <span className="text-red-700">no se reconoció: elegila arriba</span>}</b></span>
             <span>Mes: <b>{p.periodo ? periodoLargo(p.periodo) : <span className="text-red-700">no se reconoció: elegilo arriba</span>}</b></span>
-            <span>Recibo: <b className={p.tipo === "SAC" ? "importador-sueldos__sac" : undefined}>{TIPOS_LIQUIDACION[p.tipo]}</b></span>
+            <span>Recibo: <b className={p.tipo !== "MENSUAL" ? "importador-sueldos__sac" : undefined}>{TIPOS_LIQUIDACION[p.tipo]}</b></span>
             <span>Empleados: <b>{p.filas.length}</b> ({p.filas.filter((f) => !f.empleadoId).length} nuevos, {p.filas.filter((f) => f.esChofer).length} choferes)</span>
             <span>Neto total: <b>{$(p.totales.neto)}</b></span>
             {p.totales.costoEmpleador && <span>Costo total del empleador: <b>{$(p.totales.costoEmpleador)}</b></span>}
@@ -38,7 +40,8 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
           </div>
           {p.erroresArchivo.length > 0 && <ul className="list-disc pl-5 text-sm text-red-700">{p.erroresArchivo.map((e) => <li key={e}>{e}</li>)}</ul>}
           {p.faltantes.length > 0 && <p className="text-sm text-red-700">Faltan columnas: {p.faltantes.join(", ")}.</p>}
-          {p.yaImportado && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{p.tipo === "SAC" ? "El SAC de este mes" : "Este mes"} de esta empresa ya estaba importado: se actualizan los importes{p.conPagos ? ` (${p.conPagos} empleados ya tienen pagos: se mantienen)` : ""}. El Plus cargado a mano se respeta.</p>}
+          {p.yaImportado && p.tipo === "FINAL" && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Este mes ya tiene liquidaciones finales de esta empresa: se agregan los empleados de este archivo (los que ya estaban se actualizan; a los demás no se los toca).</p>}
+          {p.yaImportado && p.tipo !== "FINAL" && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{p.tipo === "SAC" ? "El SAC de este mes" : "Este mes"} de esta empresa ya estaba importado: se actualizan los importes{p.conPagos ? ` (${p.conPagos} empleados ya tienen pagos: se mantienen)` : ""}. El Plus cargado a mano se respeta.</p>}
           {conErrores > 0 && <p className="text-sm text-red-700">Hay {conErrores} fila(s) con errores: corregí el archivo y volvé a revisarlo.</p>}
           <div className="max-h-[28rem] overflow-auto">
             <table className="tabla text-xs">
@@ -63,8 +66,16 @@ export function ImportadorSueldos({ empresas }: { empresas: { valor: string; eti
               <input type="hidden" name="tipo" value={p.tipo} />
               <input type="hidden" name="archivo" value={p.archivo} />
               <input type="hidden" name="cuitEmpresa" value={p.cuitEmpresa ?? ""} />
-              <button className="btn-primario" disabled={confirmando}>{confirmando ? "Importando…" : `Importar ${p.filas.length} empleados${p.tipo === "SAC" ? " (SAC)" : ""}`}</button>
-              <span className="text-xs text-gray-500">El área se propone según el gremio (ETA → campo, ACOP → planta, COM y otros → administración, TRA → choferes) y se cambia en la ficha del empleado. Los choferes no se pagan acá: sus cargas sociales van a los camiones que manejaron en el mes.</span>
+              {/* FB-485: la liquidación final da de baja a los empleados del archivo */}
+              {p.tipo === "FINAL" && (
+                <div className="importador-sueldos__baja">
+                  <p className="importador-sueldos__baja-aviso">Quedan <b>dados de baja</b> (inactivos): {p.filas.map((f) => f.nombre).join(", ")}.</p>
+                  <label><span className="etiqueta">Fecha de baja</span><input type="date" name="fechaBaja" className="input" defaultValue={p.periodo ? ultimoDia(p.periodo) : ""} required /></label>
+                  <label><span className="etiqueta">Motivo</span><select name="motivoBaja" className="input" defaultValue="" required><option value="" disabled>Elegí el motivo</option>{MOTIVOS_BAJA.map((m) => <option key={m} value={m}>{m}</option>)}</select></label>
+                </div>
+              )}
+              <button className="btn-primario" disabled={confirmando}>{confirmando ? "Importando…" : `Importar ${p.filas.length} empleados${p.tipo === "SAC" ? " (SAC)" : p.tipo === "FINAL" ? " (liquidación final)" : ""}`}</button>
+              <span className="text-xs text-gray-500">El área se propone según el gremio (ETA → campo, ACOP → planta, COM y otros → administración, TRA → choferes) y se cambia en la ficha del empleado. Los choferes se pagan como los demás; sus cargas sociales van a los camiones que manejaron en el mes.{p.tipo === "FINAL" ? " En la liquidación final el Plus se carga a mano." : ""}</span>
             </form>
           )}
           {conf?.error && <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">No se importó nada: {conf.error}</p>}

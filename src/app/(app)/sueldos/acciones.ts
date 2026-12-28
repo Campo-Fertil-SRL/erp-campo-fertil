@@ -38,7 +38,7 @@ export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData)
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, fechaBaja: g(f, "fechaBaja"), motivoBaja: g(f, "motivoBaja") }, u.id);
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");

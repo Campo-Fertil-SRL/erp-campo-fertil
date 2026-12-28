@@ -8,7 +8,7 @@ import { Decimal } from "decimal.js";
 import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { cuitValido, normalizarCuit, parsearNumero } from "../validaciones";
-import { areaPorGremio, esGremioChofer, gremioPorCategoria, pareceSac, periodoValido, tipoLiquidacionValido } from "./tipos";
+import { MOTIVOS_BAJA, areaPorGremio, esGremioChofer, gremioPorCategoria, pareceFinal, pareceSac, periodoValido, tipoLiquidacionValido, type TipoLiquidacion } from "./tipos";
 import { actualizarEquivalentes, agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes } from "./sueldos";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
@@ -69,7 +69,7 @@ export interface PreviaSueldos {
   origen: "EXCEL" | "PDF";
   razonSocialId: number | null; empresa: string | null; cuitEmpresa: string | null; periodo: string | null; archivo: string;
   /** FB-456: MENSUAL o SAC (aguinaldo aparte: queda como «DIC26 SAC», al lado de «DIC26») */
-  tipo: "MENSUAL" | "SAC";
+  tipo: TipoLiquidacion;
   faltantes: string[]; erroresArchivo: string[]; filas: FilaSueldo[];
   yaImportado: boolean; conPagos: number; // si ya estaba: se actualiza (los que tienen pagos se mantienen)
   totales: { remunerativo: string; noRemunerativo: string; retenciones: string; neto: string; costoEmpleador: string | null };
@@ -195,7 +195,7 @@ async function armarPrevia(origen: "EXCEL" | "PDF", registros: Registro[], o: { 
   const rs = o.razonSocialId ? await prisma.razonSocial.findUnique({ where: { id: o.razonSocialId } }) : await empresaDe(o.sigla, o.cuit);
   const periodo = periodoValido(o.periodo) ? o.periodo : o.periodoArchivo;
   // FB-456: el tipo elegido o, si no, según el nombre del archivo («SAC» o «aguinaldo»)
-  const tipo = tipoLiquidacionValido(o.tipo) ? o.tipo : pareceSac(o.archivo) ? "SAC" : "MENSUAL";
+  const tipo = tipoLiquidacionValido(o.tipo) ? o.tipo : pareceSac(o.archivo) ? "SAC" : pareceFinal(o.archivo) ? "FINAL" : "MENSUAL"; // FB-485
   const erroresArchivo = [...o.erroresArchivo];
   if (rs && o.cuit && rs.cuit && rs.cuit.replace(/\D/g, "") !== o.cuit) erroresArchivo.push(`El CUIT de los recibos (${o.cuit}) no es el de ${rs.nombre} (${rs.cuit})`);
   const existentes = rs ? await prisma.empleado.findMany({ where: { razonSocialId: rs.id } }) : [];
@@ -242,7 +242,7 @@ async function armarPrevia(origen: "EXCEL" | "PDF", registros: Registro[], o: { 
  * vienen se quitan del mes, salvo que tengan pagos (entonces no se confirma). Después: el Plus (los que no lo tienen
  * a mano) y las cargas sociales de los choferes a sus camiones.
  */
-export async function confirmarImportacionSueldos(x: { razonSocialId: number; periodo: string; tipo?: string; archivo: string; cuitEmpresa?: string | null; filas: FilaSueldo[] }, usuarioId: number): Promise<{ ok: true; periodoId: number; nuevos: number; actualizados: number; avisosCargas: string[] } | { ok: false; error: string }> {
+export async function confirmarImportacionSueldos(x: { razonSocialId: number; periodo: string; tipo?: string; archivo: string; cuitEmpresa?: string | null; filas: FilaSueldo[]; /** FB-485: liquidación final */ fechaBaja?: string; motivoBaja?: string }, usuarioId: number): Promise<{ ok: true; periodoId: number; nuevos: number; actualizados: number; avisosCargas: string[] } | { ok: false; error: string }> {
   if (!periodoValido(x.periodo)) return { ok: false, error: "Elegí el mes" };
   if (!x.filas.length) return { ok: false, error: "No hay filas para importar" };
   const dec2 = (v: string | null | undefined) => v === null || v === undefined || /^-?\d+(\.\d{1,2})?$/.test(v);
@@ -254,7 +254,16 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
   }
   if (new Set(x.filas.map((f) => normalizarCuit(f.cuil))).size !== x.filas.length) return { ok: false, error: "Hay CUIL repetidos en el archivo" };
   const cuitEmp = x.cuitEmpresa?.replace(/\D/g, "") || null;
-  const tipo = tipoLiquidacionValido(x.tipo) ? x.tipo : "MENSUAL", sac = tipo === "SAC";
+  const tipo = tipoLiquidacionValido(x.tipo) ? x.tipo : "MENSUAL", sac = tipo === "SAC", final = tipo === "FINAL";
+  // FB-485: la liquidación final da de baja a los empleados del archivo (fecha y motivo; sin fecha, el último día del mes)
+  let fechaBaja: Date | null = null, motivoBaja: string | null = null;
+  if (final) {
+    const [a, m] = x.periodo.split("-").map(Number);
+    fechaBaja = x.fechaBaja?.trim() ? new Date(`${x.fechaBaja.trim()}T00:00:00Z`) : new Date(Date.UTC(a, m, 0));
+    if (Number.isNaN(fechaBaja.getTime())) return { ok: false, error: "Fecha de baja inválida" };
+    motivoBaja = x.motivoBaja?.trim() || null;
+    if (!motivoBaja || !(MOTIVOS_BAJA as readonly string[]).includes(motivoBaja)) return { ok: false, error: "Elegí el motivo de la baja" };
+  }
   try {
     return await prisma.$transaction(async (tx) => {
       const rs = await tx.razonSocial.findFirst({ where: { id: x.razonSocialId, activo: true } });
@@ -285,10 +294,11 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
         } else await tx.sueldoEmpleado.create({ data: { ...montos, periodoId: per.id, empleadoId: emp.id } });
       }
       // FB-362: los sueldos fijos (sin recibo) de la empresa se agregan solos con el monto de la ficha
-      if (!sac) ids.push(...(await agregarSueldosFijos(tx, per.id, ids)));
+      if (!sac && !final) ids.push(...(await agregarSueldosFijos(tx, per.id, ids)));
       // Los que ya no vienen en el archivo (los que tienen pagos, aunque estén anulados, no se quitan: quedan en el historial)
       // FB-478: en el SAC, los renglones de solo Plus (sin recibo) los arma el SAC del Plus: no se quitan acá
-      const sobran = await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id, empleadoId: { notIn: ids }, ...(sac ? { sinRecibo: false } : {}) }, include: { empleado: true, pagos: { include: { pago: true } } } });
+      // FB-485: la final del mes junta las de varios empleados (un archivo por baja): no se quita a los que no vienen
+      const sobran = final ? [] : await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id, empleadoId: { notIn: ids }, ...(sac ? { sinRecibo: false } : {}) }, include: { empleado: true, pagos: { include: { pago: true } } } });
       const conPago = sobran.filter((l) => l.pagos.some((p) => !p.pago.anulado));
       if (conPago.length) throw new Error(`No vienen en el archivo pero ya tienen pagos en ese mes: ${conPago.map((l) => l.empleado.nombre).join(", ")}. Anulá esos pagos primero.`);
       const quitar = sobran.filter((l) => !l.pagos.length);
@@ -296,7 +306,12 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
         await tx.gastoFlota.deleteMany({ where: { sueldoEmpleadoId: { in: quitar.map((l) => l.id) } } });
         await tx.sueldoEmpleado.deleteMany({ where: { id: { in: quitar.map((l) => l.id) } } });
       }
-      if (!sac) await actualizarEquivalentes(tx, x.periodo); // FB-380
+      if (!sac && !final) await actualizarEquivalentes(tx, x.periodo); // FB-380
+      if (final) {
+        const antes = await tx.empleado.findMany({ where: { id: { in: ids } }, select: { id: true, nombre: true, activo: true, fechaBaja: true, motivoBaja: true } });
+        await tx.empleado.updateMany({ where: { id: { in: ids } }, data: { activo: false, fechaBaja, motivoBaja } });
+        await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: per.id, antes: { empleados: antes }, despues: { baja: { fecha: fechaBaja, motivo: motivoBaja, empleados: antes.map((e) => e.nombre) } } }, tx);
+      }
       await calcularPlusLineas(tx, per.id, false); // FB-478: en el SAC, la mitad del Plus del mes
       const avisosCargas = await generarCargasChoferes(tx, per.id);
       await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", registroId: per.id, despues: { empresa: rs.nombre, periodo: x.periodo, tipo, archivo: x.archivo, empleados: x.filas.length, nuevos, actualizados, quitados: quitar.map((l) => l.empleado.nombre), avisosCargas } }, tx);

@@ -29,7 +29,8 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   ]);
   const nombresCuenta = Object.fromEntries((await prisma.cuentaTesoreria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
   const sac = per.tipo === "SAC"; // FB-456: el SAC aparte no lleva adelantos; FB-478: su Plus es la mitad del Plus del mes
-  const sinPlusAnterior = sac ? 0 : filas.filter((f) => !f.l.soloBanco && f.l.empleado.cobraPlus && f.l.plusAnterior === null && !f.l.plusManual).length;
+  const final = per.tipo === "FINAL"; // FB-485: liquidación final: el Plus a mano, sin ajuste
+  const sinPlusAnterior = sac || final ? 0 : filas.filter((f) => !f.l.soloBanco && f.l.empleado.cobraPlus && f.l.plusAnterior === null && !f.l.plusManual).length;
   const volver = `/sueldos/${id}`;
   // FB-359: archivos para Cresium (lo del recibo y el Plus)
   const banco = (["recibo", "plus"] as const).map((t) => ({ t, ...armarArchivoBanco(filas, per.periodo, t) }));
@@ -55,7 +56,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   const recienPagado = sp.pago ? pagos.find((p) => p.id === Number(sp.pago) && !p.anulado) : undefined;
   return (
     <>
-      <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
+      <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : final ? "Liquidación final de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
       <PestanasSueldos activa="meses" />
       {sp.ok && <Aviso>{sp.ok}{sp.bajar?.startsWith(`/api/sueldos-banco/${id}?`) && <span className="ml-2"><BajarArchivo url={sp.bajar} /></span>}</Aviso>}
       {sp.ok && recienPagado && tienePermiso(u, "sueldos.liquidar") && <Aviso tipo="info"><span className="mb-1 block">Archivo del banco de este pago:</span><span className="flex flex-wrap gap-2">{archivosDelPago(recienPagado, "btn-secundario")}</span></Aviso>}
@@ -107,7 +108,11 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
           <span className="text-xs text-gray-500">SAC del Plus = la mitad del Plus de {etiquetaLiquidacion({ periodo: per.periodo, tipo: "MENSUAL" })} (con su ajuste). Se recalcula solo si cambia el Plus del mes; se puede cambiar a mano.</span>
         </form>
       )}
-      {tienePermiso(u, "sueldos.editar") && !sac && (
+      {/* FB-485: la liquidación final: de quiénes es la baja; el Plus se carga a mano */}
+      {final && (
+        <Aviso tipo="info">Liquidación final: los empleados de esta liquidación quedaron <b>dados de baja</b>{filas.length ? ` (${filas.map((f) => `${f.l.empleado.nombre}${f.l.empleado.fechaBaja ? `: ${fecha(f.l.empleado.fechaBaja)}` : ""}${f.l.empleado.motivoBaja ? `, ${f.l.empleado.motivoBaja.toLowerCase()}` : ""}`).join("; ")})` : ""}. El Plus (lo que corresponda de los días trabajados) se carga a mano. Se descuentan los adelantos del mes. Si borrás esta liquidación, vuelven a quedar activos.</Aviso>
+      )}
+      {tienePermiso(u, "sueldos.editar") && !sac && !final && (
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <button className="btn-secundario">Recalcular el Plus</button>
           <label className="flex items-center gap-1 text-gray-600"><input type="checkbox" name="todos" value="1" /> también los cargados a mano</label>
@@ -122,12 +127,12 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         puedePlus={tienePermiso(u, "sueldos.editar")}
         pagar={pagarAccion.bind(null, id)}
         plus={Object.fromEntries(filas.map((f) => [f.l.id, cargarPlusAccion.bind(null, f.l.id, id)]))}
-        ajuste={sac ? {} : Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}
-        neto={sac ? {} : Object.fromEntries(filas.filter((f) => f.l.sinRecibo).map((f) => [f.l.id, cargarNetoAccion.bind(null, f.l.id, id)]))}
+        ajuste={sac || final ? {} : Object.fromEntries(filas.map((f) => [f.l.id, cargarAjustePlusAccion.bind(null, f.l.id, id)]))}
+        neto={sac || final ? {} : Object.fromEntries(filas.filter((f) => f.l.sinRecibo).map((f) => [f.l.id, cargarNetoAccion.bind(null, f.l.id, id)]))}
         filas={filas.map((f) => ({
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: sac && f.l.sinRecibo ? "Sin recibo de SAC · solo el SAC del Plus" : f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
-          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin el Plus del mes" : "sin mes anterior",
+          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : final ? (f.l.soloBanco ? "" : "a mano") : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin el Plus del mes" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}
       />
