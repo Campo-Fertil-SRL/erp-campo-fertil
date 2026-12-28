@@ -24,7 +24,7 @@ type Fila = { l: Linea; adelantos: Decimal; pendiente?: { recibo: Decimal; plus:
 /** Importe de cada empleado según el archivo: recibo = neto − adelantos (choferes incluidos); plus = Plus (sin choferes). */
 export function importeArchivo(f: Fila, tipo: TipoArchivoBanco) {
   // FB-383: en pesos enteros (sin centavos)
-  if (f.pendiente && !f.l.soloBanco) return Decimal.max(0, tipo === "plus" ? f.pendiente.plus : f.pendiente.recibo).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+  if (f.pendiente) return Decimal.max(0, tipo === "plus" ? f.pendiente.plus : f.pendiente.recibo).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
   // FB-375: con el ajuste; FB-480: lo que falta del total redondeado (recibo + Plus) después del recibo
   if (tipo === "plus") return f.l.soloBanco ? new Decimal(0) : Decimal.max(0, partesEnPesos(Decimal.max(0, new Decimal(f.l.neto.toString()).sub(f.adelantos)), new Decimal(f.l.plus.toString()).add(f.l.ajustePlus?.toString() ?? 0)).plus);
   // FB-390: si se indicó cuánto cargar en el banco (ej. un chofer), va ese importe

@@ -92,8 +92,7 @@ export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plu
   const ec = await errorCuentasFormulario(u, f);
   if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
   const elegidos = [...f.entries()].filter(([k, v]) => k.startsWith("pagar_") && String(v).trim() && f.get(`sel_${k.slice(6)}`) === "1").map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId);
-  const choferes = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) === "1");
-  const items = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) !== "1");
+  const items = elegidos; // FB-481: los choferes también quedan registrados en el pago
   if (!elegidos.length) ir(`/sueldos/${periodoId}`, { ok: false, error: "Elegí al menos un empleado" }, "");
   let url = `/api/sueldos-banco/${periodoId}?tipo=${tipo}`;
   if (items.length) {
@@ -101,7 +100,6 @@ export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plu
     if (!r.ok) ir(`/sueldos/${periodoId}`, r, "");
     else url += `&pago=${r.id}`;
   }
-  url += choferes.map((c) => `&${items.length ? "ch" : "l"}=${c.lineaId}`).join("");
   refrescar();
   redirect(`/sueldos/${periodoId}?ok=${encodeURIComponent(items.length ? `Pago ${tipo === "plus" ? "del Plus" : "del recibo"} registrado (${items.length} empleado${items.length === 1 ? "" : "s"}); se está bajando el archivo` : "Se está bajando el archivo")}&bajar=${encodeURIComponent(url)}`);
 }
