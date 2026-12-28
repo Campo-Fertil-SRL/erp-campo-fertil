@@ -37,13 +37,13 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
             <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th />{tienePermiso(u, "sueldos.anular") && <th />}</tr></thead>
             <tbody>{meses.map((m) => (
               <tr key={m.per.id}>
-                <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={`${m.per.tipo === "SAC" ? "SAC (aguinaldo) de " : ""}${periodoLargo(m.per.periodo)}`}>{etiquetaLiquidacion(m.per)}</Link></td>
+                <td className="whitespace-nowrap font-medium"><Link className="text-marca-700 hover:underline" href={`/sueldos/${m.per.id}`} title={`${m.per.tipo === "SAC" ? "SAC (aguinaldo) de " : m.per.tipo === "FINAL" ? "Liquidación final (desvinculaciones) de " : ""}${periodoLargo(m.per.periodo)}`}>{etiquetaLiquidacion(m.per)}</Link></td>
                 <td>{m.per.razonSocial.nombre}</td>
                 <td className="text-right">{m.filas.filter((f) => !f.l.soloBanco).length}{m.filas.some((f) => f.l.soloBanco) && <span className="block text-xs text-gray-500">+ {m.filas.filter((f) => f.l.soloBanco).length} choferes</span>}</td>
                 <td className="whitespace-nowrap text-right">{pesos(m.totales.neto)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.plus)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.adelantos)}</td>
                 <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.aPagar)}</td><td className="whitespace-nowrap text-right">{pesos(m.totales.pagado)}</td>
                 <td className="whitespace-nowrap text-right font-medium">{pesos(m.totales.saldo)}</td>
-                <td className="whitespace-nowrap">{m.totales.saldo.lte(0) ? <Insignia color="green">Pagado</Insignia> : m.totales.pagado.gt(0) ? <Insignia color="amber">Parcial</Insignia> : <Insignia>Pendiente</Insignia>}</td>
+                <td className="whitespace-nowrap">{m.per.tipo === "FINAL" && m.filas.some((f) => f.l.sinRecibo) ? <Insignia color="amber">Falta el archivo del contador</Insignia> : m.totales.saldo.lte(0) ? <Insignia color="green">Pagado</Insignia> : m.totales.pagado.gt(0) ? <Insignia color="amber">Parcial</Insignia> : <Insignia>Pendiente</Insignia>}</td>
                 {/* FB-477: borrar el mes (solo sin pagos hechos) */}
                 {tienePermiso(u, "sueldos.anular") && <td>{m.totales.pagado.lte(0) && (
                   <form action={borrarPeriodoAccion.bind(null, m.per.id)}>
@@ -55,7 +55,7 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
           </table>
         </div>
       )}
-      <p className="mt-3 text-xs text-gray-500">A pagar = neto + Plus − adelantos del mes. Los choferes no se pagan acá (van con su liquidación); las cargas sociales de su recibo van como gasto a los camiones que manejaron en el mes. El costo de sueldos (costo total del empleador de los recibos —o remunerativo + no remunerativo si se importó el Excel— + Plus) va al estado de resultados por área.</p>
+      <p className="mt-3 text-xs text-gray-500">A pagar = neto + Plus − adelantos del mes. Los choferes se pagan como los demás; las cargas sociales de su recibo van como gasto a los camiones que manejaron en el mes. «LF» es la liquidación final de los que se desvincularon en el mes. El costo de sueldos (costo total del empleador de los recibos —o remunerativo + no remunerativo si se importó el Excel— + Plus) va al estado de resultados por área.</p>
     </>
   );
 }

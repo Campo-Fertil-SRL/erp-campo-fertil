@@ -1,34 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import Decimal from "decimal.js";
-import { prisma } from "@/lib/db";
 import { armarArchivoBanco } from "../src/lib/sueldos/archivoBanco";
-import { cargarMontoBanco, choferDeEmpleado } from "@/lib/sueldos/sueldos";
-import { adminId, limpiar } from "./helpers";
+import { choferDeEmpleado } from "@/lib/sueldos/sueldos";
 
-describe("FB-390: importe del chofer en el archivo del banco", () => {
-  it("el archivo del recibo usa el importe indicado (0 = no va); sin indicar, el neto", () => {
-    const f = (nombre: string, neto: number, montoBanco: number | null) => ({ l: { neto, plus: 0, soloBanco: true, montoBanco, empleado: { nombre, legajo: "1", cbu: "0".repeat(22) } }, adelantos: new Decimal(0) });
-    const r = armarArchivoBanco([f("A", 1000.4, null), f("B", 2000, 1500.6), f("C", 3000, 0)], "2026-11", "recibo");
-    expect(r.renglones.map((x) => x[1])).toEqual(["1.000,00", "1.501,00"]);
-    expect(Number(r.total)).toBe(2501);
-  });
-
-  describe("en la base", () => {
-    let actor = 0;
-    beforeEach(async () => { await limpiar(); actor = await adminId(); });
-    it("se guarda solo para los choferes y vacío vuelve al neto", async () => {
-      const rs = await prisma.razonSocial.findFirstOrThrow();
-      const per = await prisma.periodoSueldo.create({ data: { razonSocialId: rs.id, periodo: "2026-11" } as never });
-      const mk = (cuil: string, soloBanco: boolean) => prisma.empleado.create({ data: { razonSocialId: rs.id, cuil, nombre: `E ${cuil}`, area: "Transporte", esChofer: soloBanco } as never })
-        .then((e) => prisma.sueldoEmpleado.create({ data: { periodoId: per.id, empleadoId: e.id, neto: "1000", remunerativo: "1000", noRemunerativo: "0", retenciones: "0", soloBanco } as never }));
-      const ch = await mk("20111111112", true), otro = await mk("20222222223", false);
-      expect(await cargarMontoBanco(ch.id, "1.500,50", actor)).toEqual({ ok: true });
-      expect(Number((await prisma.sueldoEmpleado.findUniqueOrThrow({ where: { id: ch.id } })).montoBanco)).toBe(1500.5);
-      expect(await cargarMontoBanco(ch.id, "", actor)).toEqual({ ok: true });
-      expect((await prisma.sueldoEmpleado.findUniqueOrThrow({ where: { id: ch.id } })).montoBanco).toBeNull();
-      expect(await cargarMontoBanco(otro.id, "100", actor)).toMatchObject({ ok: false });
-      expect(await cargarMontoBanco(ch.id, "-5", actor)).toMatchObject({ ok: false });
-    });
+describe("FB-484: el chofer en el archivo del recibo", () => {
+  it("va lo que falta pagar de su recibo (el neto − adelantos), como los demás", () => {
+    const f = (nombre: string, neto: number) => ({ l: { neto, plus: 0, soloBanco: true, empleado: { nombre, legajo: "1", cbu: "0".repeat(22) } }, adelantos: new Decimal(0) });
+    const r = armarArchivoBanco([f("A", 1000.4), f("B", 2000)], "2026-11", "recibo");
+    expect(r.renglones.map((x) => x[1])).toEqual(["1.000,00", "2.000,00"]);
   });
 });
 
