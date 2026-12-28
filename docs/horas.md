@@ -626,6 +626,10 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-27 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.92.0 (merge PR #144 → dev, #145 → test, #146 → main) |
 | 2026-12-27 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.93.0: FB-481 sueldos: los choferes entran en el pago (total y archivo del recibo) |
 | 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.93.0 (merge PR #147 → dev, #148 → test, #149 → main) |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.94.0: FB-482 sueldos: resumen breve de cada pago |
+| 2026-12-28 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.94.0: FB-483 archivo del banco (referencia con el mes, nota solo el nombre) y FB-484 choferes con una sola casilla, como los demás |
+| 2026-12-28 | — | — | 2 h 30 m | Interactivo | Desarrollo | 10 | v0.95.0: FB-485 sueldos: liquidaciones finales aparte (LF: baja, Plus a mano, adelantos) |
+| 2026-12-28 | — | — | 2 h 00 m | Interactivo | Desarrollo | 10 | v0.95.0: FB-486 sueldos: pregunta de desvinculaciones al subir el mes (pasan a «NOV26 LF», pendiente); sin fecha ni motivo de baja |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

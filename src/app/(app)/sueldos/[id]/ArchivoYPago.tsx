@@ -28,7 +28,7 @@ export function ArchivoYPago({ etiqueta, tipo, filas, cuentas, hoy, accion }: { 
         </div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1"><input value={pct} onChange={(e) => setPct(e.target.value)} className="input w-20 !py-1" inputMode="decimal" aria-label="Porcentaje" /> %</span>
-          <button type="button" className="btn-secundario !py-1" onClick={() => setImp(Object.fromEntries(posibles.map((f) => [f.linea, f.chofer ? String(f.importe) : String(Math.min(f.importe, Math.round((f.importe * num(pct)) / 100)))])))}>de lo que falta {que} a todos</button>
+          <button type="button" className="btn-secundario !py-1" onClick={() => setImp(Object.fromEntries(posibles.map((f) => [f.linea, String(Math.min(f.importe, Math.round((f.importe * num(pct)) / 100)))])))}>de lo que falta {que} a todos</button>
           <button type="button" className="text-marca-700 underline" onClick={() => setSel(Object.fromEntries(posibles.map((f) => [f.linea, true])))}>Tildar todos</button>
           <button type="button" className="text-marca-700 underline" onClick={() => setSel({})}>Destildar todos</button>
           <span className="text-gray-600">{elegidas.length} de {posibles.length} · <b>{$(total)}</b></span>
