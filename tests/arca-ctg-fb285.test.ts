@@ -4,7 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/db";
 import { limpiar } from "./helpers";
-import { URLS, archivos, cuitValido, estadoCertificado, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
+import { execFile } from "node:child_process";
+import { URLS, archivos, cuitValido, estadoCertificado, generarPedido, guardarCertificado } from "@/lib/arca/config";
+import { rutaDisco } from "@/lib/archivosServidor";
+
+/** El programa openssl solo se usa en las pruebas, para verificar lo que arma el ERP (FB-453). */
+function openssl(args: string[], entrada?: string | Buffer): Promise<Buffer> {
+  return new Promise((ok, mal) => {
+    const p = execFile("openssl", args, { encoding: "buffer", maxBuffer: 10 * 1024 * 1024 }, (e, out, err) => (e ? mal(new Error(`openssl: ${String(err || e.message).trim()}`)) : ok(out)));
+    if (entrada !== undefined) p.stdin?.end(entrada); else p.stdin?.end();
+  });
+}
 import { transporte, enviarSoapHttps, respuestaSoap, resumenRespuesta } from "@/lib/arca/soap";
 import { leerXml, texto } from "@/lib/arca/xml";
 import { traerCartaPorte } from "@/lib/arca/cartaPorte";
@@ -57,7 +67,8 @@ describe("FB-285: conexión con ARCA para traer la carta de porte por CTG", () =
     expect(csr).toContain("BEGIN CERTIFICATE REQUEST");
     // Simula el certificado que devuelve ARCA: firmado con la misma clave
     const a = archivos(cuit);
-    const crt = (await openssl(["req", "-x509", "-key", a.clave, "-subj", `/CN=erp${cuit}/serialNumber=CUIT ${cuit}`, "-days", "30"])).toString();
+    expect((await openssl(["req", "-verify", "-noout"], csr)).toString() + "ok").toContain("ok");
+    const crt = (await openssl(["req", "-x509", "-key", rutaDisco(a.clave), "-subj", `/CN=erp${cuit}/serialNumber=CUIT ${cuit}`, "-days", "30"])).toString();
     await guardarCertificado(cuit, crt);
   }
 
@@ -141,7 +152,7 @@ describe("FB-285: conexión con ARCA para traer la carta de porte por CTG", () =
   });
 
   it("no guarda el certificado ni la clave dentro del repositorio", () => {
-    expect(archivos(CUIT_CF).clave.startsWith(dir)).toBe(true);
+    expect(rutaDisco(archivos(CUIT_CF).clave).startsWith(dir)).toBe(true);
     expect(readFileSync(".gitignore", "utf8")).toMatch(/storage/);
   });
 });

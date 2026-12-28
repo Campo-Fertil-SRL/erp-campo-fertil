@@ -39,6 +39,8 @@ describe("protección de acciones y endpoints (revisión automática del código
     expect(rutas.length).toBeGreaterThan(8);
     for (const f of rutas) {
       const src = readFileSync(f, "utf8");
+      // FB-453: las tareas programadas las llama Vercel (sin usuario): exigen el secreto CRON_SECRET
+      if (f.includes("api/cron/")) { expect(src, f).toMatch(/if \(!autorizadoCron\(req\)\) return .*status: 401/); continue; }
       expect(src, f).toMatch(/obtenerUsuario\(\)/);
       // FB-286: el aviso de actualización lo ve cualquier usuario con sesión (no expone datos)
       if (!f.includes("api/aviso")) expect(src, f).toMatch(/tienePermiso\(/);

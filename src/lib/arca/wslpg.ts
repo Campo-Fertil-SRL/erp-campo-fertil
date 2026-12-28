@@ -2,8 +2,7 @@
 // las cartas de porte con confirmación definitiva), retiro, transferencia y certificados preexistentes (F.1116/A en
 // papel), con su consulta, PDF, calidad y anulación. El orden de los campos de cada pedido es el de la xsd:sequence
 // del WSDL de ARCA: con los campos en otro orden, ARCA rechaza el pedido.
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { guardarArchivo, leerTexto } from "@/lib/archivosServidor";
 import { ambienteArca, archivos, soloDigitos, URLS, type Ambiente } from "./config";
 import { obtenerTicket } from "./wsaa";
 import { respuestaSoap, sobre, transporte } from "./soap";
@@ -50,12 +49,12 @@ const codigosDescripcion = (n: NodoXml | undefined) => (n?.c ?? []).flatMap((x) 
 
 // ───────────── Tablas (se guardan 30 días en el servidor) ─────────────
 async function conCache<T>(cuitRep: string, amb: Ambiente, nombre: string, traer: () => Promise<T>): Promise<T> {
-  const f = path.join(path.dirname(archivos(cuitRep, amb).clave), nombre);
-  const g = await fs.readFile(f, "utf8").then((x) => JSON.parse(x) as { fecha: string; datos: T }, () => null);
+  // FB-453: en el almacenamiento del servidor (disco en el VPS, la base en Vercel)
+  const f = `${archivos(cuitRep, amb).clave.replace(/\/[^/]+$/, "")}/${nombre}`;
+  const g = await leerTexto(f).then((x) => (x ? (JSON.parse(x) as { fecha: string; datos: T }) : null), () => null);
   if (g && Date.now() - new Date(g.fecha).getTime() < 30 * 86400000) return g.datos;
   const datos = await traer();
-  await fs.mkdir(path.dirname(f), { recursive: true, mode: 0o700 }).catch(() => undefined);
-  await fs.writeFile(f, JSON.stringify({ fecha: new Date().toISOString(), datos }), { mode: 0o600 }).catch(() => undefined);
+  await guardarArchivo(f, JSON.stringify({ fecha: new Date().toISOString(), datos })).catch(() => undefined);
   return datos;
 }
 

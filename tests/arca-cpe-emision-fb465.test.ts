@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/db";
 import { limpiar, adminId } from "./helpers";
-import { archivos, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
+import { archivos, generarPedido, guardarCertificado } from "@/lib/arca/config";
+import { rutaDisco } from "@/lib/archivosServidor";
+import { openssl } from "./helpers";
 import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
 import { xmlSolicitud, type SolicitudCpe } from "@/lib/arca/wscpeEmision";
 import { anularCartaPorte, revisarCartaPorte, cartasRecibidas, sucursalesUsadas, confirmarArriboCtg, confirmarArriboIngreso, confirmarDefinitivaIngreso, emitirCartaPorte, leerSolicitud } from "@/lib/arca/emitirCpe";
@@ -42,7 +44,7 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
     await prisma.razonSocial.deleteMany({ where: { nombre: "Prueba CPE SRL" } });
     rs = (await prisma.razonSocial.create({ data: { nombre: "Prueba CPE SRL", cuit: CF } })).id;
     await generarPedido(CF, "Campo Fértil SRL");
-    await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", archivos(CF).clave, "-subj", `/CN=erp${CF}`, "-days", "30"])).toString());
+    await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", rutaDisco(archivos(CF).clave), "-subj", `/CN=erp${CF}`, "-days", "30"])).toString());
     const titular = await prisma.cliente.create({ data: { razonSocial: "Campo Fértil SRL", cuit: CF, interno: true } });
     const soja = await prisma.productoCarga.findFirstOrThrow({ where: { nombre: "Soja" } });
     egreso = (await prisma.egresoPlanta.create({ data: { fecha: new Date("2026-12-23"), productoId: soja.id, titularId: titular.id, kgNetos: 30000 } })).id;
@@ -218,7 +220,7 @@ describe("FB-465: carta de porte automotor emitida y confirmada desde el ERP", (
       // otra de prueba se puede; y la real también (con el certificado de producción)
       expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso), ambiente: "homologacion" }, u)).toMatchObject({ ok: true });
       await generarPedido(CF, "Campo Fértil SRL", "produccion");
-      await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", archivos(CF, "produccion").clave, "-subj", `/CN=erp${CF}`, "-days", "30"])).toString(), "produccion");
+      await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", rutaDisco(archivos(CF, "produccion").clave), "-subj", `/CN=erp${CF}`, "-days", "30"])).toString(), "produccion");
       urls.length = 0;
       expect(await emitirCartaPorte({ ...form(), razonSocialId: String(rs), egresoId: String(egreso) }, u)).toMatchObject({ ok: true, prueba: false });
       expect(urls.some((x) => /homo|qaext/.test(x))).toBe(false);

@@ -1,19 +1,20 @@
 // FB-297: envío de mails (recordatorios del calendario). La cuenta que manda los mails (servidor SMTP, usuario y
 // contraseña) se carga desde Configuración → Mail y queda en la carpeta de archivos del servidor
-// (STORAGE_DIR/mail/config.json), nunca en GitHub ni en la base.
-import { promises as fs } from "node:fs";
-import path from "node:path";
+// (STORAGE_DIR/mail/config.json) o, en la nube, cifrada en la base (FB-453, archivosServidor.ts); nunca en GitHub.
 import nodemailer from "nodemailer";
 
 export interface ConfigMail { host: string; puerto: number; seguro: boolean; usuario: string; clave: string; remitente: string }
 export interface Mensaje { para: string[]; asunto: string; texto: string; html?: string }
 type Transporte = (cfg: ConfigMail, m: Mensaje) => Promise<void>;
 
-const archivo = () => path.join(process.env.MAIL_DIR ?? path.join(process.env.STORAGE_DIR ?? path.join(process.cwd(), "storage"), "mail"), "config.json");
+import { guardarArchivo, leerTexto } from "@/lib/archivosServidor";
+const ARCHIVO = "mail/config.json";
 
 export async function leerConfigMail(): Promise<ConfigMail | null> {
   try {
-    const c = JSON.parse(await fs.readFile(archivo(), "utf8")) as ConfigMail;
+    const t = await leerTexto(ARCHIVO);
+    if (!t) return null;
+    const c = JSON.parse(t) as ConfigMail;
     return c.host && c.usuario && c.clave ? c : null;
   } catch { return null; }
 }
@@ -43,8 +44,7 @@ export async function guardarConfigMail(x: { host?: string; puerto?: string; seg
   if (!emailValido(usuario)) throw new Error("El usuario tiene que ser la dirección de mail que envía");
   if (!clave) throw new Error("Falta la contraseña (en Gmail, una «contraseña de aplicación»)");
   const cfg: ConfigMail = { host, puerto, seguro: x.seguro ? x.seguro === "ssl" : puerto === 465, usuario, clave, remitente: (x.remitente ?? "").trim().slice(0, 80) || "ERP" };
-  await fs.mkdir(path.dirname(archivo()), { recursive: true });
-  await fs.writeFile(archivo(), JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  await guardarArchivo(ARCHIVO, JSON.stringify(cfg, null, 2));
   return cfg;
 }
 

@@ -57,13 +57,10 @@ let iniciado = false;
 export function iniciarRecordatorios() {
   if (iniciado) return;
   iniciado = true;
+  // FB-453: la misma revisión que llama Vercel Cron en la nube (no manda mails de madrugada)
   const revisar = async () => {
-    const hora = new Date(Date.now() - 3 * 3600000).getUTCHours();
-    if (hora < 7) return; // no mandar mails de madrugada
-    try {
-      const r = await enviarRecordatorios();
-      if (r.enviados || r.errores) console.log(`[ERP] Recordatorios del calendario: ${r.enviados} enviado(s), ${r.errores} con error`);
-    } catch (err) { console.error("[ERP] Recordatorios del calendario:", err); }
+    try { const { revisarRecordatorios } = await import("./cron"); await revisarRecordatorios(); }
+    catch (err) { console.error("[ERP] Recordatorios del calendario:", err); }
   };
   setTimeout(revisar, 60000).unref?.();
   setInterval(revisar, 15 * 60000).unref?.();

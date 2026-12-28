@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { prisma } from "@/lib/db";
 import { limpiar, adminId } from "./helpers";
-import { archivos, generarPedido, guardarCertificado, openssl } from "@/lib/arca/config";
+import { archivos, generarPedido, guardarCertificado } from "@/lib/arca/config";
+import { rutaDisco } from "@/lib/archivosServidor";
+import { openssl } from "./helpers";
 import { transporte, enviarSoapHttps } from "@/lib/arca/soap";
 import { xmlCertificado } from "@/lib/arca/wslpg";
 import { anularCertificadoGrano, ctgsParaCertificar, emitirCertificado, informarCalidadCertificado, leerSolicitudCertificado, revisarCertificado } from "@/lib/arca/certificacion";
@@ -41,7 +43,7 @@ describe("FB-469: certificación electrónica de granos", () => {
     await prisma.razonSocial.deleteMany({ where: { nombre: "Prueba CG SRL" } });
     rs = (await prisma.razonSocial.create({ data: { nombre: "Prueba CG SRL", cuit: CF, iibbCg: "901-123456-7", actividadCg: 29, ptoEmisionCg: 1 } })).id;
     await generarPedido(CF, "Campo Fértil SRL");
-    await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", archivos(CF).clave, "-subj", `/CN=erp${CF}`, "-days", "30"])).toString());
+    await guardarCertificado(CF, (await openssl(["req", "-x509", "-key", rutaDisco(archivos(CF).clave), "-subj", `/CN=erp${CF}`, "-days", "30"])).toString());
     pedidos.length = 0;
     respuestas = { cgConsultarUltimoNroOrden: () => `<nroOrden>5</nroOrden>`, cgAutorizar: () => aut() };
     transporte.enviar = async (url, accion, cuerpo) => {

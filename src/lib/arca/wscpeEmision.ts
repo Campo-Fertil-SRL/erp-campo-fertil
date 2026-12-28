@@ -1,8 +1,7 @@
 // FB-465: emitir, anular y confirmar cartas de porte automotor de granos en ARCA (WSCPE, manual v2.0.5), y las tablas
 // que hacen falta para armarlas (provincias, localidades, plantas). El orden de los campos de cada pedido es el del
 // manual: ARCA rechaza los pedidos con los campos en otro orden.
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { guardarArchivo, leerTexto } from "@/lib/archivosServidor";
 import { ambienteArca, archivos, soloDigitos, URLS, type Ambiente } from "./config";
 import { obtenerTicket } from "./wsaa";
 import { respuestaSoap, sobre, transporte } from "./soap";
@@ -38,12 +37,12 @@ async function llamar(cuitRep: string, metodo: string, req: string, cuerpo: stri
 // ───────────── Tablas (provincias y localidades se guardan 30 días en el servidor) ─────────────
 type Item = { codigo: number; descripcion: string };
 async function conCache<T>(cuitRep: string, amb: Ambiente, nombre: string, traer: () => Promise<T>): Promise<T> {
-  const f = path.join(path.dirname(archivos(cuitRep, amb).clave), nombre);
-  const g = await fs.readFile(f, "utf8").then((x) => JSON.parse(x) as { fecha: string; datos: T }, () => null);
+  // FB-453: en el almacenamiento del servidor (disco en el VPS, la base en Vercel)
+  const f = `${archivos(cuitRep, amb).clave.replace(/\/[^/]+$/, "")}/${nombre}`;
+  const g = await leerTexto(f).then((x) => (x ? (JSON.parse(x) as { fecha: string; datos: T }) : null), () => null);
   if (g && Date.now() - new Date(g.fecha).getTime() < 30 * 86400000) return g.datos;
   const datos = await traer();
-  await fs.mkdir(path.dirname(f), { recursive: true, mode: 0o700 });
-  await fs.writeFile(f, JSON.stringify({ fecha: new Date().toISOString(), datos }), { mode: 0o600 });
+  await guardarArchivo(f, JSON.stringify({ fecha: new Date().toISOString(), datos })).catch(() => undefined);
   return datos;
 }
 const items = (resp: NodoXml | undefined, n: string): Item[] => hijos(resp, n).map((x) => ({ codigo: Number(texto(x, "codigo")), descripcion: texto(x, "descripcion") ?? "" })).filter((x) => Number.isFinite(x.codigo));
