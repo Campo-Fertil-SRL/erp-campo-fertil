@@ -110,7 +110,7 @@ export async function cargarPlusCbu(matriz: unknown[][], periodo: string, usuari
     }
     // El mes siguiente, si ya está importado, se recalcula con el Plus y los convenios nuevos (salvo los cargados a mano)
     const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), tipo: "MENSUAL", lineas: { some: { empleadoId: { in: cambios.map((c) => c.id) } } } } });
-    for (const p of sig) { await calcularPlusLineas(tx, p.id, false); recalculados++; }
+    for (const p of sig) if (await calcularPlusLineas(tx, p.id, false)) recalculados++; // FB-489: los cerrados no
     await auditar({ usuarioId, operacion: "IMPORTAR", modulo: "sueldos", despues: { plusCbu: periodo, cambios, omitidas } }, tx);
   });
   const plus = cambios.filter((c) => c.plus !== undefined).length, cbu = cambios.filter((c) => c.cbu).length;
@@ -135,7 +135,7 @@ export async function cargarPlusMes(empleadoId: number, periodo: string, monto: 
     if (linea) await tx.sueldoEmpleado.update({ where: { id: linea.id }, data: { plus: n, plusManual: true } });
     else await tx.empleado.update({ where: { id: empleadoId }, data: { plusBase: n, plusBasePeriodo: periodo } });
     const sig = await tx.periodoSueldo.findMany({ where: { periodo: siguiente(periodo), tipo: "MENSUAL", lineas: { some: { empleadoId } } } });
-    for (const p of sig) { await calcularPlusLineas(tx, p.id, false); recalculados++; }
+    for (const p of sig) if (await calcularPlusLineas(tx, p.id, false)) recalculados++; // FB-489: los cerrados no
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: empleadoId, antes: { plusBase: e.plusBase, plusBasePeriodo: e.plusBasePeriodo, linea: linea ? { plus: linea.plus } : null } as never, despues: { plusMes: periodo, plus: n, enLinea: !!linea } }, tx);
   });
   return { ok: true, recalculados };

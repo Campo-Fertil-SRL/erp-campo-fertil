@@ -105,7 +105,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         <form action={recalcularPlusAccion.bind(null, id)} className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <button className="btn-secundario">Recalcular el SAC del Plus</button>
           <label className="flex items-center gap-1 text-gray-600"><input type="checkbox" name="todos" value="1" /> también los cargados a mano</label>
-          <span className="text-xs text-gray-500">SAC del Plus = la mitad del Plus de {etiquetaLiquidacion({ periodo: per.periodo, tipo: "MENSUAL" })} (con su ajuste). Se recalcula solo si cambia el Plus del mes; se puede cambiar a mano.</span>
+          <span className="text-xs text-gray-500">SAC del Plus = la mitad del último Plus calculado de cada empleado (el de {etiquetaLiquidacion({ periodo: per.periodo, tipo: "MENSUAL" })} con su ajuste o, si ese mes todavía no está importado, el del último mes importado). Se recalcula solo si cambia ese Plus; se puede cambiar a mano.</span>
         </form>
       )}
       {/* FB-485: la liquidación final: de quiénes es la baja; el Plus se carga a mano */}
@@ -134,7 +134,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         filas={filas.map((f) => ({
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: final && f.l.sinRecibo ? "Falta la liquidación final del contador" : sac && f.l.sinRecibo ? "Sin recibo de SAC · solo el SAC del Plus" : f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
-          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : final ? (f.l.soloBanco ? "" : "a mano") : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin el Plus del mes" : "sin mes anterior",
+          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : final ? (f.l.soloBanco ? "" : "a mano") : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin Plus calculado" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}
       />

@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## v0.97.0 — Meses cerrados, casilla de vendedores y SAC del Plus (2026-12-28)
+- **Lo cerrado no se modifica** (FB-489): un mes ya pagado por completo queda cerrado. Guardar los % de los convenios, cambiar el Plus de un mes anterior o recalcular ya no cambia su Plus (el aviso dice cuántos meses cerrados no se tocaron; «Recalcular el Plus» en un mes cerrado avisa que no se recalcula).
+- **La casilla «¿También a los vendedores?» muestra lo guardado de cada mes** (FB-489): al cambiar de mes en «Convenios del Plus», la casilla quedaba con lo del mes anterior y al guardar se cambiaba sin querer.
+- **El SAC del Plus toma el último Plus calculado** (FB-490): si el mes del SAC todavía no está importado (por ejemplo, el SAC de diciembre antes de subir diciembre), toma la mitad del Plus del último mes importado; cuando se importa el mes, pasa a tomar el de ese mes.
+
 ## v0.96.0 — Desvinculaciones en un popup y Plus al cambiar los % (2026-12-28)
 - **Desvinculaciones en un popup** (FB-487): al tocar «Importar» en el archivo del mes se abre un cartel con **«¿Hubo desvinculaciones en el mes?»**. Con **«No, importar el mes»** se importa como siempre. Con **«Sí»** se arma la lista: se elige el empleado, **Agregar**, y se puede **Quitar** si se agregó por error; después «Importar … · N a la LF».
 - **El Plus se recalcula solo al guardar los % de un convenio** (FB-488): si el mes ya está importado (por ejemplo, se vuelve a cargar noviembre sin el tilde «¿También a los vendedores?»), al guardar se recalcula el Plus de ese mes y de los siguientes, sin tener que entrar a cada mes y tocar «Recalcular el Plus». Lo cargado a mano no se toca (el aviso dice cuántos son).

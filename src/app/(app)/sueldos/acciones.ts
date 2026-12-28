@@ -71,9 +71,9 @@ export async function cargarAjustePlusAccion(lineaId: number, periodoId: number,
 
 export async function recalcularPlusAccion(periodoId: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  await recalcularPlus(periodoId, f.get("todos") === "1", u.id);
+  const r = await recalcularPlus(periodoId, f.get("todos") === "1", u.id);
   refrescar();
-  ir(`/sueldos/${periodoId}`, { ok: true }, "Plus recalculado");
+  ir(`/sueldos/${periodoId}`, r, "Plus recalculado");
 }
 
 export async function pagarAccion(periodoId: number, f: FormData) {
@@ -138,7 +138,7 @@ export async function guardarPorcentajesAccion(f: FormData) {
   const vendedores = Object.fromEntries([...f.keys()].filter((k) => k.startsWith("hayvend_")).map((k) => [k.slice(8), f.get(`vend_${k.slice(8)}`) === "1"]));
   const r = await guardarPorcentajes(periodo, valores, u.id, vendedores);
   refrescar();
-  ir(`/sueldos/convenios?mes=${periodo}`, r, r.ok && r.recalculados ? `Porcentajes guardados. Se recalculó el Plus de ${r.recalculados === 1 ? "ese mes" : `${r.recalculados} meses (ese y los siguientes)`}${r.manuales ? `; ${r.manuales} Plus cargado(s) a mano no se tocaron (para cambiarlos: entrá al mes y tocá «Recalcular el Plus» con «también los cargados a mano»)` : ""}.` : "Porcentajes guardados.");
+  ir(`/sueldos/convenios?mes=${periodo}`, r, r.ok && r.recalculados ? `Porcentajes guardados. Se recalculó el Plus de ${r.recalculados === 1 ? "1 mes" : `${r.recalculados} meses`}${r.cerrados ? `; ${r.cerrados} mes(es) ya pagado(s) por completo no se tocaron` : ""}${r.manuales ? `; ${r.manuales} Plus cargado(s) a mano no se tocaron (para cambiarlos: entrá al mes y tocá «Recalcular el Plus» con «también los cargados a mano»)` : ""}.` : r.ok && r.cerrados ? "Porcentajes guardados. El mes ya está pagado por completo (cerrado): su Plus no se tocó." : "Porcentajes guardados.");
 }
 
 /** FB-450: el Plus de un mes de un empleado, a mano (sin planilla). */

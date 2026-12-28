@@ -1,4 +1,5 @@
 // FB-478: SAC del Plus: en el SAC aparte, la mitad del Plus del mes (con su ajuste); el mes siguiente no lo considera.
+// FB-490: si el mes todavía no está importado, la mitad del último Plus calculado.
 import { beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { adminId, limpiar } from "./helpers";
@@ -48,5 +49,21 @@ describe("FB-478: SAC del Plus", () => {
     // El mes siguiente parte del Plus del recibo mensual (más su ajuste), nunca del SAC del Plus
     const ene = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 1000, 0, -100), fila("2", "GOMEZ ANA", B, "COM", 2000, 0, -400)], "Resumen_CF_01-2027.xlsx");
     expect(await plusDe(ene)).toEqual({ "PEREZ JUAN": "60000", "GOMEZ ANA": "40000" }); // 50001 + 9999 y 40000, con 0 % de convenio
+  });
+
+  it("FB-490: si el mes todavía no está importado, el SAC toma el último Plus calculado", async () => {
+    const nov = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 1000, 0, -100)], "Resumen_CF_11-2026.xlsx");
+    const lin = async (per: number) => (await detallePeriodo(per))!.filas[0].l;
+    expect((await cargarPlus((await lin(nov)).id, "40000", u)).ok).toBe(true);
+    // Diciembre todavía no está: el SAC de diciembre toma la mitad del Plus de noviembre
+    const sac = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 500, 0, -50)], "Resumen_CF_12-2026 SAC.xlsx");
+    expect(await plusDe(sac)).toEqual({ "PEREZ JUAN": "20000" });
+    // Si cambia el Plus de noviembre, el SAC lo sigue
+    expect((await cargarPlus((await lin(nov)).id, "50000", u)).ok).toBe(true);
+    expect(await plusDe(sac)).toEqual({ "PEREZ JUAN": "25000" });
+    // Al importar diciembre, toma el de diciembre (sin % cargado: igual al de noviembre más el ajuste)
+    const dic = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 1000, 0, -100)], "Resumen_CF_12-2026.xlsx");
+    expect((await cargarPlus((await lin(dic)).id, "60000", u)).ok).toBe(true);
+    expect(await plusDe(sac)).toEqual({ "PEREZ JUAN": "30000" });
   });
 });
