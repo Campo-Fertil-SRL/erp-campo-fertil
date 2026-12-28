@@ -138,7 +138,7 @@ export async function guardarPorcentajesAccion(f: FormData) {
   const vendedores = Object.fromEntries([...f.keys()].filter((k) => k.startsWith("hayvend_")).map((k) => [k.slice(8), f.get(`vend_${k.slice(8)}`) === "1"]));
   const r = await guardarPorcentajes(periodo, valores, u.id, vendedores);
   refrescar();
-  ir(`/sueldos/convenios?mes=${periodo}`, r, "Porcentajes guardados. Si el mes ya estaba importado, recalculá el Plus en ese mes.");
+  ir(`/sueldos/convenios?mes=${periodo}`, r, r.ok && r.recalculados ? `Porcentajes guardados. Se recalculó el Plus de ${r.recalculados === 1 ? "ese mes" : `${r.recalculados} meses (ese y los siguientes)`}${r.manuales ? `; ${r.manuales} Plus cargado(s) a mano no se tocaron (para cambiarlos: entrá al mes y tocá «Recalcular el Plus» con «también los cargados a mano»)` : ""}.` : "Porcentajes guardados.");
 }
 
 /** FB-450: el Plus de un mes de un empleado, a mano (sin planilla). */

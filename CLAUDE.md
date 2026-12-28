@@ -13,6 +13,7 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
 - **Registrar horas reales** en `docs/horas.md` en cada entrega (FB-001).
 - Feedback → `docs/feedback.md` (ID, tipo, prioridad, estado, solución, versión).
 - **PR solo al publicar** (FB-253): se trabaja en la rama, se verifica en local con `npm run verificar` y se sube la rama; el PR a `main` se abre recién cuando la usuaria dice «publicá», justo antes del merge (las verificaciones de GitHub corren con el PR y cuestan minutos). No abrir PR por cada cambio.
+- **Una sola versión por publicación** (pedido de la usuaria, 28/12/2026): mientras no se publique, todos los cambios nuevos se juntan en la MISMA versión pendiente (una sola entrada en `docs/cambios.md` y un solo número en `package.json`), aunque sean pedidos distintos. Se sube el número solo para el primer cambio después de una publicación.
 - Cada entrega: migraciones, pruebas, build, prueba de humo en navegador, despliegue, lista corta
   de qué probar, subir versión (`package.json`) y registrar en `docs/cambios.md`.
 
