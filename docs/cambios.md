@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.99.1 — Arreglo del arranque de la v0.99.0 (2026-12-28)
+- **El sistema no arrancaba después de actualizar a la v0.99.0** (FB-499, la página daba «HTTP ERROR 502»): uno de los cambios en la base de datos intentaba crear una columna que ya había creado otro, fallaba y el sistema quedaba esperando. Ya está corregido: al actualizar, se vuelve a aplicar bien y el sistema arranca. No se perdió ni se tocó ningún dato.
+
 ## v0.99.0 — Órdenes de compra en pesos o dólares, movimientos internos, buscador de empleados y sueldos en Excel (2026-12-28)
 - **Se escribe y aparecen los empleados** (FB-494): en el cartel de importación del mes (desvinculaciones y «sin la variación del Plus»), en vez del desplegable hay un buscador: se escribe parte del nombre o el legajo y aparecen los que coinciden; con un clic (o Enter) se agregan a la lista.
 - **Órdenes de compra con artículos en pesos o en dólares** (FB-495): en cada artículo de la orden se elige la **Moneda** (pesos o dólares), así un mismo proveedor puede tener productos en pesos y otros en dólares. La orden muestra el total en pesos y el total en dólares por separado (pantalla, listado, PDF, reporte y exportación). Al **recibir** artículos en dólares, el costo del stock se pasa a pesos con el **dólar divisa del día de la recepción** (o el último anterior) y queda anotado en la recepción. El «Comprometido» muestra aparte lo que está en dólares.
