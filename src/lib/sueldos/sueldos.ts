@@ -125,9 +125,12 @@ type Parte = { aPagar: Decimal; adelantos: Decimal; pagado: Decimal; saldo: Deci
  * que falta. Un adelanto que supera su parte pasa a la otra. Los pagos anteriores (sin concepto) van primero al recibo
  * y lo que sobra al Plus.
  */
-export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
+export function desgloseLinea(l: { neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean; montoBanco?: { toString(): string } | null }, adelantos: { importe: { toString(): string }; sobre: string }[], pagos: { importe: { toString(): string }; concepto: string | null }[]) {
+  // FB-481: el chofer cobra por recibo lo que va al banco: el importe cargado a mano (ya final) o el neto − adelantos
+  const aMano = l.soloBanco && l.montoBanco !== null && l.montoBanco !== undefined;
+  if (aMano) { l = { ...l, neto: Decimal.max(0, d(l.montoBanco!)) }; adelantos = []; }
   const suma = <T extends { importe: { toString(): string } }>(xs: T[]) => xs.reduce((a, x) => a.add(d(x.importe)), new Decimal(0));
-  const baseR = d(l.neto), baseP = l.soloBanco ? new Decimal(0) : plusTotal(l);
+  const baseR = Decimal.max(0, d(l.neto)), baseP = l.soloBanco ? new Decimal(0) : plusTotal(l);
   let adR = suma(adelantos.filter((a) => a.sobre === "RECIBO")), adP = suma(adelantos.filter((a) => a.sobre === "PLUS"));
   // Sobre el total del mes (recibo + Plus): se reparte en proporción a cada parte
   const adT = suma(adelantos.filter((a) => a.sobre !== "RECIBO" && a.sobre !== "PLUS"));
@@ -150,7 +153,7 @@ export function desgloseLinea(l: { neto: { toString(): string }; plus: { toStrin
 
 /** El desglose de una línea leyendo sus adelantos y pagos (dentro de la transacción que la va a usar). */
 /** `periodo` null: liquidación sin adelantos (FB-456: el SAC; los adelantos van contra el recibo mensual). */
-async function desgloseDe(db: Tx | typeof prisma, l: { id: number; empleadoId: number; neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean }, periodo: string | null) {
+async function desgloseDe(db: Tx | typeof prisma, l: { id: number; empleadoId: number; neto: { toString(): string }; plus: { toString(): string }; ajustePlus?: { toString(): string } | null; soloBanco: boolean; montoBanco?: { toString(): string } | null }, periodo: string | null) {
   const [adelantos, pagos] = await Promise.all([
     periodo === null ? Promise.resolve([]) : db.adelantoSueldo.findMany({ where: { empleadoId: l.empleadoId, periodo, anulado: false }, select: { importe: true, sobre: true } }),
     db.pagoSueldoItem.findMany({ where: { sueldoEmpleadoId: l.id, pago: { anulado: false } }, select: { importe: true, concepto: true } }),
@@ -174,14 +177,14 @@ export async function detallePeriodo(periodoId: number) {
     const pagado = l.pagos.reduce((s, p) => s.add(d(p.importe)), new Decimal(0));
     // FB-419: separado en recibo y Plus (FB-383: sin centavos)
     const ds = desgloseLinea(l, adelantosEmp, l.pagos);
-    const aPagar = l.soloBanco ? new Decimal(0) : ds.aPagar;
-    const saldo = l.soloBanco ? new Decimal(0).sub(pagado) : ds.saldo;
+    // FB-481: los choferes también se pagan (lo que va al banco por su recibo) y entran en los totales
+    const aPagar = ds.aPagar, saldo = ds.saldo;
     // FB-479: sin nada que pagar ni pagado (ej. el Plus todavía en 0) no es «Pagado»
-    const estado = l.soloBanco ? "SOLO_BANCO" : aPagar.lte(0) && pagado.lte(0) ? "SIN_IMPORTE" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
-    const pendiente = { recibo: l.soloBanco ? new Decimal(0) : ds.recibo.saldo, plus: l.soloBanco ? new Decimal(0) : ds.plus.saldo };
+    const estado = aPagar.lte(0) && pagado.lte(0) ? "SIN_IMPORTE" : saldo.lte(0) ? "PAGADO" : pagado.gt(0) ? "PARCIAL" : "PENDIENTE";
+    const pendiente = { recibo: ds.recibo.saldo, plus: ds.plus.saldo };
     return { l, adelantos, pagado, aPagar, saldo, estado, pendiente };
   }).sort((a, b) => Number(a.l.soloBanco) - Number(b.l.soloBanco) || Number(a.l.sinRecibo) - Number(b.l.sinRecibo) || (a.l.empleado.legajo ?? "").localeCompare(b.l.empleado.legajo ?? "") || a.l.empleado.nombre.localeCompare(b.l.empleado.nombre));
-  const pagables = filas.filter((f) => !f.l.soloBanco);
+  const pagables = filas; // FB-481: con los choferes
   const sum = (k: "adelantos" | "pagado" | "aPagar" | "saldo") => pagables.reduce((s, f) => s.add(f[k]), new Decimal(0));
   const sumL = (k: "neto" | "plus") => pagables.reduce((s, f) => s.add(k === "plus" ? plusTotal(f.l) : d(f.l[k])), new Decimal(0));
   const choferes = filas.filter((f) => f.l.soloBanco && f.l.contribuciones && d(f.l.contribuciones).gt(0));
@@ -194,7 +197,7 @@ export async function detallePeriodo(periodoId: number) {
   const motivo = (f: (typeof filas)[number]) => { const c = choferDeEmpleado(listaCh, f.l.empleado); return c ? `${f.l.empleado.nombre} (es ${c.apellido}, ${c.nombre} en Choferes: sin viajes en el mes ni camión asignado)` : `${f.l.empleado.nombre} (no lo encuentro en Choferes por CUIL, DNI ni nombre)`; };
   return { per, filas, totales: {
     neto: sumL("neto"), plus: sumL("plus"), adelantos: sum("adelantos"), aPagar: sum("aPagar"), pagado: sum("pagado"), saldo: sum("saldo"),
-    costo: pagables.reduce((s, f) => s.add(costoLinea(f.l)), new Decimal(0)),
+    costo: filas.filter((f) => !f.l.soloBanco).reduce((s, f) => s.add(costoLinea(f.l)), new Decimal(0)),
     cargasChoferes: choferes.reduce((s, f) => s.add(d(f.l.contribuciones)), new Decimal(0)),
     cargasCargadas: choferes.reduce((s, f) => s.add(cargado(f.l.id)), new Decimal(0)),
     choferesSinCamion: sinCargar.map(motivo),
@@ -234,7 +237,6 @@ export async function pagarSueldos(e: { fecha: string; cuentaId: string; descrip
       const partes: { sueldoEmpleadoId: number; importe: string; concepto: ConceptoSueldo }[] = [];
       for (const i of items) {
         const l = lineas.find((x) => x.id === i.lineaId)!;
-        if (l.soloBanco) throw new Error(`${l.empleado.nombre} es chofer: se paga con su liquidación`);
         const ds = await desgloseDe(tx, l, l.periodoSueldo.tipo === "SAC" ? null : l.periodoSueldo.periodo);
         const imp = d(i.importe);
         const saldo = sobre === "RECIBO" ? ds.recibo.saldo : sobre === "PLUS" ? ds.plus.saldo : ds.saldo;
@@ -661,6 +663,10 @@ export async function cargarMontoBanco(lineaId: number, valor: string, usuarioId
   const l = await prisma.sueldoEmpleado.findUnique({ where: { id: lineaId } });
   if (!l) return { ok: false, error: "No existe" };
   if (!l.soloBanco) return { ok: false, error: "Solo para los choferes (los demás van por lo que se paga)" };
+  // FB-481: el chofer ya se paga en sueldos: no puede quedar menos de lo pagado
+  const perL = await prisma.periodoSueldo.findUniqueOrThrow({ where: { id: l.periodoId } });
+  const ds = await desgloseDe(prisma, { ...l, montoBanco: v }, perL.tipo === "SAC" ? null : perL.periodo);
+  if (ds.saldo.lt(0)) return { ok: false, error: "Con ese importe lo pagado supera lo que corresponde pagar" };
   await prisma.$transaction(async (tx) => {
     await tx.sueldoEmpleado.update({ where: { id: lineaId }, data: { montoBanco: v } });
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: l.periodoId, antes: { lineaId, montoBanco: l.montoBanco?.toString() ?? null }, despues: { lineaId, montoBanco: v } }, tx);

@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.93.0 — Los choferes en el pago de sueldos (2026-12-27)
+- **Sueldos: los choferes en el pago** (FB-481): al pagar (total o en partes, o con el archivo del banco), los choferes entran como los demás, sobre su recibo: lo que va al banco (el neto menos los adelantos, o el importe cargado a mano). Se suman al total del pago, van en su archivo del recibo y quedan **pagados**, así no vuelven a aparecer en el próximo archivo. En un pago por %, el chofer va con su recibo entero.
+- Los totales del mes (a pagar, pagado, falta) incluyen a los choferes; el costo del mes sigue sin ellos (sus cargas van a los camiones).
+
 ## v0.92.0 — SAC del Plus (2026-12-27)
 - **SAC del Plus** (FB-478): en el SAC aparte («DIC26 SAC», «JUN26 SAC»), el **Plus** de cada empleado es **la mitad del Plus del mismo mes** (con su ajuste), en pesos enteros. Los que cobran Plus en el mes pero no vienen en los recibos del SAC entran igual, con neto 0, para cobrar su SAC del Plus.
 - Se recalcula solo si cambia el Plus del mes (o su ajuste), y se puede cambiar a mano en el SAC («Recalcular el SAC del Plus» vuelve a la mitad). Se paga con el SAC y va en su archivo del banco (Plus).

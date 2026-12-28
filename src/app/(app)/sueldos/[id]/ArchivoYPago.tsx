@@ -1,7 +1,7 @@
 "use client";
 // FB-421: el archivo del banco de lo que falta (del recibo o del Plus): se elige a quiénes y cuánto (todo o un %), y al
 // bajarlo queda registrado como pago sobre el recibo / el Plus, así lo que falta se recalcula para el próximo archivo.
-// Los choferes van en el archivo del recibo pero no se registran (van por su liquidación).
+// FB-481: los choferes también quedan registrados como pago del recibo.
 import { useEffect, useState } from "react";
 import { VentanaEmergente } from "@/components/VentanaEmergente";
 
@@ -40,9 +40,9 @@ export function ArchivoYPago({ etiqueta, tipo, filas, cuentas, hoy, accion }: { 
               <tr key={f.linea} className={f.cbu ? "" : "text-gray-400"}>
                 <td>{f.cbu && <input type="checkbox" name={`sel_${f.linea}`} value="1" checked={!!sel[f.linea]} onChange={(e) => setSel({ ...sel, [f.linea]: e.target.checked })} aria-label={`Incluir a ${f.nombre}`} />}</td>
                 <td>{f.legajo}</td>
-                <td>{f.nombre}{!f.cbu && <span className="ml-1 text-xs text-red-700">sin CBU</span>}{f.chofer && <span className="ml-1 text-xs text-gray-500">chofer: va en el archivo, no se registra como pago</span>}</td>
+                <td>{f.nombre}{!f.cbu && <span className="ml-1 text-xs text-red-700">sin CBU</span>}{f.chofer && <span className="ml-1 text-xs text-gray-500">chofer</span>}</td>
                 <td className="text-right">{$(f.importe)}</td>
-                <td className="text-right">{f.cbu && <input name={`pagar_${f.linea}`} value={imp[f.linea] ?? ""} onChange={(e) => setImp({ ...imp, [f.linea]: e.target.value })} className="input w-36 !py-1 text-right" inputMode="decimal" readOnly={f.chofer} aria-label={`Importe de ${f.nombre}`} />}{f.chofer && <input type="hidden" name={`chofer_${f.linea}`} value="1" />}</td>
+                <td className="text-right">{f.cbu && <input name={`pagar_${f.linea}`} value={imp[f.linea] ?? ""} onChange={(e) => setImp({ ...imp, [f.linea]: e.target.value })} className="input w-36 !py-1 text-right" inputMode="decimal" aria-label={`Importe de ${f.nombre}`} />}</td>
               </tr>
             ))}</tbody>
           </table>
