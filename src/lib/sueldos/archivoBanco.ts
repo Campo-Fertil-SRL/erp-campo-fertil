@@ -4,7 +4,7 @@
 import { partesEnPesos } from "./redondeo";
 import Decimal from "decimal.js";
 import { crearXlsx, type ValorCelda } from "../xlsx";
-import { periodoLargo } from "./tipos";
+import { etiquetaLiquidacion, periodoLargo } from "./tipos";
 
 export type TipoArchivoBanco = "recibo" | "plus";
 export const TIPOS_ARCHIVO_BANCO: Record<TipoArchivoBanco, string> = { recibo: "Recibo", plus: "Plus" };
@@ -39,10 +39,11 @@ export function armarArchivoBanco(filas: Fila[], periodo: Periodo, tipo: TipoArc
 type Periodo = string | { periodo: string; tipo?: string | null };
 type Empleado = { nombre: string; legajo: string | null; cbu: string | null };
 function renglonesBanco(lista: { empleado: Empleado; importe: Decimal }[], periodo: Periodo, tipo: TipoArchivoBanco) {
-  // FB-483: Referencia = el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026»); Nota interna = solo el nombre
+  // FB-483: en el archivo del Plus, Referencia = el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026»);
+  // el del recibo sigue con «Recibo NOV26». Nota interna (los dos) = solo el nombre
   const per = typeof periodo === "string" ? { periodo, tipo: null } : periodo;
   const largo = periodoLargo(per.periodo);
-  const ref = `${per.tipo === "SAC" ? "SAC " : ""}${largo.charAt(0).toUpperCase()}${largo.slice(1)}`;
+  const ref = tipo === "plus" ? `${per.tipo === "SAC" ? "SAC " : ""}${largo.charAt(0).toUpperCase()}${largo.slice(1)}` : `${TIPOS_ARCHIVO_BANCO[tipo]} ${etiquetaLiquidacion(per)}`;
   const renglones: ValorCelda[][] = [];
   const sinCbu: string[] = [];
   let total = new Decimal(0);

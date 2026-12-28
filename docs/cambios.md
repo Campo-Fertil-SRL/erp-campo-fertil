@@ -2,7 +2,7 @@
 
 ## v0.94.0 — Resumen de los pagos de sueldos (2026-12-28)
 - **Sueldos: pagos de este mes más breves** (FB-482): cada pago muestra un resumen, por ejemplo «Pago a todos los empleados (42) · recibo + Plus · monto total» o «Pago a todos los empleados (42) · recibo · importe igual $ 500.000 a cada uno». La lista de cada empleado con su importe queda en **«Ver el detalle por empleado»**.
-- **Archivo del banco** (FB-483): en «Referencia» va el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026») y en «Nota interna» solo el nombre de la persona, sin el legajo.
+- **Archivo del banco** (FB-483): en el archivo del **Plus**, «Referencia» lleva el nombre del mes («Noviembre 2026»; el SAC: «SAC Diciembre 2026»); el del recibo sigue con «Recibo NOV26». En los dos, «Nota interna» lleva solo el nombre de la persona, sin el legajo.
 - **Choferes como los demás** (FB-484): se quitó la casilla «al banco»; en cada chofer queda solo «Pagar ahora». Cobran su recibo (el neto menos los adelantos) y en un pago por % también va ese %. No tienen Plus ni % de variación, y de su sueldo solo las cargas sociales van a los camiones.
 
 ## v0.93.0 — Los choferes en el pago de sueldos (2026-12-27)

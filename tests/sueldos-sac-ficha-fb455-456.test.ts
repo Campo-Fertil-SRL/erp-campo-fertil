@@ -79,7 +79,7 @@ describe("FB-455 / FB-456: ficha del empleado y SAC aparte", () => {
     expect((await detallePeriodo(mes.periodoId))!.totales.pagado.toString()).toBe("0");
     await prisma.empleado.update({ where: { id: juan.l.empleadoId }, data: { cbu: "0110599520000001234567" } });
     const ds2 = (await detallePeriodo(sac.periodoId))!;
-    expect(armarArchivoBanco(ds2.filas.map((f) => ({ ...f, pendiente: { recibo: f.l.neto, plus: f.l.plus } })) as never, ds2.per, "recibo").renglones[0].join(" ")).toContain("SAC Diciembre 2026");
+    expect(armarArchivoBanco(ds2.filas.map((f) => ({ ...f, pendiente: { recibo: f.l.neto, plus: f.l.plus } })) as never, ds2.per, "recibo").renglones[0].join(" ")).toContain("DIC26 SAC");
     // Volver a importar el SAC actualiza solo el SAC
     const sac2 = await importar([ENC, fila("1", "PEREZ JUAN", A, "ETA", 600, 0, -60)], "Resumen_CF_12-2026 SAC.xlsx");
     expect([sac2.periodoId, sac2.pv.yaImportado]).toEqual([sac.periodoId, true]);
