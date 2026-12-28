@@ -1,6 +1,6 @@
 // Gastos agrícolas: se cargan UNA vez y se distribuyen entre siembras (distribución guardada como snapshot).
 import { Decimal } from "decimal.js";
-import { prisma } from "../db";
+import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { parsearNumero } from "../validaciones";
 import { prorratear, type BaseProrrateo } from "./calculos";
@@ -153,7 +153,8 @@ export async function calcularDistribucion(x: EntradaGasto) {
   return { importe: imp, reparto: reparto.map((r) => ({ ...r, nombre: bases.find((b) => b.siembraId === r.siembraId)!.nombre, campaniaId: bases.find((b) => b.siembraId === r.siembraId)!.campaniaId })) };
 }
 
-export async function crearGasto(x: EntradaGasto, usuarioId: number): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
+/** txExterna (FB-496): para crearlo dentro de otra transacción (el movimiento interno de stock). */
+export async function crearGasto(x: EntradaGasto, usuarioId: number, txExterna?: Tx): Promise<{ ok: true; id: number } | { ok: false; error: string }> {
   try {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)) throw new Error("Fecha obligatoria");
     if (!x.descripcion.trim()) throw new Error("La descripción es obligatoria");
@@ -169,7 +170,7 @@ export async function crearGasto(x: EntradaGasto, usuarioId: number): Promise<{ 
     // FB-275: el ciclo (de la campaña legado si vino así) y la campaña solo si todas las siembras son de una
     const campanias = [...new Set(reparto.map((r) => r.campaniaId))];
     const ciclo = sel.ciclo ?? (await prisma.campania.findUnique({ where: { id: sel.campaniaId! } }))?.ciclo ?? null;
-    const id = await prisma.$transaction(async (tx) => {
+    const hacer = async (tx: Tx) => {
       const g = await tx.gastoAgricola.create({
         data: {
           fecha: new Date(`${x.fecha}T00:00:00Z`), campaniaId: sel.campaniaId ?? (campanias.length === 1 ? campanias[0] : null), ciclo, cultivoIds: sel.cultivoIds.length ? sel.cultivoIds : undefined, categoriaId, descripcion: x.descripcion.trim().slice(0, 300),
@@ -179,7 +180,8 @@ export async function crearGasto(x: EntradaGasto, usuarioId: number): Promise<{ 
       });
       await auditar({ usuarioId, operacion: "CREAR", modulo: "gastos_agricolas", registroId: g.id, despues: { ...g, distribucion: reparto.map((r) => ({ siembra: r.nombre, importe: r.importe.toString() })) } }, tx);
       return g.id;
-    });
+    };
+    const id = txExterna ? await hacer(txExterna) : await prisma.$transaction(hacer);
     return { ok: true, id };
   } catch (e) {
     return { ok: false, error: (e as Error).message };

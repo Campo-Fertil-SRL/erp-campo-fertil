@@ -1,9 +1,10 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Decimal } from "decimal.js";
 import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { fecha, num, pesos } from "@/lib/formato";
+import { fecha, importeEn, num, pesos } from "@/lib/formato";
 import { ACCION_TRANSICION, ESTADOS_RECIBIBLES, TRANSICIONES_OC, infoEstadoOC, numeroOrden, numeroRecepcion, permisoTransicion, type EstadoOC } from "@/lib/compras/calculos";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { AccionesOrden } from "./AccionesOrden";
@@ -76,16 +77,21 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
                 <td>{i.articulo.nombre}{i.detalle && <div className="text-xs text-gray-500">{i.detalle}</div>}</td>
                 <td className="text-right">{num(i.cantidad)} {i.articulo.unidad.toLowerCase()}</td>
                 <td className="text-right">{new Decimal(i.cantidadRecibida.toString()).gte(new Decimal(i.cantidad.toString())) ? <span className="text-green-700">{num(i.cantidadRecibida)} ✓</span> : num(i.cantidadRecibida)}</td>
-                <td className="text-right">{pesos(i.precioUnitario)}</td>
+                <td className="text-right">{importeEn(i.precioUnitario, i.moneda)}</td>
                 <td className="text-right">{num(i.alicuotaIva)} %</td>
-                <td className="text-right">{pesos(i.subtotal)}</td>
+                <td className="text-right">{importeEn(i.subtotal, i.moneda)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot className="text-sm">
-            <tr><td colSpan={5} className="text-right text-gray-500">Subtotal</td><td className="text-right">{pesos(oc.subtotal)}</td></tr>
-            <tr><td colSpan={5} className="text-right text-gray-500">IVA</td><td className="text-right">{pesos(oc.iva)}</td></tr>
-            <tr><td colSpan={5} className="text-right font-semibold">Total</td><td className="text-right font-semibold">{pesos(oc.total)}</td></tr>
+            {/* FB-495: los renglones en pesos y en dólares se suman aparte */}
+            {([["ARS", oc.subtotal, oc.iva, oc.total], ["USD", oc.subtotalUsd, oc.ivaUsd, oc.totalUsd]] as const).filter(([m]) => oc.items.some((i) => i.moneda === m)).map(([m, s, iv, t]) => (
+              <Fragment key={m}>
+                <tr><td colSpan={5} className="text-right text-gray-500">Subtotal{m === "USD" ? " en dólares" : oc.items.some((i) => i.moneda === "USD") ? " en pesos" : ""}</td><td className="text-right">{importeEn(s, m)}</td></tr>
+                <tr><td colSpan={5} className="text-right text-gray-500">IVA</td><td className="text-right">{importeEn(iv, m)}</td></tr>
+                <tr><td colSpan={5} className="text-right font-semibold">Total{m === "USD" ? " en dólares" : oc.items.some((i) => i.moneda === "USD") ? " en pesos" : ""}</td><td className="text-right font-semibold">{importeEn(t, m)}</td></tr>
+              </Fragment>
+            ))}
           </tfoot>
         </table>
       </section>
@@ -105,7 +111,7 @@ export default async function DetalleOrden({ params, searchParams }: { params: P
             {oc.recepciones.map((r) => (
               <li key={r.id} className="rounded-md border border-gray-100 p-2">
                 <span className="font-medium">{numeroRecepcion(r.numero)}</span> · {fecha(r.fecha)} · {r.deposito.nombre}{r.remito && <> · remito {r.remito}</>} · {quien(r.usuarioId)}
-                <div className="text-xs text-gray-600">{r.items.map((x) => `${x.itemOrden.articulo.nombre}: ${num(x.cantidad)} a ${pesos(x.costoUnitario)}`).join(" · ")}</div>
+                <div className="text-xs text-gray-600">{r.items.map((x) => `${x.itemOrden.articulo.nombre}: ${num(x.cantidad)} a ${pesos(x.costoUnitario)}`).join(" · ")}{r.cotizacion && ` (lo que está en dólares, pasado a pesos con el dólar divisa a ${pesos(r.cotizacion)})`}</div>
                 {r.cubiertas.length > 0 && <div className="text-xs">Cubiertas: {r.cubiertas.map((c, k) => <span key={c.id}>{k > 0 && ", "}<Link className="text-marca-700 hover:underline" href={`/flota/cubiertas?cubierta=${c.id}`}>{c.codigo}</Link></span>)}</div>}
                 {r.observaciones && <div className="text-xs text-gray-500">{r.observaciones}</div>}
               </li>

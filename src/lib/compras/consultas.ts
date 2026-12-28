@@ -20,7 +20,7 @@ export async function opcionesOrden() {
   return {
     proveedores: proveedores.map((p) => o(p.id, p.razonSocial)),
     depositos: depositos.map((d) => o(d.id, d.nombre)),
-    articulos: articulos.map((a) => ({ ...o(a.id, `${a.nombre} (${TIPO_ARTICULO[a.tipo] ?? a.tipo.toLowerCase()})`), tipo: a.tipo, unidad: a.unidad, precio: precios.get(a.id)?.precio, alicuota: precios.get(a.id)?.alicuota })),
+    articulos: articulos.map((a) => ({ ...o(a.id, `${a.nombre} (${TIPO_ARTICULO[a.tipo] ?? a.tipo.toLowerCase()})`), tipo: a.tipo, unidad: a.unidad, precio: precios.get(a.id)?.precio, alicuota: precios.get(a.id)?.alicuota, moneda: precios.get(a.id)?.moneda })),
     equipos: equipos.map((e) => o(e.id, e.patente ?? e.interno)),
     campos: campos.map((c) => o(c.id, c.nombre)),
     centros,

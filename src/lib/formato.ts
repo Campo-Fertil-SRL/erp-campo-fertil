@@ -32,6 +32,19 @@ export function dolaresEnteros(v: unknown): string {
   const n = Number(v);
   return Number.isFinite(n) ? `US$ ${usdEntero.format(n)}` : String(v);
 }
+const usd2 = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** FB-495: importe con centavos en su moneda: "$ 1.234,56" o "US$ 1.234,56". */
+export function importeEn(v: unknown, moneda: string | null | undefined): string {
+  if (moneda !== "USD") return pesos(v);
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? `US$ ${usd2.format(n)}` : String(v);
+}
+/** FB-495: total de una orden con renglones en pesos y/o en dólares: "$ 1.000,00", "US$ 50,00" o "$ 1.000,00 + US$ 50,00". */
+export function totalDosMonedas(ars: unknown, usd: unknown): string {
+  const hayUsd = Number(usd ?? 0) !== 0, hayArs = Number(ars ?? 0) !== 0;
+  return hayUsd && hayArs ? `${pesos(ars)} + ${importeEn(usd, "USD")}` : hayUsd ? importeEn(usd, "USD") : pesos(ars);
+}
 /** Importe en la moneda elegida para ver (pesos o dólares), sin centavos. */
 export function enMonedaTxt(v: unknown, moneda: "ARS" | "USD"): string {
   return moneda === "USD" ? dolaresEnteros(v) : pesosEnteros(v);

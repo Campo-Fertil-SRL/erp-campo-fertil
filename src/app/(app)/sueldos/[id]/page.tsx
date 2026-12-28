@@ -67,7 +67,10 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   const recienPagado = sp.pago ? pagos.find((p) => p.id === Number(sp.pago) && !p.anulado) : undefined;
   return (
     <>
-      <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : final ? "Liquidación final de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos" />
+      <Encabezado titulo={`Sueldos ${etiquetaLiquidacion(per)} · ${per.razonSocial.nombre}`} subtitulo={`${sac ? "SAC (aguinaldo) de " : final ? "Liquidación final de " : ""}${periodoLargo(per.periodo)}${per.archivo ? ` · archivo «${per.archivo}»` : ""}`} volver="/sueldos">
+        {/* FB-497: el mes en Excel (empleado, recibo, Plus y total) */}
+        {tienePermiso(u, "sueldos.exportar") && <a href={`/api/sueldos-excel/${id}`} className="btn-secundario">Descargar en Excel</a>}
+      </Encabezado>
       <PestanasSueldos activa="meses" />
       {sp.ok && <Aviso>{sp.ok}{sp.bajar?.startsWith(`/api/sueldos-banco/${id}?`) && <span className="ml-2"><BajarArchivo url={sp.bajar} /></span>}</Aviso>}
       {sp.ok && recienPagado && tienePermiso(u, "sueldos.liquidar") && <Aviso tipo="info"><span className="mb-1 block">Archivo del banco de este pago:</span><span className="flex flex-wrap gap-2">{archivosDelPago(recienPagado, "btn-secundario")}</span></Aviso>}

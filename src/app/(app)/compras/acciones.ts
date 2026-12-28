@@ -12,10 +12,10 @@ const CAMPOS = ["fecha", "proveedorId", "depositoId", "centroCosto", "equipoId",
 function leerOrden(f: FormData): EntradaOrden {
   const g = (k: string) => String(f.get(k) ?? "").trim();
   const todos = (k: string) => f.getAll(k).map((v) => String(v).trim());
-  const art = todos("linArticulo"), cant = todos("linCantidad"), precio = todos("linPrecio"), iva = todos("linIva"), det = todos("linDetalle");
+  const art = todos("linArticulo"), cant = todos("linCantidad"), precio = todos("linPrecio"), iva = todos("linIva"), det = todos("linDetalle"), mon = todos("linMoneda");
   return {
     ...(Object.fromEntries(CAMPOS.map((c) => [c, g(c)])) as Omit<EntradaOrden, "lineas">),
-    lineas: art.map((a, i) => ({ articuloId: a, cantidad: cant[i] ?? "", precioUnitario: precio[i] ?? "", alicuotaIva: iva[i] ?? "21", detalle: det[i] ?? "" })),
+    lineas: art.map((a, i) => ({ articuloId: a, cantidad: cant[i] ?? "", precioUnitario: precio[i] ?? "", alicuotaIva: iva[i] ?? "21", detalle: det[i] ?? "", moneda: mon[i] ?? "" })), // FB-495: moneda por renglón
   };
 }
 

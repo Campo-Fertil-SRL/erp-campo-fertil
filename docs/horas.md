@@ -639,6 +639,12 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-28 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-491 sueldos: motivo del % del Plus de cada empleado (vendedores, convenio, falta recalcular) |
 | 2026-12-28 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-492 sueldos: vendedores con dos opciones (Sí/No) en Convenios del Plus; prueba en modo producción |
 | 2026-12-28 | — | — | 1 h 45 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-493 sueldos: lista «sin variación del Plus» al importar el mes (quitar/agregar), migración aditiva |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.98.0 (merge PR #159 → dev, #160 → test, #161 → main) |
+| 2026-12-28 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-494 sueldos: buscador al escribir en el cartel de importación (desvinculaciones y sin variación del Plus) |
+| 2026-12-28 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-495 compras: orden de compra en pesos o dólares; costo del stock en pesos al recibir; migración aditiva |
+| 2026-12-28 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-496 stock: movimiento interno (consumo de la campaña repartido por hectáreas como gasto agrícola), migración aditiva |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Compras | 10 | FB-495: moneda por artículo de la orden de compra (pesos o dólares), totales por moneda en pantalla, listado, PDF, reporte y exportación |
+| 2026-12-28 | — | — | 0 h 20 m | Interactivo | Sueldos | 10 | FB-497 y FB-498: el mes de sueldos en Excel y filtros por mes y por pendientes |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
