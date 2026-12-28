@@ -167,6 +167,62 @@ Configuración → Datos de demostración: **Cargar**, **Regenerar** (borra solo
 8. **Dominio:** registro A a la IP del VPS (sección 6).
 Sin cambios de código.
 
+## 4 quinquies. Producción en Vercel + Neon (FB-453, rama `chore/migracion-vercel-neon`)
+
+Mudanza del servidor propio (Hostinger) a la nube **sin reestructurar el código**: la misma app Next.js entera
+(pantallas y backend juntos) va a **Vercel**; la base va a **Neon** (PostgreSQL estándar). No hace falta Render.
+
+```
+GitHub (Campo-Fertil-SRL/erp-campo-fertil)
+  main ──► Vercel Production  ──► erp.campofertilsrl.com  ──► Neon (rama «main» de la base)
+  test ──► Vercel Preview     ──► <proyecto>-git-test-….vercel.app ──► Neon (rama «test» de la base)
+  dev / feat/… ──► Vercel Preview (sin migrar ninguna base)
+```
+
+### Qué cambia respecto del VPS
+| Tema | VPS (Docker) | Vercel + Neon |
+|---|---|---|
+| Certificados de ARCA, tickets, cuenta de mail | carpeta `storage/` | tabla `archivos_servidor`, **cifrados** con `ERP_CLAVE_ARCHIVOS` (`src/lib/archivosServidor.ts`) |
+| Firma de ARCA (clave, pedido, CMS) | Node (`src/lib/arca/cripto.ts`, sin el programa openssl) | igual |
+| Dólar cada hora / recordatorios cada 15 min | temporizadores del servidor (`instrumentation.ts`) | **Vercel Cron** (`vercel.json` → `/api/cron/…`, con `CRON_SECRET`) |
+| Migraciones | al arrancar el contenedor | al compilar (`npm run build:vercel` → `scripts/netlify/preparar-base.mjs`): solo producción y la rama `test` |
+| Backups | servicio `backup` + Drive (`drive-subir.sh`) | historial propio de Neon + **GitHub Actions** todas las noches a Drive (`.github/workflows/backup-neon.yml`) |
+| Región | Hostinger | Vercel `gru1` (São Paulo, `vercel.json`); crear la base Neon también en **São Paulo** |
+
+### Pasos (una sola vez)
+1. **Neon:** crear el proyecto (PostgreSQL 17, región AWS São Paulo). Crear una rama de base **`test`** para preproducción.
+   De cada rama se necesitan dos direcciones: la *pooled* (con `-pooler`) y la directa.
+2. **Mudar los datos** (en la consola del VPS): `cd /opt/erp && bash scripts/vps/llevar-a-neon.sh`. Pide la dirección
+   **directa** de Neon (rama `main`), detiene el ERP del VPS (sus datos quedan intactos), hace backup verificado, copia
+   todo a Neon (pide escribir RESTAURAR), pasa los certificados de ARCA y el mail cifrados y muestra la clave
+   `ERP_CLAVE_ARCHIVOS` (queda también en `/root/erp-clave-archivos.txt`). Volver atrás:
+   `docker compose -f docker-compose.yml -f docker-compose.production.yml up -d`.
+3. **Vercel:** *Add New → Project* → importar `Campo-Fertil-SRL/erp-campo-fertil` (detecta `vercel.json`).
+   Plan **Pro** (el uso comercial y las tareas programadas cada hora no entran en el plan gratuito).
+   En *Settings → Environment Variables* (nunca en Git):
+
+   | Variable | Production | Preview (rama `test`) |
+   |---|---|---|
+   | `DATABASE_URL` | Neon `main`, *pooled* | Neon `test`, *pooled* |
+   | `DATABASE_URL_MIGRACIONES` | Neon `main`, directa | Neon `test`, directa |
+   | `ERP_CLAVE_ARCHIVOS` | la que mostró el paso 2 | otra distinta |
+   | `CRON_SECRET` | 32+ caracteres al azar | — |
+   | `APP_ENV` | `Producción` | `PRUEBAS (test)` |
+   | `COOKIE_SECURE` / `DB_POOL_MAX` | `1` / `5` | `1` / `5` |
+   | `SEED_ADMIN_PASSWORD` | la del VPS | una de pruebas |
+4. **Rama `test` con datos:** en Neon, la rama `test` se crea como copia de `main` (después del paso 2) y se puede
+   «resetear desde main» cuando se quiera volver a probar con datos actuales.
+5. **Dominio:** en Vercel *Settings → Domains* agregar `erp.campofertilsrl.com`; en el DNS (Hostinger) cambiar el
+   registro de `erp` por el **CNAME** que indique Vercel. HTTPS lo pone Vercel solo.
+6. **Backups a Drive:** en GitHub *Settings → Secrets and variables → Actions*: secretos `NEON_DATABASE_URL` (directa,
+   `main`) y `RCLONE_CONF` (el contenido de `~/.config/rclone/rclone.conf` del VPS, remoto `gdrive`), y la variable
+   `BACKUP_NEON_ACTIVO=1`. Probarlo una vez con *Actions → Backup de la base… → Run workflow*.
+
+### Límites a tener en cuenta
+- Vercel acepta envíos de hasta **4,5 MB** por pedido: las planillas o PDF más grandes no se pueden importar en la nube.
+- Neon suspende la base sin uso: el primer ingreso después de un rato tarda unos segundos más.
+- `ignoreCommand` (`scripts/vercel/ignorar-build.sh`) no construye si solo cambió documentación o el commit dice `[sin-online]`.
+
 ## 5. Despliegue en un VPS (Hostinger, DigitalOcean, AWS, Azure…)
 
 Requisitos: Linux (Ubuntu 24.04 recomendado), 2 GB de RAM mínimo, Docker Engine con Compose.

@@ -14,7 +14,12 @@ export default async function Backups() {
     <>
       <Encabezado titulo="Backups" subtitulo="Copias de seguridad de la base de datos" volver="/configuracion" />
       {!e.disponible ? (
-        <Aviso tipo="info">La carpeta de backups no está disponible en este entorno ({e.dir}). En la PC del ERP los backups están en la carpeta <b>backups</b> del programa.</Aviso>
+        process.env.VERCEL ? (
+          // FB-453: en la nube no hay carpeta de backups
+          <Aviso tipo="info">El ERP está en la nube: la base (Neon) guarda su propio historial y permite volver a cualquier momento reciente, y todas las noches se hace además una copia completa en Google Drive (carpeta <b>Backups ERP</b>).</Aviso>
+        ) : (
+          <Aviso tipo="info">La carpeta de backups no está disponible en este entorno ({e.dir}). En la PC del ERP los backups están en la carpeta <b>backups</b> del programa.</Aviso>
+        )
       ) : (
         <>
           {e.ok

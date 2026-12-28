@@ -1,3 +1,4 @@
+import { execFile as execFileOpenssl } from "node:child_process";
 import { prisma } from "@/lib/db";
 
 /** Limpia los datos de negocio (conserva roles, permisos, catálogos y el admin). */
@@ -15,4 +16,12 @@ export async function limpiar() {
 
 export async function adminId() {
   return (await prisma.usuario.findUniqueOrThrow({ where: { email: "admin@erp.local" } })).id;
+}
+
+/** Corre openssl en las pruebas (la app ya no lo usa, FB-453): `entrada` va por stdin. */
+export function openssl(args: string[], entrada?: string | Buffer): Promise<Buffer> {
+  return new Promise((ok, mal) => {
+    const p = execFileOpenssl("openssl", args, { encoding: "buffer", maxBuffer: 10 * 1024 * 1024 }, (e, out, err) => (e ? mal(new Error(`openssl: ${String(err || e.message).trim()}`)) : ok(out)));
+    if (entrada !== undefined) p.stdin?.end(entrada); else p.stdin?.end();
+  });
 }

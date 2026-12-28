@@ -18,8 +18,10 @@ Ante una contradicción entre este archivo y el código, **el código manda** (y
   de qué probar, subir versión (`package.json`) y registrar en `docs/cambios.md`.
 
 ## Entorno (FB-002, vigente)
-- Se trabaja en **local con Docker** (Windows + Docker Desktop). NO usar Netlify, Neon, hosting ni dominio
-  hasta nuevo aviso. Mantener todo listo para VPS (Dockerfile, compose de producción con Caddy, docs).
+- Se trabaja en **local con Docker** (Windows + Docker Desktop). Producción hoy: VPS de Hostinger con Docker.
+  **FB-453:** se prepara la mudanza a **Vercel + Neon** (rama `chore/migracion-vercel-neon`, guía en despliegue.md
+  §4 quinquies) sin reestructurar el código. Repositorio: Campo-Fertil-SRL/erp-campo-fertil, ramas `main`
+  (producción), `test` (preproducción) y `dev` (desarrollo); ramas de trabajo `feat/`, `fix/`, `chore/`, `refactor/`.
 - La usuaria no ejecuta comandos: todo lo que deba correr en su PC va en los scripts de `scripts/windows/`
   (lanzadores `.bat` en la raíz). Si hace falta algo nuevo en su PC, se agrega a esos scripts.
 - Nunca `docker compose down -v`, `docker volume rm`, `DROP DATABASE/SCHEMA` automáticos sobre datos reales;
