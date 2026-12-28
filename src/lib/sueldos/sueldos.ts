@@ -23,10 +23,11 @@ export const plusDelMes = (anterior: Decimal.Value, porcentaje: Decimal.Value) =
  * empleado en el mes anterior de esa empresa y el % del mes del convenio del Plus que tiene en su ficha (sin convenio:
  * 0 %). Sin mes anterior queda en 0 (se carga a mano).
  */
-export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean) {
+export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: boolean): Promise<boolean> {
+  if (await periodoCerrado(tx, periodoId)) return false; // FB-489: lo ya cerrado (pagado por completo) no se modifica
   const per = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: periodoId }, include: { lineas: { include: { empleado: { select: { convenioPlusId: true, plusBase: true, plusBasePeriodo: true, cobraPlus: true, soloPlus: true, equivalenteAId: true, esVendedor: true, sector: { select: { convenioPlusId: true } } } } } } } });
-  if (per.tipo === "SAC") return calcularSacDelPlus(tx, per.id, forzar); // FB-478: el SAC lleva la mitad del Plus del mes
-  if (per.tipo === "FINAL") return; // FB-485: en la liquidación final el Plus se carga a mano
+  if (per.tipo === "SAC") { await calcularSacDelPlus(tx, per.id, forzar); return true; } // FB-478: el SAC lleva la mitad del Plus del mes
+  if (per.tipo === "FINAL") return true; // FB-485: en la liquidación final el Plus se carga a mano
   const ant = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo_tipo: { razonSocialId: per.razonSocialId, periodo: periodoAnterior(per.periodo), tipo: "MENSUAL" } }, include: { lineas: true } });
   const pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: per.periodo } });
   for (const l of per.lineas) {
@@ -48,6 +49,23 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
     await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { plus: plusDelMes(desde.toString(), pct.toString()).toString(), plusAnterior: desde.toString(), porcentajePlus: pct, plusManual: false } });
   }
   await recalcularSacDelMes(tx, per.razonSocialId, per.periodo); // FB-478: el SAC del mismo mes toma la mitad del Plus nuevo
+  return true;
+}
+
+/**
+ * FB-489: una liquidación está cerrada cuando ya se pagó por completo (nadie tiene saldo y hubo algún pago): los cambios
+ * que se hagan después (los % de los convenios, el Plus de un mes anterior, recalcular) no la modifican.
+ */
+export async function periodoCerrado(db: Tx | typeof prisma, periodoId: number) {
+  const per = await db.periodoSueldo.findUnique({ where: { id: periodoId }, include: { lineas: true } });
+  if (!per || !per.lineas.length) return false;
+  let pagado = false;
+  for (const l of per.lineas) {
+    const ds = await desgloseDe(db, l, (await llevaAdelantos(db, { empleadoId: l.empleadoId, periodoSueldo: per })) ? per.periodo : null);
+    if (ds.saldo.gt(0)) return false;
+    if (ds.pagado.gt(0)) pagado = true;
+  }
+  return pagado;
 }
 
 /**
@@ -57,8 +75,11 @@ export async function calcularPlusLineas(tx: Tx, periodoId: number, forzar: bool
  */
 async function calcularSacDelPlus(tx: Tx, sacId: number, forzar: boolean) {
   const sac = await tx.periodoSueldo.findUniqueOrThrow({ where: { id: sacId }, include: { lineas: { include: { empleado: { select: { cobraPlus: true } } } } } });
-  const mes = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo_tipo: { razonSocialId: sac.razonSocialId, periodo: sac.periodo, tipo: "MENSUAL" } }, include: { lineas: { include: { empleado: { select: { cobraPlus: true, esChofer: true } } } } } });
-  const delMes = new Map((mes?.lineas ?? []).map((l) => [l.empleadoId, l]));
+  // FB-490: el último Plus calculado de cada empleado: el del mismo mes o, si ese mes todavía no está, el del último mes importado
+  const meses = await tx.periodoSueldo.findMany({ where: { razonSocialId: sac.razonSocialId, tipo: "MENSUAL", periodo: { lte: sac.periodo } }, orderBy: { periodo: "desc" }, take: 12, include: { lineas: { include: { empleado: { select: { cobraPlus: true, esChofer: true } } } } } });
+  const mes = meses[0];
+  const delMes = new Map<number, (typeof meses)[number]["lineas"][number]>();
+  for (const m of meses) for (const l of m.lineas) if (!delMes.has(l.empleadoId)) delMes.set(l.empleadoId, l);
   // los que cobran Plus en el mes y no vinieron en los recibos del SAC
   for (const m of mes?.lineas ?? []) {
     if (m.soloBanco || !m.empleado.cobraPlus || m.empleado.esChofer || sac.lineas.some((x) => x.empleadoId === m.empleadoId)) continue;
@@ -79,15 +100,17 @@ async function calcularSacDelPlus(tx: Tx, sacId: number, forzar: boolean) {
 
 /** FB-478: si el Plus del mes cambia, el SAC del mismo mes (si está importado) vuelve a tomar la mitad. */
 export async function recalcularSacDelMes(tx: Tx, razonSocialId: number, periodo: string) {
-  const sac = await tx.periodoSueldo.findUnique({ where: { razonSocialId_periodo_tipo: { razonSocialId, periodo, tipo: "SAC" } } });
-  if (sac) await calcularSacDelPlus(tx, sac.id, false);
+  // FB-490: el SAC toma el último Plus calculado: si cambia un mes, también los SAC posteriores que partan de él
+  const sacs = await tx.periodoSueldo.findMany({ where: { razonSocialId, tipo: "SAC", periodo: { gte: periodo } }, orderBy: { periodo: "asc" }, take: 2 });
+  for (const sac of sacs) if (!(await periodoCerrado(tx, sac.id))) await calcularSacDelPlus(tx, sac.id, false); // FB-489
 }
 
 /** Recalcula el Plus del mes (los cargados a mano también, si se pide). */
-export async function recalcularPlus(periodoId: number, incluirManuales: boolean, usuarioId: number) {
-  await prisma.$transaction(async (tx) => {
-    await calcularPlusLineas(tx, periodoId, incluirManuales);
+export async function recalcularPlus(periodoId: number, incluirManuales: boolean, usuarioId: number): Promise<R> {
+  return prisma.$transaction(async (tx) => {
+    if (!(await calcularPlusLineas(tx, periodoId, incluirManuales))) return { ok: false as const, error: "Este mes ya está pagado por completo (cerrado): no se recalcula" }; // FB-489
     await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: periodoId, despues: { recalcularPlus: true, incluirManuales } }, tx);
+    return { ok: true as const };
   });
 }
 
@@ -357,7 +380,7 @@ export async function anularAdelantoSueldo(id: number, motivo: string, usuarioId
 }
 
 /** % de aumento de cada convenio del Plus en un mes (clave: id del convenio; vacío = borrar). */
-export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number, /** FB-449: convenioId → si también se aplica a los vendedores (sin dato: sí) */ vendedores: Record<string, boolean> = {}): Promise<{ ok: true; recalculados: number; manuales: number } | { ok: false; error: string }> {
+export async function guardarPorcentajes(periodo: string, valores: Record<string, string>, usuarioId: number, /** FB-449: convenioId → si también se aplica a los vendedores (sin dato: sí) */ vendedores: Record<string, boolean> = {}): Promise<{ ok: true; recalculados: number; manuales: number; cerrados: number } | { ok: false; error: string }> {
   if (!periodoValido(periodo)) return { ok: false, error: "Mes inválido" };
   const convenios = await prisma.convenioPlus.findMany();
   const leidos: [number, string | null][] = [];
@@ -378,9 +401,10 @@ export async function guardarPorcentajes(periodo: string, valores: Record<string
     // FB-488: el Plus de los meses ya importados (ese mes y los siguientes, que parten de él) se recalcula solo;
     // lo cargado a mano se respeta
     const meses = await tx.periodoSueldo.findMany({ where: { tipo: "MENSUAL", periodo: { gte: periodo } }, orderBy: { periodo: "asc" }, select: { id: true } });
-    for (const m of meses) await calcularPlusLineas(tx, m.id, false);
+    let recalculados = 0, cerrados = 0;
+    for (const m of meses) { if (await calcularPlusLineas(tx, m.id, false)) recalculados++; else cerrados++; } // FB-489: los cerrados no
     const manuales = await tx.sueldoEmpleado.count({ where: { plusManual: true, periodoSueldo: { tipo: "MENSUAL", periodo } } });
-    return { ok: true as const, recalculados: meses.length, manuales };
+    return { ok: true as const, recalculados, manuales, cerrados };
   }, { timeout: 120000 });
 }
 
