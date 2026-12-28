@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.98.0 — Por qué el Plus quedó con ese % (2026-12-28)
+- **El motivo del % en cada empleado** (FB-491): en el mes, debajo del Plus («$ … + 0 %»), ahora dice por qué: «vendedor: el 1,9 % de COM no se aplica a vendedores este mes», «sin convenio del Plus en la ficha» o «COM sin % cargado este mes». Si el % guardado ya no es el que corresponde (por ejemplo, se cambió la casilla de vendedores y el mes no se recalculó), dice «falta recalcular (corresponde 1,9 %)».
+
 ## v0.97.0 — Meses cerrados, casilla de vendedores y SAC del Plus (2026-12-28)
 - **Lo cerrado no se modifica** (FB-489): un mes ya pagado por completo queda cerrado. Guardar los % de los convenios, cambiar el Plus de un mes anterior o recalcular ya no cambia su Plus (el aviso dice cuántos meses cerrados no se tocaron; «Recalcular el Plus» en un mes cerrado avisa que no se recalcula).
 - **La casilla «¿También a los vendedores?» muestra lo guardado de cada mes** (FB-489): al cambiar de mes en «Convenios del Plus», la casilla quedaba con lo del mes anterior y al guardar se cambiaba sin querer.
