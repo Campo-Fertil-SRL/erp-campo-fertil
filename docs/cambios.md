@@ -1,7 +1,8 @@
 # Registro de cambios
 
-## v0.96.0 — Desvinculaciones en un popup (2026-12-28)
+## v0.96.0 — Desvinculaciones en un popup y Plus al cambiar los % (2026-12-28)
 - **Desvinculaciones en un popup** (FB-487): al tocar «Importar» en el archivo del mes se abre un cartel con **«¿Hubo desvinculaciones en el mes?»**. Con **«No, importar el mes»** se importa como siempre. Con **«Sí»** se arma la lista: se elige el empleado, **Agregar**, y se puede **Quitar** si se agregó por error; después «Importar … · N a la LF».
+- **El Plus se recalcula solo al guardar los % de un convenio** (FB-488): si el mes ya está importado (por ejemplo, se vuelve a cargar noviembre sin el tilde «¿También a los vendedores?»), al guardar se recalcula el Plus de ese mes y de los siguientes, sin tener que entrar a cada mes y tocar «Recalcular el Plus». Lo cargado a mano no se toca (el aviso dice cuántos son).
 
 ## v0.95.0 — Desvinculaciones y liquidaciones finales (2026-12-28)
 - **Desvinculaciones del mes** (FB-486): antes de subir el archivo del mes, el sistema pregunta **«¿Hubo desvinculaciones en el mes?»**. Si la respuesta es **No**, se importa como siempre. Si es **Sí**, se tilda quiénes se desvincularon (los del archivo y también los sueldos fijos que no vienen en él): **no entran en el mes**, quedan **inactivos** y pasan a la liquidación final del mes, **«NOV26 LF»**, que queda pendiente («Falta el archivo del contador») hasta que se importe la liquidación final.
