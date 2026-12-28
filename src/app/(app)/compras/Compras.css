@@ -1,21 +1,6 @@
-/* FB-495: moneda de los precios de la orden de compra (pesos o dólares). Mobile First. */
-.orden-moneda {
-  display: grid;
-  gap: var(--spacing-xs);
-}
-
-.orden-moneda__opciones {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-md);
-  padding: var(--spacing-xs) 0;
-}
-
-.orden-moneda__opcion {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
-  font-size: var(--font-size-sm);
+/* FB-495: moneda de cada renglón de la orden de compra (pesos o dólares). Mobile First. */
+.orden-moneda--falta {
+  border-color: var(--color-warning);
 }
 
 .orden-moneda__nota {

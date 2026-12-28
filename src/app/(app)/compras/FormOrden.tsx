@@ -18,8 +18,8 @@ export interface OpcionesOrden {
   centros: OpcionCombo[];
   alicuotas: string[];
 }
-/** precioMoneda (FB-495): moneda del último precio pagado que se propuso (si se elige la otra moneda, el precio propuesto se borra) */
-export interface LineaForm { clave: number; articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle: string; precioMoneda?: string }
+/** moneda (FB-495): del precio del renglón (ARS | USD; vacío hasta elegirla) */
+export interface LineaForm { clave: number; articuloId: string; cantidad: string; precioUnitario: string; alicuotaIva: string; detalle: string; moneda?: string }
 
 const numero = (s: string) => { const p = parsearNumero(s ?? ""); return p && p !== "NaN" ? Number(p) : 0; };
 const aTexto = (v: string | undefined) => (v ? String(Number(v)).replace(".", ",") : "");
@@ -35,14 +35,8 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
   const [estado, enviar, pendiente] = useActionState(accion, undefined);
   const [proveedor, setProveedor] = useState(valores.proveedorId ?? "");
   const [centro, setCentro] = useState(valores.centroCosto ?? "");
-  const [moneda, setMoneda] = useState(valores.moneda ?? ""); // FB-495: se elige siempre (pesos o dólares)
-  const pesos = (v: number) => importeEn(v, moneda === "USD" ? "USD" : "ARS");
-  const elegirMoneda = (m: string) => {
-    setMoneda(m);
-    // Un último precio propuesto en la otra moneda no sirve: se borra para cargarlo de nuevo
-    setLineas((ls) => ls.map((l) => (l.precioMoneda && l.precioMoneda !== m ? { ...l, precioUnitario: "", precioMoneda: undefined } : l)));
-  };
-  const [lineas, setLineas] = useState<LineaForm[]>(() => (iniciales.length ? iniciales : [{ articuloId: "", cantidad: "", precioUnitario: "", alicuotaIva: "21", detalle: "" }]).map((l, i) => ({ ...l, clave: i })));
+
+  const [lineas, setLineas] = useState<LineaForm[]>(() => (iniciales.length ? iniciales : [{ articuloId: "", cantidad: "", precioUnitario: "", alicuotaIva: "21", detalle: "", moneda: "" }]).map((l, i) => ({ ...l, clave: i })));
   const err = estado?.errores ?? {};
   const E = ({ k }: { k: string }) => (err[k] ? <p className="mt-1 text-xs text-red-600">{err[k]}</p> : null);
 
@@ -51,14 +45,17 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
     const a = opciones.articulos.find((x) => x.valor === valor);
     const actual = lineas.find((l) => l.clave === clave);
     // Propone el último precio pagado (se puede cambiar).
-    const sirve = a?.precio && (!moneda || (a.moneda ?? "ARS") === moneda); // FB-495: solo si es en la moneda elegida
-    cambiar(clave, { articuloId: valor, ...(a && !actual?.precioUnitario && sirve ? { precioUnitario: aTexto(a.precio), alicuotaIva: a.alicuota ? String(Number(a.alicuota)) : "21", precioMoneda: a.moneda ?? "ARS" } : {}) });
+    // FB-495: el último precio viene con su moneda (se puede cambiar)
+    cambiar(clave, { articuloId: valor, ...(a && !actual?.precioUnitario && a.precio ? { precioUnitario: aTexto(a.precio), alicuotaIva: a.alicuota ? String(Number(a.alicuota)) : "21", moneda: a.moneda ?? "ARS" } : {}) });
   };
-  const totales = lineas.reduce((t, l) => {
+  // FB-495: los totales van por moneda (pesos y dólares aparte)
+  const totalesDe = (m: string) => lineas.filter((l) => (l.moneda || "ARS") === m).reduce((t, l) => {
     const s = Math.round(numero(l.cantidad) * numero(l.precioUnitario) * 100) / 100;
     const i = Math.round(s * numero(l.alicuotaIva) + Number.EPSILON) / 100;
     return { subtotal: t.subtotal + s, iva: t.iva + i };
   }, { subtotal: 0, iva: 0 });
+  const monedas = (["ARS", "USD"] as const).filter((m) => lineas.some((l) => (l.moneda || "ARS") === m));
+  const hayUsd = lineas.some((l) => l.moneda === "USD");
 
   return (
     <form
@@ -92,14 +89,7 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
         )}
         <div><label className="etiqueta" htmlFor="fechaEntrega">Entrega prevista</label><input id="fechaEntrega" type="date" name="fechaEntrega" defaultValue={valores.fechaEntrega} className="input" /><E k="fechaEntrega" /></div>
         <div><label className="etiqueta" htmlFor="condicionPago">Condición de pago</label><input id="condicionPago" name="condicionPago" defaultValue={valores.condicionPago} placeholder="Ej. 30 días, contado" className="input" /></div>
-        <fieldset className="orden-moneda">
-          <legend className="etiqueta">¿Los precios son en pesos o en dólares? *</legend>
-          <div className="orden-moneda__opciones">
-            <label className="orden-moneda__opcion"><input type="radio" name="moneda" value="ARS" checked={moneda === "ARS"} onChange={() => elegirMoneda("ARS")} /> Pesos ($)</label>
-            <label className="orden-moneda__opcion"><input type="radio" name="moneda" value="USD" checked={moneda === "USD"} onChange={() => elegirMoneda("USD")} /> Dólares (US$)</label>
-          </div>
-          <E k="moneda" />
-        </fieldset>
+
         <div className="sm:col-span-2 lg:col-span-4"><label className="etiqueta" htmlFor="observaciones">Observaciones</label><input id="observaciones" name="observaciones" defaultValue={valores.observaciones} className="input" /></div>
       </section>
 
@@ -112,13 +102,17 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
             const sub = Math.round(numero(l.cantidad) * numero(l.precioUnitario) * 100) / 100;
             return (
               <div key={l.clave} className="rounded-md border border-gray-100 p-3">
-                <div className="grid items-start gap-2 md:grid-cols-[3fr_1fr_1.3fr_0.8fr_1.2fr_auto]">
+                <div className="grid items-start gap-2 md:grid-cols-[3fr_1fr_1fr_1.3fr_0.8fr_1.2fr_auto]">
                   <Combo id={`art-${l.clave}`} name="linArticulo" label="Artículo" opciones={opciones.articulos} valor={l.articuloId} onChange={(v) => elegirArticulo(l.clave, v)} />
                   <div><label className="etiqueta">Cantidad{a ? ` (${a.unidad.toLowerCase()})` : ""}</label><input name="linCantidad" inputMode="decimal" value={l.cantidad} onChange={(e) => cambiar(l.clave, { cantidad: e.target.value })} className="input" /></div>
-                  <div><label className="etiqueta">Precio unit. (sin IVA){moneda === "USD" ? " en US$" : moneda === "ARS" ? " en $" : ""}</label><CampoMonto name="linPrecio" value={l.precioUnitario} onValor={(valor) => cambiar(l.clave, { precioUnitario: valor, precioMoneda: undefined })} className="input" /></div>
+                  <div><label className="etiqueta" htmlFor={`mon-${l.clave}`}>Moneda *</label>
+                    <select id={`mon-${l.clave}`} name="linMoneda" value={l.moneda ?? ""} onChange={(e) => cambiar(l.clave, { moneda: e.target.value })} className={`input ${l.articuloId && !l.moneda ? "orden-moneda--falta" : ""}`}>
+                      <option value="">Elegí…</option><option value="ARS">Pesos</option><option value="USD">Dólares</option>
+                    </select></div>
+                  <div><label className="etiqueta">Precio unit. (sin IVA){l.moneda === "USD" ? " en US$" : l.moneda === "ARS" ? " en $" : ""}</label><CampoMonto name="linPrecio" value={l.precioUnitario} onValor={(valor) => cambiar(l.clave, { precioUnitario: valor })} className="input" /></div>
                   <div><label className="etiqueta">IVA %</label>
                     <select name="linIva" value={l.alicuotaIva} onChange={(e) => cambiar(l.clave, { alicuotaIva: e.target.value })} className="input">{opciones.alicuotas.map((x) => <option key={x} value={x}>{x.replace(".", ",")}</option>)}</select></div>
-                  <div><span className="etiqueta">Subtotal</span><p className="py-2 text-right text-sm font-medium">{pesos(sub)}</p></div>
+                  <div><span className="etiqueta">Subtotal</span><p className="py-2 text-right text-sm font-medium">{importeEn(sub, l.moneda === "USD" ? "USD" : "ARS")}</p></div>
                   <div className="pt-6">{lineas.length > 1 && <button type="button" className="text-sm text-red-700 hover:underline" onClick={() => setLineas((ls) => ls.filter((x) => x.clave !== l.clave))} aria-label="Quitar artículo">Quitar</button>}</div>
                 </div>
                 <input name="linDetalle" value={l.detalle} onChange={(e) => cambiar(l.clave, { detalle: e.target.value })} placeholder="Detalle / especificación (opcional)" className="input mt-2 text-sm" />
@@ -130,12 +124,14 @@ export function FormOrden({ accion, opciones, valores, lineas: iniciales, cancel
         </div>
         <button type="button" className="mt-3 text-sm text-marca-700 hover:underline" onClick={() => setLineas((ls) => [...ls, { clave: Math.max(...ls.map((x) => x.clave)) + 1, articuloId: "", cantidad: "", precioUnitario: "", alicuotaIva: "21", detalle: "" }])}>+ Agregar artículo</button>
         <p className="mt-1 text-xs text-gray-500">¿No está el artículo? <Link href="/articulos/nuevo" target="_blank" className="text-marca-700 hover:underline">Crealo en Artículos</Link> y volvé a buscarlo.</p>
-        {moneda === "USD" && <p className="orden-moneda__nota">Orden en dólares: al recibir la mercadería, el costo del stock se pasa a pesos con el dólar divisa del día de la recepción.</p>}
-        <dl className="ml-auto mt-4 grid max-w-xs grid-cols-2 gap-1 text-sm">
-          <dt className="text-gray-500">Subtotal</dt><dd className="text-right">{pesos(totales.subtotal)}</dd>
-          <dt className="text-gray-500">IVA</dt><dd className="text-right">{pesos(totales.iva)}</dd>
-          <dt className="font-semibold">Total</dt><dd className="text-right font-semibold">{pesos(totales.subtotal + totales.iva)}</dd>
-        </dl>
+        {hayUsd && <p className="orden-moneda__nota">Artículos en dólares: al recibirlos, el costo del stock se pasa a pesos con el dólar divisa del día de la recepción.</p>}
+        {monedas.map((m) => { const t = totalesDe(m); const en = monedas.length > 1 ? (m === "USD" ? " en dólares" : " en pesos") : ""; return (
+          <dl key={m} className="ml-auto mt-4 grid max-w-xs grid-cols-2 gap-1 text-sm">
+            <dt className="text-gray-500">Subtotal{en}</dt><dd className="text-right">{importeEn(t.subtotal, m)}</dd>
+            <dt className="text-gray-500">IVA</dt><dd className="text-right">{importeEn(t.iva, m)}</dd>
+            <dt className="font-semibold">Total{en}</dt><dd className="text-right font-semibold">{importeEn(t.subtotal + t.iva, m)}</dd>
+          </dl>
+        ); })}
       </section>
 
       <div className="barra-guardar">

@@ -40,6 +40,11 @@ export function importeEn(v: unknown, moneda: string | null | undefined): string
   const n = Number(v);
   return Number.isFinite(n) ? `US$ ${usd2.format(n)}` : String(v);
 }
+/** FB-495: total de una orden con renglones en pesos y/o en dólares: "$ 1.000,00", "US$ 50,00" o "$ 1.000,00 + US$ 50,00". */
+export function totalDosMonedas(ars: unknown, usd: unknown): string {
+  const hayUsd = Number(usd ?? 0) !== 0, hayArs = Number(ars ?? 0) !== 0;
+  return hayUsd && hayArs ? `${pesos(ars)} + ${importeEn(usd, "USD")}` : hayUsd ? importeEn(usd, "USD") : pesos(ars);
+}
 /** Importe en la moneda elegida para ver (pesos o dólares), sin centavos. */
 export function enMonedaTxt(v: unknown, moneda: "ARS" | "USD"): string {
   return moneda === "USD" ? dolaresEnteros(v) : pesosEnteros(v);

@@ -12,12 +12,19 @@ import { borrarPeriodoAccion } from "./acciones";
 export const metadata = { title: "Sueldos" };
 
 /** FB-350: sueldos de cada mes y empresa (los resúmenes del contador), con lo pagado y lo que falta. */
-export default async function Sueldos({ searchParams }: { searchParams: Promise<{ empresa?: string; ok?: string; error?: string }> }) {
+export default async function Sueldos({ searchParams }: { searchParams: Promise<{ empresa?: string; mes?: string; estado?: string; ok?: string; error?: string }> }) {
   const u = await requerirPermisoPagina("sueldos.ver");
   const sp = await searchParams;
   const empresas = await prisma.razonSocial.findMany({ where: { activo: true }, orderBy: { nombre: "asc" } });
   const empresa = Number(sp.empresa) || undefined;
-  const meses = await listadoPeriodos(empresa);
+  const todos = await listadoPeriodos(empresa);
+  // FB-498: filtros por mes (incluye su SAC y su LF) y por estado (pendientes = lo que falta pagar o el archivo del contador)
+  const periodos = [...new Set(todos.map((m) => m.per.periodo))].sort().reverse();
+  const mes = sp.mes && periodos.includes(sp.mes) ? sp.mes : "";
+  const pendiente = (m: (typeof todos)[number]) => m.totales.saldo.gt(0) || (m.per.tipo === "FINAL" && m.filas.some((f) => f.l.sinRecibo));
+  const estado = sp.estado === "pendientes" || sp.estado === "pagados" ? sp.estado : "";
+  const meses = todos.filter((m) => (!mes || m.per.periodo === mes) && (!estado || (estado === "pendientes") === pendiente(m)));
+  const filtrando = !!(mes || estado);
   return (
     <>
       <Encabezado titulo="Sueldos" subtitulo="Los resúmenes del contador de cada empresa y mes: el Plus, los adelantos, lo pagado y lo que falta pagar">
@@ -29,9 +36,14 @@ export default async function Sueldos({ searchParams }: { searchParams: Promise<
       <form className="mb-4 flex flex-wrap items-end gap-2">
         <label className="block"><span className="etiqueta">Empresa</span>
           <select name="empresa" defaultValue={empresa ?? ""} className="input"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
+        <label className="block"><span className="etiqueta">Mes</span>
+          <select name="mes" defaultValue={mes} className="input"><option value="">Todos</option>{periodos.map((p) => <option key={p} value={p}>{periodoLargo(p)}</option>)}</select></label>
+        <label className="block"><span className="etiqueta">Estado</span>
+          <select name="estado" defaultValue={estado} className="input"><option value="">Todos</option><option value="pendientes">Pendientes</option><option value="pagados">Pagados</option></select></label>
         <button className="btn-secundario">Ver</button>
+        {filtrando && <Link href={empresa ? `/sueldos?empresa=${empresa}` : "/sueldos"} className="pb-2 text-xs text-marca-700 underline">Quitar filtros</Link>}
       </form>
-      {!meses.length ? <Vacio>Todavía no hay sueldos importados. Importá los recibos en PDF (por ejemplo «Recibos_CF_11-2026.pdf») o el resumen en Excel.</Vacio> : (
+      {!meses.length && todos.length ? <Vacio>No hay sueldos con esos filtros.</Vacio> : !meses.length ? <Vacio>Todavía no hay sueldos importados. Importá los recibos en PDF (por ejemplo «Recibos_CF_11-2026.pdf») o el resumen en Excel.</Vacio> : (
         <div className="tarjeta overflow-x-auto">
           <table className="tabla text-sm">
             <thead><tr><th>Mes</th><th>Empresa</th><th className="text-right">Empleados</th><th className="text-right">Neto</th><th className="text-right">Plus</th><th className="text-right">Adelantos</th><th className="text-right">A pagar</th><th className="text-right">Pagado</th><th className="text-right">Falta pagar</th><th />{tienePermiso(u, "sueldos.anular") && <th />}</tr></thead>

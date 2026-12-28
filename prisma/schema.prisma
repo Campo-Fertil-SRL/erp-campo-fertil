@@ -1597,13 +1597,14 @@ model OrdenCompra {
   campo         Campo?     @relation(fields: [campoId], references: [id])
   fechaEntrega  DateTime?  @map("fecha_entrega") @db.Date
   condicionPago String?    @map("condicion_pago")
-  /// FB-495: moneda de los precios de la orden (ARS | USD). En dólares, al recibir el costo del stock se pasa a pesos
-  /// con el dólar divisa venta del día de la recepción (o el último anterior).
-  moneda        String     @default("ARS")
   observaciones String?
+  /// FB-495: subtotal, IVA y total de los renglones en pesos; los de los renglones en dólares van aparte (…Usd)
   subtotal      Decimal    @default(0) @db.Decimal(14, 2)
   iva           Decimal    @default(0) @db.Decimal(14, 2)
   total         Decimal    @default(0) @db.Decimal(14, 2)
+  subtotalUsd   Decimal    @default(0) @map("subtotal_usd") @db.Decimal(14, 2)
+  ivaUsd        Decimal    @default(0) @map("iva_usd") @db.Decimal(14, 2)
+  totalUsd      Decimal    @default(0) @map("total_usd") @db.Decimal(14, 2)
   creadoPorId   Int?       @map("creado_por_id")
   aprobadoPorId Int?       @map("aprobado_por_id")
   aprobadoEn    DateTime?  @map("aprobado_en")
@@ -1630,6 +1631,9 @@ model ItemOrdenCompra {
   detalle          String?
   cantidad         Decimal     @db.Decimal(14, 3)
   precioUnitario   Decimal     @map("precio_unitario") @db.Decimal(16, 4) // neto, sin IVA
+  /// FB-495: moneda del precio del renglón (ARS | USD). En dólares, al recibir el costo del stock se pasa a pesos con el
+  /// dólar divisa venta del día de la recepción (o el último anterior).
+  moneda           String      @default("ARS")
   alicuotaIva      Decimal     @default(21) @map("alicuota_iva") @db.Decimal(5, 2)
   subtotal         Decimal     @db.Decimal(14, 2)
   cantidadRecibida Decimal     @default(0) @map("cantidad_recibida") @db.Decimal(14, 3)
@@ -1648,7 +1652,7 @@ model Recepcion {
   depositoId    Int         @map("deposito_id")
   deposito      Deposito    @relation(fields: [depositoId], references: [id])
   remito        String?
-  /// FB-495: si la orden es en dólares, el dólar divisa venta usado para pasar el costo a pesos
+  /// FB-495: si se recibieron renglones en dólares, el dólar divisa venta usado para pasar el costo a pesos
   cotizacion    Decimal?    @db.Decimal(14, 4)
   observaciones String?
   usuarioId     Int?        @map("usuario_id")

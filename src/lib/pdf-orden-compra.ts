@@ -29,7 +29,7 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   const y0 = 112;
   doc.font("Helvetica-Bold").text("Entregar en", 330, y0);
   doc.font("Helvetica").text(t(oc.deposito.nombre + (oc.deposito.ubicacion ? ` (${oc.deposito.ubicacion})` : "")), 330);
-  doc.text(`Entrega prevista: ${fecha(oc.fechaEntrega)}`, 330).text(t(`Condición de pago: ${oc.condicionPago ?? "a convenir"}`), 330).text(`Moneda: ${oc.moneda === "USD" ? "dólares (US$)" : "pesos ($)"}`, 330);
+  doc.text(`Entrega prevista: ${fecha(oc.fechaEntrega)}`, 330).text(t(`Condición de pago: ${oc.condicionPago ?? "a convenir"}`), 330);
   doc.text(t(`Imputación: ${await nombreCentro(oc.centroCosto)}${oc.equipo ? ` · ${oc.equipo.patente ?? oc.equipo.interno}` : ""}${oc.campo ? ` · ${oc.campo.nombre}` : ""}`), 330);
   doc.moveDown(1.5);
 
@@ -46,12 +46,18 @@ export async function pdfOrdenCompra(id: number): Promise<Buffer> {
   doc.x = 40;
   fila(["Artículo", "Cantidad", "Precio unit.", "IVA", "Subtotal"], true);
   doc.moveTo(40, doc.y - 2).lineTo(555, doc.y - 2).strokeColor("#ccc").lineWidth(0.5).stroke();
-  for (const i of oc.items) fila([`${i.articulo.nombre}${i.detalle ? ` - ${i.detalle}` : ""}`, `${num(i.cantidad)} ${i.articulo.unidad.toLowerCase()}`, importeEn(i.precioUnitario, oc.moneda), `${num(i.alicuotaIva)}%`, importeEn(i.subtotal, oc.moneda)]);
+  for (const i of oc.items) fila([`${i.articulo.nombre}${i.detalle ? ` - ${i.detalle}` : ""}`, `${num(i.cantidad)} ${i.articulo.unidad.toLowerCase()}`, importeEn(i.precioUnitario, i.moneda), `${num(i.alicuotaIva)}%`, importeEn(i.subtotal, i.moneda)]);
   doc.moveDown(0.5);
-  for (const [txt, v, b] of [["Subtotal", oc.subtotal, false], ["IVA", oc.iva, false], ["TOTAL", oc.total, true]] as const) {
-    const y = doc.y;
-    doc.font(b ? "Helvetica-Bold" : "Helvetica").fontSize(b ? 12 : 10).text(txt, 380, y, { width: 80 });
-    doc.text(importeEn(v, oc.moneda), 460, y, { width: 95, align: "right" });
+  // FB-495: los renglones en pesos y en dólares se suman aparte
+  const monedas = (["ARS", "USD"] as const).filter((m) => oc.items.some((i) => i.moneda === m));
+  for (const m of monedas.length ? monedas : (["ARS"] as const)) {
+    const [s, iv, tt] = m === "USD" ? [oc.subtotalUsd, oc.ivaUsd, oc.totalUsd] : [oc.subtotal, oc.iva, oc.total];
+    for (const [txt, v, b] of [[`Subtotal${monedas.length > 1 ? (m === "USD" ? " US$" : " $") : ""}`, s, false], ["IVA", iv, false], [`TOTAL${monedas.length > 1 ? (m === "USD" ? " US$" : " $") : ""}`, tt, true]] as const) {
+      const y = doc.y;
+      doc.font(b ? "Helvetica-Bold" : "Helvetica").fontSize(b ? 12 : 10).text(txt, 380, y, { width: 80 });
+      doc.text(importeEn(v, m), 460, y, { width: 95, align: "right" });
+    }
+    doc.moveDown(0.3);
   }
   if (oc.observaciones) doc.moveDown().font("Helvetica").fontSize(9).text(t(`Observaciones: ${oc.observaciones}`), 40, doc.y, { width: 515 });
   doc.moveDown(3).fontSize(9).font("Helvetica");
