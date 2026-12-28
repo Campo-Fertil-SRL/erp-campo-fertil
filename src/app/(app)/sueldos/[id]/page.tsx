@@ -3,7 +3,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos, pesosEnteros } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
-import { detallePeriodo } from "@/lib/sueldos/sueldos";
+import { detallePeriodo, sinVariacionDe } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
 import { resumenPago } from "@/lib/sueldos/resumenPago";
 import { ElegirArchivo } from "./ElegirArchivo";
@@ -27,6 +27,17 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
     opcionesCuentas(u),
     prisma.pagoSueldo.findMany({ where: { items: { some: { sueldoEmpleado: { periodoId: id } } } }, include: { items: { include: { sueldoEmpleado: { include: { empleado: true } } } } }, orderBy: [{ fecha: "desc" }, { id: "desc" }] }),
   ]);
+  // FB-491: por qué el Plus quedó con ese % (sin convenio, sin % cargado, no se aplica a vendedores, o falta recalcular)
+  const convenios = per.tipo === "MENSUAL" ? await prisma.convenioPlus.findMany({ include: { porcentajes: { where: { periodo: per.periodo } } } }) : [];
+  const motivoPct = (f: (typeof filas)[number]) => {
+    if (per.tipo !== "MENSUAL" || f.l.plusManual || f.l.plusAnterior === null) return "";
+    const e = f.l.empleado, c = convenios.find((x) => x.id === e.convenioPlusId), p = c?.porcentajes[0];
+    const sinVar = sinVariacionDe(f.l, e, p); // FB-493: lo elegido al importar o la regla de vendedores
+    const corresponde = !c || !p || sinVar ? 0 : Number(p.porcentaje);
+    const motivo = !c ? "sin convenio del Plus en la ficha" : !p ? `${c.nombre} sin % cargado este mes` : f.l.sinVariacion === true ? `sin la variación de ${c.nombre}, elegido al importar` : sinVar ? `vendedor: el ${Number(p.porcentaje).toLocaleString("es-AR")} % de ${c.nombre} no se aplica a vendedores este mes` : "";
+    const falta = Number(f.l.porcentajePlus ?? 0) !== corresponde ? `falta recalcular (corresponde ${corresponde.toLocaleString("es-AR")} %)` : "";
+    return [corresponde === 0 ? motivo : "", falta].filter(Boolean).join(" · ");
+  };
   const nombresCuenta = Object.fromEntries((await prisma.cuentaTesoreria.findMany({ select: { id: true, nombre: true } })).map((c) => [c.id, c.nombre]));
   const sac = per.tipo === "SAC"; // FB-456: el SAC aparte no lleva adelantos; FB-478: su Plus es la mitad del Plus del mes
   const final = per.tipo === "FINAL"; // FB-485: liquidación final: el Plus a mano, sin ajuste
@@ -134,7 +145,7 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
         filas={filas.map((f) => ({
           id: f.l.id, legajo: f.l.empleado.legajo ?? "", nombre: f.l.empleado.nombre, gremio: final && f.l.sinRecibo ? "Falta la liquidación final del contador" : sac && f.l.sinRecibo ? "Sin recibo de SAC · solo el SAC del Plus" : f.l.sinRecibo ? (f.l.empleado.equivalenteAId ? `Equivalente${f.l.empleado.soloPlus ? " por L2" : ""}${f.l.netoManual ? " · cargado a mano" : ""}` : f.l.empleado.soloPlus ? "Solo Plus (L2)" : `Sueldo fijo (sin recibo)${f.l.netoManual ? " · cargado a mano" : ""}`) : `${f.l.gremio ?? "Sin gremio"}${f.l.categoria ? ` · ${f.l.categoria}` : ""}`, area: AREAS_SUELDO[f.l.empleado.area] ?? f.l.empleado.area,
           neto: f.l.neto.toString(), sinRecibo: f.l.sinRecibo, plus: f.l.plus.toString(), ajustePlus: f.l.ajustePlus.toString(), cobraPlus: f.l.empleado.cobraPlus, plusManual: f.l.plusManual,
-          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : final ? (f.l.soloBanco ? "" : "a mano") : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %`) : f.l.soloBanco ? "" : sac ? "sin Plus calculado" : "sin mes anterior",
+          plusInfo: !f.l.empleado.cobraPlus ? "no cobra Plus" : f.l.plusManual ? "cargado a mano" : final ? (f.l.soloBanco ? "" : "a mano") : f.l.plusAnterior !== null ? (sac ? `50 % de ${pesos(f.l.plusAnterior)}` : `${pesos(f.l.plusAnterior)} + ${Number(f.l.porcentajePlus ?? 0).toLocaleString("es-AR")} %${motivoPct(f) ? ` (${motivoPct(f)})` : ""}`) : f.l.soloBanco ? "" : sac ? "sin Plus calculado" : "sin mes anterior",
           adelantos: f.adelantos.toString(), aPagar: f.aPagar.toString(), pagado: f.pagado.toString(), saldo: f.saldo.toString(), saldoRecibo: f.pendiente.recibo.toString(), saldoPlus: f.pendiente.plus.toString(), estado: f.estado, soloBanco: f.l.soloBanco,
         }))}
       />
