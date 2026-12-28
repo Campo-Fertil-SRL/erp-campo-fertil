@@ -1,0 +1,80 @@
+/* FB-454: variables globales de diseño (Requerimientos de la Asociación de Cooperativas, §6). ÚNICA fuente de verdad de
+   colores, espacios, tipografía, bordes, sombras y capas para todo componente o pantalla NUEVA, escrita en CSS nativo
+   (un .css por componente, sin Tailwind, Mobile First con media queries min-width). Colores de la marca Campo Fértil
+   (FB-066): verde #2D4505 y naranja #FF6600. Las tipografías siguen la escala de FB-166 (en rem: respetan A− / A / A+). */
+:root {
+  /* Colores — marca */
+  --color-primary: #486227;
+  --color-primary-hover: #385114;
+  --color-primary-dark: #2d4505;
+  --color-primary-light: #e7f1dd;
+  --color-secondary: #ff6600;
+  --color-secondary-hover: #db5600;
+  --color-secondary-light: #fff4f0;
+
+  /* Colores — estados */
+  --color-success: #43a047;
+  --color-success-light: rgba(67, 160, 71, 0.1);
+  --color-error: #e53935;
+  --color-error-light: rgba(229, 57, 53, 0.1);
+  --color-warning: #e98000;
+  --color-warning-light: rgba(233, 128, 0, 0.1);
+  --color-info: #039be5;
+  --color-info-light: rgba(3, 155, 229, 0.1);
+  --color-default: #9e9e9e;
+
+  /* Colores — neutros */
+  --color-text-primary: #1f2a12;
+  --color-text-primary-inverse: #fff;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-border: #d1d5db;
+  --color-background-light: #fff;
+  --color-background: #f5f7f1;
+  --color-background-hover: #f4f9ef;
+  --color-white: #fff;
+
+  /* Espacios */
+  --spacing-xs: 0.25rem;
+  --spacing-sm: 0.5rem;
+  --spacing-md: 1rem;
+  --spacing-lg: 1.5rem;
+  --spacing-xl: 2rem;
+  --spacing-2xl: 3rem;
+
+  /* Tipografía (escala FB-166) */
+  --font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-size-xs: 0.8125rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 0.9375rem;
+  --font-size-lg: 1.0625rem;
+  --font-size-xl: 1.375rem;
+  --font-size-2xl: 1.625rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Bordes y radios */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  /* Sombras */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 10px 24px rgba(0, 0, 0, 0.12);
+
+  /* Transiciones */
+  --transition-fast: 150ms ease;
+  --transition-normal: 300ms ease;
+
+  /* Capas y medidas */
+  --navbar-width: 250px;
+  --z-navbar: 100;
+  --z-modal: 1000;
+  --z-toast: 1100;
+
+  /* Puntos de corte (Mobile First: siempre min-width) — referencia: tablet 768px, escritorio 1024px */
+}

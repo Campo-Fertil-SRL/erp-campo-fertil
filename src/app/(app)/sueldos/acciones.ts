@@ -9,7 +9,7 @@ import { cargarPlusCbu } from "@/lib/sueldos/plusCbu";
 import { etiquetaPeriodo } from "@/lib/sueldos/tipos";
 import { errorCuentasFormulario } from "@/lib/finanzas/accesoCuentas";
 import { confirmarImportacionSueldos, prepararImportacionRecibos, prepararImportacionSueldos, type FilaSueldo, type PreviaSueldos } from "@/lib/sueldos/importar";
-import { anularAdelantoSueldo, anularPagoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarMontoBanco, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
+import { anularAdelantoSueldo, anularPagoSueldo, borrarPeriodoSueldo, asignarConvenioPlus, actualizarSueldosFijos, asignarCentroCosto, cargarNetoLinea, asignarSector, cargarAjustePlus, cargarPlus, guardarSector, crearAdelantosSueldo, crearEmpleadoFijo, editarEmpleado, guardarConvenioPlus, guardarPorcentajes, pagarSueldos, recalcularPlus, rehacerCargasChoferes } from "@/lib/sueldos/sueldos";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const refrescar = () => { revalidatePath("/sueldos"); revalidatePath("/tesoreria"); };
@@ -23,7 +23,7 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
     const archivo = f.get("archivo");
     if (!(archivo instanceof File) || !archivo.size) return { error: "Elegí los recibos (.pdf) o el resumen del contador (.xlsx)" };
     if (archivo.size > 15 * 1024 * 1024) return { error: "El archivo supera los 15 MB" };
-    const o = { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null };
+    const o = { archivo: archivo.name, razonSocialId: Number(g(f, "razonSocialId")) || null, periodo: g(f, "periodo") || null, tipo: g(f, "tipo") || null };
     const datos = Buffer.from(await archivo.arrayBuffer());
     // FB-350: los recibos en PDF (traen el costo del empleador) o el resumen en Excel
     if (/\.pdf$/i.test(archivo.name)) return { previa: await prepararImportacionRecibos(new Uint8Array(datos), o) };
@@ -33,16 +33,25 @@ export async function revisarResumenAccion(_p: EstadoImportacion, f: FormData): 
   }
 }
 
+/** FB-486: las desvinculaciones marcadas al subir el mensual (JSON del formulario). */
+function leerDesvinculados(t: string) {
+  try {
+    const v: unknown = JSON.parse(t || "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x === "object").map((x) => ({ cuil: typeof x.cuil === "string" ? x.cuil : undefined, empleadoId: Number(x.empleadoId) || undefined })) : [];
+  } catch { return []; }
+}
+
 export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData): Promise<EstadoImportacion> {
   const u = await requerirPermiso("sueldos.importar");
   let filas: FilaSueldo[];
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas }, u.id);
+  const desv = leerDesvinculados(g(f, "desvinculados")); // FB-486
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, desvinculados: desv, sinVariacion: f.has("sinVariacion") ? leerDesvinculados(g(f, "sinVariacion")) : undefined }, u.id); // FB-493
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");
-  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${filas.length} empleados (${r.nuevos} nuevos)${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
+  redirect(`/sueldos/${r.periodoId}?ok=${encodeURIComponent(`Importado: ${r.importados ?? filas.length} empleados (${r.nuevos} nuevos)${r.desvinculados ? `. ${r.desvinculados} desvinculado(s): quedan en la liquidación final (LF) del mes, pendiente del archivo del contador` : ""}${r.avisosCargas.length ? `. ${r.avisosCargas.length} chofer(es) sin camión para sus cargas: ver abajo` : ""}`)}`);
 }
 
 export async function cargarPlusAccion(lineaId: number, periodoId: number, f: FormData) {
@@ -60,19 +69,11 @@ export async function cargarAjustePlusAccion(lineaId: number, periodoId: number,
   ir(`/sueldos/${periodoId}`, r, "Ajuste del Plus guardado");
 }
 
-/** FB-390: importe del chofer en el archivo del banco. */
-export async function cargarMontoBancoAccion(lineaId: number, periodoId: number, f: FormData) {
-  const u = await requerirPermiso("sueldos.liquidar");
-  const r = await cargarMontoBanco(lineaId, g(f, "banco"), u.id);
-  refrescar();
-  ir(`/sueldos/${periodoId}`, r, "Importe para el banco guardado");
-}
-
 export async function recalcularPlusAccion(periodoId: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  await recalcularPlus(periodoId, f.get("todos") === "1", u.id);
+  const r = await recalcularPlus(periodoId, f.get("todos") === "1", u.id);
   refrescar();
-  ir(`/sueldos/${periodoId}`, { ok: true }, "Plus recalculado");
+  ir(`/sueldos/${periodoId}`, r, "Plus recalculado");
 }
 
 export async function pagarAccion(periodoId: number, f: FormData) {
@@ -82,7 +83,8 @@ export async function pagarAccion(periodoId: number, f: FormData) {
   const items = [...f.entries()].filter(([k]) => k.startsWith("pagar_")).map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId && i.importe && f.get(`sel_${i.lineaId}`) === "1");
   const r = await pagarSueldos({ fecha: g(f, "fecha"), cuentaId: g(f, "cuentaId"), descripcion: g(f, "descripcion"), sobre: g(f, "sobre"), items }, u.id);
   refrescar();
-  ir(`/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
+  // FB-461: con el pago registrado, la pantalla ofrece bajar el archivo del banco de ese pago
+  ir(r.ok ? `/sueldos/${periodoId}?pago=${r.id}` : `/sueldos/${periodoId}`, r, `Pago registrado (${items.length} empleado${items.length === 1 ? "" : "s"})`);
 }
 
 /** FB-421: el archivo de lo que falta del recibo / del Plus: registra el pago de los elegidos y baja su archivo. */
@@ -91,8 +93,7 @@ export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plu
   const ec = await errorCuentasFormulario(u, f);
   if (ec) ir(`/sueldos/${periodoId}`, { ok: false, error: ec }, "");
   const elegidos = [...f.entries()].filter(([k, v]) => k.startsWith("pagar_") && String(v).trim() && f.get(`sel_${k.slice(6)}`) === "1").map(([k, v]) => ({ lineaId: Number(k.slice(6)), importe: String(v).trim() })).filter((i) => i.lineaId);
-  const choferes = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) === "1");
-  const items = elegidos.filter((i) => f.get(`chofer_${i.lineaId}`) !== "1");
+  const items = elegidos; // FB-481: los choferes también quedan registrados en el pago
   if (!elegidos.length) ir(`/sueldos/${periodoId}`, { ok: false, error: "Elegí al menos un empleado" }, "");
   let url = `/api/sueldos-banco/${periodoId}?tipo=${tipo}`;
   if (items.length) {
@@ -100,7 +101,6 @@ export async function pagoArchivoAccion(periodoId: number, tipo: "recibo" | "plu
     if (!r.ok) ir(`/sueldos/${periodoId}`, r, "");
     else url += `&pago=${r.id}`;
   }
-  url += choferes.map((c) => `&${items.length ? "ch" : "l"}=${c.lineaId}`).join("");
   refrescar();
   redirect(`/sueldos/${periodoId}?ok=${encodeURIComponent(items.length ? `Pago ${tipo === "plus" ? "del Plus" : "del recibo"} registrado (${items.length} empleado${items.length === 1 ? "" : "s"}); se está bajando el archivo` : "Se está bajando el archivo")}&bajar=${encodeURIComponent(url)}`);
 }
@@ -138,12 +138,21 @@ export async function guardarPorcentajesAccion(f: FormData) {
   const vendedores = Object.fromEntries([...f.keys()].filter((k) => k.startsWith("hayvend_")).map((k) => [k.slice(8), f.get(`vend_${k.slice(8)}`) === "1"]));
   const r = await guardarPorcentajes(periodo, valores, u.id, vendedores);
   refrescar();
-  ir(`/sueldos/convenios?mes=${periodo}`, r, "Porcentajes guardados. Si el mes ya estaba importado, recalculá el Plus en ese mes.");
+  ir(`/sueldos/convenios?mes=${periodo}`, r, r.ok && r.recalculados ? `Porcentajes guardados. Se recalculó el Plus de ${r.recalculados === 1 ? "1 mes" : `${r.recalculados} meses`}${r.cerrados ? `; ${r.cerrados} mes(es) ya pagado(s) por completo no se tocaron` : ""}${r.manuales ? `; ${r.manuales} Plus cargado(s) a mano no se tocaron (para cambiarlos: entrá al mes y tocá «Recalcular el Plus» con «también los cargados a mano»)` : ""}.` : r.ok && r.cerrados ? "Porcentajes guardados. El mes ya está pagado por completo (cerrado): su Plus no se tocó." : "Porcentajes guardados.");
+}
+
+/** FB-450: el Plus de un mes de un empleado, a mano (sin planilla). */
+export async function cargarPlusMesAccion(id: number, f: FormData) {
+  const u = await requerirPermiso("sueldos.editar");
+  const { cargarPlusMes } = await import("@/lib/sueldos/plusCbu");
+  const r = await cargarPlusMes(id, g(f, "periodo"), g(f, "plus"), u.id);
+  refrescar();
+  ir(`/sueldos/empleados/${id}`, r, r.ok ? `Plus de ${g(f, "periodo")} guardado${r.recalculados ? "; el mes siguiente se recalculó con el % del convenio" : ""}.` : "");
 }
 
 export async function editarEmpleadoAccion(id: number, f: FormData) {
   const u = await requerirPermiso("sueldos.editar");
-  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: g(f, "gremio"), banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: g(f, "observaciones"), activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
+  const r = await editarEmpleado(id, { area: g(f, "area"), esChofer: f.get("esChofer") === "1", esVendedor: f.get("esVendedor") === "1", convenioPlusId: g(f, "convenioPlusId"), gremio: f.has("gremio") ? g(f, "gremio") : undefined, banco: g(f, "banco"), cbu: g(f, "cbu"), observaciones: f.has("observaciones") ? g(f, "observaciones") : undefined, activo: f.get("activo") === "1", sueldoFijo: g(f, "modalidad") === "FIJO" ? g(f, "sueldoFijo") : f.has("modalidad") ? "" : g(f, "sueldoFijo"), soloPlus: f.has("modalidad") ? g(f, "modalidad") === "SOLO_PLUS" || (g(f, "modalidad") === "EQUIVALENTE" && f.get("equivL2") === "1") : undefined, equivalenteAId: f.has("modalidad") ? (g(f, "modalidad") === "EQUIVALENTE" ? g(f, "equivalenteAId") : "") : undefined, cobraPlus: f.get("cobraPlus") === "1", sectorId: g(f, "sectorId"), centroCosto: g(f, "centroCosto") }, u.id);
   refrescar();
   ir(r.ok ? "/sueldos/empleados" : `/sueldos/empleados/${id}`, r, "Empleado guardado");
 }
@@ -242,4 +251,12 @@ export async function cargarNetoAccion(lineaId: number, periodoId: number, f: Fo
   const r = await cargarNetoLinea(lineaId, g(f, "neto"), u.id);
   refrescar();
   ir(`/sueldos/${periodoId}`, r, "Neto guardado");
+}
+
+/** FB-477: borrar un mes de sueldos (sin pagos hechos). */
+export async function borrarPeriodoAccion(id: number) {
+  const u = await requerirPermiso("sueldos.anular");
+  const r = await borrarPeriodoSueldo(id, u.id);
+  revalidatePath("/sueldos");
+  ir("/sueldos", r, r.ok ? `Se borró ${r.etiqueta}. Si hace falta, volvé a importar los recibos de ese mes.` : "");
 }

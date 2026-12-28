@@ -1,0 +1,10 @@
+/* FB-495: moneda de cada renglón de la orden de compra (pesos o dólares). Mobile First. */
+.orden-moneda--falta {
+  border-color: var(--color-warning);
+}
+
+.orden-moneda__nota {
+  margin-top: var(--spacing-sm);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}

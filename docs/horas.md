@@ -585,8 +585,71 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-18 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.87.8: FB-448 pagar sueldos y adelantos sin caja |
 | 2026-12-18 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.87.8: FB-449 % de los convenios: preguntar si se aplica a los vendedores |
 | 2026-12-18 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.87.8 (merge PR #119) |
-| 2026-12-18 | — | — | 0 h 20 m | Interactivo | Despliegue/configuración | 10 | Copia del sistema a Campo-Fertil-SRL/erp-campo-fertil y ramas `test` y `dev` |
+| 2026-12-18 | — | — | 0 h 25 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-450 Plus de un mes a mano en la ficha del empleado |
+| 2026-12-18 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-451 eliminar lotes sin nada cargado |
+| 2026-12-18 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-452 detalle del neto del contador al archivo del recibo |
+| 2026-12-18 | — | — | 0 h 30 m | Interactivo | Despliegue/configuración | 10 | FB-454: ramas `dev`/`test` y reglas de los requerimientos de la Asociación de Cooperativas |
+| 2026-12-18 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-455 ficha del empleado simplificada; la importación no cambia las fichas existentes |
+| 2026-12-18 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-456 SAC liquidado aparte como «DIC26 SAC» |
 | 2026-12-18 | — | — | 1 h 30 m | Interactivo | Despliegue/configuración | 10 | FB-453: rama `chore/migracion-vercel-neon` (Vercel + Neon sin reestructurar el código) |
+| 2026-12-21 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-457 nuevo orden del cálculo de las liquidaciones de compradores |
+| 2026-12-21 | — | — | 0 h 15 m | Interactivo | Desarrollo | 10 | v0.87.9: FB-458 pagar sueldos con el mismo importe a cada uno |
+| 2026-12-21 | — | — | 0 h 10 m | Interactivo | Publicación | 10 | Publicación de v0.87.9 (merge PR #120 → dev, #121 → test, #122 → main) |
+| 2026-12-21 | — | — | 0 h 25 m | Interactivo | Desarrollo | 10 | v0.87.10: FB-459 ajuste por redondeo en la liquidación del comprador |
+| 2026-12-21 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.87.10 (merge PR #123 → dev, #124 → test, #125 → main) |
+| 2026-12-21 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-460 modificar liquidaciones y lista con el cálculo |
+| 2026-12-21 | — | — | 0 h 30 m | Interactivo | Correcciones | 10 | v0.87.11: FB-461 archivo del banco de cada pago de sueldos |
+| 2026-12-21 | — | — | 0 h 20 m | Interactivo | Correcciones | 10 | v0.87.11: FB-462 solo las fijaciones pendientes al liquidar |
+| 2026-12-21 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-463 varias deducciones en la liquidación del comprador |
+| 2026-12-21 | — | — | 0 h 20 m | Interactivo | Desarrollo | 10 | v0.87.11: FB-464 IVA en cada deducción |
+| 2026-12-22 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.87.11 (merge PR #126 → dev, #127 → test, #128 → main) |
+| 2026-12-23 | — | — | 3 h 30 m | Interactivo | Desarrollo | 10 | v0.88.0: FB-465 emitir y confirmar la carta de porte electrónica en ARCA |
+| 2026-12-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.88.0 (merge PR #129 → dev, #130 → test, #131 → main) |
+| 2026-12-23 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.88.1: FB-466 carta de porte de prueba (ambiente de pruebas de ARCA), botón a la vista en la ficha y plantas a mano |
+| 2026-12-23 | — | — | 1 h 45 m | Interactivo | Desarrollo | 10 | v0.88.1: FB-467 pestaña «Cartas de porte» (emitir y emitidas, confirmar las que nos emiten) |
+| 2026-12-23 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.88.1: FB-468 ver las sucursales usadas en ARCA |
+| 2026-12-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.88.1 (merge PR #132 → dev, #133 → test, #134 → main) |
+| 2026-12-23 | — | — | 4 h 00 m | Interactivo | Desarrollo | 10 | v0.89.0: FB-469 certificación electrónica de granos en ARCA (depósito, retiro, transferencia, preexistente, calidad y anulación) |
+| 2026-12-23 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.89.0: FB-470 «Revisar sin emitir» en certificados y cartas de porte |
+| 2026-12-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.89.0 (merge PR #135 → dev, #136 → test, #137 → main) |
+| 2026-12-23 | — | — | 1 h 45 m | Interactivo | Desarrollo | 10 | v0.90.0: FB-471 remito interno de insumos por sucursal y remito de terceros en las labores |
+| 2026-12-23 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.90.0: FB-472 sucursal de carta de porte desde el campo (0) y desde la planta (1) |
+| 2026-12-23 | — | — | 0 h 30 m | Interactivo | Desarrollo | 10 | v0.90.0: FB-473 el acopio toma solo su proveedor (no se pide en cada movimiento) |
+| 2026-12-23 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.90.0 (merge PR #138 → dev, #139 → test, #140 → main) |
+| 2026-12-24 | — | — | 2 h 00 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-474 confirmación de arribo con bruto, tara, humedad y mermas del cereal (neto) |
+| 2026-12-24 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-475 certificado de depósito: rubros de calidad y tarifas cada 100 kg (según el certificado de ejemplo) |
+| 2026-12-27 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-476 sueldos: a pagar de los choferes y total general con ellos |
+| 2026-12-27 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.91.0: FB-477 sueldos: borrar un mes |
+| 2026-12-27 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.91.0 (merge PR #141 → dev, #142 → test, #143 → main) |
+| 2026-12-27 | — | — | 1 h 15 m | Interactivo | Desarrollo | 10 | v0.92.0: FB-478 SAC del Plus (mitad del Plus del mes en el SAC aparte) |
+| 2026-12-27 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.92.0: FB-479 sueldos: el importe se guarda al salir del casillero; «Sin importe» en vez de «Pagado» |
+| 2026-12-27 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.92.0: FB-480 sueldos: el total a pagar se redondea una sola vez (Plus con centavos) |
+| 2026-12-27 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.92.0 (merge PR #144 → dev, #145 → test, #146 → main) |
+| 2026-12-27 | — | — | 1 h 10 m | Interactivo | Desarrollo | 10 | v0.93.0: FB-481 sueldos: los choferes entran en el pago (total y archivo del recibo) |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.93.0 (merge PR #147 → dev, #148 → test, #149 → main) |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.94.0: FB-482 sueldos: resumen breve de cada pago |
+| 2026-12-28 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.94.0: FB-483 archivo del banco (referencia con el mes, nota solo el nombre) y FB-484 choferes con una sola casilla, como los demás |
+| 2026-12-28 | — | — | 2 h 30 m | Interactivo | Desarrollo | 10 | v0.95.0: FB-485 sueldos: liquidaciones finales aparte (LF: baja, Plus a mano, adelantos) |
+| 2026-12-28 | — | — | 2 h 00 m | Interactivo | Desarrollo | 10 | v0.95.0: FB-486 sueldos: pregunta de desvinculaciones al subir el mes (pasan a «NOV26 LF», pendiente); sin fecha ni motivo de baja |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.95.0, con v0.94.0 (merge PR #150 → dev, #151 → test, #152 → main) |
+| 2026-12-28 | — | — | 0 h 45 m | Interactivo | Desarrollo | 10 | v0.96.0: FB-487 sueldos: desvinculaciones en un popup con lista (agregar/quitar); regla de una sola versión por publicación |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.96.0: FB-488 sueldos: el Plus se recalcula solo al guardar los % de los convenios (vendedores) |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.96.0 (merge PR #153 → dev, #154 → test, #155 → main) |
+| 2026-12-28 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.97.0: FB-489 sueldos: casilla de vendedores al cambiar de mes y meses cerrados sin recálculo; FB-490 SAC del Plus con el último Plus calculado |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.97.0 (merge PR #156 → dev, #157 → test, #158 → main) |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-491 sueldos: motivo del % del Plus de cada empleado (vendedores, convenio, falta recalcular) |
+| 2026-12-28 | — | — | 0 h 50 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-492 sueldos: vendedores con dos opciones (Sí/No) en Convenios del Plus; prueba en modo producción |
+| 2026-12-28 | — | — | 1 h 45 m | Interactivo | Desarrollo | 10 | v0.98.0: FB-493 sueldos: lista «sin variación del Plus» al importar el mes (quitar/agregar), migración aditiva |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.98.0 (merge PR #159 → dev, #160 → test, #161 → main) |
+| 2026-12-28 | — | — | 0 h 35 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-494 sueldos: buscador al escribir en el cartel de importación (desvinculaciones y sin variación del Plus) |
+| 2026-12-28 | — | — | 1 h 30 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-495 compras: orden de compra en pesos o dólares; costo del stock en pesos al recibir; migración aditiva |
+| 2026-12-28 | — | — | 1 h 20 m | Interactivo | Desarrollo | 10 | v0.99.0: FB-496 stock: movimiento interno (consumo de la campaña repartido por hectáreas como gasto agrícola), migración aditiva |
+| 2026-12-28 | — | — | 0 h 40 m | Interactivo | Compras | 10 | FB-495: moneda por artículo de la orden de compra (pesos o dólares), totales por moneda en pantalla, listado, PDF, reporte y exportación |
+| 2026-12-28 | — | — | 0 h 20 m | Interactivo | Sueldos | 10 | FB-497 y FB-498: el mes de sueldos en Excel y filtros por mes y por pendientes |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.99.0 (merge PR #162 → dev, #163 → test, #164 → main) |
+| 2026-12-28 | — | — | 0 h 25 m | Interactivo | Instalación | 10 | FB-499: el servidor no arrancaba con la v0.99.0 (migración de FB-496 repetida); migración idempotente y arreglo automático en el arranque |
+| 2026-12-28 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.99.1 (merge PR #165 → dev, #166 → test, #167 → main) |
+| 2026-12-28 | — | — | 1 h 00 m | Interactivo | Despliegue/configuración | 10 | FB-453: preparación de Vercel + Neon puesta al día con la v0.99.1 (ARCA de carta de porte y granos en el almacenamiento del servidor) e instructivo para quien administra Vercel, sin ejecutar nada |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |

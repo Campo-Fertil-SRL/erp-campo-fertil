@@ -37,13 +37,14 @@ describe("FB-361: Plus base y CBU masivos", () => {
     const imp = await confirmarImportacionSueldos({ razonSocialId: rs, periodo: "2026-10", archivo: pv.archivo, filas: pv.filas }, u);
     if (!imp.ok) throw new Error(imp.error);
     const det = (await detallePeriodo(imp.periodoId))!;
-    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["PEREZ JUAN", "105000", "100000"], ["GOMEZ ANA", "52501", "50000.5"]]);
+    // FB-455: la importación no cambia la ficha: siguen con el legajo de la planilla del Plus (G, P)
+    expect(det.filas.map((f) => [f.l.empleado.nombre, f.l.empleado.legajo, f.l.plus.toString(), f.l.plusAnterior?.toString()])).toEqual([["GOMEZ ANA", "G", "52500.53", "50000.5"], ["PEREZ JUAN", "P", "105000", "100000"]]);
     // Cambiar la base de septiembre después recalcula octubre
     expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "200000"]], "2026-09", u)).toMatchObject({ ok: true, plus: 1, cbu: 0, recalculados: 1 });
-    expect((await detallePeriodo(imp.periodoId))!.filas[0].l.plus.toString()).toBe("210000");
+    expect((await detallePeriodo(imp.periodoId))!.filas.find((f) => f.l.empleado.nombre === "PEREZ JUAN")!.l.plus.toString()).toBe("210000");
     // Si el mes ya está importado, el Plus va a su línea (como cargado a mano)
     expect(await cargarPlusCbu([COLUMNAS_PLUS_CBU, ["CF", "P", A, "", "", "", "111111"]], "2026-10", u)).toMatchObject({ ok: true, plus: 1 });
-    const l = (await detallePeriodo(imp.periodoId))!.filas[0].l;
+    const l = (await detallePeriodo(imp.periodoId))!.filas.find((f) => f.l.empleado.nombre === "PEREZ JUAN")!.l;
     expect([l.plus.toString(), l.plusManual]).toEqual(["111111", true]);
   });
 

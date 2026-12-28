@@ -1,0 +1,130 @@
+/* FB-465: formulario de la carta de porte automotor (pasos como en ARCA). Mobile First. */
+.carta-porte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.carta-porte__paso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background-light);
+  box-shadow: var(--shadow-sm);
+}
+
+.carta-porte__titulo {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary-dark);
+}
+
+.carta-porte__grilla {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--spacing-sm);
+}
+
+.carta-porte__campo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: none;
+}
+
+.carta-porte__fila {
+  display: flex;
+  gap: var(--spacing-xs);
+}
+
+.carta-porte__opciones {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+}
+
+.carta-porte__check {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-sm);
+}
+
+.carta-porte__declaracion {
+  align-items: flex-start;
+  padding: var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-light);
+}
+
+.carta-porte__numero {
+  text-align: right;
+}
+
+.carta-porte__patente {
+  text-transform: uppercase;
+}
+
+.carta-porte__ayuda {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.carta-porte__mas summary {
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary);
+}
+
+.carta-porte__mas .carta-porte__grilla {
+  margin-top: var(--spacing-sm);
+}
+
+.carta-porte__error {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-light);
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+}
+
+.carta-porte__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+@media (min-width: 768px) {
+  .carta-porte__grilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .carta-porte__campo--ancho {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1024px) {
+  .carta-porte__grilla {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* FB-470: lo que se mandaría a ARCA (revisar sin emitir) */
+.carta-porte__revision {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-info-light);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+}
+
+.carta-porte__revision ul {
+  margin-top: var(--spacing-xs);
+  padding-left: var(--spacing-md);
+  list-style: disc;
+}

@@ -1,7 +1,7 @@
 // FB-285: «Traer de ARCA» en ingresos (directo del campo al comprador) y egresos de planta: consulta el CTG con el CUIT
 // de las razones sociales que tengan el certificado cargado y arma los valores para completar el formulario.
 import { prisma } from "../db";
-import { cuitValido, estadoCertificado, soloDigitos } from "./config";
+import { ambienteArca, cuitValido, estadoCertificado, soloDigitos, type Ambiente } from "./config";
 import { consultarCtg, ErrorArca, tiposGrano, type CartaPorteArca } from "./wscpe";
 
 export interface ResultadoArca {
@@ -12,12 +12,12 @@ export interface ResultadoArca {
 }
 
 /** Razones sociales activas con CUIT válido y certificado de ARCA cargado (la predeterminada primero). */
-export async function cuitsConArca() {
+export async function cuitsConArca(amb: Ambiente = ambienteArca()) {
   const rs = await prisma.razonSocial.findMany({ where: { activo: true, cuit: { not: null } }, orderBy: [{ predeterminada: "desc" }, { nombre: "asc" }] });
   const out: { nombre: string; cuit: string }[] = [];
   for (const r of rs) {
     if (!cuitValido(r.cuit ?? "")) continue;
-    const e = await estadoCertificado(r.cuit!).catch(() => null);
+    const e = await estadoCertificado(r.cuit!, amb).catch(() => null);
     if (e?.certificado?.coincide) out.push({ nombre: r.nombre, cuit: soloDigitos(r.cuit) });
   }
   return out;

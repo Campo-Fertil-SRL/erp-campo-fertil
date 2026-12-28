@@ -7,7 +7,7 @@ import { fecha, num, pesos } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Vacio } from "@/components/ui";
 import { opcionesCarga } from "@/lib/flota/consultas";
 import { FormMovimientoAcopio } from "../FormAcopio";
-import { saldoEnPesos, saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
+import { proveedorDelAcopio, saldoEnPesos, saldosPorFecha, ultimosPreciosAcopio, ultimosPreciosInsumos, valoresDeMovimiento } from "@/lib/flota/acopio";
 import { CargasSinFactura } from "../CargasSinFactura";
 import { CargasSinRemito } from "../CargasSinRemito";
 import { saldosCanje } from "@/lib/flota/canjes";
@@ -48,6 +48,8 @@ export default async function Acopio({ params, searchParams }: { params: Promise
     prisma.acopioCombustible.findMany({ orderBy: { nombre: "asc" }, select: { id: true, nombre: true, tipo: true, activo: true } }),
   ]);
   const nombreAcopio = new Map(acopios.map((x) => [x.id, x.nombre]));
+  // FB-473: el proveedor del acopio aunque no esté guardado (por el nombre o por sus ingresos)
+  const provAcopio = await proveedorDelAcopio(a);
   // FB-327: equipo / movilidad asignado a cada chofer: el de su equipo (tractor) o el que lo tiene como chofer asignado
   const [unidadesChofer, equiposChofer] = await Promise.all([
     prisma.unidad.findMany({ where: { activo: true, choferId: { not: null } }, select: { choferId: true, camionId: true } }),
@@ -111,17 +113,17 @@ export default async function Acopio({ params, searchParams }: { params: Promise
       {/* FB-431: acopio de un proveedor: sus movimientos llevan ese proveedor sin pedirlo */}
       {tienePermiso(u, "combustible.crear") && (
         <form action={proveedorAcopioAccion.bind(null, a.id)} className="mb-3 flex flex-wrap items-end gap-2 text-sm">
-          <label className="block"><span className="etiqueta">Proveedor del acopio</span><select name="proveedorId" defaultValue={a.proveedorId ?? ""} className="input w-auto"><option value="">— No es de un proveedor —</option>{op.proveedores.map((p) => <option key={p.valor} value={p.valor}>{p.etiqueta}</option>)}</select></label>
+          <label className="block"><span className="etiqueta">Proveedor del acopio</span><select name="proveedorId" defaultValue={provAcopio.id ?? ""} className="input w-auto"><option value="">— No es de un proveedor —</option>{op.proveedores.map((p) => <option key={p.valor} value={p.valor}>{p.etiqueta}</option>)}</select></label>
           <button className="btn-secundario">Guardar</button>
-          <span className="pb-2 text-xs text-gray-500">Si el combustible queda en el proveedor, sus cargas e ingresos llevan ese proveedor sin pedirlo.</span>
+          <span className="pb-2 text-xs text-gray-500">{provAcopio.deducido ? "Se tomó solo (por el nombre del acopio o sus ingresos); tocá «Guardar» para dejarlo fijo. " : ""}Si el combustible queda en el proveedor, sus cargas e ingresos llevan ese proveedor sin pedirlo.</span>
         </form>
       )}
       {tienePermiso(u, "combustible.crear") && a.activo && (
         <div className="mb-5">
-          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ proveedorAcopio: a.proveedorId ? op.proveedores.find((p) => p.valor === String(a.proveedorId)) ?? null : null, equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables, precios, insumos }} />
+          <FormMovimientoAcopio key={corrige?.id ?? "nuevo"} corrige={corrige} acopioId={a.id} costo={Number(a.costoPromedio)} opciones={{ proveedorAcopio: provAcopio.id ? op.proveedores.find((p) => p.valor === String(provAcopio.id)) ?? null : null, equipos: op.equipos, choferes: op.choferes, proveedores: op.proveedores, cisternas: acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre })), esCisterna: a.tipo === "CISTERNA", campos: campos.filter((c) => c.activo).map((c) => ({ valor: String(c.id), etiqueta: c.nombre })), equipoDeChofer, responsables, precios, insumos }} />
         </div>
       )}
-      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} proveedorAcopio={a.proveedorId ? String(a.proveedorId) : ""} litrosAcopio={Number(a.litros)} creditos={Object.fromEntries((await saldosCanje()).map((c) => [String(c.proveedorId), Number(Decimal.max(0, c.disponible.sub(c.sinRecibo)))]))} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
+      {/* FB-392: solo administradores */}{tienePermiso(u, "combustible.crear") && u.rolCodigo === "ADMINISTRADOR" && <ImportarCargas acopioId={a.id} proveedorAcopio={provAcopio.id ? String(provAcopio.id) : ""} litrosAcopio={Number(a.litros)} creditos={Object.fromEntries((await saldosCanje()).map((c) => [String(c.proveedorId), Number(Decimal.max(0, c.disponible.sub(c.sinRecibo)))]))} proveedores={op.proveedores} equipos={op.equipos} cisternas={acopios.filter((x) => x.tipo === "CISTERNA" && x.activo && x.id !== a.id).map((x) => ({ valor: String(x.id), etiqueta: x.nombre }))} />}
       <section className="tarjeta overflow-x-auto p-4">
         {/* FB-372: los anulados no se muestran salvo que se pidan */}
         {(() => { const n = movs.filter((m) => m.anulado).length; return (

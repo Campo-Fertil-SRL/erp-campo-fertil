@@ -4,6 +4,10 @@
 set -e
 cd /app
 echo "[ERP] Esperando la base de datos y aplicando migraciones pendientes..."
+# v0.99.0: la migración de FB-496 fallaba (la columna ya la creaba la de FB-495) y
+# quedaba marcada como fallida. Ya está corregida: si quedó fallida, se la marca para
+# volver a aplicarla. Si no está fallida, este comando no hace nada.
+node_modules/.bin/prisma migrate resolve --rolled-back 20270112000000_fb496_movimiento_interno >/dev/null 2>&1 || true
 intentos=0
 until node_modules/.bin/prisma migrate deploy; do
   intentos=$((intentos + 1))

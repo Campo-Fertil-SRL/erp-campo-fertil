@@ -1,0 +1,14 @@
+/* FB-455: ficha del empleado. Los campos que dependen de «Cómo cobra» se ven solo cuando corresponden (sin JavaScript:
+   el formulario sigue mandando su valor, así guardar nunca borra un sueldo fijo cargado). */
+.ficha-empleado__solo-fijo,
+.ficha-empleado__solo-equivalente {
+  display: none;
+}
+
+.ficha-empleado:has(select[name="modalidad"] option[value="FIJO"]:checked) .ficha-empleado__solo-fijo {
+  display: block;
+}
+
+.ficha-empleado:has(select[name="modalidad"] option[value="EQUIVALENTE"]:checked) .ficha-empleado__solo-equivalente {
+  display: flex;
+}

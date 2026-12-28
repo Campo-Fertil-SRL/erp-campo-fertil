@@ -10,6 +10,7 @@ import { asignarEntregas, contratosPendientes } from "@/lib/planta/contratos";
 import Link from "next/link";
 import { FormEgreso } from "../FormEgreso";
 import { anularEgresoAccion, guardarEgresoAccion } from "../acciones";
+import { SeccionCartaPorte } from "../../carta-porte/SeccionCartaPorte";
 
 const MSJ: Record<string, string> = { creado: "Egreso guardado.", editado: "Cambios guardados.", anulado: "Egreso anulado." };
 
@@ -42,6 +43,8 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
     <>
       <Encabezado titulo={`Egreso ${numeroEgreso(x.numero)}`} subtitulo={`${fecha(x.fecha)} · ${x.producto.nombre} · ${x.titular.razonSocial}${x.anulado ? " · ANULADO" : ""}`} volver="/planta/egresos">
         {x.anulado && <Insignia color="red">Anulado</Insignia>}
+        {/* FB-466: a la vista, para no tener que bajar hasta el final */}
+        {!x.anulado && <a href="#carta-porte" className="btn-secundario">Carta de porte en ARCA</a>}
       </Encabezado>
       {sp.ok && MSJ[sp.ok] && <Aviso>{MSJ[sp.ok]}</Aviso>}
       {sp.error && <Aviso tipo="error">{sp.error}</Aviso>}
@@ -52,6 +55,7 @@ export default async function FichaEgreso({ params, searchParams }: { params: Pr
       )}
       {puedeEditar ? <FormEgreso pendientes={pendientes} opciones={o} valores={valores} propios={propios} accion={guardarEgresoAccion.bind(null, x.id)} cancelar="/planta/egresos" iva={iva}
         servicios={x.servicios.map((q) => ({ concepto: q.concepto, calculo: q.calculo, precio: s(q.precio), moneda: q.moneda, cantidad: s(q.cantidad), puntos: s(q.puntos), factura: q.factura ?? "" }))} /> : <Aviso tipo="info">{x.anulado ? "Un egreso anulado no se edita." : "Sin permiso para editar."}</Aviso>}
+      {!x.anulado && <SeccionCartaPorte egresoId={x.id} ctgEgreso={x.ctg} puedeEditar={tienePermiso(u, "planta.editar")} puedeAnular={tienePermiso(u, "planta.anular")} />}
       {!x.anulado && tienePermiso(u, "planta.anular") && (
         <form action={anularEgresoAccion.bind(null, x.id)} className="tarjeta mt-5 flex flex-wrap items-end gap-2 p-4">
           <label className="block flex-1"><span className="etiqueta">Anular el egreso (deja de descontar stock)</span><input name="motivo" className="input" placeholder="Motivo" required /></label>

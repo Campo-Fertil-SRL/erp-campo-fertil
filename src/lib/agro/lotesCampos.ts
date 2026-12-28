@@ -162,3 +162,34 @@ export async function moverLotes(loteIds: number[], campoId: number, usuarioId: 
     return { ok: true as const, movidos: aMover.length };
   });
 }
+
+/** FB-451: lo que tiene cargado un lote (cada cosa con su cantidad). Sin nada, se puede eliminar; si no, solo desactivar. */
+export async function usoDeLote(id: number) {
+  const [siembras, labores, ganado, viajes, ingresos, egresos] = await Promise.all([
+    prisma.siembra.count({ where: { loteId: id } }),
+    prisma.labor.count({ where: { loteId: id } }),
+    prisma.usoGanadero.count({ where: { loteId: id } }),
+    prisma.viaje.count({ where: { loteId: id } }),
+    prisma.ingresoPlanta.count({ where: { loteId: id } }),
+    prisma.egresoPlanta.count({ where: { loteId: id } }),
+  ]);
+  const usos = ([[siembras, "siembra(s)"], [labores, "labor(es)"], [ganado, "uso(s) ganadero(s)"], [viajes, "viaje(s)"], [ingresos, "ingreso(s) a planta"], [egresos, "egreso(s) de planta"]] as const).filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`);
+  return { usos, libre: usos.length === 0 };
+}
+
+/** FB-451: elimina un lote que no tiene nada cargado (si tiene algo, solo se puede desactivar). */
+export async function eliminarLote(id: number, usuarioId: number): Promise<{ ok: true; campoId: number } | { ok: false; error: string }> {
+  const lote = await prisma.lote.findUnique({ where: { id } });
+  if (!lote) return { ok: false, error: "Lote inexistente" };
+  const { usos, libre } = await usoDeLote(id);
+  if (!libre) return { ok: false, error: `El lote tiene cargado: ${usos.join(", ")}. Solo se puede desactivar.` };
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.lote.delete({ where: { id } });
+      await auditar({ usuarioId, operacion: "ELIMINAR", modulo: "lotes", registroId: id, antes: lote }, tx);
+    });
+  } catch {
+    return { ok: false, error: "No se pudo eliminar: el lote tiene datos relacionados. Desactivalo." };
+  }
+  return { ok: true, campoId: lote.campoId };
+}

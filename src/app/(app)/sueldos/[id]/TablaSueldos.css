@@ -1,0 +1,17 @@
+/* FB-458: pagar el mismo importe a cada uno. Mobile First. */
+.pago-sueldos__igual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.pago-sueldos__igual-importe {
+  width: 7rem;
+  text-align: right;
+}
+
+/* FB-479: importe cambiado que todavía no se guardó (se guarda al salir del casillero) */
+.tabla input[data-cambio="true"] {
+  border-color: var(--color-warning);
+  background: var(--color-warning-light);
+}

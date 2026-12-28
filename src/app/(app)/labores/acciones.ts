@@ -24,7 +24,7 @@ function leerLabor(f: FormData) {
   for (let i = 0; i < 20; i++) if (f.has(`rep_campo_${i}`)) partes.push({ campoId: g(`rep_campo_${i}`), loteId: g(`rep_lote_${i}`), siembraId: g(`rep_siembra_${i}`), hectareas: g(`rep_ha_${i}`) });
   const entrada = {
     fecha: g("fecha"), campaniaId: g("campaniaId"), campoId: g("campoId"), loteId: g("loteId"), siembraId: g("siembraId"), tipoLaborId: g("tipoLaborId"), equipoId: g("equipoId"),
-    operador: g("operador"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"), servicio: g("servicio"), cotizacion: g("cotizacion"),
+    operador: g("operador"), remitoTercero: g("remitoTercero"), contratistaId: g("contratistaId"), hectareas: g("hectareas"), horas: g("horas"), costoServicio: g("costoServicio"), precioHa: g("precioHa"), monedaPrecio: g("monedaPrecio"), fechaPrecio: g("fechaPrecio"), servicio: g("servicio"), cotizacion: g("cotizacion"),
     combustibleLitros: g("combustibleLitros"), observaciones: g("observaciones"), insumos, insumosManuales,
   };
   return { entrada, partes };

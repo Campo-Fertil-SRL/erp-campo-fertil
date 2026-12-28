@@ -50,6 +50,7 @@ export default async function DetalleLabor({ params, searchParams }: { params: P
             <div><p className="text-xs text-gray-500">Combustible</p><p className="font-medium">{l.combustibleLitros ? `${num(l.combustibleLitros)} l` : "—"}</p></div>
             <div><p className="text-xs text-gray-500">Equipo</p><p className="font-medium">{l.equipo ? `${l.equipo.interno} ${l.equipo.marca ?? ""}` : "—"}</p></div>
             <div><p className="text-xs text-gray-500">Operador</p><p className="font-medium">{l.operador ?? "—"}</p></div>
+            <div><p className="text-xs text-gray-500">Remito de terceros</p><p className="font-medium">{l.remitoTercero ?? "—"}</p></div>
             <div><p className="text-xs text-gray-500">Contratista</p><p className="font-medium">{l.contratista?.razonSocial ?? "—"}</p></div>
             {l.siembra && <div className="col-span-full"><p className="text-xs text-gray-500">Siembra</p><Link className="text-marca-700 hover:underline" href={`/siembras/${l.siembra.id}`}>{l.siembra.nombre}</Link></div>}
           </div>

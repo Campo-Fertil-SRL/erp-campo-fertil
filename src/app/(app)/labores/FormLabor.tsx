@@ -125,6 +125,8 @@ export function FormLabor(p: Props) {
         <legend className="px-1 text-sm font-semibold text-gray-700">Dónde y qué</legend>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Inp({ k: "fecha", label: "Fecha", tipo: "date", req: true })}
+          {/* FB-471: el remito del contratista o del proveedor */}
+          {Inp({ k: "remitoTercero", label: "N° de remito de terceros", ayuda: "El remito del contratista o del proveedor (opcional)." })}
           {Sel({ k: "campaniaId", label: "Campaña", lista: p.campanias, req: true })}
           {!repartir && (<>
           <div>

@@ -10,8 +10,9 @@ export const ambienteArca = (): Ambiente => (process.env.ARCA_AMBIENTE === "homo
 // FB-398: la carta de porte se mudó a cpea-ws (manual WSCPE 2026): la dirección vieja (serviciosjava) da 404. El
 // namespace de los mensajes sigue siendo el de serviciosjava. ARCA_URL_WSCPE permite cambiarla sin una versión nueva.
 export const URLS = {
-  produccion: { wsaa: "https://wsaa.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws.afip.gob.ar/wscpe/services/soap" },
-  homologacion: { wsaa: "https://wsaahomo.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap" },
+  // FB-469: wslpg = certificación (y liquidación) primaria de granos
+  produccion: { wsaa: "https://wsaa.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws.afip.gob.ar/wscpe/services/soap", wslpg: process.env.ARCA_URL_WSLPG || "https://serviciosjava.afip.gob.ar/wslpg/LpgService" },
+  homologacion: { wsaa: "https://wsaahomo.afip.gov.ar/ws/services/LoginCms", wscpe: process.env.ARCA_URL_WSCPE || "https://cpea-ws-qaext.afip.gob.ar/wscpe/services/soap", wslpg: process.env.ARCA_URL_WSLPG || "https://fwshomo.afip.gov.ar/wslpg/LpgService" },
 };
 
 export const soloDigitos = (cuit: string | null | undefined) => (cuit ?? "").replace(/\D/g, "");

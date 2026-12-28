@@ -4,6 +4,7 @@ import { Aviso, Encabezado, Insignia } from "@/components/ui";
 import { etiquetaPeriodo, periodoAnterior, periodoLargo, periodoValido } from "@/lib/sueldos/tipos";
 import { PestanasSueldos } from "../Pestanas";
 import { MesConvenios } from "./MesConvenios";
+import "./Convenios.css";
 import { guardarConvenioAccion, guardarPorcentajesAccion } from "../acciones";
 
 export const metadata = { title: "Convenios del Plus" };
@@ -52,7 +53,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
         <section className="tarjeta p-4">
           <MesConvenios key={mes} mes={mes} />
           {!activos.length ? <p className="text-sm text-gray-500">Creá los convenios para cargar su % de cada mes.</p> : (
-            <form action={guardarPorcentajesAccion}>
+            <form key={mes} action={guardarPorcentajesAccion}>{/* FB-489: al cambiar de mes, el formulario muestra lo guardado de ese mes (antes quedaba la casilla del mes anterior) */}
               <input type="hidden" name="periodo" value={mes} />
               <h2 className="mb-3 font-semibold">% de {periodoLargo(mes)}</h2>
               <div className="grid gap-3 sm:grid-cols-2">{activos.map((c) => (
@@ -62,12 +63,17 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
                   {/* FB-449: si el convenio tiene vendedores, se pregunta si la actualización de este mes también les llega */}
                   {vendedoresDe(c.id) > 0 && <>
                     <input type="hidden" name={`hayvend_${c.id}`} value="1" />
-                    <label className="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" name={`vend_${c.id}`} value="1" defaultChecked={c.porcentajes.find((x) => x.periodo === mes)?.aplicaVendedores ?? true} disabled={!puede} /> ¿También a los vendedores este mes? ({vendedoresDe(c.id)})</label>
+                    {/* FB-492: dos opciones explícitas (la casilla se dejaba sin tildar sin querer) */}
+                    <fieldset className="convenios__vendedores" disabled={!puede}>
+                      <legend className="convenios__vendedores-titulo">¿Se aplica también {vendedoresDe(c.id) === 1 ? "al vendedor" : `a los ${vendedoresDe(c.id)} vendedores`} este mes?</legend>
+                      <label className="convenios__vendedores-opcion"><input type="radio" name={`vend_${c.id}`} value="1" defaultChecked={c.porcentajes.find((x) => x.periodo === mes)?.aplicaVendedores ?? true} /> Sí, también a los vendedores</label>
+                      <label className="convenios__vendedores-opcion"><input type="radio" name={`vend_${c.id}`} value="0" defaultChecked={c.porcentajes.find((x) => x.periodo === mes)?.aplicaVendedores === false} /> No, sin los vendedores</label>
+                    </fieldset>
                   </>}
                 </div>
               ))}</div>
               {puede && <button className="btn-primario mt-4">Guardar los % de {periodoLargo(mes)}</button>}
-              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, después de cargar los % entrá a ese mes y tocá «Recalcular el Plus».</p>
+              <p className="mt-2 text-xs text-gray-500">Si el mes ya está importado, al guardar se recalcula solo su Plus (y el de los meses siguientes). Lo cargado a mano y los meses ya pagados por completo no se tocan.</p>
             </form>
           )}
         </section>
@@ -76,7 +82,7 @@ export default async function Convenios({ searchParams }: { searchParams: Promis
         <section className="tarjeta mt-5 overflow-x-auto p-4">
           <h2 className="mb-2 font-semibold">Últimos 12 meses</h2>
           <table className="tabla text-sm"><thead><tr><th>Convenio</th>{meses.map((m) => <th key={m} className="text-right">{etiquetaPeriodo(m)}</th>)}</tr></thead>
-            <tbody>{convenios.map((c) => <tr key={c.id} className={c.activo ? "" : "text-gray-400"}><td>{c.nombre}</td>{meses.map((m) => { const f = c.porcentajes.find((x) => x.periodo === m); return <td key={m} className="text-right">{f ? `${Number(f.porcentaje).toLocaleString("es-AR")} %` : "—"}{f && !f.aplicaVendedores && vendedoresDe(c.id) > 0 && <span className="block text-xs text-amber-700" title="Ese mes no se aplicó a los vendedores">sin vendedores</span>}</td>; })}</tr>)}</tbody></table>
+            <tbody>{convenios.map((c) => <tr key={c.id} className={c.activo ? "" : "text-gray-400"}><td>{c.nombre}</td>{meses.map((m) => { const f = c.porcentajes.find((x) => x.periodo === m); return <td key={m} className="text-right">{f ? `${Number(f.porcentaje).toLocaleString("es-AR")} %` : "—"}{f && !f.aplicaVendedores && vendedoresDe(c.id) > 0 && <span className="block text-xs text-amber-700" title="Ese mes no se aplicó a los vendedores">sin los vendedores</span>}</td>; })}</tr>)}</tbody></table>
         </section>
       )}
     </>
