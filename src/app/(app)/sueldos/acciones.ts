@@ -47,7 +47,7 @@ export async function confirmarResumenAccion(_p: EstadoImportacion, f: FormData)
   try { filas = JSON.parse(g(f, "filas")); } catch { return { error: "Datos inválidos" }; }
   if (!Array.isArray(filas) || filas.length > 2000) return { error: "Datos inválidos" };
   const desv = leerDesvinculados(g(f, "desvinculados")); // FB-486
-  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, desvinculados: desv }, u.id);
+  const r = await confirmarImportacionSueldos({ razonSocialId: Number(g(f, "razonSocialId")), periodo: g(f, "periodo"), tipo: g(f, "tipo") || "MENSUAL", archivo: g(f, "archivo"), cuitEmpresa: g(f, "cuitEmpresa") || null, filas, desvinculados: desv, sinVariacion: f.has("sinVariacion") ? leerDesvinculados(g(f, "sinVariacion")) : undefined }, u.id); // FB-493
   if (!r.ok) return { error: r.error };
   refrescar();
   revalidatePath("/rentabilidad");

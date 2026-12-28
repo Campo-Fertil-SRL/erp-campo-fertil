@@ -3,7 +3,7 @@ import { requerirPermisoPagina, tienePermiso } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fecha, pesos, pesosEnteros } from "@/lib/formato";
 import { Aviso, Encabezado, Insignia, Kpi } from "@/components/ui";
-import { detallePeriodo } from "@/lib/sueldos/sueldos";
+import { detallePeriodo, sinVariacionDe } from "@/lib/sueldos/sueldos";
 import { armarArchivoBanco, importeArchivo } from "@/lib/sueldos/archivoBanco";
 import { resumenPago } from "@/lib/sueldos/resumenPago";
 import { ElegirArchivo } from "./ElegirArchivo";
@@ -32,8 +32,9 @@ export default async function SueldosMes({ params, searchParams }: { params: Pro
   const motivoPct = (f: (typeof filas)[number]) => {
     if (per.tipo !== "MENSUAL" || f.l.plusManual || f.l.plusAnterior === null) return "";
     const e = f.l.empleado, c = convenios.find((x) => x.id === e.convenioPlusId), p = c?.porcentajes[0];
-    const corresponde = !c || !p ? 0 : e.esVendedor && !p.aplicaVendedores ? 0 : Number(p.porcentaje);
-    const motivo = !c ? "sin convenio del Plus en la ficha" : !p ? `${c.nombre} sin % cargado este mes` : e.esVendedor && !p.aplicaVendedores ? `vendedor: el ${Number(p.porcentaje).toLocaleString("es-AR")} % de ${c.nombre} no se aplica a vendedores este mes` : "";
+    const sinVar = sinVariacionDe(f.l, e, p); // FB-493: lo elegido al importar o la regla de vendedores
+    const corresponde = !c || !p || sinVar ? 0 : Number(p.porcentaje);
+    const motivo = !c ? "sin convenio del Plus en la ficha" : !p ? `${c.nombre} sin % cargado este mes` : f.l.sinVariacion === true ? `sin la variación de ${c.nombre}, elegido al importar` : sinVar ? `vendedor: el ${Number(p.porcentaje).toLocaleString("es-AR")} % de ${c.nombre} no se aplica a vendedores este mes` : "";
     const falta = Number(f.l.porcentajePlus ?? 0) !== corresponde ? `falta recalcular (corresponde ${corresponde.toLocaleString("es-AR")} %)` : "";
     return [corresponde === 0 ? motivo : "", falta].filter(Boolean).join(" · ");
   };

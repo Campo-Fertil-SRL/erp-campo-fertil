@@ -9,7 +9,7 @@ import { prisma, type Tx } from "../db";
 import { auditar } from "../auditoria";
 import { cuitValido, normalizarCuit, parsearNumero } from "../validaciones";
 import { areaPorGremio, esGremioChofer, gremioPorCategoria, pareceFinal, pareceSac, periodoValido, tipoLiquidacionValido, type TipoLiquidacion } from "./tipos";
-import { actualizarEquivalentes, agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes } from "./sueldos";
+import { actualizarEquivalentes, agregarSueldosFijos, calcularPlusLineas, generarCargasChoferes, sinVariacionDe, sinVariacionPorRegla } from "./sueldos";
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9/]+/g, " ").trim();
 
@@ -76,6 +76,8 @@ export interface PreviaSueldos {
   yaImportado: boolean; conPagos: number; // si ya estaba: se actualiza (los que tienen pagos se mantienen)
   /** FB-486: los demás empleados activos de la empresa (no vienen en el archivo), para marcar desvinculaciones */
   otrosActivos: { id: number; nombre: string; legajo: string | null }[];
+  /** FB-493: en el mensual, los empleados a los que de entrada no se les aplica la variación del Plus del mes (vendedores sin la variación del convenio, o lo ya elegido si el mes estaba importado) */
+  sinVariacion: number[];
   /** FB-486: en el mensual, los CUIL del archivo que ya están en la LF del mes (no vuelven a entrar en el mes) */
   enLf: string[];
 
@@ -243,6 +245,13 @@ async function armarPrevia(origen: "EXCEL" | "PDF", registros: Registro[], o: { 
     origen, razonSocialId: rs?.id ?? null, empresa: rs?.nombre ?? null, cuitEmpresa: o.cuit, periodo, tipo, archivo: o.archivo, faltantes: o.faltantes, erroresArchivo, filas,
     yaImportado: !!per, conPagos: per?.lineas.filter((l) => l.pagos.length).length ?? 0,
     enLf: enLf.map((f) => f.cuil),
+    sinVariacion: tipo !== "MENSUAL" || !periodo ? [] : await (async () => {
+      const pcts = await prisma.porcentajeConvenio.findMany({ where: { periodo } });
+      return existentes.filter((e) => e.activo || filas.some((f) => f.empleadoId === e.id)).filter((e) => {
+        const l = per?.lineas.find((x) => x.empleadoId === e.id);
+        return sinVariacionDe({ sinVariacion: l?.sinVariacion ?? null }, e, pcts.find((p) => p.convenioId === e.convenioPlusId));
+      }).map((e) => e.id);
+    })(),
     otrosActivos: existentes.filter((e) => e.activo && !filas.some((f) => f.empleadoId === e.id)).map((e) => ({ id: e.id, nombre: e.nombre, legajo: e.legajo })).sort((a, b) => a.nombre.localeCompare(b.nombre)),
     totales: { remunerativo: sum("remunerativo"), noRemunerativo: sum("noRemunerativo"), retenciones: sum("retenciones"), neto: sum("neto"), costoEmpleador: filas.some((f) => f.costoEmpleador) ? filas.reduce((a, f) => a.add(f.costoEmpleador ?? 0), new Decimal(0)).toFixed(2) : null },
   };
@@ -254,7 +263,7 @@ async function armarPrevia(origen: "EXCEL" | "PDF", registros: Registro[], o: { 
  * vienen se quitan del mes, salvo que tengan pagos (entonces no se confirma). Después: el Plus (los que no lo tienen
  * a mano) y las cargas sociales de los choferes a sus camiones.
  */
-export async function confirmarImportacionSueldos(x: { razonSocialId: number; periodo: string; tipo?: string; archivo: string; cuitEmpresa?: string | null; filas: FilaSueldo[]; /** FB-486: en el mensual, los que se desvincularon en el mes (por CUIL o, si no vienen en el archivo, por id): no entran en el mes y quedan en la LF */ desvinculados?: Desvinculado[] }, usuarioId: number): Promise<{ ok: true; periodoId: number; nuevos: number; actualizados: number; avisosCargas: string[]; /** FB-486 */ lfId?: number | null; desvinculados?: number; importados?: number } | { ok: false; error: string }> {
+export async function confirmarImportacionSueldos(x: { razonSocialId: number; periodo: string; tipo?: string; archivo: string; cuitEmpresa?: string | null; filas: FilaSueldo[]; /** FB-486: en el mensual, los que se desvincularon en el mes (por CUIL o, si no vienen en el archivo, por id): no entran en el mes y quedan en la LF */ desvinculados?: Desvinculado[]; /** FB-493: a quiénes no se les aplica la variación del Plus del mes (la lista final; sin dato: según la regla) */ sinVariacion?: Desvinculado[] }, usuarioId: number): Promise<{ ok: true; periodoId: number; nuevos: number; actualizados: number; avisosCargas: string[]; /** FB-486 */ lfId?: number | null; desvinculados?: number; importados?: number } | { ok: false; error: string }> {
   if (!periodoValido(x.periodo)) return { ok: false, error: "Elegí el mes" };
   if (!x.filas.length) return { ok: false, error: "No hay filas para importar" };
   const dec2 = (v: string | null | undefined) => v === null || v === undefined || /^-?\d+(\.\d{1,2})?$/.test(v);
@@ -343,6 +352,16 @@ export async function confirmarImportacionSueldos(x: { razonSocialId: number; pe
         if (antes.length) {
           await tx.empleado.updateMany({ where: { id: { in: antes.map((e) => e.id) } }, data: { activo: false } });
           await auditar({ usuarioId, operacion: "EDITAR", modulo: "sueldos", registroId: per.id, antes: { activos: antes.map((e) => e.nombre) }, despues: { baja: antes.map((e) => e.nombre) } }, tx);
+        }
+      }
+      // FB-493: la lista «sin variación» elegida al importar: se guarda solo lo que difiere de la regla del convenio
+      if (tipo === "MENSUAL" && x.sinVariacion) {
+        const elegidos = x.sinVariacion, pcts = await tx.porcentajeConvenio.findMany({ where: { periodo: x.periodo } });
+        const lineas = await tx.sueldoEmpleado.findMany({ where: { periodoId: per.id }, include: { empleado: { select: { cuil: true, esVendedor: true, convenioPlusId: true } } } });
+        for (const l of lineas) {
+          const elegido = elegidos.some((v) => (v.empleadoId && v.empleadoId === l.empleadoId) || (v.cuil && normalizarCuit(v.cuil) === l.empleado.cuil));
+          const valor = elegido === sinVariacionPorRegla(l.empleado, pcts.find((p) => p.convenioId === l.empleado.convenioPlusId)) ? null : elegido;
+          if (l.sinVariacion !== valor) await tx.sueldoEmpleado.update({ where: { id: l.id }, data: { sinVariacion: valor } });
         }
       }
       await calcularPlusLineas(tx, per.id, false); // FB-478: en el SAC, la mitad del Plus del mes
