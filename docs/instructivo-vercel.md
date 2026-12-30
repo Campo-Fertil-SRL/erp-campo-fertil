@@ -11,7 +11,10 @@ El detalle técnico completo está en `docs/despliegue.md`, sección «4 quinqui
 
 ## 0. Antes de empezar
 - Elegir un día y horario sin uso del sistema (la mudanza deja el VPS detenido unos minutos).
-- Plan **Pro** de Vercel: el uso comercial y las tareas programadas cada hora no entran en el plan gratuito.
+- Plan de Vercel: se usa la cuenta **personal (Hobby)**, gratuita (FB-500). Con ese plan el dólar se actualiza una vez
+  por día (18 h) y los recordatorios salen una vez por día (7 h); el dólar también se puede actualizar a mano desde
+  Cotizaciones. Ojo: Vercel pide el plan **Pro** para uso comercial y puede pausar un proyecto de empresa en Hobby; para
+  pasar a Pro más adelante no hay que cambiar nada del sistema.
 - Cuenta en **Neon** (neon.tech).
 - Acceso a la consola del VPS (para el paso 3) y al DNS del dominio en Hostinger (para el paso 6).
 

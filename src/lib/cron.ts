@@ -1,6 +1,8 @@
 // FB-453: tareas periódicas. En Docker/VPS las corre el propio servidor con temporizadores (instrumentation.ts); en
 // Vercel no hay un servidor encendido todo el tiempo, así que las llama Vercel Cron (vercel.json → /api/cron/…)
 // con el secreto CRON_SECRET. Es la misma lógica en los dos lados.
+// FB-500: con el plan personal (Hobby) de Vercel las tareas corren una vez por día (la hora exacta puede variar dentro
+// de esa hora): el dólar a las 18 h y los recordatorios a las 7 h de Argentina (vercel.json, en hora UTC).
 import { timingSafeEqual } from "node:crypto";
 
 /** Vercel manda «Authorization: Bearer <CRON_SECRET>». Sin secreto configurado no se acepta nada. */

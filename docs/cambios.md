@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.100.1 — Vercel con la cuenta personal (2026-12-29)
+- **Tareas automáticas una vez por día en la nube** (FB-500): para poder usar la cuenta personal (gratuita) de Vercel, en la nube el dólar se actualiza una vez por día (a las 18 h) y los recordatorios del calendario salen una vez por día (a las 7 h). En el servidor actual (Hostinger) sigue todo igual: el dólar cada hora y los recordatorios cada 15 minutos.
+
 ## v0.100.0 — Preparación para pasar el sistema a Vercel + Neon (2026-12-28)
 - **Listo para la nube** (FB-453): el sistema queda preparado para funcionar también en Vercel con la base en Neon, sin cambiar nada de lo que se usa todos los días. En el servidor actual (Hostinger) sigue todo igual.
 - Los certificados de ARCA y la cuenta de mail, en la nube, se guardan en la base y **cifrados** (en el servidor actual siguen en su carpeta, como siempre). La firma para ARCA ya no depende de un programa externo.

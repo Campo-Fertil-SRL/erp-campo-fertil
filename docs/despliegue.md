@@ -198,7 +198,9 @@ GitHub (Campo-Fertil-SRL/erp-campo-fertil)
    `ERP_CLAVE_ARCHIVOS` (queda también en `/root/erp-clave-archivos.txt`). Volver atrás:
    `docker compose -f docker-compose.yml -f docker-compose.production.yml up -d`.
 3. **Vercel:** *Add New → Project* → importar `Campo-Fertil-SRL/erp-campo-fertil` (detecta `vercel.json`).
-   Plan **Pro** (el uso comercial y las tareas programadas cada hora no entran en el plan gratuito).
+   Plan: hoy la cuenta **personal (Hobby)** (FB-500): las tareas programadas corren una vez por día (dólar 21 UTC,
+   recordatorios 10 UTC, `vercel.json`). Vercel pide **Pro** para uso comercial; con Pro se puede volver a
+   `5 * * * *` (dólar) y `*/15 * * * *` (recordatorios).
    En *Settings → Environment Variables* (nunca en Git):
 
    | Variable | Production | Preview (rama `test`) |
