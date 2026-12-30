@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.100.3 — El backup nocturno a Google Drive acepta la configuración copiada a mano (2026-12-30)
+- **El backup de la base de Neon no subía a Drive** (FB-502): al copiar la conexión del Drive desde la consola del VPS se colaban comillas «tipográficas», espacios invisibles o la línea de la clave partida en dos, y la subida fallaba. Ahora la tarea limpia esos caracteres, junta la línea partida, agrega el encabezado si falta y también acepta el texto en base64; si algo sigue mal, dice qué (sin mostrar la clave).
+
 ## v0.100.2 — Vercel construye cada versión nueva (2026-12-30)
 - **Vercel no construía el sistema** (FB-501): cada publicación termina con una anotación de horas, y Vercel, al ver solo esa anotación, salteaba la construcción, incluso la primera. Ahora mira todo lo que cambió desde la última vez que construyó: si cambió el sistema, construye; si solo cambió documentación, no.
 
