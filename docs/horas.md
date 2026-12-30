@@ -654,6 +654,7 @@ Desde el 27/09 16:02 UTC, a pedido de la usuaria, se registra aparte su tiempo d
 | 2026-12-29 | — | — | 0 h 15 m | Interactivo | Despliegue/configuración | 10 | FB-500: tareas de Vercel una vez por día para usar la cuenta personal |
 | 2026-12-30 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.100.1 (merge PR #171 → dev, #172 → test, #173 → main) |
 | 2026-12-30 | — | — | 0 h 20 m | Interactivo | Despliegue/configuración | 10 | Mudanza a Vercel + Neon guiada (datos pasados a Neon, proyecto en Vercel) y FB-501: Vercel no construía por el commit [sin-online] |
+| 2026-12-30 | — | — | 0 h 05 m | Interactivo | Publicación | 10 | Publicación de v0.100.2 (merge PR #174 → dev, #175 → test, #176 → main) |
 | 2026-10-26 | 23:33 | 03:00 | 3 h 27 m | Usuaria | Carga de datos | 10 | Carga de información (20:33 a 00:00 hora de Argentina) |
 | 2026-10-23 | 01:15 | 02:50 | 1 h 35 m | Usuaria | Carga de datos | 10 | Ingresó información y acomodó planillas para importar (km del GPS, combustible) |
 | 2026-10-11 | 14:05 | 18:58 | (no se cuenta) | Usuaria | Carga de datos | 10 | Anulado a pedido de la usuaria: ese tiempo no se cuenta |
