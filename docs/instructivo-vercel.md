@@ -69,9 +69,12 @@ En Vercel *Settings → Domains* agregar `erp.campofertilsrl.com`; en el DNS de 
 **CNAME** que indique Vercel. El HTTPS lo pone Vercel solo.
 
 ## 7. Backups
-En GitHub (Campo-Fertil-SRL/erp-campo-fertil) *Settings → Secrets and variables → Actions*: secretos `NEON_DATABASE_URL`
-(directa, `main`) y `RCLONE_CONF` (el contenido de `~/.config/rclone/rclone.conf` del VPS), y la variable
-`BACKUP_NEON_ACTIVO=1`. Probarlo una vez con *Actions → Backup de la base… → Run workflow*.
+En GitHub, en el repositorio **privado** andylema10-svg/erp-agro-transporte (en uno público GitHub apaga las tareas
+programadas a los 60 días sin cambios), *Settings → Secrets and variables → Actions*: secretos `NEON_DATABASE_URL`
+(directa, sin `-pooler`) y `RCLONE_CONF` (el contenido de `/root/.config/rclone/rclone.conf` del VPS; también sirve la
+salida de `base64 -w0 /root/.config/rclone/rclone.conf`, que es una sola línea y no se rompe al copiarla), y la variable
+`BACKUP_NEON_ACTIVO=1`. Probarlo una vez con *Actions → Backup de la base… → Run workflow*: el archivo aparece en la
+carpeta «Backups ERP» del Drive.
 
 ## Límites de Vercel
 - Los archivos que se suben para importar (planillas, PDF) no pueden pesar más de **4,5 MB**.
