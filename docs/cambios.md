@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v0.100.2 — Vercel construye cada versión nueva (2026-12-30)
+- **Vercel no construía el sistema** (FB-501): cada publicación termina con una anotación de horas, y Vercel, al ver solo esa anotación, salteaba la construcción, incluso la primera. Ahora mira todo lo que cambió desde la última vez que construyó: si cambió el sistema, construye; si solo cambió documentación, no.
+
 ## v0.100.1 — Vercel con la cuenta personal (2026-12-29)
 - **Tareas automáticas una vez por día en la nube** (FB-500): para poder usar la cuenta personal (gratuita) de Vercel, en la nube el dólar se actualiza una vez por día (a las 18 h) y los recordatorios del calendario salen una vez por día (a las 7 h). En el servidor actual (Hostinger) sigue todo igual: el dólar cada hora y los recordatorios cada 15 minutos.
 
