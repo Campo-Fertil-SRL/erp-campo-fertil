@@ -5,7 +5,7 @@
   "ignoreCommand": "bash scripts/vercel/ignorar-build.sh",
   "regions": ["gru1"],
   "crons": [
-    { "path": "/api/cron/cotizaciones", "schedule": "5 * * * *" },
-    { "path": "/api/cron/recordatorios", "schedule": "*/15 * * * *" }
+    { "path": "/api/cron/cotizaciones", "schedule": "0 21 * * *" },
+    { "path": "/api/cron/recordatorios", "schedule": "0 10 * * *" }
   ]
 }
