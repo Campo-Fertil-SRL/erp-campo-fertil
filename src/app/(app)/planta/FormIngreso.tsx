@@ -36,7 +36,11 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
   const dolarSugerido = dolarDe(v.fecha);
   // FB-208: la merma se propone con las reglas del cereal (tabla de humedad, volátil, manipuleo y zaranda) mientras no se la escriba a mano
   const reglas = o.cereales.find((c) => c.valor === v.productoId)?.reglas ?? null;
-  const propuesta = mermaPropuesta(n(v.kgSinMerma) ?? 0, n(v.humedad), n(v.humedadFinal), puntosHumedad(n(v.humedad), n(v.humedadFinal)), reglas);
+  // FB-503: «Se dejó en» vacío = la humedad base del cereal (o la de entrada, si entró más seca que la base)
+  const hum = n(v.humedad);
+  const hfEscrita = (v.humedadFinal ?? "").trim() !== "";
+  const hf = hfEscrita ? n(v.humedadFinal) : reglas?.base != null && hum !== null ? Math.min(reglas.base, hum) : null;
+  const propuesta = mermaPropuesta(n(v.kgSinMerma) ?? 0, hum, hf, puntosHumedad(hum, hf), reglas);
   const pc = (x: number) => x.toLocaleString("es-AR", { maximumFractionDigits: 3 });
   const detalleMerma = [
     propuesta.detalle.humedad ? `humedad ${pc(propuesta.detalle.humedad)} %${propuesta.detalle.porTabla ? ` (tabla en ${pc(propuesta.detalle.buscada ?? 0)} %)` : " (sin tabla: por puntos)"}` : "",
@@ -72,7 +76,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
       ...(interno ? {} : { campoId: "", loteId: "", campaniaId: "" }), campoTexto: "" };
   });
   // FB-164: el viaje tiene que ser del mismo cereal; si se cambia el cereal, se suelta el viaje de otro
-  const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, viajeId: p.viajeId && o.viajes.find((x) => x.valor === p.viajeId)?.productoId !== id ? "" : p.viajeId, humedadFinal: p.humedadFinal || (o.cereales.find((c) => c.valor === id)?.humedadBase ?? "").replace(".", ","), siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
+  const elegirCereal = (id: string) => setV((p) => ({ ...p, productoId: id, viajeId: p.viajeId && o.viajes.find((x) => x.valor === p.viajeId)?.productoId !== id ? "" : p.viajeId, siloId: p.siloId || (o.silos.find((s) => s.productoId === id)?.valor ?? "") }));
   const elegirViaje = (id: string) => {
     const x = o.viajes.find((y) => y.valor === id);
     // FB-227: al cambiar de viaje, lo que había traído el viaje anterior se reemplaza por lo del nuevo (lo escrito a mano
@@ -86,7 +90,7 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         ctg: toma(p.ctg, ant?.cartaPorte, x?.cartaPorte), kgSinMerma: toma(p.kgSinMerma, ant?.kg, x?.kg), localidad: toma(p.localidad, ant?.localidad, x?.localidad) };
     });
   };
-  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: n(v.humedad), humedadFinal: n(v.humedadFinal), precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva]);
+  const c = useMemo(() => calcularIngreso({ kgSinMerma: n(v.kgSinMerma) ?? 0, mermaKg: n(v.mermaKg) ?? 0, humedad: hum, humedadFinal: hf, precioParitaria: n(v.precioParitaria), precioSecado: n(v.precioSecado), precioFumigacion: n(v.precioFumigacion), precioInhibidor: n(v.precioInhibidor), tipoCambio: n(v.tipoCambio), alicuotaIva: o.iva }), [v, o.iva, hum, hf]);
   const viaje = o.viajes.find((x) => x.valor === v.viajeId);
   const difDeclarado = n(v.kgDeclarado) !== null && n(v.kgSinMerma) !== null ? n(v.kgSinMerma)! - n(v.kgDeclarado)! : null;
 
@@ -177,7 +181,13 @@ export function FormIngreso({ opciones: o, valores: inicial, accion, cancelar }:
         </label>
         {Sel({ k: "siloId", label: "Silo", lista: o.silos, vacio: v.directo === "1" ? "No entra (directo)" : "—" })}
         {Campo({ k: "humedad", label: "Humedad %", modo: "decimal" })}
-        {Campo({ k: "humedadFinal", label: "Se dejó en (humedad %)", modo: "decimal", ph: "Ej. la base del cereal" })}
+        <label className="block"><span className="etiqueta">Se dejó en (humedad %)</span>
+          <input type="text" inputMode="decimal" placeholder={reglas?.base != null ? `${reglas.base.toLocaleString("es-AR")} (humedad base)` : "Ej. la base del cereal"} value={v.humedadFinal ?? ""} onChange={(e) => set("humedadFinal", e.target.value)} className={`input ${err.humedadFinal ? "!border-red-400" : ""}`} />
+          {/* FB-503: vacío se guarda la humedad base del cereal */}
+          <input type="hidden" name="humedadFinal" value={hfEscrita ? v.humedadFinal : hf === null ? "" : String(hf).replace(".", ",")} />
+          {err.humedadFinal ? <span className="mt-1 block text-xs text-red-700">{err.humedadFinal}</span>
+            : !hfEscrita && hf !== null && <span className="mt-1 block text-xs text-gray-600">Vacío: se toma la humedad base ({hf.toLocaleString("es-AR")} %)</span>}
+        </label>
         <Dato t="Puntos de humedad">{c.puntos ? c.puntos.toNumber().toLocaleString("es-AR") : "—"}</Dato>
         {Campo({ k: "ph", label: "PH", modo: "decimal" })}
         {Campo({ k: "factor", label: "Factor de calidad (si corresponde)", modo: "decimal" })}
