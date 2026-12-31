@@ -36,8 +36,10 @@ de la usuaria **no se reestructura lo existente** (sigue Next.js + el código ac
 reescribe:
 - **Git:** ramas base `main` (producción, la que instala el servidor), `test` (preproducción) y `dev` (desarrollo).
   Cada cambio en una rama desde `dev` con prefijo y nombre literal: `feat/…`, `fix/…`, `chore/…`, `refactor/…`
-  (ej. `feat/plus-manual-borrar-lotes-detalle-banco`). Al «publicá»: PR rama → `dev`, `dev` → `test`, `test` → `main`
-  (merge, nunca `push --force` ni borrar ramas base). Los `[sin-online]` de horas van a `main` como siempre.
+  (ej. `feat/plus-manual-borrar-lotes-detalle-banco`). Al «publicá»: PR rama → `dev` y `dev` → `test`: queda SOLO en la
+  versión de prueba de Vercel (https://erp-campo-fertil-git-test-campo-fertil.vercel.app, base Neon `test`). Recién
+  cuando la usuaria dice «pasalo a producción»: `test` → `main` (erp.campofertilsrl.com). Siempre merge, nunca
+  `push --force` ni borrar ramas base. Los `[sin-online]` de horas van a `main` como siempre (solo docs: Vercel no construye).
 - **Estilos:** prohibido Tailwind en código NUEVO. CSS nativo, un `.css` por componente o pantalla (clases BEM:
   `bloque__elemento--variante`), consumiendo SOLO las variables de `src/app/variables.css` (sin colores ni medidas
   sueltas). **Mobile First**: estilos base para celular y `@media (min-width: …)` para agrandar; nunca `max-width`

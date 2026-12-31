@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v0.100.4 — Ingresos de planta: «Se dejó en» vacío toma la humedad base del cereal (2026-12-31)
+- **Humedad a la que se dejó** (FB-503): si se deja vacía, el ingreso toma la humedad base del cereal (por ejemplo, 14 % en trigo), o la de entrada si el cereal entró más seco que la base. Con eso se calculan los puntos de secado y la merma de la tabla. El campo muestra la base como ejemplo y avisa que la va a usar. Escribiendo otro valor, manda el escrito.
+- Desde esta versión, cada cambio se instala primero en la **versión de prueba** y pasa a la real cuando se lo revisa.
+
 ## v0.100.3 — El backup nocturno a Google Drive acepta la configuración copiada a mano (2026-12-30)
 - **El backup de la base de Neon no subía a Drive** (FB-502): al copiar la conexión del Drive desde la consola del VPS se colaban comillas «tipográficas», espacios invisibles o la línea de la clave partida en dos, y la subida fallaba. Ahora la tarea limpia esos caracteres, junta la línea partida, agrega el encabezado si falta y también acepta el texto en base64; si algo sigue mal, dice qué (sin mostrar la clave).
 
