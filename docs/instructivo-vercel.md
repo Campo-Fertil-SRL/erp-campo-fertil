@@ -59,6 +59,15 @@ En el proyecto, *Settings → Environment Variables* (nunca en GitHub ni en arch
 
 Después, *Deployments → Redeploy* de `main`. Al compilar, Vercel aplica solo las migraciones que falten (nunca resetea).
 
+## 4 bis. Versión de prueba (rama `test`)
+- Neon: rama `test` creada desde `production` con los datos («Branch data and schema», sin borrado automático). Para
+  volver a tener los datos del día de producción: rama `test` → *Reset from parent*.
+- Vercel: las variables de la tabla de arriba para *Preview* con la rama `test` (*Preview Branches → test*), nunca
+  marcando Production. `ERP_CLAVE_ARCHIVOS` distinta: la prueba no puede leer el certificado real de ARCA.
+- Dirección fija: https://erp-campo-fertil-git-test-campo-fertil.vercel.app (pide entrar con la cuenta de Vercel).
+  `/api/salud` dice `"entorno":"PRUEBAS (test)"`.
+- Flujo: «publicá» instala en `dev` y `test` (solo prueba); «pasalo a producción» pasa `test` → `main`.
+
 ## 5. Probar antes de cambiar el dominio
 - `https://erp-campo-fertil.vercel.app/api/salud` tiene que decir `"base":"ok"` y la misma versión que el VPS.
 - Entrar con un usuario de siempre y revisar un par de pantallas con datos conocidos (por ejemplo Sueldos y Compras).
